@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BusTycoon.Contracts;
 using BusTycoon.Core;
 using BusTycoon.Data;
 using BusTycoon.Economy;
@@ -15,7 +16,7 @@ namespace BusTycoon.Game
     /// <summary>
     /// Mağaza ekran görüntüsü turu (…/oyna/?vitrin&amp;profil=telefon). Yeni arayüzde İstanbul'da şehir içi başlangıçlı,
     /// iyi yönetilen bir şirket kurar (6 dolmuş/şehir otobüsü hattı, önerilen sayıda araç, en kârlı fiyatlar, 2 aylık
-    /// geçmiş); eski arayüzde (?arayuz=eski) şehirlerarası şirket (8 hat). Oyunu sırayla gösterilecek ekranlara getirir.
+    /// geçmiş, servis araçlarıyla yürüyen ihale işleri); eski arayüzde (?arayuz=eski) şehirlerarası şirket (8 hat). Oyunu sırayla gösterilecek ekranlara getirir.
     /// Her ekran hazır olunca
     /// konsola <c>[Showcase] READY n/N ad</c> yazar.
     ///  ?vitrin        → elle izleme: her ekran birkaç saniye görünür, kendiliğinden ilerler.
@@ -150,7 +151,6 @@ namespace BusTycoon.Game
             int take = Math.Min(40, stops.Count);
             var uses = new Dictionary<UrbanStop, int>();
             var routes = new List<RouteState>();
-            var nearRoutes = new List<UrbanLandmark>();
             var basePrices = new Dictionary<string, float>();
             UrbanStop plannerA = null, plannerB = null;
 
@@ -187,7 +187,6 @@ namespace BusTycoon.Game
                     basePrices[route.routeId] = quote.SuggestedPrice;
                     uses[a] = usedA + 1;
                     uses[b] = usedB + 1;
-                    foreach (var near in plan.Landmarks) if (!nearRoutes.Contains(near)) nearRoutes.Add(near);
                 }
             if (routes.Count == 0) Debug.LogWarning("[Showcase] Şehir içi hat açılamadı");
 
@@ -197,24 +196,66 @@ namespace BusTycoon.Game
             for (int day = 0; day < SimulatedDays; day++)
             {
                 if (day == SimulatedDays / 3) SetBestPrices(basePrices);
+                if (day >= ContractsFromDay) TakeContracts();
                 session.Clock.AdvanceOneDay();
             }
             SetBestPrices(basePrices);
+            TakeContracts();
             ShiftCashHistory(state);
             state.waitTimes = true;
 
             RouteState best = PickPriceRoute(routes, map);
-            Vector2 closeUp;
-            float closeUpSpan;
-            bool hasCloseUp = PickLandmarkCluster(map, nearRoutes, out closeUp, out closeUpSpan);
 
             shots.Clear();
             shots.Add(new KeyValuePair<string, Action>("sehir-haritasi", () => ui.ShowcaseCityOverview(routes)));
             if (plannerA != null) shots.Add(new KeyValuePair<string, Action>("hat-planlama", () => ui.ShowcaseUrbanPlanner(plannerA, plannerB)));
             if (best != null) shots.Add(new KeyValuePair<string, Action>("bilet-fiyati", () => ui.ShowcaseRoute(best)));
-            if (hasCloseUp) shots.Add(new KeyValuePair<string, Action>("yakin-plan", () => ui.ShowcaseCityCloseUp(closeUp, closeUpSpan)));
             shots.Add(new KeyValuePair<string, Action>("ana-ekran", () => ui.ShowcaseHome()));
+            if (session.Contracts != null && session.Contracts.Enabled)
+                shots.Add(new KeyValuePair<string, Action>("ihaleler", () => ui.ShowcaseContracts()));
             shots.Add(new KeyValuePair<string, Action>("galeri", () => ui.ShowcaseGallery("KENT_12")));
+            shots.Add(new KeyValuePair<string, Action>("servis-araclari", () => ui.ShowcaseGallery("SERCE_K7", GameUI.GalleryService)));
+        }
+
+        /// <summary>Vitrin şirketinin aynı anda yürüttüğü ihale işi sayısı.</summary>
+        const int ShowcaseContracts = 2;
+        /// <summary>İhale işleri bu günden sonra kabul edilir (önce dolmuş hatları otursun).</summary>
+        const int ContractsFromDay = 6;
+
+        /// <summary>
+        /// Vitrin: boş iş yeri varsa gelen ilk teklifi kabul eder, garajdaki uygun servis araçlarını, yetmezse yeni
+        /// aldıklarını işe atar. İşteki araçlar
+        /// bakımlı tutulur (iyi yönetilen şirket; yalnız ekran görüntüsü için).
+        /// </summary>
+        void TakeContracts()
+        {
+            ContractSystem contracts = session.Contracts;
+            if (contracts == null || !contracts.Enabled) return;
+            foreach (var bus in session.Fleet.Buses)
+                if (bus.OnContract && bus.condition < 0.92f) bus.condition = 0.92f;
+            if (contracts.Active.Count >= ShowcaseContracts || contracts.Offers.Count == 0) return;
+            TransportContract offer = contracts.Offers[0];
+            BusModelData model = ShowcaseVan(offer);
+            if (model == null || !contracts.Accept(offer.contractId)) return;
+            contracts.AutoAssign(offer.contractId); // önce biten işlerden garajda bekleyen uygun araçlar
+            for (int k = contracts.CountVans(offer.contractId); k < offer.vehicles; k++)
+            {
+                if (!session.Fleet.TryPurchase(model, 1f, out BusInstance van)) break;
+                van.deliveryDaysLeft = 0;
+            }
+            contracts.AutoAssign(offer.contractId);
+        }
+
+        /// <summary>VIP işe siyah kompakt ya da lacivert VIP araç, ötekilere işe uyan en ucuz servis aracı.</summary>
+        BusModelData ShowcaseVan(TransportContract offer)
+        {
+            if (offer.IsVip)
+                foreach (string id in new[] { "SERCE_K7", "SERCE_VIP12" })
+                {
+                    BusModelData vip = session.Catalog.GetById(id);
+                    if (ContractSystem.Fits(vip, offer)) return vip;
+                }
+            return session.Contracts.CheapestFit(offer);
         }
 
         // ------------------------------------------------------------------ vitrin şirketi (şehirlerarası, eski arayüz)
@@ -387,35 +428,6 @@ namespace BusTycoon.Game
                 if (best == null && i < 3 && margin >= 7000f) best = route;
             }
             return best ?? fallback;
-        }
-
-        /// <summary>Yakın plan: hatların yakınındaki mekânlardan çevresinde en çok mekân olanı; odak o kümenin ortası.</summary>
-        static bool PickLandmarkCluster(UrbanMap map, List<UrbanLandmark> nearRoutes, out Vector2 center, out float span)
-        {
-            const float Radius = 1100f;
-            center = Vector2.zero;
-            span = 0f;
-            int bestCount = 0;
-            IEnumerable<UrbanLandmark> candidates = nearRoutes.Count > 0 ? (IEnumerable<UrbanLandmark>)nearRoutes : map.Landmarks;
-            foreach (var landmark in candidates)
-            {
-                int count = 0;
-                Vector2 sum = Vector2.zero, min = landmark.Position, max = landmark.Position;
-                foreach (var other in map.Landmarks)
-                {
-                    if ((other.Position - landmark.Position).magnitude > Radius) continue;
-                    count++;
-                    sum += other.Position;
-                    min = new Vector2(Mathf.Min(min.x, other.Position.x), Mathf.Min(min.y, other.Position.y));
-                    max = new Vector2(Mathf.Max(max.x, other.Position.x), Mathf.Max(max.y, other.Position.y));
-                }
-                if (count <= bestCount) continue;
-                bestCount = count;
-                center = sum / count;
-                span = Mathf.Max(max.x - min.x, max.y - min.y);
-            }
-            if (bestCount > 0) Debug.Log($"[Showcase] yakın plan: {bestCount} mekân, {span:0} m");
-            return bestCount > 0;
         }
 
         void AssignIdleBuses(RouteState route)

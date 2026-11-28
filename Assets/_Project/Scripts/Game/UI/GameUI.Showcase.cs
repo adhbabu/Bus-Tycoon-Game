@@ -111,28 +111,31 @@ namespace BusTycoon.Game
             mapCamera.FocusOn(focus, distance);
         }
 
-        /// <summary>Yakın plan: ünlü mekânların 3B maketleri ve hatlarında giden araçlar (maketler tam görünür uzaklıkta).</summary>
-        internal void ShowcaseCityCloseUp(Vector2 meters, float spanMeters)
-        {
-            ShowcaseCityMap();
-            float distance = Mathf.Clamp(ShowcaseFitDistance(spanMeters * 1.1f + 300f), CityView.MinCameraDistance * 3f, CityView.MaquetteNear * 0.9f);
-            Vector3 focus = cityView.ToWorld(meters);
-            ShowcaseKeepInsideMap(ref focus, ref distance);
-            mapCamera.FocusOn(focus, distance);
-        }
-
         internal void ShowcaseHome()
         {
             ClosePanel();
             SelectTab(Tab.Home);
         }
 
-        /// <summary>Galeri; <paramref name="modelId"/> verilirse o modelin kartı sayfanın başına kaydırılır.</summary>
-        internal void ShowcaseGallery(string modelId = null)
+        /// <summary>Galerinin <paramref name="section"/> bölümü; <paramref name="modelId"/> verilirse o modelin kartı
+        /// sayfanın başına kaydırılır.</summary>
+        internal void ShowcaseGallery(string modelId = null, int section = GalleryCity)
         {
             ClosePanel();
+            dealershipSection = section;
             SelectTab(Tab.Shop);
+            // Galeri zaten açıksa (önceki görüntü) sayfa yalnız işaretlenince yeniden kurulur
+            tkSheetDirty = true;
+            if (tkSheetScroll != null) tkSheetScroll.scrollOffset = Vector2.zero;
             showcaseScrollTarget = modelId != null ? "model-" + modelId : null;
+        }
+
+        /// <summary>İhaleler sayfası (müşteri memnuniyeti, yürüyen işler, gelen teklifler).</summary>
+        internal void ShowcaseContracts()
+        {
+            ClosePanel();
+            showcaseScrollTarget = null;
+            OpenPage(Panel.Contracts);
         }
 
         string showcaseScrollTarget;

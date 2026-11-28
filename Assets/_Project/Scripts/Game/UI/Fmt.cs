@@ -28,6 +28,10 @@ namespace BusTycoon.Game
         /// <summary>"₺1,25 Mn", "₺48,2 B" (bin), "₺1,2 Mr" (milyar).</summary>
         public static string Compact(double value) => BusTycoon.Core.Money.Compact(value);
 
+        /// <summary>Dar satırlar için: milyonu aşan tutar kısaltılır ("+₺1,54 Mn"), küçüğü tam yazılır ("+₺48.250").</summary>
+        public static string SignedShort(double value) =>
+            Math.Abs(value * BusTycoon.Core.Money.LiraPerUnit) >= 1_000_000 ? (value >= 0 ? "+" : "") + Compact(value) : Signed(value);
+
         public static string Price(double value) => BusTycoon.Core.Money.Price(value);
 
         public static string Pct(float ratio01) => "%" + (ratio01 * 100f).ToString("0", Culture);

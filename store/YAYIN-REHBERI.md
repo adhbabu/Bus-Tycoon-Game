@@ -31,7 +31,7 @@ yapabileceğiniz** adımları sırayla anlatır: hesaplar, imza anahtarı, derle
 |---|---|---|
 | `ApplicationId` | `com.adhbabu.otobusimparatoru` | **Kalıcıdır.** İlk yüklemeden sonra değiştirilemez. Küçük harf, nokta ile. |
 | `ProductName` | `Otobüs İmparatoru` | Telefonda ikonun altındaki ad. iPhone'da uzun adlar "Otobüs İmpar…" diye kısalabilir. |
-| `Version` / `BuildNumber` | `1.0.0` / `1` | **Her yüklemede BuildNumber'ı 1 artırın** (mağazalar aynı numarayı ikinci kez kabul etmez). |
+| `Version` / `BuildNumber` | `1.1.0` / `1` | **Her yüklemede BuildNumber'ı 1 artırın** (mağazalar aynı numarayı ikinci kez kabul etmez). |
 
 Mağazadaki ad (`Otobüs İmparatoru: Bus Tycoon`) ile cihazdaki ad farklı olabilir. Adı seçmeden önce iki
 mağazada aynı/benzer adlı uygulama olup olmadığına bakın; App Store birebir aynı adı kabul etmez.
@@ -53,7 +53,7 @@ mağazada aynı/benzer adlı uygulama olup olmadığına bakın; App Store bireb
 ### Mağaza ekran görüntüleri
 
 Gerçek oyundan alınmalıdır (iki mağaza da temsili/sahte görüntüyü reddedebilir). **En kolayı:** GitHub ▸ Actions ▸
-**Mağaza ekran görüntüleri** iş akışı, web sürümünden dört cihaz boyutunda 5'er görüntüyü otomatik üretir
+**Mağaza ekran görüntüleri** iş akışı, web sürümünden dört cihaz boyutunda 7'şer görüntüyü otomatik üretir
 ([BULUT-DERLEME.md §4](BULUT-DERLEME.md#4-web-sürümü-ve-mağaza-ekran-görüntüleri)). Elle almak için Editor'da:
 Game view ▸ **+** ▸ sabit çözünürlük ekleyin, oyunu ilgi çekici bir ana getirin ve **F12**'ye basın.
 Görüntüler proje klasöründe `Screenshots/` altına tam o çözünürlükte kaydedilir.
@@ -65,7 +65,7 @@ Görüntüler proje klasöründe `Screenshots/` altına tam o çözünürlükte 
 | App Store iPhone 6,9" | en az 1 (öneri 4–6) | 2868×1320 |
 | App Store iPad 13" | oyun iPad'de çalıştığı için gerekli | 2752×2064 |
 
-İyi kareler: hat açma teklif kartı, fiyat paneli (kâr eğrisi), çok hatlı ağ, galeri, harita genel görünümü.
+İyi kareler: şehir haritasında hatlar, dolmuş hattı teklif kartı, fiyat paneli (kâr eğrisi), ana ekran, ihaleler, galeri ve servis araçları.
 
 ---
 

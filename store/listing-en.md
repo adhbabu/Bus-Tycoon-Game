@@ -7,10 +7,10 @@ Character limits checked. Contact e-mail, privacy policy and support URLs: see `
 | **App name** (Play + App Store) | 30 | Bus Tycoon: Transport Empire |
 | **Subtitle** (App Store only) | 30 | From minibus to bus empire |
 | **Short description** (Play only) | 80 | Open minibus routes in your city, grow your fleet and connect Türkiye by bus! |
-| **Promotional text** (App Store) | 170 | Build minibus routes on the real streets of 10 Turkish cities, pick up riders at famous landmarks and grow your fleet all the way to intercity coaches! |
+| **Promotional text** (App Store) | 170 | New: transport contracts! Negotiate shuttle deals with schools, factories and companies and run them with 7 new shuttle vans. |
 | **Keywords** (App Store, comma separated) | 100 | bus,minibus,tycoon,strategy,management,simulation,transport,business,economy,istanbul,map,fleet |
 | **Category** | — | Play: Game ▸ Strategy · App Store: Games ▸ Strategy (secondary: Simulation) |
-| **What's new** | 4000 | First release! Minibus routes on the real streets of 10 big cities, 134 famous landmarks, 13 vehicles and 221 cities from Türkiye to Europe. |
+| **What's new** | 4000 | Transport contracts are here: schools, factories, companies, hotels and hospitals send shuttle offers; accept, decline or negotiate. 7 new shuttle vans and a 3-section dealership (city, intercity, shuttle). Money now flows in every second and route income is higher. |
 
 > Note: the in-game interface is Turkish only. If you add an English listing, say so in the description
 > ("Interface language: Turkish") to avoid poor reviews and App Review questions.
@@ -35,8 +35,15 @@ You don't drive the bus — you run the company!
 • Mosques draw crowds on holidays, stadiums on match days, tourist sights in summer
 • Zoom in and landmarks appear as 3D models on the map
 
+**TRANSPORT CONTRACTS: SHUTTLE SERVICES**
+• Schools, factories, companies, hotels and hospitals send you shuttle offers
+• Accept, decline or ask for more: the client may raise the pay or withdraw the offer
+• 7 shuttle vans: from a small van to a high-roof shuttle, an electric shuttle and a black compact VIP
+• Your vans drive back and forth on the map between the neighbourhood and the client's building
+• Finish the job well for a bonus: happier clients bring bigger, better-paying contracts
+
 **FROM MINIBUS TO INTERCITY**
-• 13 vehicles: minibus, midibus, city bus (including electric and articulated), intercity, comfort, VIP and double-decker
+• 13 buses: minibus, midibus, city bus (including electric and articulated), intercity, comfort, VIP and double-decker
 • Every vehicle has a role: minibuses pay off on short routes, city buses carry busy lines
 • Buy new or used, trade in, overhaul or sell
 • Manage breakdowns, wear, fuel, drivers and terminal fees
