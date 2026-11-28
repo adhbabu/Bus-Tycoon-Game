@@ -185,7 +185,7 @@ namespace BusTycoon.Game
             KeyValue(card, "Önerilen otobüs", $"{quote.RecommendedBusCount} × {model.DisplayName}", null, UIIcon.Fleet);
             KeyValue(card, "Garajda bekleyen", $"{busBuffer.Count} otobüs ({idleSame} adet bu model)", null, UIIcon.Building);
             KeyValue(card, "Tahmini doluluk", Fmt.Pct(quote.Forecast.LoadFactor), null, UIIcon.Seat);
-            KeyValue(card, "Tahmini kâr", $"{Fmt.Signed(quote.Forecast.Profit)}/gün", Tone(quote.Forecast.Profit), UIIcon.ChartUp);
+            KeyValue(card, "Tahmini kâr", $"{Fmt.SignedShort(quote.Forecast.Profit)}/gün", Tone(quote.Forecast.Profit), UIIcon.ChartUp);
             KeyValue(card, "Hat lisansı", Fmt.Money(quote.LicenseCost), null, UIIcon.Log);
 
             if (model.ComfortableRangeKm < quote.DistanceKm)

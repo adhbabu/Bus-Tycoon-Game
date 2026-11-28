@@ -246,6 +246,7 @@ namespace BusTycoon.Game
             }
 
             session.Fleet.GetIdleBuses(busBuffer);
+            busBuffer.RemoveAll(bus => bus.Model != null && bus.Model.IsService); // servis araçları yalnız ihale işlerinde
             Section(body, $"Garajdaki otobüsler ({busBuffer.Count})");
             if (busBuffer.Count == 0) Ui.Text("bt-empty", "Garaj boş. Galeriden otobüs alabilirsiniz.", UiWeight.Regular, body);
             foreach (var bus in busBuffer.ToArray())

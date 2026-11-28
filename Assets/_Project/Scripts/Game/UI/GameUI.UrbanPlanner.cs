@@ -160,6 +160,7 @@ namespace BusTycoon.Game
             RouteQuote quote = urbanQuote;
             BusModelData model = PlannerModel;
             session.Fleet.GetIdleBuses(busBuffer);
+            busBuffer.RemoveAll(bus => !session.Routes.CanServe(bus.Model, true)); // servis araçları ihale işlerinde
 
             // Sade teklif: yalnız karar için gerekenler (uzunluk, yolcu, bilet, doluluk, kâr, ruhsat)
             VisualElement card = Ui.El("bt-item", body);
@@ -168,7 +169,7 @@ namespace BusTycoon.Game
             KeyValue(card, "Yolcu", $"~{Fmt.Num(quote.Forecast.Demand)}/gün", null, UIIcon.People);
             KeyValue(card, "Tam hat bileti", $"{Fmt.Price(quote.SuggestedPrice)} (ort. {Fmt.Price(quote.SuggestedPrice * session.Economy.UrbanRideShare)})", "is-blue", UIIcon.Ticket);
             KeyValue(card, "Doluluk", Fmt.Pct(quote.Forecast.LoadFactor), null, UIIcon.Seat);
-            KeyValue(card, "Tahmini kâr", $"{Fmt.Signed(quote.Forecast.Profit)}/gün", Tone(quote.Forecast.Profit), UIIcon.ChartUp);
+            KeyValue(card, "Tahmini kâr", $"{Fmt.SignedShort(quote.Forecast.Profit)}/gün", Tone(quote.Forecast.Profit), UIIcon.ChartUp);
             KeyValue(card, "Ruhsat", Fmt.Money(quote.LicenseCost), null, UIIcon.Log);
             if (urbanPlan.Landmarks.Count > 0)
             {

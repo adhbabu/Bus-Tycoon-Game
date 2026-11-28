@@ -229,7 +229,8 @@ namespace BusTycoon.Game
         const int ContractsFromDay = 6;
 
         /// <summary>
-        /// Vitrin: boş iş yeri varsa gelen ilk teklifi kabul eder, gereken servis araçlarını alıp işe atar. İşteki araçlar
+        /// Vitrin: boş iş yeri varsa gelen ilk teklifi kabul eder, garajdaki uygun servis araçlarını, yetmezse yeni
+        /// aldıklarını işe atar. İşteki araçlar
         /// bakımlı tutulur (iyi yönetilen şirket; yalnız ekran görüntüsü için).
         /// </summary>
         void TakeContracts()
@@ -242,7 +243,8 @@ namespace BusTycoon.Game
             TransportContract offer = contracts.Offers[0];
             BusModelData model = ShowcaseVan(offer);
             if (model == null || !contracts.Accept(offer.contractId)) return;
-            for (int k = 0; k < offer.vehicles; k++)
+            contracts.AutoAssign(offer.contractId); // önce biten işlerden garajda bekleyen uygun araçlar
+            for (int k = contracts.CountVans(offer.contractId); k < offer.vehicles; k++)
             {
                 if (!session.Fleet.TryPurchase(model, 1f, out BusInstance van)) break;
                 van.deliveryDaysLeft = 0;
