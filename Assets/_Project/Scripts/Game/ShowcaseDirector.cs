@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BusTycoon.Contracts;
 using BusTycoon.Core;
 using BusTycoon.Data;
 using BusTycoon.Economy;
@@ -15,7 +16,7 @@ namespace BusTycoon.Game
     /// <summary>
     /// Mağaza ekran görüntüsü turu (…/oyna/?vitrin&amp;profil=telefon). Yeni arayüzde İstanbul'da şehir içi başlangıçlı,
     /// iyi yönetilen bir şirket kurar (6 dolmuş/şehir otobüsü hattı, önerilen sayıda araç, en kârlı fiyatlar, 2 aylık
-    /// geçmiş); eski arayüzde (?arayuz=eski) şehirlerarası şirket (8 hat). Oyunu sırayla gösterilecek ekranlara getirir.
+    /// geçmiş, servis araçlarıyla yürüyen ihale işleri); eski arayüzde (?arayuz=eski) şehirlerarası şirket (8 hat). Oyunu sırayla gösterilecek ekranlara getirir.
     /// Her ekran hazır olunca
     /// konsola <c>[Showcase] READY n/N ad</c> yazar.
     ///  ?vitrin        → elle izleme: her ekran birkaç saniye görünür, kendiliğinden ilerler.
@@ -197,9 +198,11 @@ namespace BusTycoon.Game
             for (int day = 0; day < SimulatedDays; day++)
             {
                 if (day == SimulatedDays / 3) SetBestPrices(basePrices);
+                if (day >= ContractsFromDay) TakeContracts();
                 session.Clock.AdvanceOneDay();
             }
             SetBestPrices(basePrices);
+            TakeContracts();
             ShiftCashHistory(state);
             state.waitTimes = true;
 
@@ -214,7 +217,49 @@ namespace BusTycoon.Game
             if (best != null) shots.Add(new KeyValuePair<string, Action>("bilet-fiyati", () => ui.ShowcaseRoute(best)));
             if (hasCloseUp) shots.Add(new KeyValuePair<string, Action>("yakin-plan", () => ui.ShowcaseCityCloseUp(closeUp, closeUpSpan)));
             shots.Add(new KeyValuePair<string, Action>("ana-ekran", () => ui.ShowcaseHome()));
+            if (session.Contracts != null && session.Contracts.Enabled)
+                shots.Add(new KeyValuePair<string, Action>("ihaleler", () => ui.ShowcaseContracts()));
             shots.Add(new KeyValuePair<string, Action>("galeri", () => ui.ShowcaseGallery("KENT_12")));
+            shots.Add(new KeyValuePair<string, Action>("servis-araclari", () => ui.ShowcaseGallery("SERCE_K7", GameUI.GalleryService)));
+        }
+
+        /// <summary>Vitrin şirketinin aynı anda yürüttüğü ihale işi sayısı.</summary>
+        const int ShowcaseContracts = 2;
+        /// <summary>İhale işleri bu günden sonra kabul edilir (önce dolmuş hatları otursun).</summary>
+        const int ContractsFromDay = 6;
+
+        /// <summary>
+        /// Vitrin: boş iş yeri varsa gelen ilk teklifi kabul eder, gereken servis araçlarını alıp işe atar. İşteki araçlar
+        /// bakımlı tutulur (iyi yönetilen şirket; yalnız ekran görüntüsü için).
+        /// </summary>
+        void TakeContracts()
+        {
+            ContractSystem contracts = session.Contracts;
+            if (contracts == null || !contracts.Enabled) return;
+            foreach (var bus in session.Fleet.Buses)
+                if (bus.OnContract && bus.condition < 0.92f) bus.condition = 0.92f;
+            if (contracts.Active.Count >= ShowcaseContracts || contracts.Offers.Count == 0) return;
+            TransportContract offer = contracts.Offers[0];
+            BusModelData model = ShowcaseVan(offer);
+            if (model == null || !contracts.Accept(offer.contractId)) return;
+            for (int k = 0; k < offer.vehicles; k++)
+            {
+                if (!session.Fleet.TryPurchase(model, 1f, out BusInstance van)) break;
+                van.deliveryDaysLeft = 0;
+            }
+            contracts.AutoAssign(offer.contractId);
+        }
+
+        /// <summary>VIP işe siyah kompakt ya da lacivert VIP araç, ötekilere işe uyan en ucuz servis aracı.</summary>
+        BusModelData ShowcaseVan(TransportContract offer)
+        {
+            if (offer.IsVip)
+                foreach (string id in new[] { "SERCE_K7", "SERCE_VIP12" })
+                {
+                    BusModelData vip = session.Catalog.GetById(id);
+                    if (ContractSystem.Fits(vip, offer)) return vip;
+                }
+            return session.Contracts.CheapestFit(offer);
         }
 
         // ------------------------------------------------------------------ vitrin şirketi (şehirlerarası, eski arayüz)

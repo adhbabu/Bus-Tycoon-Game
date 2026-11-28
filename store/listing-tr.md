@@ -7,11 +7,11 @@ Karakter sınırları kontrol edildi (`python3` ile sayıldı; Türkçe harfler 
 | **Uygulama adı** (Play + App Store) | 30 | Otobüs İmparatoru: Bus Tycoon |
 | **Alt başlık** (yalnız App Store) | 30 | Dolmuştan otobüs imparatoruna |
 | **Kısa açıklama** (yalnız Play) | 80 | Şehrinde dolmuş hattı aç, filonu büyüt, Türkiye'yi otobüs hatlarıyla bağla! |
-| **Tanıtım metni** (App Store, sürüm onayı gerekmeden değişir) | 170 | İstanbul'dan Samsun'a 10 şehrin gerçek sokaklarında dolmuş hattı kur, ünlü mekânlardan yolcu topla, filonu şehirlerarası otobüslere büyüt! |
-| **Anahtar kelimeler** (App Store, virgülle) | 100 | dolmuş,otobüs,tycoon,strateji,yönetim,simülasyon,şirket,ekonomi,ulaşım,istanbul,harita,filo |
+| **Tanıtım metni** (App Store, sürüm onayı gerekmeden değişir) | 170 | Yeni: ihale işleri! Okulların, fabrikaların ve şirketlerin servis tekliflerini pazarlıkla kabul et, 7 yeni servis aracıyla işleri yürüt. |
+| **Anahtar kelimeler** (App Store, virgülle) | 100 | dolmuş,otobüs,tycoon,strateji,yönetim,simülasyon,şirket,ekonomi,ulaşım,istanbul,harita,filo,servis |
 | **Kategori** | — | Play: Oyun ▸ Strateji · App Store: Oyunlar ▸ Strateji (ikincil: Simülasyon) |
 | **Fiyat** | — | Ücretsiz · reklam yok · isteğe bağlı küçük dükkan (₺19,99–₺49,99; bkz. DUKKAN.md) |
-| **Bu sürümde yenilikler** | 4000 | İlk sürüm! 10 büyük şehrin gerçek sokaklarında dolmuş hatları, 134 ünlü mekân, 13 araç ve Türkiye'den Avrupa'ya 221 şehirle otobüs imparatorluğunu kur. |
+| **Bu sürümde yenilikler** | 4000 | İhale işleri geldi: okullar, fabrikalar, şirketler, oteller ve hastaneler servis teklifi gönderir; kabul et, reddet ya da pazarlık yap. 7 yeni servis aracı, galeri 3 bölüm (şehir içi, şehirlerarası, servis). Para artık her saniye kasaya akar, hat gelirleri arttı. |
 
 > App Store'da anahtar kelimelerde uygulama adında geçen kelimeleri tekrar etmek gerekmez; yer açmak için
 > "otobüs" ve "tycoon" çıkarılıp yerine "minibüs,seyahat" gibi kelimeler eklenebilir.
@@ -36,8 +36,15 @@ Direksiyonda sen değilsin — şirketi sen yönetiyorsun!
 • Bayramlarda camiler, maç günlerinde stadyumlar, yazın turistik yerler yolcu akınına uğrar
 • Yakınlaşınca mekânlar haritada 3B maket olarak belirir
 
+**İHALE İŞLERİ: SERVİS TAŞIMACILIĞI**
+• Okullar, fabrikalar, şirketler, oteller ve hastaneler sana servis teklifi gönderir
+• Teklifi kabul et, reddet ya da daha fazla iste: firma ödemeyi artırabilir ya da teklifini geri çekebilir
+• 7 servis aracı: küçük servis vanından yüksek tavanlıya, elektrikli servisten siyah kompakt VIP'e
+• Servis araçların haritada mahalle ile müşterinin binası arasında gidip gelir
+• İşi eksiksiz bitir, ikramiye kazan: müşteri memnuniyeti arttıkça daha büyük ve kazançlı işler gelir
+
 **DOLMUŞTAN ŞEHİRLERARASINA**
-• 13 araç: dolmuş, midibüs, şehir otobüsü (elektrikli ve körüklü dahil), şehirlerarası, konfor, VIP ve çift katlı
+• 13 otobüs: dolmuş, midibüs, şehir otobüsü (elektrikli ve körüklü dahil), şehirlerarası, konfor, VIP ve çift katlı
 • Her aracın rolü farklı: dolmuş kısa hatta kârlı, şehir otobüsü kalabalık hattın yükünü alır
 • Sıfır ya da ikinci el al, takasla yükselt, revizyona sok ya da sat
 • Arıza, yıpranma, yakıt, şoför ve otogar giderlerini yönet

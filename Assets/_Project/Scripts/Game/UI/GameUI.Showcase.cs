@@ -127,12 +127,22 @@ namespace BusTycoon.Game
             SelectTab(Tab.Home);
         }
 
-        /// <summary>Galeri; <paramref name="modelId"/> verilirse o modelin kartı sayfanın başına kaydırılır.</summary>
-        internal void ShowcaseGallery(string modelId = null)
+        /// <summary>Galerinin <paramref name="section"/> bölümü; <paramref name="modelId"/> verilirse o modelin kartı
+        /// sayfanın başına kaydırılır.</summary>
+        internal void ShowcaseGallery(string modelId = null, int section = GalleryCity)
         {
             ClosePanel();
+            dealershipSection = section;
             SelectTab(Tab.Shop);
             showcaseScrollTarget = modelId != null ? "model-" + modelId : null;
+        }
+
+        /// <summary>İhaleler sayfası (müşteri memnuniyeti, yürüyen işler, gelen teklifler).</summary>
+        internal void ShowcaseContracts()
+        {
+            ClosePanel();
+            showcaseScrollTarget = null;
+            OpenPage(Panel.Contracts);
         }
 
         string showcaseScrollTarget;

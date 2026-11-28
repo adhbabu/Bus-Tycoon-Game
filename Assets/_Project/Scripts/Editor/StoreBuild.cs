@@ -21,7 +21,7 @@ namespace BusTycoon.EditorTools
         public const string ProductName = "Otobüs İmparatoru";               // ana ekranda görünen ad
         public const string CompanyName = "adhbabu";                          // kayıt klasörü adında kullanılır
         public const string ApplicationId = "com.adhbabu.otobusimparatoru";   // ters alan adı biçimi, küçük harf
-        public const string Version = "1.0.0";                                // kullanıcıya görünen sürüm
+        public const string Version = "1.1.0";                                // kullanıcıya görünen sürüm
         public const int BuildNumber = 1;                                     // HER yüklemede 1 artırın (bulutta otomatik)
 
         public const string IconPath = "Assets/_Project/Art/AppIcon.png";

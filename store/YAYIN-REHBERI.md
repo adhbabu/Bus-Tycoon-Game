@@ -31,7 +31,7 @@ yapabileceğiniz** adımları sırayla anlatır: hesaplar, imza anahtarı, derle
 |---|---|---|
 | `ApplicationId` | `com.adhbabu.otobusimparatoru` | **Kalıcıdır.** İlk yüklemeden sonra değiştirilemez. Küçük harf, nokta ile. |
 | `ProductName` | `Otobüs İmparatoru` | Telefonda ikonun altındaki ad. iPhone'da uzun adlar "Otobüs İmpar…" diye kısalabilir. |
-| `Version` / `BuildNumber` | `1.0.0` / `1` | **Her yüklemede BuildNumber'ı 1 artırın** (mağazalar aynı numarayı ikinci kez kabul etmez). |
+| `Version` / `BuildNumber` | `1.1.0` / `1` | **Her yüklemede BuildNumber'ı 1 artırın** (mağazalar aynı numarayı ikinci kez kabul etmez). |
 
 Mağazadaki ad (`Otobüs İmparatoru: Bus Tycoon`) ile cihazdaki ad farklı olabilir. Adı seçmeden önce iki
 mağazada aynı/benzer adlı uygulama olup olmadığına bakın; App Store birebir aynı adı kabul etmez.
