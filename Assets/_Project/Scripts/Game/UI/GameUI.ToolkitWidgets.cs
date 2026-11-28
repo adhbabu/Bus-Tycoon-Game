@@ -177,7 +177,7 @@ namespace BusTycoon.Game
                     if (c.cityId == cityView.City.Id) contractRows++;
             contractRows = Mathf.Min(contractRows, phone ? 2 : 3);
             int rowBudget = (phone ? 6 : 7) - (contractRows > 0 ? contractRows + 1 : 0);
-            int shown = Mathf.Min(rowBudget, tkMapSideRoutes.Count);
+            int shown = Mathf.Min(Mathf.Min(phone ? 4 : 6, rowBudget), tkMapSideRoutes.Count);
             for (int i = 0; i < shown; i++)
             {
                 RouteState route = tkMapSideRoutes[i];

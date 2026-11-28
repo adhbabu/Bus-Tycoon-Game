@@ -111,16 +111,6 @@ namespace BusTycoon.Game
             mapCamera.FocusOn(focus, distance);
         }
 
-        /// <summary>Yakın plan: ünlü mekânların 3B maketleri ve hatlarında giden araçlar (maketler tam görünür uzaklıkta).</summary>
-        internal void ShowcaseCityCloseUp(Vector2 meters, float spanMeters)
-        {
-            ShowcaseCityMap();
-            float distance = Mathf.Clamp(ShowcaseFitDistance(spanMeters * 1.1f + 300f), CityView.MinCameraDistance * 3f, CityView.MaquetteNear * 0.9f);
-            Vector3 focus = cityView.ToWorld(meters);
-            ShowcaseKeepInsideMap(ref focus, ref distance);
-            mapCamera.FocusOn(focus, distance);
-        }
-
         internal void ShowcaseHome()
         {
             ClosePanel();
