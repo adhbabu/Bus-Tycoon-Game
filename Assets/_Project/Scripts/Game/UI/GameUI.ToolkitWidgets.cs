@@ -170,7 +170,14 @@ namespace BusTycoon.Game
             if (tkMapSideRoutes.Count == 0)
                 Ui.Text("bt-mapside__empty", city ? "Henüz hattın yok. Haritada bir durağa dokun: oradan dolmuş hattı başlar."
                     : "Henüz hattın yok. Haritada bir şehre dokun ya da aşağıdan yeni hat aç.", UiWeight.Regular, tkMapSideList);
-            int shown = Mathf.Min(phone ? 4 : 6, tkMapSideRoutes.Count);
+            // İhale işleri de bu listede: satırlar paneli aşmasın (aşan satırlar alttaki işaretlerin üstüne biner)
+            int contractRows = 0;
+            if (city && ContractsAvailable && cityView.City != null)
+                foreach (var c in session.Contracts.Active)
+                    if (c.cityId == cityView.City.Id) contractRows++;
+            contractRows = Mathf.Min(contractRows, phone ? 2 : 3);
+            int rowBudget = (phone ? 6 : 7) - (contractRows > 0 ? contractRows + 1 : 0);
+            int shown = Mathf.Min(rowBudget, tkMapSideRoutes.Count);
             for (int i = 0; i < shown; i++)
             {
                 RouteState route = tkMapSideRoutes[i];
@@ -183,14 +190,14 @@ namespace BusTycoon.Game
                 Ui.Text(profit >= 0f ? "bt-mapside__value is-up" : "bt-mapside__value is-down", Fmt.Signed(profit), UiWeight.Bold, row);
             }
             // Şehir haritasında o şehrin ihale işleri (servis araçları altın çizgide gidip gelir)
-            if (city && ContractsAvailable && cityView.City != null)
+            if (contractRows > 0)
             {
                 int contracts = 0;
                 foreach (var c in session.Contracts.Active)
                 {
                     if (c.cityId != cityView.City.Id) continue;
-                    if (contracts == 0) Ui.Text("bt-caps is-green bt-mapside__caption", "İHALE İŞLERİ", UiWeight.Bold, tkMapSideList);
-                    if (++contracts > (phone ? 2 : 4)) break;
+                    if (contracts == contractRows) break;
+                    if (contracts++ == 0) Ui.Text("bt-caps is-green bt-mapside__caption", "İHALE İŞLERİ", UiWeight.Bold, tkMapSideList);
                     TransportContract target = c;
                     Button row = Ui.Button("bt-row bt-mapside__route", string.Empty, () => ShowContractOnMap(target), tkMapSideList);
                     VisualElement swatch = Ui.El("bt-mapside__swatch", row);

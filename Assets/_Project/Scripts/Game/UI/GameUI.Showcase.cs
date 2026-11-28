@@ -134,6 +134,9 @@ namespace BusTycoon.Game
             ClosePanel();
             dealershipSection = section;
             SelectTab(Tab.Shop);
+            // Galeri zaten açıksa (önceki görüntü) sayfa yalnız işaretlenince yeniden kurulur
+            tkSheetDirty = true;
+            if (tkSheetScroll != null) tkSheetScroll.scrollOffset = Vector2.zero;
             showcaseScrollTarget = modelId != null ? "model-" + modelId : null;
         }
 
