@@ -16,7 +16,8 @@ permissions:
 
 jobs:
   screenshots:
-    runs-on: ubuntu-latest
+    # Playwright 1.56 Ubuntu 26.04'ü (ubuntu-latest) desteklemiyor: Chromium ve bağımlılıkları kurulamıyor.
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       GAME_URL: ${{ inputs.url }}
