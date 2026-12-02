@@ -29,6 +29,7 @@ namespace BusTycoon.EditorTools
         public const string AndroidOutput = "Builds/Android/OtobusImparatoru.aab";
         public const string IosOutput = "Builds/iOS";
         public const string WebGLOutput = "Builds/WebGL";
+        public const string WindowsOutput = "Builds/Windows/OtobusImparatoru.exe"; // Steam deposu bu klasör
         public const string WebGLTemplate = "BusTycoon";                      // Assets/WebGLTemplates/BusTycoon
     }
 
@@ -38,6 +39,7 @@ namespace BusTycoon.EditorTools
     ///  2) Android (.aab)    → Google Play Console'a yüklenecek dosya
     ///  3) iOS (Xcode)       → Mac'te Xcode ile açılıp App Store Connect'e gönderilecek proje
     ///  4) Web (WebGL)       → tarayıcıda oynanan sürüm (GitHub Pages'te yayınlanır)
+    ///  5) Windows (Steam)   → piksel-art görünümlü bilgisayar sürümü (store/STEAM.md)
     /// Mac'siz iOS ve otomatik Android derlemesi için <see cref="BuildFromCommandLine"/> (GitHub Actions).
     /// Ayrıntılı yayın adımları: store/YAYIN-REHBERI.md ve store/BULUT-DERLEME.md
     /// </summary>
@@ -112,6 +114,33 @@ namespace BusTycoon.EditorTools
             BuildFromMenu(BuildTarget.WebGL, BuildTargetGroup.WebGL, StoreSettings.WebGLOutput);
         }
 
+        [MenuItem("Bus Tycoon/Mağaza/5 - Windows sürümü derle (Steam)", priority = 104)]
+        public static void BuildWindows()
+        {
+            ApplySettings();
+            ApplyStandaloneSettings();
+            BuildFromMenu(BuildTarget.StandaloneWindows64, BuildTargetGroup.Standalone, StoreSettings.WindowsOutput);
+        }
+
+        /// <summary>
+        /// Bilgisayar sürümü (Steam): tam ekran pencere (Alt+Enter ile pencereye geçer), boyutlandırılabilir pencere,
+        /// arka planda da çalışır. Mono: GitHub'ın Linux sunucusu Windows için IL2CPP derleyemez; oyun için fark etmez.
+        /// Görünüm Windows/macOS/Linux'ta kendiliğinden piksel-art (Game/ArtStyle.cs).
+        /// </summary>
+        static void ApplyStandaloneSettings()
+        {
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, StoreSettings.ApplicationId);
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultIsNativeResolution = true;
+            PlayerSettings.defaultScreenWidth = 1600;
+            PlayerSettings.defaultScreenHeight = 900;
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.visibleInBackground = true;
+            PlayerSettings.usePlayerLog = true;
+        }
+
         /// <summary>
         /// Bulut derlemesinin (GitHub Actions + GameCI) giriş noktası; Unity'yi pencere açmadan çalıştırır:
         /// <code>
@@ -165,9 +194,17 @@ namespace BusTycoon.EditorTools
                 return Build(BuildTarget.WebGL, BuildTargetGroup.WebGL, output);
             }
 
+            if (targetName.Equals("StandaloneWindows64", StringComparison.OrdinalIgnoreCase) || targetName.Equals("Windows", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrEmpty(output)) output = StoreSettings.WindowsOutput;
+                ApplyStandaloneSettings();
+                Debug.Log($"[Mağaza] Windows sürümü (Steam) derleniyor → {output}");
+                return Build(BuildTarget.StandaloneWindows64, BuildTargetGroup.Standalone, output);
+            }
+
             if (!targetName.Equals("Android", StringComparison.OrdinalIgnoreCase))
             {
-                Debug.LogError($"[Mağaza] Bilinmeyen hedef: '{targetName}'. -customBuildTarget Android, iOS veya WebGL olmalı.");
+                Debug.LogError($"[Mağaza] Bilinmeyen hedef: '{targetName}'. -customBuildTarget Android, iOS, WebGL veya StandaloneWindows64 olmalı.");
                 return false;
             }
 

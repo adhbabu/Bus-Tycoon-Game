@@ -141,7 +141,7 @@ Tools/vehicles/            Araç modelleri (SketchUp), galeri atlası ve harita 
 Tools/make_city_icons.py   Her şehrin ikonu ve "nesiyle ünlü" açıklaması (Resources/BusTycoon/UI/cities.png, city_icons.txt)
 Tools/make_sounds.py       Oyun sesleri: tıklama, para, korna, bildirim, uyarı, başarı, hata (Resources/BusTycoon/Audio)
 Tools/webtest/             Web eklentilerinin (jslib) Unity'siz tarayıcı testleri: dokunuş/klavye/paylaşım ve çok oyunculu bağlantı
-store/                     Mağaza metinleri, gizlilik politikası, görseller, YAYIN-REHBERI.md, BULUT-DERLEME.md
+store/                     Mağaza metinleri, gizlilik politikası, görseller, YAYIN-REHBERI.md, BULUT-DERLEME.md, STEAM.md
 ```
 
 **Arayüz:** Oynanabilir sürüm UI Toolkit ile kodla kurulan arayüzü kullanır (sıfır kurulum; stiller
