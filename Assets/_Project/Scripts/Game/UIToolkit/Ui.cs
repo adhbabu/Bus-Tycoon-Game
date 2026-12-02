@@ -9,8 +9,8 @@ namespace BusTycoon.Game
 
     /// <summary>
     /// Yeni arayüz için küçük kurucu yardımcılar: öğeyi sınıflarıyla oluşturup ebeveyne ekler. Yazı tipi kalınlığı
-    /// C#'tan verilir (Inter Medium / Bold / ExtraBold; Resources/BusTycoon/Fonts). Değer yazan yardımcılar yalnız
-    /// değişince yazar: yeniden çizim ve bellek ayırma olmasın.
+    /// C#'tan verilir (Inter Medium / Bold / ExtraBold; piksel görünümde Jersey 15 / Jersey 10 / Jersey 10;
+    /// Resources/BusTycoon/Fonts). Değer yazan yardımcılar yalnız değişince yazar: yeniden çizim ve bellek ayırma olmasın.
     /// </summary>
     public static class Ui
     {
@@ -18,11 +18,15 @@ namespace BusTycoon.Game
 
         static Font FontFor(UiWeight weight)
         {
+            bool pixel = ArtStyle.Pixel;
             switch (weight)
             {
-                case UiWeight.Bold: return bold != null ? bold : bold = Resources.Load<Font>(DefaultContent.HeavyFontResourcePath);
-                case UiWeight.Black: return black != null ? black : black = Resources.Load<Font>(DefaultContent.DisplayFontResourcePath);
-                default: return regular != null ? regular : regular = Resources.Load<Font>(DefaultContent.RegularFontResourcePath);
+                case UiWeight.Bold:
+                    return bold != null ? bold : bold = Resources.Load<Font>(pixel ? DefaultContent.PixelHeavyFontResourcePath : DefaultContent.HeavyFontResourcePath);
+                case UiWeight.Black:
+                    return black != null ? black : black = Resources.Load<Font>(pixel ? DefaultContent.PixelHeavyFontResourcePath : DefaultContent.DisplayFontResourcePath);
+                default:
+                    return regular != null ? regular : regular = Resources.Load<Font>(pixel ? DefaultContent.PixelRegularFontResourcePath : DefaultContent.RegularFontResourcePath);
             }
         }
 

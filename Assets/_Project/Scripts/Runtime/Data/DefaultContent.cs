@@ -65,6 +65,10 @@ namespace BusTycoon.Data
         public const string RegularFontResourcePath = "BusTycoon/Fonts/Inter-Medium";
         public const string HeavyFontResourcePath = "BusTycoon/Fonts/Inter-Bold";
         public const string DisplayFontResourcePath = "BusTycoon/Fonts/Inter-ExtraBold";
+        /// <summary>Piksel görünümün (Steam) yazı tipleri: Jersey 15 metin, Jersey 10 kalın yazı ve başlık (SIL OFL;
+        /// Tools/make_pixel_fonts.py, ₺ eklenmiş).</summary>
+        public const string PixelRegularFontResourcePath = "BusTycoon/Fonts/Jersey15-TR";
+        public const string PixelHeavyFontResourcePath = "BusTycoon/Fonts/Jersey10-TR";
         public const string IconsResourcePath = "BusTycoon/UI/icons";
         public const string MascotResourcePath = "BusTycoon/UI/mascot";
         /// <summary>Oyun logosu: amblem (taçlı otobüs rozeti) ve yazı ("OTOBÜS İMPARATORU"); Tools/logo kaynaklı.</summary>
