@@ -45,6 +45,9 @@ namespace BusTycoon.Game
             world.Init(session, content.Projection, LoadRoads());
 
             Camera camera = SetupCamera(world.SeaColor);
+            // Steam sürümü piksel-art: dünya düşük çözünürlükte çizilip keskin büyütülür (ArtStyle, PixelCamera)
+            ArtStyle.ApplyShaderGlobals();
+            if (ArtStyle.Pixel) PixelCamera.Attach(camera);
             Light sun = SetupLighting();
             GraphicsQuality.Init(sun); // gölgeler, harita efektleri, web çözünürlüğü (cihaza göre ya da menüden)
             new GameObject("DayNightCycle").AddComponent<DayNightCycle>().Init(session, sun, world);

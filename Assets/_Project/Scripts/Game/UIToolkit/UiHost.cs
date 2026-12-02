@@ -17,6 +17,8 @@ namespace BusTycoon.Game
     {
         public const string ThemeResourcePath = "BusTycoon/UI/Theme";
         public const string StylesResourcePath = "BusTycoon/UI/App";
+        /// <summary>Piksel görünümün (Steam) teması: App.uss'i "pixel" kök sınıfıyla ezer (Tools/make_pixel_uss.py üretir).</summary>
+        public const string PixelStylesResourcePath = "BusTycoon/UI/Pixel";
 
         UIDocument document;
         PanelSettings settings;
@@ -50,6 +52,16 @@ namespace BusTycoon.Game
             var styles = Resources.Load<StyleSheet>(StylesResourcePath);
             if (styles != null) host.Root.styleSheets.Add(styles);
             else Debug.LogWarning($"[Bus Tycoon] Arayüz stilleri bulunamadı: Resources/{StylesResourcePath}.uss");
+            if (ArtStyle.Pixel)
+            {
+                var pixel = Resources.Load<StyleSheet>(PixelStylesResourcePath);
+                if (pixel != null)
+                {
+                    host.Root.styleSheets.Add(pixel); // App.uss'ten sonra: aynı belirginlikte bu kazanır
+                    host.Root.AddToClassList("pixel");
+                }
+                else Debug.LogWarning($"[Bus Tycoon] Piksel arayüz teması bulunamadı: Resources/{PixelStylesResourcePath}.uss");
+            }
             return host;
         }
 

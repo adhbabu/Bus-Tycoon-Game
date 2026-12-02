@@ -1,6 +1,6 @@
 // Haritadaki düz işaretler (Game/MapSprites.cs): şehir rozetleri (daire) ve otobüsler (kapsül). Hepsi tek örgüde,
 // tek çizim çağrısında. Şekil ve kenar çizgisi parça gölgelendiricisinde mesafe alanıyla (SDF) çizilir: her boyda
-// keskin ve yumuşak kenarlı.
+// keskin ve yumuşak kenarlı (piksel görünümde, _BT_Pixel = 1, kenarlar yumuşatılmaz).
 //  POSITION  şeklin merkezi (daire) ya da köşesi (kapsül, CPU'da yere yatık yerleştirilir)
 //  TEXCOORD0 yerel koordinat (-1..1)
 //  TEXCOORD1 x: yarıçap (daire, kameraya dönük büyütme; kapsülde 0), y: şekil (0 daire, 1 kapsül),
@@ -29,6 +29,7 @@ Shader "BusTycoon/MapSprite"
             #include "UnityCG.cginc"
 
             fixed4 _Tint;
+            float _BT_Pixel; // 1: piksel görünüm (ArtStyle) — kenarlar yumuşatılmaz, keskin piksel
 
             struct appdata
             {
@@ -81,7 +82,7 @@ Shader "BusTycoon/MapSprite"
                     float px = max(abs(i.local.x) * aspect - (aspect - 1.0), 0.0);
                     d = length(float2(px, i.local.y));
                 }
-                float aa = max(fwidth(d), 1e-4) * 1.2;
+                float aa = _BT_Pixel > 0.5 ? 1e-3 : max(fwidth(d), 1e-4) * 1.2;
                 float shape = 1.0 - smoothstep(1.0 - aa, 1.0, d);
                 float ring = smoothstep(i.shape.w - aa, i.shape.w, d);
                 fixed4 c = lerp(i.color, i.outline, ring);

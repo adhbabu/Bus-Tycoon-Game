@@ -31,12 +31,16 @@ namespace BusTycoon.Game
         static readonly Color MajorStopFill = new Color(0.961f, 0.769f, 0.318f);  // altın: ilçe merkezleri
         static readonly Color LandmarkFill = new Color(0.62f, 0.67f, 0.69f);      // mat gri (maket rengi)
         static readonly Color LandmarkRing = new Color(0.16f, 0.2f, 0.22f);
+        // Piksel görünüm (Steam): krem duraklar, koyu kahve kenar; hatların altında aynı kahve kontur
+        static readonly Color PixelStopFill = new Color(1f, 0.973f, 0.91f);        // #FFF8E8
+        static readonly Color PixelMajorStopFill = new Color(0.957f, 0.714f, 0.243f); // #F4B63E
+        static readonly Color PixelInk = new Color(0.227f, 0.165f, 0.118f);         // #3A2A1E
 
         MapCamera mapCamera;
-        StreamingImage imageLoad;
+        StreamingImage imageLoad, duskLoad;
         UnityWebRequest dataRequest;
         string loadingCityId;
-        Texture2D texture;
+        Texture2D texture, duskTexture;
         Material material;
         GameObject plane;
         Mesh planeMesh;
@@ -185,7 +189,16 @@ namespace BusTycoon.Game
             City = city;
             Failed = false;
             loadingCityId = city.Id;
-            imageLoad = new StreamingImage(UrbanCatalog.FilePath(city.Id, "map.jpg"), "CityMap " + city.Id, 8);
+            if (ArtStyle.Pixel)
+            {
+                // Piksel harita: gündüz ve akşam dokusu (Tools/build_pixel_city.py); oyun saatine göre karışır
+                imageLoad = new StreamingImage(UrbanCatalog.PixelFilePath(city.Id, "day.png"), "PixelMap " + city.Id, 0);
+                duskLoad = new StreamingImage(UrbanCatalog.PixelFilePath(city.Id, "dusk.png"), "PixelMapDusk " + city.Id, 0);
+            }
+            else
+            {
+                imageLoad = new StreamingImage(UrbanCatalog.FilePath(city.Id, "map.jpg"), "CityMap " + city.Id, 8);
+            }
             dataRequest = UnityWebRequest.Get(StreamingImage.Root + "/" + UrbanCatalog.FilePath(city.Id, "city.bytes"));
             dataRequest.SendWebRequest();
         }
@@ -194,6 +207,8 @@ namespace BusTycoon.Game
         {
             imageLoad?.Cancel();
             imageLoad = null;
+            duskLoad?.Cancel();
+            duskLoad = null;
             dataRequest?.Dispose();
             dataRequest = null;
             loadingCityId = null;
@@ -209,11 +224,13 @@ namespace BusTycoon.Game
             maquetteRenderer = null;
             MaquetteFade = 0f;
             if (material != null) Destroy(material);
-            if (texture != null) Destroy(texture);
+            WebImage.Release(texture); // tarayıcıda çözüldüyse WebGL dokusu da silinir
+            WebImage.Release(duskTexture);
             plane = null;
             planeMesh = null;
             material = null;
             texture = null;
+            duskTexture = null;
             foreach (MapSprites sprites in new[] { stopSprites, landmarkSprites, lineSprites, vehicleSprites })
             {
                 sprites?.Clear();
@@ -270,8 +287,9 @@ namespace BusTycoon.Game
         void PollLoad()
         {
             bool imageDone = imageLoad == null || imageLoad.Poll();
+            bool duskDone = duskLoad == null || duskLoad.Poll();
             bool dataDone = dataRequest == null || dataRequest.isDone;
-            if (!imageDone || !dataDone) return;
+            if (!imageDone || !duskDone || !dataDone) return;
 
             UrbanMap map = null;
             if (dataRequest != null && dataRequest.result == UnityWebRequest.Result.Success)
@@ -286,16 +304,20 @@ namespace BusTycoon.Game
                 }
             }
             texture = imageLoad != null ? imageLoad.Texture : null;
+            duskTexture = duskLoad != null ? duskLoad.Texture : null; // yoksa gündüz haritası akşam da kullanılır
             dataRequest?.Dispose();
             dataRequest = null;
             imageLoad = null;
+            duskLoad = null;
             loadingCityId = null;
 
             if (map == null || texture == null)
             {
                 Failed = true;
-                if (texture != null) Destroy(texture);
+                WebImage.Release(texture);
+                WebImage.Release(duskTexture);
                 texture = null;
+                duskTexture = null;
                 Debug.LogWarning($"[Bus Tycoon] Şehir haritası yüklenemedi: {City.Id}");
                 return;
             }
@@ -340,11 +362,24 @@ namespace BusTycoon.Game
             planeMesh.RecalculateNormals();
             planeMesh.RecalculateBounds();
 
-            Shader shader = Resources.Load<Shader>(DefaultContent.CityMapShaderResourcePath);
-            if (shader == null) shader = Shader.Find("BusTycoon/CityMap");
+            bool pixel = ArtStyle.Pixel;
+            Shader shader = Resources.Load<Shader>(pixel ? DefaultContent.PixelMapShaderResourcePath : DefaultContent.CityMapShaderResourcePath);
+            if (shader == null) shader = Shader.Find(pixel ? "BusTycoon/PixelMap" : "BusTycoon/CityMap");
             material = shader != null && shader.isSupported ? new Material(shader) : MaterialFactory.CreateUnlitTexture(texture);
             material.name = "CityMap";
             material.mainTexture = texture;
+            if (pixel)
+            {
+                // Piksel harita keskin kalsın (mipmap'ler uzaklaşınca kırpışmayı önler)
+                texture.filterMode = FilterMode.Point;
+                texture.anisoLevel = 0;
+                if (duskTexture != null)
+                {
+                    duskTexture.filterMode = FilterMode.Point;
+                    duskTexture.anisoLevel = 0;
+                }
+                if (material.HasProperty("_DuskTex")) material.SetTexture("_DuskTex", duskTexture != null ? duskTexture : texture);
+            }
 
             plane = new GameObject("CityMap");
             plane.transform.SetParent(transform, false);
@@ -362,23 +397,30 @@ namespace BusTycoon.Game
             spriteDistance = distance;
             linesDirty = false;
             float unit = distance * 0.0105f; // ~7 piksellik daire (masaüstü)
+            bool pixel = ArtStyle.Pixel;
             stopSprites.Clear();
             foreach (UrbanStop stop in Map.Stops)
             {
                 bool major = stop.Weight >= 0.75f;
                 bool picked = stop == previewOrigin || stop == previewDestination;
                 float radius = unit * (picked ? 1.6f : Mathf.Lerp(0.75f, 1.15f, stop.Weight));
-                Color fill = picked ? PreviewColor : major ? MajorStopFill : StopFill;
-                stopSprites.AddCircle(ToWorld(stop.Position) + Vector3.up * 0.02f, radius, fill, StopRing, picked ? 0.7f : 0.62f);
+                Color fill = picked ? PreviewColor : major ? (pixel ? PixelMajorStopFill : MajorStopFill) : pixel ? PixelStopFill : StopFill;
+                stopSprites.AddCircle(ToWorld(stop.Position) + Vector3.up * 0.02f, radius, fill, pixel ? PixelInk : StopRing, picked ? 0.7f : 0.62f);
             }
             stopSprites.Apply(unit * 2f);
 
-            // Hatlar: güzergâh boyunca uç uca kapsüller (yuvarlak uçlar köşeleri kapatır); önizleme en üstte
+            // Hatlar: güzergâh boyunca uç uca kapsüller (yuvarlak uçlar köşeleri kapatır); önizleme en üstte.
+            // Piksel görünümde hat biraz kalın ve altında koyu kahve kontur (piksel haritada seçilsin).
             lineSprites.Clear();
-            float width = unit * 0.55f; // ince çizgi: sokaklar ve duraklar seçilsin
-            foreach (Line line in lines.Values) AddLine(line, width);
-            if (preview != null) AddLine(preview, width * 1.15f);
-            lineSprites.Apply(width * 2f);
+            float width = unit * (pixel ? 0.8f : 0.55f); // ince çizgi: sokaklar ve duraklar seçilsin
+            if (pixel)
+            {
+                foreach (Line line in lines.Values) AddLine(line, width * 1.9f, PixelInk);
+                if (preview != null) AddLine(preview, width * 1.15f * 1.9f, PixelInk);
+            }
+            foreach (Line line in lines.Values) AddLine(line, width, line.Color);
+            if (preview != null) AddLine(preview, width * 1.15f, preview.Color);
+            lineSprites.Apply(width * 4f);
 
             landmarkSprites.Clear();
             foreach (UrbanLandmark landmark in Map.Landmarks)
@@ -386,7 +428,7 @@ namespace BusTycoon.Game
             landmarkSprites.Apply(unit * 2f);
         }
 
-        void AddLine(Line line, float width)
+        void AddLine(Line line, float width, Color color)
         {
             var points = line.Points;
             if (points.Count < 2) return;
@@ -398,7 +440,7 @@ namespace BusTycoon.Game
                 float length = Vector3.Distance(from, to);
                 if (length < minStep && i < points.Count - 1) continue;
                 if (length < 1e-4f) continue;
-                lineSprites.AddCapsule((from + to) * 0.5f + Vector3.up * 0.015f, to - from, length + width, width, line.Color, line.Color, 1f);
+                lineSprites.AddCapsule((from + to) * 0.5f + Vector3.up * 0.015f, to - from, length + width, width, color, color, 1f);
                 from = to;
             }
         }
@@ -495,7 +537,7 @@ namespace BusTycoon.Game
             vehicleNormals.Clear();
             vehicleColors.Clear();
             int count = 0;
-            float length = unit * 2.6f; // uzakta da seçilir; en yakında gerçek boyuna (~7 m) iner
+            float length = unit * (ArtStyle.Pixel ? 3.2f : 2.6f); // uzakta da seçilir; en yakında gerçek boyuna (~7 m) iner
             foreach (Line line in lines.Values)
                 for (int i = 0; i < line.Vehicles; i++)
                 {
