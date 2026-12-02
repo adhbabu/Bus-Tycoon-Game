@@ -347,7 +347,17 @@ namespace BusTycoon.EditorTools
                 options = BuildOptions.None
             };
 
-            BuildReport report = BuildPipeline.BuildPlayer(options);
+            // Piksel haritalar (Steam görünümü, ~9 MB) telefon paketine girmez: derleme süresince proje dışında beklerler
+            string hidden = target == BuildTarget.Android || target == BuildTarget.iOS ? HidePixelMaps() : null;
+            BuildReport report;
+            try
+            {
+                report = BuildPipeline.BuildPlayer(options);
+            }
+            finally
+            {
+                if (hidden != null) RestorePixelMaps(hidden);
+            }
             if (report.summary.result == BuildResult.Succeeded)
             {
                 Debug.Log($"[Mağaza] Derleme hazır: {output} ({report.summary.totalSize / (1024 * 1024)} MB)");
@@ -355,6 +365,28 @@ namespace BusTycoon.EditorTools
             }
             Debug.LogError($"[Mağaza] {target} derlemesi tamamlanamadı: {report.summary.result} ({report.summary.totalErrors} hata)");
             return false;
+        }
+
+        static readonly string PixelMapsFolder = "Assets/StreamingAssets/" + BusTycoon.Urban.UrbanCatalog.PixelRoot;
+
+        /// <summary>Piksel haritaları geçici klasöre (Temp) taşır; taşındıysa geçici yolu döndürür.</summary>
+        static string HidePixelMaps()
+        {
+            if (!Directory.Exists(PixelMapsFolder)) return null;
+            string temp = Path.Combine("Temp", "PixelCities-hidden");
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            Directory.Move(PixelMapsFolder, temp);
+            if (File.Exists(PixelMapsFolder + ".meta")) File.Move(PixelMapsFolder + ".meta", temp + ".meta");
+            AssetDatabase.Refresh();
+            Debug.Log("[Mağaza] Piksel haritalar telefon paketine alınmadı.");
+            return temp;
+        }
+
+        static void RestorePixelMaps(string temp)
+        {
+            Directory.Move(temp, PixelMapsFolder);
+            if (File.Exists(temp + ".meta")) File.Move(temp + ".meta", PixelMapsFolder + ".meta");
+            AssetDatabase.Refresh();
         }
 
         /// <summary>

@@ -87,6 +87,10 @@ namespace BusTycoon.Data
         /// <summary>Haritadaki düz işaretler: şehir rozetleri ve otobüs kapsülleri (Game/MapSprites.cs).</summary>
         public const string MapSpriteShaderResourcePath = "BusTycoon/Shaders/MapSprite";
         public const string CityMapShaderResourcePath = "BusTycoon/Shaders/CityMap";
+        /// <summary>Piksel görünümün şehir haritası: gündüz ve akşam dokusu oyun saatine göre karışır (Steam sürümü).</summary>
+        public const string PixelMapShaderResourcePath = "BusTycoon/Shaders/PixelMap";
+        /// <summary>Düşük çözünürlüklü dünya görüntüsünü ekrana keskin (nokta örnekli) büyütür (Game/PixelCamera.cs).</summary>
+        public const string PixelBlitShaderResourcePath = "BusTycoon/Shaders/PixelBlit";
         public const string MaquetteShaderResourcePath = "BusTycoon/Shaders/Maquette";
 
         public readonly struct ModelSpec
