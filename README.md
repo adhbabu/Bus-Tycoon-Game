@@ -154,7 +154,8 @@ paketleri yoksa bu assembly derlenmez, oyunu etkilemez.
 
 **Görünüm:** Steam (bilgisayar) sürümü piksel-art "cozy" görünümdedir: şehir haritaları piksel çizimdir
 (`Tools/build_pixel_city.py`; gündüz ve akşam paleti oyun saatine göre karışır), dünya ~360 satırlık dokuya çizilip
-keskin büyütülür (`Game/PixelCamera.cs`). Arayüz mor panelli piksel temaya (`Resources/BusTycoon/UI/Pixel.uss`) ve
+keskin büyütülür (`Game/PixelCamera.cs`). Türkiye/Avrupa haritası da aynı paletle piksel suya (köpük, sığ, derin), kıyı
+kumuna ve akşam geçişine döner (`MapSurface.shader`). Arayüz mor panelli piksel temaya (`Resources/BusTycoon/UI/Pixel.uss`) ve
 Jersey piksel yazı tiplerine geçer. Telefon ve web sürümü klasik koyu temadadır. Web'de `?stil=piksel`
 (masaüstünde `-stil piksel`/`-stil klasik`) görünümü zorlar (`Game/ArtStyle.cs`).
 

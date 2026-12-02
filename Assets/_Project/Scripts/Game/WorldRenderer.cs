@@ -185,7 +185,9 @@ namespace BusTycoon.Game
         static readonly int DarkMapId = Shader.PropertyToID("_BT_DarkMap");
         /// <summary>Koyu harita açık mı (yeni arayüz açar). Deniz, yollar ve gece örtüsü buna göre.</summary>
         public static bool DarkMap { get; private set; }
-        static Color FlatSea => DarkMap ? DarkSea : LightSea;
+        /// <summary>Piksel görünümde açık deniz (MapSurface PixelStyle: gündüz #5EA6C4, akşam #29426C).</summary>
+        static readonly Color PixelDaySea = new Color32(0x5E, 0xA6, 0xC4, 0xFF), PixelDuskSea = new Color32(0x29, 0x42, 0x6C, 0xFF);
+        static Color FlatSea => ArtStyle.Pixel ? PixelDaySea : DarkMap ? DarkSea : LightSea;
         Color backgroundColor = LightSea;
 
         /// <summary>Koyu haritayı aç/kapat (gölgelendiriciye genel değişkenle; yazı renkleri UIStyles'ta).</summary>
@@ -459,15 +461,26 @@ namespace BusTycoon.Game
         public void SetDaylight(float night, float dusk)
         {
             if (nightOverlay == null) return;
+            Shader.SetGlobalFloat(DaylightId, 1f - night);
+            roadNightTint = Color.Lerp(Color.white, new Color(0.7f, 0.74f, 0.9f), night * 0.8f); // LateUpdate uygular
+            StationMaterials.SetNight(night);
+            if (ArtStyle.Pixel)
+            {
+                // Piksel görünüm: harita yüzeyi akşam paletine kendisi geçer (MapSurface); örtü yok. Haritanın ötesi
+                // (kameranın arka planı) gölgelendiricideki açık deniz rengiyle aynı eğride.
+                nightOverlay.enabled = false;
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.1f, 0.75f, night));
+                Color sea = Color.Lerp(PixelDaySea, PixelDuskSea, t) * Mathf.Lerp(1f, 0.85f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.75f, 1f, night)));
+                sea.a = 1f;
+                backgroundColor = sea;
+                return;
+            }
             Color tint = Color.Lerp(DuskTint, NightTint, Mathf.Clamp01(night * 1.6f));
             tint.a = Mathf.Max(night * 0.55f, dusk * 0.12f) * (DarkMap ? 0.45f : 1f); // koyu harita zaten koyu
             nightMaterial.color = tint;
             nightOverlay.enabled = tint.a > 0.005f;
             // Haritanın ötesi (kameranın arka planı) örtüyle aynı oranda kararır: gece sınır görünmez.
             backgroundColor = Color.Lerp(FlatSea, new Color(tint.r, tint.g, tint.b), tint.a);
-            Shader.SetGlobalFloat(DaylightId, 1f - night);
-            roadNightTint = Color.Lerp(Color.white, new Color(0.7f, 0.74f, 0.9f), night * 0.8f); // LateUpdate uygular
-            StationMaterials.SetNight(night);
         }
 
         /// <summary>Tüm yollar tek bir şerit ağında (tek çizim çağrısı); kalınlık yakınlaştırmayla güncellenir.</summary>
