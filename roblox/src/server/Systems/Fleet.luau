@@ -1,0 +1,189 @@
+--!strict
+-- Filo istekleri: araç al / sat, hatta ata / garaja çek, garajı büyüt. Her istek: hız sınırı → tür → aralık →
+-- yetki (profil, garaj, geçiş) → akla yatkınlık (park yeri, para). Fiyatlar yalnız Config'ten okunur.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CityLayout = require(ReplicatedStorage.Shared.CityLayout)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Strings = require(ReplicatedStorage.Shared.Strings)
+local Types = require(ReplicatedStorage.Shared.Types)
+local Economy = require(ReplicatedStorage.Shared.Util.Economy)
+local Format = require(ReplicatedStorage.Shared.Util.Format)
+local Guard = require(script.Parent.Parent.Lib.Guard)
+local BusSim = require(script.Parent.BusSim)
+local GamePasses = require(script.Parent.GamePasses)
+local Garages = require(script.Parent.Garages)
+local PlayerData = require(script.Parent.PlayerData)
+local State = require(script.Parent.State)
+
+local RULES: Economy.Rules = Config :: any
+
+local Fleet = {}
+
+local function findBus(profile: Types.Profile, busId: string): (Types.SavedBus?, number)
+	for index, bus in profile.buses do
+		if bus.id == busId then
+			return bus, index
+		end
+	end
+	return nil, 0
+end
+
+local function findLine(profile: Types.Profile, lineId: string): Types.SavedLine?
+	for _, line in profile.lines do
+		if line.id == lineId then
+			return line
+		end
+	end
+	return nil
+end
+
+local function modelName(modelId: string): string
+	local model = Config.busModel(modelId)
+	return if model then model.name else modelId
+end
+
+local function stopName(stopId: string): string
+	local stop = CityLayout.stopById(stopId)
+	return if stop then stop.name else stopId
+end
+
+--- Hattın görünen adı: "Kadıköy – Taksim".
+function Fleet.lineName(line: Types.SavedLine): string
+	return `{stopName(line.a)} – {stopName(line.b)}`
+end
+
+--- Oyuncunun park yeri sayısı (geçiş dahil).
+function Fleet.slots(player: Player, profile: Types.Profile): number
+	return Economy.slots(RULES, profile.garageLevel, GamePasses.has(player, "bigGarage"))
+end
+
+--- Aracı hatta ata (lineId nil: garaja çek); profil ve simülasyon birlikte güncellenir.
+function Fleet.assign(player: Player, bus: Types.SavedBus, line: Types.SavedLine?)
+	bus.line = if line then line.id else nil
+	BusSim.setLine(player, bus.id, bus.line)
+	if line then
+		State.notify(player, Strings.fill(Strings.BusAssigned, { name = modelName(bus.model), line = Fleet.lineName(line) }), "success")
+	else
+		State.notify(player, Strings.fill(Strings.BusUnassigned, { name = modelName(bus.model) }), "info")
+	end
+	State.markDirty(player)
+end
+
+local function onBuyBus(player: Player, rawModel: unknown)
+	local modelId = Guard.id(rawModel)
+	if not modelId then
+		return
+	end
+	local model = Config.busModel(modelId)
+	local profile = PlayerData.get(player)
+	if not model or not profile or not Garages.indexOf(player) then
+		return
+	end
+	local passKey = model.pass
+	if passKey and not GamePasses.has(player, passKey) then
+		local pass = Config.gamePass(passKey)
+		State.notify(player, Strings.fill(Strings.NeedPass, { pass = if pass then pass.name else passKey }), "error")
+		return
+	end
+	if #profile.buses >= Fleet.slots(player, profile) then
+		State.notify(player, Strings.GarageFull, "error")
+		return
+	end
+	if not PlayerData.spend(player, model.price) then
+		State.notify(player, Strings.fill(Strings.NotEnoughMoney, { cost = Format.money(model.price) }), "error")
+		return
+	end
+	local id = PlayerData.newId(player, "b")
+	if not id then
+		return
+	end
+	local saved: Types.SavedBus = { id = id, model = model.id, line = nil }
+	table.insert(profile.buses, saved)
+	BusSim.addBus(player, saved)
+	State.notify(player, Strings.fill(Strings.BusBought, { name = model.name }), "success")
+	State.markDirty(player)
+end
+
+local function onSellBus(player: Player, rawBus: unknown)
+	local busId = Guard.id(rawBus)
+	local profile = PlayerData.get(player)
+	if not busId or not profile then
+		return
+	end
+	local bus, index = findBus(profile, busId)
+	if not bus then
+		return
+	end
+	local model = Config.busModel(bus.model)
+	local value = Economy.sellValue(RULES, if model then model.price else 0)
+	table.remove(profile.buses, index)
+	BusSim.removeBus(player, bus.id)
+	if value > 0 then
+		PlayerData.addMoney(player, value)
+	end
+	State.notify(
+		player,
+		Strings.fill(Strings.BusSold, { name = modelName(bus.model), amount = Format.money(value) }),
+		"success"
+	)
+	State.markDirty(player)
+end
+
+local function onAssignBus(player: Player, rawBus: unknown, rawLine: unknown)
+	local busId = Guard.id(rawBus)
+	local profile = PlayerData.get(player)
+	if not busId or not profile or typeof(rawLine) ~= "string" then
+		return
+	end
+	local lineText = rawLine :: string
+	if #lineText > Guard.MAX_ID_LENGTH then
+		return
+	end
+	local bus = findBus(profile, busId)
+	if not bus then
+		return
+	end
+	if lineText == "" then
+		if bus.line ~= nil then
+			Fleet.assign(player, bus, nil)
+		end
+		return
+	end
+	local lineId = Guard.id(lineText)
+	local line = if lineId then findLine(profile, lineId) else nil
+	if not line or bus.line == line.id then
+		return
+	end
+	Fleet.assign(player, bus, line)
+end
+
+local function onUpgradeGarage(player: Player)
+	local profile = PlayerData.get(player)
+	if not profile then
+		return
+	end
+	local cost = Economy.upgradeCost(RULES, profile.garageLevel)
+	if not cost then
+		State.notify(player, Strings.GarageMaxed, "info")
+		return
+	end
+	if not PlayerData.spend(player, cost) then
+		State.notify(player, Strings.fill(Strings.NotEnoughMoney, { cost = Format.money(cost) }), "error")
+		return
+	end
+	profile.garageLevel = math.min(profile.garageLevel + 1, #Config.GARAGE_LEVELS)
+	local slots = Fleet.slots(player, profile)
+	State.notify(player, Strings.fill(Strings.GarageUpgraded, { level = profile.garageLevel, slots = slots }), "success")
+	State.markDirty(player)
+end
+
+function Fleet.init()
+	Guard.listen("BuyBus", 2, 4, onBuyBus)
+	Guard.listen("SellBus", 3, 5, onSellBus)
+	Guard.listen("AssignBus", 4, 8, onAssignBus)
+	Guard.listen("UpgradeGarage", 1, 3, onUpgradeGarage)
+end
+
+return Fleet
