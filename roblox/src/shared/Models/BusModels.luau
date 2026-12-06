@@ -369,7 +369,7 @@ function BusModels.build(modelId: string): Model
 		definition = Config.busModel(FALLBACK)
 	end
 	assert(definition, "BusModels: yedek model (sehir) Config'de yok")
-	local builder = BUILDERS[definition.id] or buildCityBus
+	local builder: (Model, number, Color3) -> () = BUILDERS[definition.id] or buildCityBus
 
 	local model = Instance.new("Model")
 	model.Name = definition.id
