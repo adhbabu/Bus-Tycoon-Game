@@ -1,0 +1,11 @@
+# Roblox derleme çıktıları
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+build/
+
+# Araçlar
+sourcemap.json
+globalTypes*.d.luau
+roblox.yml

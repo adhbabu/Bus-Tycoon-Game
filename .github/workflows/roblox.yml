@@ -1,0 +1,128 @@
+# Roblox sürümü (roblox/) — biçim, lint, tür denetimi, saf testler ve yer dosyası (.rbxl) derlemesi.
+# Pull request ve main'e gönderimde roblox/ değişince çalışır. "Run workflow" ile elle de çalışır; "Roblox'a yayınla"
+# işaretliyse ve Open Cloud anahtarı ekliyse oyunu Roblox'ta yayınlar (bkz. roblox/README.md).
+name: Roblox
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "roblox/**"
+      - ".github/workflows/roblox.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "roblox/**"
+      - ".github/workflows/roblox.yml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Roblox'a yayınla (ROBLOX_API_KEY sırrı, ROBLOX_UNIVERSE_ID ve ROBLOX_PLACE_ID değişkenleri gerekir)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roblox-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LUAU_VERSION: "0.749"
+
+jobs:
+  check:
+    name: Roblox ▸ denetim ve derleme
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: roblox
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Araçları kur (Rokit)
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          path: roblox
+
+      - name: Luau'yu kur (saf testler için)
+        run: |
+          curl -sSfL -o /tmp/luau.zip "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
+          mkdir -p /tmp/luau && unzip -q /tmp/luau.zip -d /tmp/luau && chmod +x /tmp/luau/*
+          echo "/tmp/luau" >> "$GITHUB_PATH"
+
+      # Biçim farkı varsa düzeltilmiş hâli "stylua-patch" dosyası olarak yüklenir (git apply ile uygulanır).
+      # Sonraki denetimler biçim hatasında da çalışır: tek çalıştırmada bütün sorunlar görünsün.
+      - name: Biçim (StyLua)
+        id: format
+        run: |
+          stylua src tests
+          git diff --output=../stylua.patch -- .
+          if [ -s ../stylua.patch ]; then echo "::error::Biçim farkı var: stylua-patch dosyasını uygulayın"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.format.outcome == 'failure'
+        with:
+          name: stylua-patch
+          path: stylua.patch
+          retention-days: 7
+
+      - name: Lint (Selene)
+        if: success() || failure()
+        run: selene src
+
+      - name: Saf testler (Luau)
+        if: success() || failure()
+        run: luau tests/run.luau
+
+      - name: Yer dosyasını derle (Rojo)
+        if: success() || failure()
+        run: |
+          mkdir -p build
+          rojo build default.project.json --output build/OtobusImparatoru.rbxl
+          ls -la build
+
+      - name: Tür denetimi (luau-lsp, katı)
+        if: success() || failure()
+        run: |
+          curl -sSfL -o globalTypes.d.luau "https://luau-lsp.pages.dev/type-definitions/globalTypes.None.d.luau"
+          rojo sourcemap default.project.json --output sourcemap.json
+          luau-lsp analyze --definitions:@roblox=globalTypes.d.luau --sourcemap=sourcemap.json --base-luaurc=.luaurc src
+
+      - uses: actions/upload-artifact@v4
+        if: (success() || failure()) && hashFiles('roblox/build/OtobusImparatoru.rbxl') != ''
+        with:
+          name: roblox-place
+          path: roblox/build/OtobusImparatoru.rbxl
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    name: Roblox'a yayınla (Open Cloud)
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: roblox-place
+
+      - name: Yayınla
+        env:
+          API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID }}
+          PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+        run: |
+          if [ -z "$API_KEY" ] || [ -z "$UNIVERSE_ID" ] || [ -z "$PLACE_ID" ]; then
+            echo "::error::ROBLOX_API_KEY sırrı ya da ROBLOX_UNIVERSE_ID / ROBLOX_PLACE_ID değişkeni eksik (roblox/README.md)"
+            exit 1
+          fi
+          status=$(curl -sS -o response.json -w "%{http_code}" -X POST \
+            "https://apis.roblox.com/universes/v1/${UNIVERSE_ID}/places/${PLACE_ID}/versions?versionType=Published" \
+            -H "x-api-key: ${API_KEY}" -H "Content-Type: application/octet-stream" \
+            --data-binary @OtobusImparatoru.rbxl)
+          cat response.json; echo
+          if [ "$status" != "200" ]; then echo "::error::Yayın başarısız (HTTP $status)"; exit 1; fi
+          version=$(python3 -c "import json; print(json.load(open('response.json')).get('versionNumber', '?'))")
+          echo "### Roblox'ta yayında: sürüm $version" >> "$GITHUB_STEP_SUMMARY"
