@@ -64,23 +64,23 @@ local function plaza(folder: Folder)
 	Parts.ball(model, base + Vector3.new(0, 8.3, 0), 1.2, Palette.gold, "decor")
 
 	-- doğuş diski (yarı saydam altın, çıkartmasız)
-	local spawn = Instance.new("SpawnLocation")
-	spawn.Name = "PlazaSpawn"
-	spawn.Shape = Enum.PartType.Cylinder
-	spawn.Anchored = true
-	spawn.Neutral = true
-	spawn.Duration = 0
-	spawn.Material = Enum.Material.SmoothPlastic
-	spawn.Color = Palette.gold
-	spawn.Transparency = 0.35
-	spawn.Size = Vector3.new(0.3, 8, 8)
-	spawn.CFrame = CFrame.new(cx + SPAWN_OFFSET, LOT_Y - 0.03, cz) * Parts.UPRIGHT
-	for _, child in spawn:GetChildren() do
+	local spawnPad = Instance.new("SpawnLocation")
+	spawnPad.Name = "PlazaSpawn"
+	spawnPad.Shape = Enum.PartType.Cylinder
+	spawnPad.Anchored = true
+	spawnPad.Neutral = true
+	spawnPad.Duration = 0
+	spawnPad.Material = Enum.Material.SmoothPlastic
+	spawnPad.Color = Palette.gold
+	spawnPad.Transparency = 0.35
+	spawnPad.Size = Vector3.new(0.3, 8, 8)
+	spawnPad.CFrame = CFrame.new(cx + SPAWN_OFFSET, LOT_Y - 0.03, cz) * Parts.UPRIGHT
+	for _, child in spawnPad:GetChildren() do
 		if child:IsA("Decal") then
 			child:Destroy()
 		end
 	end
-	spawn.Parent = model
+	spawnPad.Parent = model
 
 	-- çeşmeye bakan banklar
 	for k = 0, 7 do
