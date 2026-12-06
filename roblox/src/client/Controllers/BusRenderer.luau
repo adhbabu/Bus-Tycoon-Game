@@ -270,7 +270,12 @@ local function onRender(dt: number)
 				sampleDrive(entry, now)
 			end
 			-- duran araç yerine konmuş ve yönü oturmuşsa dokunma
-			if entry.drive or entry.stale or math.abs(wrapAngle(entry.targetYaw - entry.yaw)) > 1e-3 or not entry.placed then
+			if
+				entry.drive
+				or entry.stale
+				or math.abs(wrapAngle(entry.targetYaw - entry.yaw)) > 1e-3
+				or not entry.placed
+			then
 				place(entry, dt, near)
 			end
 		end

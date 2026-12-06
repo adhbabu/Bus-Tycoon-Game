@@ -204,7 +204,8 @@ do
 		for _, to in CityLayout.STOPS do
 			if to.id ~= from.id then
 				local s2, e2 = net.stops[to.id], net.stopEnds[to.id]
-				local ok = e1.b == e2.a or RoadGraph.shortestPath(graph, e1.b, e2.a, { [s1] = true, [s2] = true }) ~= nil
+				local ok = e1.b == e2.a
+					or RoadGraph.shortestPath(graph, e1.b, e2.a, { [s1] = true, [s2] = true }) ~= nil
 				check(`directed {from.id} → {to.id}`, ok)
 			end
 		end
