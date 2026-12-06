@@ -91,6 +91,7 @@ local function build(content: Frame)
 
 	local note = Components.label(Text.Qa.note, Theme.Fonts.body, 14, Theme.Colors.textSoft)
 	note.TextWrapped = true
+	note.TextTruncate = Enum.TextTruncate.None
 	note.LayoutOrder = nextOrder()
 	note.Parent = scroll
 

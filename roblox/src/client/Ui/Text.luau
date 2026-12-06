@@ -134,6 +134,11 @@ Text.Passes = table.freeze({
 	price = "{price} Robux",
 })
 
+Text.Stops = table.freeze({
+	waiting = "{n} yolcu bekliyor",
+	empty = "Yolcu bekleniyor",
+})
+
 Text.Qa = table.freeze({
 	title = "QA (yalnız Studio)",
 	money = "+{n}",

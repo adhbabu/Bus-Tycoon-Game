@@ -186,10 +186,14 @@ local function onLeg(raw: any)
 		return
 	end
 	local modelId = if typeof(leg.model) == "string" then leg.model else ""
-	local entry: Entry? = entries[leg.key]
-	if entry and entry.modelId ~= modelId then
-		destroyEntry(entry) -- model değişti: yeniden kur
-		entry = nil
+	local existing: Entry? = entries[leg.key]
+	local entry: Entry? = nil
+	if existing then
+		if existing.modelId == modelId then
+			entry = existing
+		else
+			destroyEntry(existing) -- model değişti: yeniden kur
+		end
 	end
 	if not entry then
 		local model = ModelKit.bus(modelId)

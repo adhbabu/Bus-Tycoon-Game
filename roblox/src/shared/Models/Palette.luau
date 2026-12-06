@@ -89,6 +89,7 @@ local Palette = {
 	headlight = hex("#FFF4D6"),
 	taillight = hex("#E0453A"),
 	display = hex("#FFB347"),
+	battery = hex("#E6EEEC"),
 }
 
 return table.freeze(Palette)
