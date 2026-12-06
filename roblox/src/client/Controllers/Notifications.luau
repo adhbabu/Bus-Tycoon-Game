@@ -37,6 +37,7 @@ local STYLES: { [string]: Style } = {
 
 local gui: ScreenGui? = nil
 local container: Frame? = nil
+local notifyConnection: RBXScriptConnection? = nil
 local toasts: { Toast } = {}
 local order = 0
 
@@ -152,17 +153,25 @@ function Notifications.init()
 end
 
 function Notifications.start()
-	Net.event("Notify").OnClientEvent:Connect(function(message: any, kind: any)
+	notifyConnection = Net.event("Notify").OnClientEvent:Connect(function(message: any, kind: any)
 		if typeof(message) ~= "string" then
 			return
 		end
-		local safeKind: Types.NotifyKind = if kind == "success" then "success" elseif kind == "error" then "error" else "info"
+		local safeKind: Types.NotifyKind = "info"
+		if kind == "success" or kind == "error" then
+			safeKind = kind
+		end
 		Notifications.show(message, safeKind)
 	end)
 end
 
 --- Arayüzü kaldırır (test/yeniden kurulum için).
 function Notifications.destroy()
+	local connection = notifyConnection
+	if connection then
+		connection:Disconnect()
+	end
+	notifyConnection = nil
 	local screen = gui
 	if screen then
 		screen:Destroy()

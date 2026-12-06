@@ -87,9 +87,11 @@ local function slotCFrame(entry: StopEntry, platform: BasePart, index: number): 
 	local lateral = facing:Cross(Vector3.yAxis)
 	local cf, size = platform.CFrame, platform.Size
 	-- platformun yatay yarı uzunlukları (dönmüş olabilir)
-	local halfLateral = math.abs(cf.RightVector:Dot(lateral)) * size.X / 2
-		+ math.abs(cf.LookVector:Dot(lateral)) * size.Z / 2
-	local halfDepth = math.abs(cf.RightVector:Dot(facing)) * size.X / 2 + math.abs(cf.LookVector:Dot(facing)) * size.Z / 2
+	local function halfAlong(axis: Vector3): number
+		return math.abs(cf.RightVector:Dot(axis)) * size.X / 2 + math.abs(cf.LookVector:Dot(axis)) * size.Z / 2
+	end
+	local halfLateral = halfAlong(lateral)
+	local halfDepth = halfAlong(facing)
 	local spacing = math.clamp((halfLateral * 2 - 1.5) / 4, 1.2, 3.2)
 	local column = (index - 1) % 4
 	local row = (index - 1) // 4

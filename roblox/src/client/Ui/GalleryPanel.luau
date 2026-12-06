@@ -103,7 +103,8 @@ local function makeCard(model: Config.BusModel, order: number, parent: Scrolling
 
 	local capacity = Text.fill(Text.Gallery.capacity, { n = model.capacity })
 	local speed = Text.fill(Text.Gallery.speed, { n = model.speed })
-	local stats = Components.label(`{Text.Icons.people} {capacity} · {speed}`, Theme.Fonts.bold, 14, Theme.Colors.textSoft)
+	local statsText = `{Text.Icons.people} {capacity} · {speed}`
+	local stats = Components.label(statsText, Theme.Fonts.bold, 14, Theme.Colors.textSoft)
 	stats.TextXAlignment = Enum.TextXAlignment.Center
 	stats.Size = UDim2.new(1, 0, 0, 17)
 	stats.LayoutOrder = 3
