@@ -400,14 +400,20 @@ local function onPlayerRemoving(player: Player)
 	finalize(player)
 end
 
+local function updateBudget(): number
+	local ok, budget = pcall(function(): number
+		return DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.UpdateAsync)
+	end)
+	return if ok then budget else 0
+end
+
 local function autosaveLoop()
 	while true do
 		task.wait(1)
 		local now = os.clock()
 		for player, session in sessions do
-			if not session.closing and not session.saving and now >= session.nextSave then
-				local budget = DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.UpdateAsync)
-				if budget < 5 then
+			if not session.memoryOnly and not session.closing and not session.saving and now >= session.nextSave then
+				if updateBudget() < 5 then
 					session.nextSave = now + 10 -- bütçe az: biraz sonra
 				else
 					session.nextSave = now + Config.AUTOSAVE_SECONDS
