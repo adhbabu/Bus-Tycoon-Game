@@ -217,16 +217,20 @@ function MiniMap.new(onTap: (stopId: string) -> ()): MiniMap
 				local length = math.sqrt(dx * dx + dz * dz)
 				if length > 1e-3 then
 					count += 1
-					local segment = routeSegments[count]
-					if not segment then
-						segment = Instance.new("Frame")
-						segment.Name = "Hat"
-						segment.BackgroundColor3 = Theme.Colors.mapRoute
-						segment.BorderSizePixel = 0
-						segment.AnchorPoint = Vector2.new(0.5, 0.5)
-						segment.ZIndex = 6
-						segment.Parent = frame
-						routeSegments[count] = segment
+					local existing: Frame? = routeSegments[count]
+					local segment: Frame
+					if existing then
+						segment = existing
+					else
+						local created = Instance.new("Frame")
+						created.Name = "Hat"
+						created.BackgroundColor3 = Theme.Colors.mapRoute
+						created.BorderSizePixel = 0
+						created.AnchorPoint = Vector2.new(0.5, 0.5)
+						created.ZIndex = 6
+						created.Parent = frame
+						routeSegments[count] = created
+						segment = created
 					end
 					segment.Position = UDim2.fromScale(sx((p.x + q.x) / 2), sz((p.z + q.z) / 2))
 					-- harita kare: uzunluk genişliğe göre ölçeklenir, döndürülünce de doğru kalır
