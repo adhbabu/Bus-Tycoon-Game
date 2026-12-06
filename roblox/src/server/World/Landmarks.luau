@@ -94,7 +94,7 @@ local function plaza(folder: Folder)
 	for _, spot in { { -38, -38 }, { 38, -38 }, { -38, 38 }, { 38, 38 }, { -38, 0 }, { 0, -38 }, { 0, 38 } } do
 		Props.tree(model, Vector3.new(cx + spot[1], LOT_Y, cz + spot[2]), 1.15, rng)
 	end
-	for _, spot in { { 16, -9 }, { 16, 9 }, { -16, -9 }, { -16, 9 } } do
+	for _, spot in { { 28, 0 }, { -28, 0 }, { 0, -28 }, { 0, 28 } } do
 		Props.planter(model, Vector3.new(cx + spot[1], LOT_Y, cz + spot[2]), rng)
 	end
 	for _, spot in { { -24, -24 }, { 24, -24 }, { -24, 24 }, { 24, 24 } } do
@@ -108,7 +108,7 @@ local function plaza(folder: Folder)
 		local wheelCFrame = CFrame.new(cart + Vector3.new(x, 0.5, 1.25)) * CFrame.Angles(0, math.pi / 2, 0)
 		Parts.cylinder(model, 0.3, 1.0, wheelCFrame, Palette.ink, "decor")
 	end
-	Props.umbrella(model, cart + Vector3.new(0, 2.8, 0), Palette.gold, Palette.trim)
+	Props.umbrella(model, cart + Vector3.new(0, 2.8, 0), Palette.gold, nil)
 end
 
 -- ---------------------------------------------------------------- otobüs galerisi

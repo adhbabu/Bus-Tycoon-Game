@@ -43,14 +43,16 @@ function Props.planter(parent: Instance, base: Vector3, rng: Random)
 	Parts.ball(parent, base + Vector3.new(0.3, 2.6, -0.2), 1.3, Parts.pick(rng, Palette.flowers), "decor")
 end
 
---- Plaj şemsiyesi (basamaklı külah) ve havlu.
-function Props.umbrella(parent: Instance, base: Vector3, color: Color3, towel: Color3)
+--- Şemsiye (basamaklı külah); renk verilirse yanına havlu.
+function Props.umbrella(parent: Instance, base: Vector3, color: Color3, towel: Color3?)
 	Parts.column(parent, base, 6.4, 0.25, Palette.trim, "soft")
 	Parts.column(parent, base + Vector3.new(0, 5.6, 0), 0.4, 7, color, "soft")
 	Parts.column(parent, base + Vector3.new(0, 6.0, 0), 0.4, 4.6, color, "soft")
 	Parts.column(parent, base + Vector3.new(0, 6.4, 0), 0.4, 2.2, Palette.trim, "soft")
-	local towelCFrame = CFrame.new(base + Vector3.new(3.2, 0.05, 0.5))
-	Parts.block(parent, Vector3.new(2.2, 0.1, 4.4), towelCFrame, towel, "decor")
+	if towel then
+		local towelCFrame = CFrame.new(base + Vector3.new(3.2, 0.05, 0.5))
+		Parts.block(parent, Vector3.new(2.2, 0.1, 4.4), towelCFrame, towel, "decor")
+	end
 end
 
 --- Yol lambası: direk kaldırımda, kol `toward` (yatay birim vektör) yönünde yola uzanır.
