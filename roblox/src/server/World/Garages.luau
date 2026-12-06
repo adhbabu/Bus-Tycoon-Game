@@ -13,6 +13,9 @@ local Palette = require(ReplicatedStorage.Shared.Models.Palette)
 local Parts = require(script.Parent.Parts)
 local Props = require(script.Parent.Props)
 
+-- Sahipsiz garaj tabelası (dünya herkese ortak olduğundan iki dilde)
+local EMPTY_SIGN = "BOŞ GARAJ · FREE GARAGE"
+
 local Garages = {}
 
 local SLOT_COUNT = 25
@@ -128,8 +131,8 @@ local function office(model: Model, frame: CFrame, index: number): Sign
 	local board =
 		Parts.block(model, Vector3.new(12, 3, 0.5), base * CFrame.new(0, signY, -half + 0.6), Palette.ink, "soft")
 	board.Name = "OwnerSign"
-	local front = Parts.sign(board, Enum.NormalId.Front, "BOŞ GARAJ", Palette.cream, "OwnerLabel")
-	local back = Parts.sign(board, Enum.NormalId.Back, "BOŞ GARAJ", Palette.cream, "OwnerLabelBack")
+	local front = Parts.sign(board, Enum.NormalId.Front, EMPTY_SIGN, Palette.cream, "OwnerLabel")
+	local back = Parts.sign(board, Enum.NormalId.Back, EMPTY_SIGN, Palette.cream, "OwnerLabelBack")
 	local frameSize = Vector3.new(12.8, 3.6, 0.4)
 	local border = Parts.block(model, frameSize, base * CFrame.new(0, signY, -half + 1.1), Palette.vacant, "soft")
 	border.Name = "Accent"
@@ -141,7 +144,7 @@ local function office(model: Model, frame: CFrame, index: number): Sign
 	promptPart.Transparency = 1
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "GaragePrompt"
-	prompt.ActionText = "Garajım"
+	prompt.ActionText = "Garajım / My garage" -- istemci oyuncunun dilinde yeniden yazar (Prompts)
 	prompt.ObjectText = `Garaj {index}`
 	prompt.HoldDuration = 0
 	prompt.RequiresLineOfSight = false
@@ -230,7 +233,7 @@ function Garages.setOwner(index: number, ownerName: string?, color: Color3?)
 		return
 	end
 	local owned = ownerName ~= nil and ownerName ~= ""
-	local text = if ownerName and ownerName ~= "" then ownerName else "BOŞ GARAJ"
+	local text = if ownerName and ownerName ~= "" then ownerName else EMPTY_SIGN
 	local accent = if color then color elseif owned then Palette.gold else Palette.vacant
 	for _, label in sign.labels do
 		label.Text = text

@@ -79,12 +79,12 @@ local function makeCard(pass: Config.GamePass, order: number, parent: ScrollingF
 	Components.listLayout(info, Enum.FillDirection.Vertical, 2)
 	info.Parent = frame
 
-	local name = Components.label(pass.name, Theme.Fonts.title, 19, Theme.Colors.text)
+	local name = Components.label(Config.passName(pass, Text.lang), Theme.Fonts.title, 19, Theme.Colors.text)
 	name.Size = UDim2.new(1, 0, 0, 24)
 	name.LayoutOrder = 1
 	name.Parent = info
 
-	local description = Components.label(pass.description, Theme.Fonts.body, 14, Theme.Colors.textSoft)
+	local description = Components.label(Config.passDescription(pass, Text.lang), Theme.Fonts.body, 14, Theme.Colors.textSoft)
 	description.TextWrapped = true
 	description.TextTruncate = Enum.TextTruncate.None
 	description.TextYAlignment = Enum.TextYAlignment.Top

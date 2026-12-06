@@ -1,5 +1,5 @@
 --!strict
--- Oyuncu listesi (leaderstats): "Para" ve "Otobüs". Yalnız gösterim; sunucu bu değerleri hiç geri okumaz.
+-- Oyuncu listesi (leaderstats): "💰" (para) ve "🚌" (otobüs); simge adlar her dilde okunur. Yalnız gösterim; sunucu bu değerleri hiç geri okumaz.
 -- State her yollandığında güncellenir (değer değişmediyse dokunulmaz).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,8 +8,8 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
 
-local MONEY_NAME = "Para"
-local BUSES_NAME = "Otobüs"
+local MONEY_NAME = "💰"
+local BUSES_NAME = "🚌"
 local MAX_INT = 2 ^ 53
 
 local Leaderstats = {}

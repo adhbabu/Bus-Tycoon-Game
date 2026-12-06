@@ -1,6 +1,8 @@
-# Otobüs İmparatoru — Roblox sürümü
+# Bus Tycoon (Otobüs İmparatoru) — Roblox sürümü
 
-Aynı oyunun Roblox'taki hâli. Tür olarak **ortak şehirde tycoon**: sunucudaki her oyuncu sevimli low-poly bir sahil
+Aynı oyunun Roblox'taki hâli. Roblox'taki adı **Bus Tycoon** (Türkçe adı *Otobüs İmparatoru*). Oyun **iki dillidir**:
+oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İngilizce görünür (`Strings.luau`,
+`client/Ui/Text.luau`). Durak adları (Kadıköy, Moda…) iki dilde de aynıdır. Tür olarak **ortak şehirde tycoon**: sunucudaki her oyuncu sevimli low-poly bir sahil
 şehrinde kendi garajını alır. Galeriden otobüs alır, iki durak arasında hat açar. Otobüsler şehirde dolaşıp yolcu
 taşır ve kasaya para akar. Duraklardaki yolcular bütün oyunculara ortaktır, sıralama tablosunda en zengin şirket
 görünür. Robux ile alınan üç oyun geçişi vardır: **2x Gelir**, **Altın VIP Otobüs** ve **Büyük Garaj**.
@@ -40,7 +42,8 @@ yalnız `Systems/Cheats.luau` içindeki izinli kullanıcı numaralarına açıl�
 ### 1. Deneyimi oluşturun (bir kez)
 
 1. `OtobusImparatoru.rbxl` dosyasını Studio'da açın. **File ▸ Publish to Roblox** ile yeni bir deneyim olarak
-   yayınlayın. Ad: *Otobüs İmparatoru*.
+   yayınlayın. Ad: **Bus Tycoon**. Türkçe ad için Creator Hub ▸ deneyim ▸ **Localization** bölümünde Türkçe
+   (Turkish) dilini ekleyin, adı *Otobüs İmparatoru* olarak, açıklamayı da aşağıdaki Türkçe metinle girin.
 2. [Creator Hub](https://create.roblox.com/dashboard/creations) ▸ deneyiminiz bölümüne girin. Adres çubuğundaki
    **Universe ID** (deneyim numarası) ile **Place ID** (yer numarası) değerlerini not edin.
 3. Oyun sayfası: simge için `store/icon-512.png`, tanıtım görseli için `store/thumbnail-1920x1080.jpg` dosyasını
@@ -54,9 +57,9 @@ fiyat için öneri tabloda var:
 
 | Geçiş | `Config.luau` anahtarı | Önerilen fiyat |
 |---|---|---|
-| 2x Gelir | `doubleIncome` | 199 Robux |
-| Altın VIP Otobüs | `vipBus` | 149 Robux |
-| Büyük Garaj | `bigGarage` | 99 Robux |
+| 2x Income (2x Gelir) | `doubleIncome` | 199 Robux |
+| Gold VIP Bus (Altın VIP Otobüs) | `vipBus` | 149 Robux |
+| Big Garage (Büyük Garaj) | `bigGarage` | 99 Robux |
 
 Her geçişin numarasını (**Pass ID**) `src/shared/Config.luau` dosyasındaki `GAME_PASSES` listesinde ilgili `id = 0`
 yerine yazın. Numara 0 kaldıkça geçiş oyunda "Yakında" görünür ve satın alınamaz.
@@ -80,21 +83,21 @@ yerine yazın. Numara 0 kaldıkça geçiş oyunda "Yakında" görünür ve satı
 
 ## Oyun sayfası metni
 
-**Türkçe:**
-
-> 🚌 Şehrin otobüs imparatoru ol! Sahil kasabasında kendi garajını al, sarı dolmuştan altın iki katlıya kadar
-> otobüsler satın al ve duraklar arasında hatlar aç. Otobüslerin yolcu taşıdıkça kasan dolsun, garajını büyüt ve
-> arkadaşlarınla aynı şehirde en zengin şirket olmak için yarış!
->
-> ✨ 6 farklı otobüs · 12 durak · gece-gündüz döngüsü · garaj seviyeleri · sıralama tablosu
-
-**English:**
+**English (ana dil):**
 
 > 🚌 Become the bus emperor of a cozy seaside town! Claim your own garage, buy buses from a tiny yellow minibus to a
 > golden double-decker, and open lines between stops. Watch your buses carry passengers and your money grow, upgrade
 > your garage and race your friends to build the richest company in town!
 >
-> ✨ 6 buses · 12 stops · day-night cycle · garage upgrades · leaderboard
+> ✨ 6 buses · 12 stops · day-night cycle · garage upgrades · leaderboard · English & Turkish
+
+**Türkçe (Localization ▸ Turkish):**
+
+> 🚌 Şehrin otobüs imparatoru ol! Sahil kasabasında kendi garajını al, sarı dolmuştan altın iki katlıya kadar
+> otobüsler satın al ve duraklar arasında hatlar aç. Otobüslerin yolcu taşıdıkça kasan dolsun, garajını büyüt ve
+> arkadaşlarınla aynı şehirde en zengin şirket olmak için yarış!
+>
+> ✨ 6 farklı otobüs · 12 durak · gece-gündüz döngüsü · garaj seviyeleri · sıralama tablosu · Türkçe ve İngilizce
 
 ## Denetimler
 

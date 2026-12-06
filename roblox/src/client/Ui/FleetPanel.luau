@@ -204,7 +204,7 @@ end
 
 local function updateRow(row: BusRow, bus: Types.BusInfo, order: number, state: Types.PlayerState)
 	local def = Config.busModel(bus.model)
-	local modelName = if def then def.name else bus.model
+	local modelName = if def then Config.busName(def, Text.lang) else bus.model
 	local capacity = if def then def.capacity else 0
 	local serial = string.match(bus.id, "%d+") or bus.id
 	row.frame.LayoutOrder = order

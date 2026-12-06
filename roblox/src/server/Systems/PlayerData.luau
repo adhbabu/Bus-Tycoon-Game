@@ -353,9 +353,9 @@ local function onPlayerAdded(player: Player)
 
 	if not profile then
 		if result == "locked" then
-			kick(player, Strings.DataLocked)
+			kick(player, Strings.of(player).DataLocked)
 		else
-			kick(player, Strings.DataLoadFailed)
+			kick(player, Strings.of(player).DataLoadFailed)
 		end
 		return
 	end

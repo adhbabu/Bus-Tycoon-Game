@@ -69,8 +69,38 @@ local function onTriggered(prompt: ProximityPrompt, player: Player)
 	end
 end
 
+-- İstem metnini oyuncunun dilinde yeniden yazar (sunucu iki dilli yazar; istemcideki değişiklik yalnız bu oyuncuya)
+local function localize(instance: Instance, tag: string)
+	local prompt: ProximityPrompt? = if instance:IsA("ProximityPrompt")
+		then instance
+		else instance:FindFirstChildWhichIsA("ProximityPrompt")
+	if not prompt then
+		return
+	end
+	if tag == GALLERY_TAG then
+		prompt.ActionText = Text.Prompts.gallery
+		prompt.ObjectText = Text.Prompts.galleryObject
+	else
+		prompt.ActionText = Text.Prompts.garage
+	end
+end
+
+local function watchTag(tag: string)
+	for _, instance in CollectionService:GetTagged(tag) do
+		localize(instance, tag)
+	end
+	table.insert(
+		connections,
+		CollectionService:GetInstanceAddedSignal(tag):Connect(function(instance: Instance)
+			localize(instance, tag)
+		end)
+	)
+end
+
 function Prompts.start()
 	table.insert(connections, ProximityPromptService.PromptTriggered:Connect(onTriggered))
+	watchTag(GALLERY_TAG)
+	watchTag(GARAGE_TAG)
 end
 
 function Prompts.destroy()

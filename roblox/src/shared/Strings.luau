@@ -1,8 +1,11 @@
 --!strict
--- Sunucunun oyuncuya gönderdiği bildirim metinleri (Türkçe). {ad} yer tutucuları Strings.fill ile doldurulur.
--- Arayüzün kendi metinleri istemcide (client/Ui/Text.luau).
+-- Sunucunun oyuncuya gönderdiği bildirim metinleri, iki dilde. Oyuncunun Roblox dili Türkçeyse Türkçe, değilse
+-- İngilizce (Strings.of(player)). {ad} yer tutucuları Strings.fill ile doldurulur. Arayüzün kendi metinleri
+-- istemcide (client/Ui/Text.luau).
 
-local Strings = {
+export type Lang = "tr" | "en"
+
+local TR = table.freeze({
 	Welcome = "Otobüs İmparatoru'na hoş geldin! Garajın: {garage}. Galeriden ilk dolmuşunu al.",
 	WelcomeBack = "Tekrar hoş geldin! Filon garajında seni bekliyor.",
 	NoGarage = "Bu sunucuda boş garaj kalmadı. Başka bir sunucuya katılmayı dene.",
@@ -27,9 +30,73 @@ local Strings = {
 	GarageMaxed = "Garajın en üst seviyede.",
 
 	PassThanks = "Teşekkürler! “{pass}” etkin.",
-}
 
---- "{ad}" yer tutucularını doldurur: Strings.fill(Strings.BusBought, { name = "Dolmuş" }).
+	Company = "{name} Turizm",
+	GarageLabel = "No. {index} ({side})",
+	North = "kuzey",
+	South = "güney",
+	East = "doğu",
+	West = "batı",
+})
+
+export type Table = typeof(TR)
+
+local EN: Table = table.freeze({
+	Welcome = "Welcome to Bus Tycoon! Your garage: {garage}. Buy your first minibus in the gallery.",
+	WelcomeBack = "Welcome back! Your fleet is waiting in your garage.",
+	NoGarage = "No free garage left on this server. Try joining another server.",
+	DataLoadFailed = "Your save couldn't be loaded. Please rejoin in a moment.",
+	DataLocked = "Your save is still being written on another server. Please rejoin in a moment.",
+
+	NotEnoughMoney = "Not enough money: you need {cost}.",
+	GarageFull = "Your garage is full. Upgrade it or sell a bus.",
+	BusBought = "{name} arrived at your garage!",
+	BusSold = "{name} sold: +{amount}",
+	NeedPass = "This bus needs the “{pass}” pass.",
+
+	LineCreated = "New line opened: {a} – {b} (licence {fee})",
+	LineDeleted = "Line closed; its buses are heading back to the garage.",
+	LineExists = "You already have a line between these two stops.",
+	LineSameStop = "Pick two different stops.",
+	TooManyLines = "You can open at most {max} lines.",
+	BusAssigned = "{name} is now running on {line}.",
+	BusUnassigned = "{name} is heading back to the garage.",
+
+	GarageUpgraded = "Garage upgraded to level {level}: {slots} parking spots!",
+	GarageMaxed = "Your garage is at the top level.",
+
+	PassThanks = "Thank you! “{pass}” is active.",
+
+	Company = "{name} Tours",
+	GarageLabel = "No. {index} ({side})",
+	North = "north",
+	South = "south",
+	East = "east",
+	West = "west",
+})
+
+local Strings = {}
+
+Strings.tr = TR
+Strings.en = EN
+
+--- Roblox dil kodundan oyun dili: "tr…" → Türkçe, diğer her şey İngilizce.
+function Strings.langOf(localeId: string?): Lang
+	local id = string.lower(localeId or "")
+	return if string.sub(id, 1, 2) == "tr" then "tr" else "en"
+end
+
+--- Oyuncunun dili (Player.LocaleId, sunucuda da okunur).
+function Strings.lang(player: Player): Lang
+	return Strings.langOf(player.LocaleId)
+end
+
+--- Oyuncunun dilindeki metin tablosu.
+function Strings.of(player: Player): Table
+	return if Strings.lang(player) == "tr" then TR else EN
+end
+
+--- "{ad}" yer tutucularını doldurur: Strings.fill(Strings.of(player).BusBought, { name = "Dolmuş" }).
 function Strings.fill(template: string, values: { [string]: string | number }): string
 	return (
 		string.gsub(template, "{(%w+)}", function(key: string): string

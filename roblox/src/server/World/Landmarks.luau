@@ -161,7 +161,7 @@ local function gallery(folder: Folder)
 	local signY = height + 1.2 + 2.5
 	local sign = Parts.block(model, Vector3.new(44, 5, 0.8), at(0, signY, glassZ + 1), Palette.ink, "soft")
 	sign.Name = "GallerySign"
-	Parts.sign(sign, Enum.NormalId.Front, "OTOBÜS GALERİSİ", Palette.gold)
+	Parts.sign(sign, Enum.NormalId.Front, "BUS GALLERY · OTOBÜS GALERİSİ", Palette.gold)
 	Parts.block(model, Vector3.new(45, 5.8, 0.6), at(0, signY, glassZ + 1.5), Palette.gold, "soft")
 
 	-- tavan lambaları (gece yanar)
@@ -197,8 +197,8 @@ local function gallery(folder: Folder)
 	entrance.Transparency = 1
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "GalleryPrompt"
-	prompt.ActionText = "Galeriyi aç"
-	prompt.ObjectText = "Otobüs Galerisi"
+	prompt.ActionText = "Galeriyi aç / Open gallery" -- istemci oyuncunun dilinde yeniden yazar (Prompts)
+	prompt.ObjectText = "Bus Gallery"
 	prompt.HoldDuration = 0
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = 16

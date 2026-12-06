@@ -37,21 +37,22 @@ Garages.released = Signal.new() :: Signal.Signal<Player, number>
 local owners: { [number]: Player } = {}
 local indexByPlayer: { [Player]: number } = {}
 
-local function sideName(garage: CityLayout.GarageDef): string
+local function sideName(player: Player, garage: CityLayout.GarageDef): string
+	local text = Strings.of(player)
 	if garage.outZ < 0 then
-		return "kuzey"
+		return text.North
 	elseif garage.outZ > 0 then
-		return "güney"
+		return text.South
 	elseif garage.outX > 0 then
-		return "doğu"
+		return text.East
 	end
-	return "batı"
+	return text.West
 end
 
-local function garageLabel(index: number): string
+local function garageLabel(player: Player, index: number): string
 	for _, garage in CityLayout.GARAGES do
 		if garage.index == index then
-			return `No. {index} ({sideName(garage)})`
+			return Strings.fill(Strings.of(player).GarageLabel, { index = index, side = sideName(player, garage) })
 		end
 	end
 	return `No. {index}`
@@ -83,10 +84,10 @@ local function onLoaded(player: Player, profile: Types.Profile)
 		end
 	end
 	if not free then
-		Notify.send(player, Strings.NoGarage, "error")
+		Notify.send(player, Strings.of(player).NoGarage, "error")
 		task.delay(KICK_DELAY, function()
 			if player.Parent == Players and not indexByPlayer[player] then
-				player:Kick(Strings.NoGarage)
+				player:Kick(Strings.of(player).NoGarage)
 			end
 		end)
 		return
@@ -95,13 +96,13 @@ local function onLoaded(player: Player, profile: Types.Profile)
 	owners[index] = player
 	indexByPlayer[player] = index
 	local color = COLORS[(index - 1) % #COLORS + 1]
-	WorldApi.setGarageOwner(index, `{player.DisplayName} Turizm`, color)
+	WorldApi.setGarageOwner(index, Strings.fill(Strings.of(player).Company, { name = player.DisplayName }), color)
 
 	local fresh = #profile.buses == 0 and profile.totalEarned == 0
 	if fresh then
-		Notify.send(player, Strings.fill(Strings.Welcome, { garage = garageLabel(index) }), "info")
+		Notify.send(player, Strings.fill(Strings.of(player).Welcome, { garage = garageLabel(player, index) }), "info")
 	else
-		Notify.send(player, Strings.WelcomeBack, "info")
+		Notify.send(player, Strings.of(player).WelcomeBack, "info")
 	end
 	Garages.assigned.fire(player, index)
 end

@@ -1,10 +1,25 @@
 --!strict
--- Sayı ve para biçimleri (Türkçe): binlik ayırıcı nokta, ondalık virgül. Saf modül.
+-- Sayı ve para biçimleri. Türkçe: binlik ayırıcı nokta, ondalık virgül ("12.500 TL", "12,5 B TL").
+-- İngilizce: binlik virgül, ondalık nokta ("12,500 TL", "12.5K TL"). Saf modül.
+-- Dil her çağrıda verilebilir; verilmezse varsayılan dil (istemci açılışta oyuncunun diline ayarlar, sunucuda Türkçe).
+
+export type Lang = "tr" | "en"
 
 local Format = {}
 
---- 1234567 → "1.234.567" (tam sayıya yuvarlanır; eksi işareti korunur).
-function Format.thousands(value: number): string
+local defaultLang: Lang = "tr"
+
+--- Varsayılan dil (yalnız istemci: tek oyuncu var; sunucu her çağrıda dili kendisi verir).
+function Format.setDefault(lang: Lang)
+	defaultLang = lang
+end
+
+local function pick(lang: Lang?): Lang
+	return lang or defaultLang
+end
+
+--- 1234567 → "1.234.567" (en: "1,234,567"); tam sayıya yuvarlanır, eksi işareti korunur.
+function Format.thousands(value: number, lang: Lang?): string
 	local rounded = math.round(value)
 	local negative = rounded < 0
 	local digits = tostring(math.abs(rounded))
@@ -16,46 +31,56 @@ function Format.thousands(value: number): string
 	for i = first + 1, #digits, 3 do
 		table.insert(parts, string.sub(digits, i, i + 2))
 	end
-	return (if negative then "-" else "") .. table.concat(parts, ".")
+	local separator = if pick(lang) == "en" then "," else "."
+	return (if negative then "-" else "") .. table.concat(parts, separator)
 end
 
---- 12500 → "12.500 TL".
-function Format.money(value: number): string
-	return Format.thousands(value) .. " TL"
+--- 12500 → "12.500 TL" (en: "12,500 TL").
+function Format.money(value: number, lang: Lang?): string
+	return Format.thousands(value, lang) .. " TL"
 end
 
-local function oneDecimal(value: number): string
+local function oneDecimal(value: number, lang: Lang): string
 	local scaled = math.floor(value * 10 + 0.5) / 10
 	if scaled == math.floor(scaled) then
 		return tostring(math.floor(scaled))
 	end
-	return (string.gsub(string.format("%.1f", scaled), "%.", ","))
+	local text = string.format("%.1f", scaled)
+	if lang == "en" then
+		return text
+	end
+	return (string.gsub(text, "%.", ","))
 end
 
---- Kısa biçim: 950 → "950 TL", 12500 → "12,5 B TL", 3400000 → "3,4 Mn TL", 2e9 → "2 Mr TL".
-function Format.compact(value: number): string
+--- Kısa biçim: 950 → "950 TL", 12500 → "12,5 B TL", 3400000 → "3,4 Mn TL", 2e9 → "2 Mr TL"
+--- (en: "12.5K TL", "3.4M TL", "2B TL").
+function Format.compact(value: number, lang: Lang?): string
+	local l = pick(lang)
 	local abs = math.abs(value)
 	local sign = if value < 0 then "-" else ""
+	local en = l == "en"
 	if abs >= 1e9 then
-		return sign .. oneDecimal(abs / 1e9) .. " Mr TL"
+		return sign .. oneDecimal(abs / 1e9, l) .. (if en then "B TL" else " Mr TL")
 	elseif abs >= 1e6 then
-		return sign .. oneDecimal(abs / 1e6) .. " Mn TL"
+		return sign .. oneDecimal(abs / 1e6, l) .. (if en then "M TL" else " Mn TL")
 	elseif abs >= 1e4 then
-		return sign .. oneDecimal(abs / 1e3) .. " B TL"
+		return sign .. oneDecimal(abs / 1e3, l) .. (if en then "K TL" else " B TL")
 	end
-	return Format.money(value)
+	return Format.money(value, l)
 end
 
---- Süre: 75 → "1 dk 15 sn", 40 → "40 sn".
-function Format.duration(seconds: number): string
+--- Süre: 75 → "1 dk 15 sn", 40 → "40 sn" (en: "1 min 15 s", "40 s").
+function Format.duration(seconds: number, lang: Lang?): string
+	local en = pick(lang) == "en"
+	local min, sec = if en then "min" else "dk", if en then "s" else "sn"
 	local total = math.max(math.floor(seconds + 0.5), 0)
 	local minutes, rest = total // 60, total % 60
 	if minutes == 0 then
-		return `{rest} sn`
+		return `{rest} {sec}`
 	elseif rest == 0 then
-		return `{minutes} dk`
+		return `{minutes} {min}`
 	end
-	return `{minutes} dk {rest} sn`
+	return `{minutes} {min} {rest} {sec}`
 end
 
 return Format

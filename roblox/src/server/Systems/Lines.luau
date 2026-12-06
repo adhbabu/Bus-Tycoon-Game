@@ -49,15 +49,15 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 		return
 	end
 	if stopA.id == stopB.id then
-		State.notify(player, Strings.LineSameStop, "error")
+		State.notify(player, Strings.of(player).LineSameStop, "error")
 		return
 	end
 	if hasLineBetween(profile, stopA.id, stopB.id) then
-		State.notify(player, Strings.LineExists, "error")
+		State.notify(player, Strings.of(player).LineExists, "error")
 		return
 	end
 	if #profile.lines >= Config.MAX_LINES then
-		State.notify(player, Strings.fill(Strings.TooManyLines, { max = Config.MAX_LINES }), "error")
+		State.notify(player, Strings.fill(Strings.of(player).TooManyLines, { max = Config.MAX_LINES }), "error")
 		return
 	end
 	local length = BusSim.lineLength(stopA.id, stopB.id)
@@ -66,7 +66,7 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 	end
 	local fee = Economy.lineFee(RULES, length)
 	if not PlayerData.spend(player, fee) then
-		State.notify(player, Strings.fill(Strings.NotEnoughMoney, { cost = Format.money(fee) }), "error")
+		State.notify(player, Strings.fill(Strings.of(player).NotEnoughMoney, { cost = Format.money(fee, Strings.lang(player)) }), "error")
 		return
 	end
 	local id = PlayerData.newId(player, "h")
@@ -77,7 +77,7 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 	table.insert(profile.lines, line)
 	State.notify(
 		player,
-		Strings.fill(Strings.LineCreated, { a = stopA.name, b = stopB.name, fee = Format.money(fee) }),
+		Strings.fill(Strings.of(player).LineCreated, { a = stopA.name, b = stopB.name, fee = Format.money(fee, Strings.lang(player)) }),
 		"success"
 	)
 
@@ -108,7 +108,7 @@ local function onDeleteLine(player: Player, rawLine: unknown)
 		end
 	end
 	BusSim.lineChanged(player, lineId)
-	State.notify(player, Strings.LineDeleted, "info")
+	State.notify(player, Strings.of(player).LineDeleted, "info")
 	State.markDirty(player)
 end
 

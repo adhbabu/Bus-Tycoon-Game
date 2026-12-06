@@ -7,6 +7,7 @@ local Economy = require("../src/shared/Util/Economy")
 local Format = require("../src/shared/Util/Format")
 local CityLayout = require("../src/shared/CityLayout")
 local Config = require("../src/shared/Config")
+local Strings = require("../src/shared/Strings")
 
 local failures = 0
 local count = 0
@@ -38,6 +39,35 @@ check(
 	"duration",
 	Format.duration(75) == "1 dk 15 sn" and Format.duration(40) == "40 sn" and Format.duration(120) == "2 dk"
 )
+
+-- İngilizce biçimler
+check("thousands en", Format.thousands(1234567, "en") == "1,234,567")
+check("money en", Format.money(12500, "en") == "12,500 TL")
+check("compact en", Format.compact(12500, "en") == "12.5K TL" and Format.compact(3400000, "en") == "3.4M TL")
+check("compact en billion", Format.compact(2e9, "en") == "2B TL")
+check("duration en", Format.duration(75, "en") == "1 min 15 s" and Format.duration(40, "en") == "40 s")
+check("default stays tr", Format.money(1000) == "1.000 TL")
+
+-- ---------------------------------------------------------------- Strings (iki dil)
+do
+	check("langOf tr", Strings.langOf("tr-tr") == "tr" and Strings.langOf("TR") == "tr")
+	check("langOf en", Strings.langOf("en-us") == "en" and Strings.langOf("de-de") == "en" and Strings.langOf(nil) == "en")
+	local tr, en = Strings.tr :: any, Strings.en :: any
+	for key, value in tr do
+		check(`strings en has {key}`, typeof(en[key]) == "string" and en[key] ~= "")
+		-- yer tutucular iki dilde aynı
+		local function holes(text: string): string
+			local found = {}
+			for name in string.gmatch(text, "{(%w+)}") do
+				table.insert(found, name)
+			end
+			table.sort(found)
+			return table.concat(found, ",")
+		end
+		check(`strings placeholders {key}`, holes(value) == holes(en[key] or ""))
+	end
+	check("fill", Strings.fill(tr.BusBought, { name = "Dolmuş" }) == "Dolmuş garajına geldi!")
+end
 
 -- ---------------------------------------------------------------- Economy
 local rules = Config :: any
@@ -84,11 +114,16 @@ do
 		seen[bus.id] = true
 		check(`bus {bus.id} sane`, bus.price > 0 and bus.capacity > 0 and bus.speed > 0 and bus.length > 0)
 		check(`bus {bus.id} color`, string.match(bus.color, "^#%x%x%x%x%x%x$") ~= nil)
+		check(`bus {bus.id} english`, bus.nameEn ~= "" and bus.descriptionEn ~= "")
+		check(`bus {bus.id} name by lang`, Config.busName(bus, "en") == bus.nameEn and Config.busName(bus, "tr") == bus.name)
 		if bus.pass then
 			check(`bus {bus.id} pass exists`, Config.gamePass(bus.pass) ~= nil)
 		end
 	end
 	check("start money buys first bus", Config.START_MONEY >= Config.BUSES[1].price)
+	for _, pass in Config.GAME_PASSES do
+		check(`pass {pass.key} english`, pass.nameEn ~= "" and pass.descriptionEn ~= "")
+	end
 end
 
 -- ---------------------------------------------------------------- RoadGraph

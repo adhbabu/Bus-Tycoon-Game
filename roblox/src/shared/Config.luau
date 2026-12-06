@@ -5,8 +5,10 @@
 
 export type BusModel = {
 	id: string,
-	name: string,
+	name: string, -- Türkçe
+	nameEn: string, -- İngilizce (oyuncunun dili Türkçe değilse)
 	description: string,
+	descriptionEn: string,
 	price: number, -- TL
 	capacity: number, -- yolcu
 	speed: number, -- stud/sn
@@ -19,7 +21,9 @@ export type GamePass = {
 	key: string,
 	id: number, -- Roblox Creator Hub'daki oyun geçişi numarası; 0 = henüz oluşturulmadı ("Yakında")
 	name: string,
+	nameEn: string,
 	description: string,
+	descriptionEn: string,
 	icon: string, -- arayüzdeki simge (emoji)
 }
 
@@ -35,7 +39,9 @@ Config.BUSES = table.freeze({
 	{
 		id = "dolmus",
 		name = "Dolmuş",
+		nameEn = "Dolmuş Minibus",
 		description = "Sarı dolmuş: ucuz, çevik, az yolcu.",
+		descriptionEn = "The yellow dolmuş: cheap, nimble, few seats.",
 		price = 2500,
 		capacity = 12,
 		speed = 42,
@@ -45,7 +51,9 @@ Config.BUSES = table.freeze({
 	{
 		id = "midibus",
 		name = "Midibüs",
+		nameEn = "Midibus",
 		description = "Mahalle aralarının gözdesi.",
+		descriptionEn = "The favourite of narrow neighbourhood streets.",
 		price = 9000,
 		capacity = 25,
 		speed = 40,
@@ -55,7 +63,9 @@ Config.BUSES = table.freeze({
 	{
 		id = "sehir",
 		name = "Şehir Otobüsü",
+		nameEn = "City Bus",
 		description = "Kalabalık hatların emekçisi.",
+		descriptionEn = "The workhorse of busy lines.",
 		price = 30000,
 		capacity = 50,
 		speed = 38,
@@ -65,7 +75,9 @@ Config.BUSES = table.freeze({
 	{
 		id = "koruklu",
 		name = "Körüklü Otobüs",
+		nameEn = "Articulated Bus",
 		description = "İki gövde, dev kapasite.",
+		descriptionEn = "Two bodies, huge capacity.",
 		price = 90000,
 		capacity = 90,
 		speed = 36,
@@ -75,7 +87,9 @@ Config.BUSES = table.freeze({
 	{
 		id = "elektrik",
 		name = "Elektrikli Otobüs",
+		nameEn = "Electric Bus",
 		description = "Sessiz, hızlı ve temiz.",
+		descriptionEn = "Quiet, fast and clean.",
 		price = 220000,
 		capacity = 70,
 		speed = 48,
@@ -85,7 +99,9 @@ Config.BUSES = table.freeze({
 	{
 		id = "vip_altin",
 		name = "Altın İki Katlı",
+		nameEn = "Golden Double-Decker",
 		description = "VIP geçişine özel: en çok yolcu, göz alıcı altın gövde.",
+		descriptionEn = "VIP pass only: the most seats and a dazzling gold body.",
 		price = 50000,
 		capacity = 110,
 		speed = 44,
@@ -130,21 +146,27 @@ Config.GAME_PASSES = table.freeze({
 		key = "doubleIncome",
 		id = 0,
 		name = "2x Gelir",
+		nameEn = "2x Income",
 		description = "Bütün hatlardan iki kat kazanç.",
+		descriptionEn = "Double earnings from every line.",
 		icon = "💰",
 	},
 	{
 		key = "vipBus",
 		id = 0,
 		name = "Altın VIP Otobüs",
+		nameEn = "Gold VIP Bus",
 		description = "Galeride Altın İki Katlı otobüsün kilidi açılır.",
+		descriptionEn = "Unlocks the Golden Double-Decker in the gallery.",
 		icon = "🚌",
 	},
 	{
 		key = "bigGarage",
 		id = 0,
 		name = "Büyük Garaj",
+		nameEn = "Big Garage",
 		description = "Garajına 5 park yeri daha.",
+		descriptionEn = "5 more parking spots in your garage.",
 		icon = "🏗️",
 	},
 } :: { GamePass })
@@ -156,6 +178,23 @@ function Config.busModel(id: string): BusModel?
 		end
 	end
 	return nil
+end
+
+--- Dil: "en" İngilizce, diğer her şey Türkçe.
+function Config.busName(model: BusModel, lang: string): string
+	return if lang == "en" then model.nameEn else model.name
+end
+
+function Config.busDescription(model: BusModel, lang: string): string
+	return if lang == "en" then model.descriptionEn else model.description
+end
+
+function Config.passName(pass: GamePass, lang: string): string
+	return if lang == "en" then pass.nameEn else pass.name
+end
+
+function Config.passDescription(pass: GamePass, lang: string): string
+	return if lang == "en" then pass.descriptionEn else pass.description
 end
 
 function Config.gamePass(key: string): GamePass?
