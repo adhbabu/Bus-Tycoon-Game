@@ -131,7 +131,8 @@ function Buildings.house(parent: Instance, spec: Spec, rng: Random): Model
 	model.Name = "Building"
 	local height = spec.floors * FLOOR
 	local cf = spec.cframe
-	local body = Parts.block(model, Vector3.new(spec.width, height, spec.depth), cf * CFrame.new(0, height / 2, 0), spec.wall)
+	local body =
+		Parts.block(model, Vector3.new(spec.width, height, spec.depth), cf * CFrame.new(0, height / 2, 0), spec.wall)
 	body.Name = "Body"
 	local plinth = Vector3.new(spec.width + 0.5, 0.9, spec.depth + 0.5)
 	Parts.block(model, plinth, cf * CFrame.new(0, 0.45, 0), Palette.stone, "soft")
@@ -161,7 +162,15 @@ local function randomSpec(rng: Random, cframe: CFrame, width: number, depth: num
 end
 
 -- Köşe binası: (qx, qz) çeyreğinde, ön yüzü X yönündeki (facingX) ya da Z yönündeki sokağa bakar
-local function cornerBuilding(parent: Instance, rng: Random, cx: number, cz: number, qx: number, qz: number, facingX: boolean)
+local function cornerBuilding(
+	parent: Instance,
+	rng: Random,
+	cx: number,
+	cz: number,
+	qx: number,
+	qz: number,
+	facingX: boolean
+)
 	local width = rng:NextInteger(24, 38)
 	local depth = rng:NextInteger(22, 34)
 	local fx = if facingX then qx else 0

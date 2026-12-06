@@ -47,9 +47,7 @@ local function outerStrip(folder: Folder, alongX: boolean, fixed: number, from: 
 			return
 		end
 		local mid = (a + b) / 2
-		local size = if alongX
-			then Vector3.new(b - a, Parts.CURB_Y, width)
-			else Vector3.new(width, Parts.CURB_Y, b - a)
+		local size = if alongX then Vector3.new(b - a, Parts.CURB_Y, width) else Vector3.new(width, Parts.CURB_Y, b - a)
 		local position = if alongX then Vector3.new(mid, y, fixed) else Vector3.new(fixed, y, mid)
 		local strip = Parts.block(folder, size, CFrame.new(position), Palette.sidewalk)
 		strip.Name = "OuterSidewalk"
@@ -127,7 +125,8 @@ function Ground.build(city: Folder)
 	-- çimen: şehrin çevresi, güneyde kumsalın başına kadar
 	local north, south = -1024, EDGE + 20
 	local grassSize = Vector3.new(2048, 2, south - north)
-	local grass = Parts.block(folder, grassSize, CFrame.new(0, CityLayout.GROUND_Y - 1, (north + south) / 2), Palette.grass)
+	local grass =
+		Parts.block(folder, grassSize, CFrame.new(0, CityLayout.GROUND_Y - 1, (north + south) / 2), Palette.grass)
 	grass.Name = "Grass"
 
 	-- asfalt taban: bütün yol ızgarası tek parça; adalar kaldırımla üstüne oturur

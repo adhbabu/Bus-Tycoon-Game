@@ -85,4 +85,4 @@ export type Earned = {
 
 export type NotifyKind = "info" | "success" | "error"
 
-return nil
+return table.freeze({}) -- yalnız türler; Roblox modülü bir değer döndürmeli

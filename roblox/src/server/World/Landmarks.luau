@@ -140,7 +140,12 @@ local function gallery(folder: Folder)
 	Parts.block(model, Vector3.new(width + 2, 1.2, depth + 2), at(0, height + 0.6, midZ), Palette.trim)
 
 	local glassHeight = height - 1.7
-	local glass = Parts.block(model, Vector3.new(width - 2, glassHeight, 0.4), at(0, glassHeight / 2, glassZ), Palette.glassBright)
+	local glass = Parts.block(
+		model,
+		Vector3.new(width - 2, glassHeight, 0.4),
+		at(0, glassHeight / 2, glassZ),
+		Palette.glassBright
+	)
 	glass.Name = "ShowroomGlass"
 	glass.Material = Enum.Material.Glass
 	glass.Transparency = 0.55
@@ -275,7 +280,13 @@ local function park(folder: Folder)
 	local roofSize = Vector3.new(11, 3, 5.5)
 	local roofY = LOT_Y + 7 + 1.5
 	Parts.wedge(model, roofSize, CFrame.new(gx, roofY, gz - 2.75), Palette.terracotta, "soft")
-	Parts.wedge(model, roofSize, CFrame.new(gx, roofY, gz + 2.75) * CFrame.Angles(0, math.pi, 0), Palette.terracotta, "soft")
+	Parts.wedge(
+		model,
+		roofSize,
+		CFrame.new(gx, roofY, gz + 2.75) * CFrame.Angles(0, math.pi, 0),
+		Palette.terracotta,
+		"soft"
+	)
 
 	-- ağaçlar, banklar, çiçekler
 	local trees = {

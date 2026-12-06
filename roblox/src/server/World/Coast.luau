@@ -55,7 +55,8 @@ local function beach(folder: Folder)
 	-- kıyı eğimi: üst kenar karada, alt kenar deniz tabanında (eğik yüz güneye bakar)
 	local slopeDepth, bottom = 30, CityLayout.GROUND_Y - 8
 	local slopeHeight = SAND_TOP - bottom
-	local slopeCFrame = CFrame.new(0, (SAND_TOP + bottom) / 2, SLOPE_START + slopeDepth / 2) * CFrame.Angles(0, math.pi, 0)
+	local slopeCFrame = CFrame.new(0, (SAND_TOP + bottom) / 2, SLOPE_START + slopeDepth / 2)
+		* CFrame.Angles(0, math.pi, 0)
 	local slope = Parts.wedge(folder, Vector3.new(WORLD, slopeHeight, slopeDepth), slopeCFrame, Palette.sandWet)
 	slope.Name = "Shore"
 
@@ -69,7 +70,13 @@ end
 local function sea(folder: Folder)
 	local far = SLOPE_START + 1600
 	local depth = far - SLOPE_START
-	local water = Parts.block(folder, Vector3.new(WORLD, 1, depth), CFrame.new(0, SEA_TOP - 0.5, (SLOPE_START + far) / 2), Palette.sea, "soft")
+	local water = Parts.block(
+		folder,
+		Vector3.new(WORLD, 1, depth),
+		CFrame.new(0, SEA_TOP - 0.5, (SLOPE_START + far) / 2),
+		Palette.sea,
+		"soft"
+	)
 	water.Name = "Sea"
 	water.Transparency = 0.25
 	water.Reflectance = 0.05
@@ -92,7 +99,12 @@ local function pier(folder: Folder): number
 	local headZ = to + 4
 	Parts.block(folder, Vector3.new(24, 0.6, 16), CFrame.new(x, deckY + 0.05, headZ), Palette.wood)
 	for _, s in { -1, 1 } do
-		Parts.block(folder, Vector3.new(0.3, 1.0, length - 4), CFrame.new(x + s * 4.85, Parts.CURB_Y + 0.5, (from + to) / 2 - 2), Palette.woodDark)
+		Parts.block(
+			folder,
+			Vector3.new(0.3, 1.0, length - 4),
+			CFrame.new(x + s * 4.85, Parts.CURB_Y + 0.5, (from + to) / 2 - 2),
+			Palette.woodDark
+		)
 	end
 	-- ayaklar
 	local postBottom = CityLayout.GROUND_Y - 9

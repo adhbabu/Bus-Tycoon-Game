@@ -85,7 +85,8 @@ local function buildStop(folder: Folder, stop: CityLayout.StopDef): Model
 		Parts.column(model, (frame * CFrame.new(backX, 0, z)).Position, ROOF_Y, 0.35, Palette.ink)
 	end
 	local midX = (frontX + backX) / 2
-	local roof = Parts.block(model, Vector3.new(6.6, 0.4, 10.6), frame * CFrame.new(midX, ROOF_Y + 0.2, 0), Palette.teal, "soft")
+	local roof =
+		Parts.block(model, Vector3.new(6.6, 0.4, 10.6), frame * CFrame.new(midX, ROOF_Y + 0.2, 0), Palette.teal, "soft")
 	roof.Name = "Roof"
 	Parts.block(model, Vector3.new(6.7, 0.3, 10.7), frame * CFrame.new(midX, ROOF_Y - 0.15, 0), Palette.gold, "decor")
 	local glass = Parts.block(model, Vector3.new(0.2, 3.6, 8.4), frame * CFrame.new(backX, 2.3, 0), Palette.glassBright)

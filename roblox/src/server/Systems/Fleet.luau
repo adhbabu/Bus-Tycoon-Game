@@ -64,7 +64,11 @@ function Fleet.assign(player: Player, bus: Types.SavedBus, line: Types.SavedLine
 	bus.line = if line then line.id else nil
 	BusSim.setLine(player, bus.id, bus.line)
 	if line then
-		State.notify(player, Strings.fill(Strings.BusAssigned, { name = modelName(bus.model), line = Fleet.lineName(line) }), "success")
+		State.notify(
+			player,
+			Strings.fill(Strings.BusAssigned, { name = modelName(bus.model), line = Fleet.lineName(line) }),
+			"success"
+		)
 	else
 		State.notify(player, Strings.fill(Strings.BusUnassigned, { name = modelName(bus.model) }), "info")
 	end
@@ -175,7 +179,11 @@ local function onUpgradeGarage(player: Player)
 	end
 	profile.garageLevel = math.min(profile.garageLevel + 1, #Config.GARAGE_LEVELS)
 	local slots = Fleet.slots(player, profile)
-	State.notify(player, Strings.fill(Strings.GarageUpgraded, { level = profile.garageLevel, slots = slots }), "success")
+	State.notify(
+		player,
+		Strings.fill(Strings.GarageUpgraded, { level = profile.garageLevel, slots = slots }),
+		"success"
+	)
 	State.markDirty(player)
 end
 

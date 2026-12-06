@@ -25,7 +25,14 @@ local HEIGHTS: { [string]: number } = {
 
 -- ---------------------------------------------------------------- parça yardımcıları
 
-local function setup(part: BasePart, name: string, size: Vector3, cframe: CFrame, color: Color3, material: Enum.Material?)
+local function setup(
+	part: BasePart,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material?
+)
 	part.Name = name
 	part.Anchored = true
 	part.CanCollide = false
@@ -39,14 +46,28 @@ local function setup(part: BasePart, name: string, size: Vector3, cframe: CFrame
 	part.CFrame = cframe
 end
 
-local function add(model: Model, name: string, size: Vector3, cframe: CFrame, color: Color3, material: Enum.Material?): Part
+local function add(
+	model: Model,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material?
+): Part
 	local part = Instance.new("Part")
 	setup(part, name, size, cframe, color, material)
 	part.Parent = model
 	return part
 end
 
-local function addShaped(model: Model, name: string, size: Vector3, cframe: CFrame, color: Color3, shape: Enum.PartType): Part
+local function addShaped(
+	model: Model,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	shape: Enum.PartType
+): Part
 	local part = Instance.new("Part")
 	part.Shape = shape
 	setup(part, name, size, cframe, color, nil)
@@ -80,7 +101,14 @@ end
 -- Teker ve jant: silindirin ekseni X (aks yönü)
 local function wheel(model: Model, x: number, z: number, radius: number, tire: number)
 	local diameter = radius * 2
-	addShaped(model, "Wheel", Vector3.new(tire, diameter, diameter), CFrame.new(x, radius, z), Palette.tire, Enum.PartType.Cylinder)
+	addShaped(
+		model,
+		"Wheel",
+		Vector3.new(tire, diameter, diameter),
+		CFrame.new(x, radius, z),
+		Palette.tire,
+		Enum.PartType.Cylinder
+	)
 	local side = if x > 0 then 1 else -1
 	local hubSize = Vector3.new(0.15, diameter * 0.55, diameter * 0.55)
 	local hubX = x + side * (tire / 2 + 0.05)
@@ -208,7 +236,13 @@ local function buildDolmus(model: Model, length: number, color: Color3)
 	local cabinFront = -half + nose
 	local cabinLength = half - cabinFront
 	local cabinMid = (cabinFront + half) / 2
-	add(model, "Body", Vector3.new(hw * 2, top - bottom, cabinLength), CFrame.new(0, (top + bottom) / 2, cabinMid), color)
+	add(
+		model,
+		"Body",
+		Vector3.new(hw * 2, top - bottom, cabinLength),
+		CFrame.new(0, (top + bottom) / 2, cabinMid),
+		color
+	)
 	add(model, "Hood", Vector3.new(hw * 2, 2.4, nose), CFrame.new(0, bottom + 1.2, -half + nose / 2), color)
 	local shieldBottom = bottom + 2.4
 	local shield = Vector3.new(hw * 2 - 0.4, top - 0.2 - shieldBottom, 1.8)
@@ -316,7 +350,8 @@ end
 local function buildVip(model: Model, length: number, color: Color3)
 	local half = length / 2
 	local top = 11.6
-	local body = add(model, "Body", Vector3.new(WIDTH, top - BOTTOM, length), CFrame.new(0, (top + BOTTOM) / 2, 0), color)
+	local body =
+		add(model, "Body", Vector3.new(WIDTH, top - BOTTOM, length), CFrame.new(0, (top + BOTTOM) / 2, 0), color)
 	body.Reflectance = 0.08
 	add(model, "Roof", Vector3.new(WIDTH - 0.6, 0.5, length - 0.8), CFrame.new(0, top + 0.25, 0), color)
 	local side = WIDTH / 2

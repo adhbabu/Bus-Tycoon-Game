@@ -99,9 +99,20 @@ local function office(model: Model, frame: CFrame, index: number): Sign
 	local base = at(frame, OFFICE_U, 0, OFFICE_V) * FACE_EXIT -- ön cephe (−Z) yola bakar
 	local half = OFFICE_SIZE / 2
 	local height = 9
-	local body = Parts.block(model, Vector3.new(OFFICE_SIZE, height, OFFICE_SIZE), base * CFrame.new(0, height / 2, 0), Palette.wall)
+	local body = Parts.block(
+		model,
+		Vector3.new(OFFICE_SIZE, height, OFFICE_SIZE),
+		base * CFrame.new(0, height / 2, 0),
+		Palette.wall
+	)
 	body.Name = "Office"
-	local roof = Parts.block(model, Vector3.new(OFFICE_SIZE + 1.2, 0.9, OFFICE_SIZE + 1.2), base * CFrame.new(0, height + 0.25, 0), Palette.vacant, "soft")
+	local roof = Parts.block(
+		model,
+		Vector3.new(OFFICE_SIZE + 1.2, 0.9, OFFICE_SIZE + 1.2),
+		base * CFrame.new(0, height + 0.25, 0),
+		Palette.vacant,
+		"soft"
+	)
 	roof.Name = "Accent"
 	Parts.block(model, Vector3.new(3.2, 5, 0.3), base * CFrame.new(0, 2.5, -half - 0.1), Palette.woodDark, "decor")
 	for _, x in { -4.5, 4.5 } do
@@ -114,7 +125,8 @@ local function office(model: Model, frame: CFrame, index: number): Sign
 
 	-- çatıdaki tabela: önde sahip adı, arkada da
 	local signY = height + 0.7 + 1.6
-	local board = Parts.block(model, Vector3.new(12, 3, 0.5), base * CFrame.new(0, signY, -half + 0.6), Palette.ink, "soft")
+	local board =
+		Parts.block(model, Vector3.new(12, 3, 0.5), base * CFrame.new(0, signY, -half + 0.6), Palette.ink, "soft")
 	board.Name = "OwnerSign"
 	local front = Parts.sign(board, Enum.NormalId.Front, "BOŞ GARAJ", Palette.cream, "OwnerLabel")
 	local back = Parts.sign(board, Enum.NormalId.Back, "BOŞ GARAJ", Palette.cream, "OwnerLabelBack")
@@ -123,7 +135,8 @@ local function office(model: Model, frame: CFrame, index: number): Sign
 	border.Name = "Accent"
 
 	-- "Garajım" düğmesi kapının önünde
-	local promptPart = Parts.block(model, Vector3.new(2, 4, 1), base * CFrame.new(0, 2, -half - 1.2), Palette.gold, "decor")
+	local promptPart =
+		Parts.block(model, Vector3.new(2, 4, 1), base * CFrame.new(0, 2, -half - 1.2), Palette.gold, "decor")
 	promptPart.Name = "GarageEntrance"
 	promptPart.Transparency = 1
 	local prompt = Instance.new("ProximityPrompt")
@@ -148,11 +161,17 @@ local function buildGarage(folder: Folder, index: number)
 
 	-- avlu, bağlantı yolu, ofis önü döşemesi
 	local yardDepth = YARD_FAR - YARD_NEAR
-	local yard = Parts.block(model, size(YARD_HALF * 2, 0.2, yardDepth), at(frame, (YARD_NEAR + YARD_FAR) / 2, -0.1, 0), Palette.yard)
+	local yard = Parts.block(
+		model,
+		size(YARD_HALF * 2, 0.2, yardDepth),
+		at(frame, (YARD_NEAR + YARD_FAR) / 2, -0.1, 0),
+		Palette.yard
+	)
 	yard.Name = "Yard"
 	local roadEdge = ROAD_U + CityLayout.ROAD / 2
 	local driveLength = YARD_NEAR - roadEdge
-	local drive = Parts.block(model, size(24, 0.2, driveLength), at(frame, (roadEdge + YARD_NEAR) / 2, -0.1, 0), Palette.asphalt)
+	local drive =
+		Parts.block(model, size(24, 0.2, driveLength), at(frame, (roadEdge + YARD_NEAR) / 2, -0.1, 0), Palette.asphalt)
 	drive.Name = "Driveway"
 	local padNear = roadEdge + Parts.SIDEWALK
 	local padFar = OFFICE_U - OFFICE_SIZE / 2
