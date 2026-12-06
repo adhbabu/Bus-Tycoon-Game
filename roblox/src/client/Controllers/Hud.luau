@@ -226,7 +226,13 @@ local function buildBar(parent: ScreenGui)
 	limit.MinSize = Vector2.new(280, 50)
 	limit.MaxSize = Vector2.new(600, 107)
 	limit.Parent = frame
-	local layout = Components.listLayout(frame, Enum.FillDirection.Horizontal, 0)
+	-- düğmeler ayrı bir satırda: UIListLayout çubuğun bütün çocuklarını dizer, ipucu balonu da dizilmesin
+	local row = Instance.new("Frame")
+	row.Name = "Dugmeler"
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.fromScale(1, 1)
+	row.Parent = frame
+	local layout = Components.listLayout(row, Enum.FillDirection.Horizontal, 0)
 	layout.Padding = UDim.new(0.015, 0)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -269,7 +275,7 @@ local function buildBar(parent: ScreenGui)
 		button.Activated:Connect(function()
 			Router.open(id)
 		end)
-		button.Parent = frame
+		button.Parent = row
 		barButtons[id] = { button = button, scale = scale }
 	end
 

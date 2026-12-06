@@ -11,6 +11,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local CityLayout = require(ReplicatedStorage.Shared.CityLayout)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -61,6 +62,7 @@ local TICK = 0.1
 local SMOOTH_RADIUS = 8
 local SMOOTH_STEPS = 4
 local FACING = 4 -- bekleme ayağında yön için ikinci noktanın uzaklığı
+local AISLE_U = -(CityLayout.GARAGE_SIZE / 2 - 2) -- garaj avlusunda ön sıranın önündeki koridor (merkezden kapıya)
 local MIN_LEG = 0.2
 local DEPART_DELAY = 0.5 -- park eden araç yeniden hatta çıkmadan önce
 local DEPART_STAGGER = 1.5 -- açılışta araçlar sırayla çıkar
@@ -136,6 +138,26 @@ local function slotPose(bus: Bus): (number, number, number, number)
 	local look = cframe.LookVector
 	local lx, lz = normalize(look.X, look.Z, 0, -1)
 	return cframe.Position.X, cframe.Position.Z, lx, lz
+end
+
+-- Park yerinin tam önündeki koridor noktası: araç park yerinden düz ileri çıkar, sonra avlu girişine döner
+-- (garaja dönüşte de bu noktadan park yerine girer). Park yeri zaten koridorun önündeyse nil.
+local function aislePoint(bus: Bus): Point?
+	local frame = Network.yardFrame(Garages.indexOf(bus.owner) or 0)
+	if not frame then
+		return nil
+	end
+	local sx, sz = slotPose(bus)
+	local rx, rz = sx - frame.x, sz - frame.z
+	local u = rx * frame.outX + rz * frame.outZ -- dışarı ekseni
+	local w = rx * -frame.outZ + rz * frame.outX -- yan eksen
+	if u <= AISLE_U + 2 then
+		return nil
+	end
+	return {
+		x = frame.x + frame.outX * AISLE_U - frame.outZ * w,
+		z = frame.z + frame.outZ * AISLE_U + frame.outX * w,
+	}
 end
 
 local function send(bus: Bus, kind: "drive" | "dwell", points: { Point }, startTime: number, duration: number)
@@ -224,9 +246,22 @@ local function returnHome(bus: Bus, start: number)
 	bus.stopB = nil
 	bus.passengers = 0
 	local stop = bus.atStop
-	local depot = Network.depotNode(Garages.indexOf(bus.owner) or 0)
-	local from = if stop then Network.stopNode(stop) else nil
-	local route = if from and depot then Network.route(from, depot) else nil
+	local index = Garages.indexOf(bus.owner)
+	local route: { Point }? = nil
+	local home = if stop and index then Network.stopToGarage(stop, index) else nil
+	if home then
+		-- durak yolunun ileri ucundan çıkar, avlu girişinden koridora, oradan park yerine
+		local points = table.clone(home)
+		local aisle = aislePoint(bus)
+		if aisle then
+			table.insert(points, aisle)
+		end
+		route = points
+	else
+		local depot = Network.depotNode(index or 0)
+		local from = if stop then Network.stopNode(stop) else nil
+		route = if from and depot then Network.route(from, depot) else nil
+	end
 	bus.atStop = nil
 	if not route then
 		park(bus, start, nil)
@@ -281,7 +316,28 @@ local function joinLine(bus: Bus, start: number)
 		beginDwell(bus, start)
 		return
 	end
-	local route = if from and target then Network.route(from, target) else nil
+	-- Yönlü güzergâh: duraktan ileri çıkış, hedefe sığınak şeridinden giriş; garajdan önce koridora düz çıkış
+	local route: { Point }? = nil
+	if here then
+		route = Network.stopToStop(here, line.a)
+	else
+		local index = Garages.indexOf(bus.owner)
+		local fromGarage = if index then Network.garageToStop(index, line.a) else nil
+		if fromGarage then
+			local points: { Point } = {}
+			local aisle = aislePoint(bus)
+			if aisle then
+				table.insert(points, aisle)
+			end
+			for _, point in fromGarage do
+				table.insert(points, point)
+			end
+			route = points
+		end
+	end
+	if not route and from and target then
+		route = Network.route(from, target)
+	end
 	if not route then
 		warn(`[BusSim] {bus.key}: {line.a} durağına yol bulunamadı`)
 		bus.targetLine = nil
@@ -301,8 +357,11 @@ local function driveOn(bus: Bus, start: number)
 		return
 	end
 	local nextStop = if here == stopA then stopB else stopA
-	local from, to = Network.stopNode(here), Network.stopNode(nextStop)
-	local route = if from and to then Network.route(from, to) else nil
+	local route = Network.stopToStop(here, nextStop)
+	if not route then
+		local from, to = Network.stopNode(here), Network.stopNode(nextStop)
+		route = if from and to then Network.route(from, to) else nil
+	end
 	if not route then
 		bus.targetLine = nil
 		returnHome(bus, start)

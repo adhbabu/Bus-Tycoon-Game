@@ -109,6 +109,10 @@ do
 	check("split keeps connectivity", RoadGraph.shortestPath(g, a, b) ~= nil)
 	local via = assert(RoadGraph.shortestPath(g, a, b))
 	check("split path goes through mid", #via == 3 and via[2] == mid)
+	-- Engelli düğüm: a→b yolu mid'den geçemezse karenin öbür yanından dolanır
+	local around = assert(RoadGraph.shortestPath(g, a, b, { [mid] = true }), "engelli yol bulunamadı")
+	check("blocked node avoided", table.find(around, mid) == nil and #around == 4, `{#around}`)
+	check("blocked target still reachable", RoadGraph.shortestPath(g, a, mid, { [mid] = true }) ~= nil)
 	local lonely = RoadGraph.addNode(g, { x = 500, z = 500 })
 	check("unreachable → nil", RoadGraph.shortestPath(g, a, lonely) == nil)
 
@@ -190,6 +194,24 @@ do
 				local apart = math.max(math.abs(ox - x), math.abs(oz - z))
 				check(`garages {garage.index}/{other.index} apart`, apart >= CityLayout.GARAGE_SIZE)
 			end
+		end
+	end
+	-- Yönlü seferler (sunucu Lib/Network ile aynı kural): her durak çiftinde, duraktan ileri (b ucu) çıkıp
+	-- hedefe a ucundan, iki durağın içinden geçmeden ulaşılabilir; garajlardan da her durağın a ucuna yol var.
+	for _, from in CityLayout.STOPS do
+		local s1, e1 = net.stops[from.id], net.stopEnds[from.id]
+		check(`stop {from.id} ends`, e1 ~= nil and e1.a ~= e1.b)
+		for _, to in CityLayout.STOPS do
+			if to.id ~= from.id then
+				local s2, e2 = net.stops[to.id], net.stopEnds[to.id]
+				local ok = e1.b == e2.a or RoadGraph.shortestPath(graph, e1.b, e2.a, { [s1] = true, [s2] = true }) ~= nil
+				check(`directed {from.id} → {to.id}`, ok)
+			end
+		end
+		for _, garage in CityLayout.GARAGES do
+			local gate = net.gates[garage.index]
+			local ok = gate == e1.a or RoadGraph.shortestPath(graph, gate, e1.a, { [s1] = true }) ~= nil
+			check(`garage {garage.index} → {from.id} a-end`, ok)
 		end
 	end
 	-- Tipik hat uzunluğu dengede varsayılan aralıkta

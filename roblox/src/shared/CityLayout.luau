@@ -128,6 +128,7 @@ export type Network = {
 	graph: any, -- RoadGraph.Graph (modül türü döngüsel require olmasın diye any)
 	intersections: { { number } }, -- [i + 1][j + 1] → düğüm
 	stops: { [string]: number }, -- durak kimliği → düğüm
+	stopEnds: { [string]: { a: number, b: number } }, -- durağın yolunun iki ucu (kavşak düğümleri)
 	garages: { [number]: number }, -- garaj → garajın içindeki düğüm (otobüs park yeri)
 	gates: { [number]: number }, -- garaj → çevre yolundaki kapı düğümü
 }
@@ -161,8 +162,10 @@ function CityLayout.buildNetwork(RoadGraph: any): Network
 	end
 
 	local stops: { [string]: number } = {}
+	local stopEnds: { [string]: { a: number, b: number } } = {}
 	for _, stop in CityLayout.STOPS do
 		stops[stop.id] = split(stop.a, stop.b)
+		stopEnds[stop.id] = { a = grid[stop.a[1] + 1][stop.a[2] + 1], b = grid[stop.b[1] + 1][stop.b[2] + 1] }
 	end
 
 	local garages: { [number]: number } = {}
@@ -176,7 +179,14 @@ function CityLayout.buildNetwork(RoadGraph: any): Network
 		gates[garage.index] = gate
 	end
 
-	return { graph = graph, intersections = grid, stops = stops, garages = garages, gates = gates }
+	return {
+		graph = graph,
+		intersections = grid,
+		stops = stops,
+		stopEnds = stopEnds,
+		garages = garages,
+		gates = gates,
+	}
 end
 
 return CityLayout

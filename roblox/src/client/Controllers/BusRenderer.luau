@@ -42,6 +42,7 @@ type Entry = {
 	yaw: number,
 	targetYaw: number,
 	placed: boolean,
+	stale: boolean, -- yeni ayak geldi, konum henüz uygulanmadı (duran araç da bir kez taşınsın)
 	nextFar: number, -- uzak araçta bir sonraki güncelleme zamanı
 }
 
@@ -121,6 +122,7 @@ local function applyLeg(entry: Entry, leg: Types.BusLeg)
 	entry.startTime = leg.startTime or 0
 	entry.speed = leg.speed or 0
 	entry.nextFar = 0
+	entry.stale = true
 
 	-- durakta/parkta: ilk noktada, ikinciye bakarak
 	if not entry.drive and count >= 1 then
@@ -171,6 +173,7 @@ local function place(entry: Entry, dt: number, smooth: boolean)
 		entry.yaw = entry.targetYaw
 	end
 	entry.placed = true
+	entry.stale = false
 	-- Y ekseni etrafında dönüş matrisi elle (kare başına tek CFrame); ön yüz (-sin, 0, -cos)
 	local c, s = math.cos(entry.yaw), math.sin(entry.yaw)
 	entry.model:PivotTo(CFrame.new(entry.x, ROAD_Y, entry.z, c, 0, s, 0, 1, 0, -s, 0, c))
@@ -218,6 +221,7 @@ local function onLeg(raw: any)
 			yaw = 0,
 			targetYaw = 0,
 			placed = false,
+			stale = true,
 			nextFar = 0,
 		}
 		if own then
@@ -265,8 +269,8 @@ local function onRender(dt: number)
 			if entry.drive then
 				sampleDrive(entry, now)
 			end
-			-- duran araç zaten yerinde ve yönü oturmuşsa dokunma
-			if entry.drive or math.abs(wrapAngle(entry.targetYaw - entry.yaw)) > 1e-3 or not entry.placed then
+			-- duran araç yerine konmuş ve yönü oturmuşsa dokunma
+			if entry.drive or entry.stale or math.abs(wrapAngle(entry.targetYaw - entry.yaw)) > 1e-3 or not entry.placed then
 				place(entry, dt, near)
 			end
 		end

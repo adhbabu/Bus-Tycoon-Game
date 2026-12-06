@@ -67,7 +67,8 @@ function RoadGraph.splitEdge(graph: Graph, a: number, b: number, t: number): num
 end
 
 --- En kısa yol (Dijkstra, kuş uçuşu uzunlukla). Düğüm numaraları listesi ya da yol yoksa nil.
-function RoadGraph.shortestPath(graph: Graph, from: number, to: number): { number }?
+--- blocked: içinden geçilmeyecek düğümler (başlangıç ve hedef hariç; ör. hattın kendi durakları).
+function RoadGraph.shortestPath(graph: Graph, from: number, to: number, blocked: { [number]: boolean }?): { number }?
 	local count = #graph.nodes
 	if not graph.nodes[from] or not graph.nodes[to] then
 		return nil
@@ -89,6 +90,9 @@ function RoadGraph.shortestPath(graph: Graph, from: number, to: number): { numbe
 		end
 		done[best] = true
 		for _, nextId in graph.adj[best] do
+			if blocked and blocked[nextId] and nextId ~= to then
+				continue
+			end
 			local candidate = bestDist + RoadGraph.distance(graph.nodes[best], graph.nodes[nextId])
 			if candidate < dist[nextId] then
 				dist[nextId] = candidate
