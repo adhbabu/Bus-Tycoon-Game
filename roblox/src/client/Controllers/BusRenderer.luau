@@ -171,7 +171,9 @@ local function place(entry: Entry, dt: number, smooth: boolean)
 		entry.yaw = entry.targetYaw
 	end
 	entry.placed = true
-	entry.model:PivotTo(CFrame.new(entry.x, ROAD_Y, entry.z) * CFrame.Angles(0, entry.yaw, 0))
+	-- Y ekseni etrafında dönüş matrisi elle (kare başına tek CFrame); ön yüz (-sin, 0, -cos)
+	local c, s = math.cos(entry.yaw), math.sin(entry.yaw)
+	entry.model:PivotTo(CFrame.new(entry.x, ROAD_Y, entry.z, c, 0, s, 0, 1, 0, -s, 0, c))
 end
 
 local function onLeg(raw: any)
@@ -184,7 +186,7 @@ local function onLeg(raw: any)
 		return
 	end
 	local modelId = if typeof(leg.model) == "string" then leg.model else ""
-	local entry = entries[leg.key]
+	local entry: Entry? = entries[leg.key]
 	if entry and entry.modelId ~= modelId then
 		destroyEntry(entry) -- model değişti: yeniden kur
 		entry = nil
@@ -267,7 +269,7 @@ local function onRender(dt: number)
 	end
 end
 
---- Dünyadaki araç modeli (anahtarla), yoksa nil. Efektler için.
+--- Aracın istemcide çizilen son konumu (anahtarla), yoksa nil. Efektler için.
 function BusRenderer.position(key: string): Vector3?
 	local entry = entries[key]
 	if not entry then
