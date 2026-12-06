@@ -101,24 +101,8 @@ function Store.isOwnKey(key: string): boolean
 	return string.sub(key, 1, #ownPrefix) == ownPrefix
 end
 
---- İki durak arasındaki tahmini hat uzunluğu (istemcide hesap; sunucunun değeri esastır).
-function Store.estimateLength(stopA: string, stopB: string): number?
-	if not network then
-		network = CityLayout.buildNetwork(RoadGraph)
-	end
-	local net = network :: CityLayout.Network
-	local from, to = net.stops[stopA], net.stops[stopB]
-	if not from or not to or from == to then
-		return nil
-	end
-	local path = RoadGraph.shortestPath(net.graph, from, to)
-	if not path then
-		return nil
-	end
-	return RoadGraph.length(RoadGraph.polyline(net.graph, path))
-end
-
---- Ağ düğümlerinin konumu (mini harita yol çizgisi için).
+--- İki durak arasındaki en kısa yolun noktaları (mini harita çizgisi ve tahmini uzunluk için; istemcide
+--- hesaplanır, sunucunun değeri esastır).
 function Store.routePoints(stopA: string, stopB: string): { RoadGraph.Point }?
 	if not network then
 		network = CityLayout.buildNetwork(RoadGraph)

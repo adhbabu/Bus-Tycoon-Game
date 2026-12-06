@@ -43,17 +43,12 @@ local listScroll: ScrollingFrame? = nil
 local countLabel: TextLabel? = nil
 local emptyView: Frame? = nil
 
+local render: (state: Types.PlayerState?) -> ()
+
+-- panel açıksa son durumla yeniden çiz (onay süresi dolunca, seçim değişince)
 local function rerender()
 	if Router.current() == "fleet" then
-		local state = Store.get()
-		local scroll = listScroll
-		if scroll then
-			-- refresh ile aynı işi yapar (aşağıda tanımlı render'a erişim için Router üzerinden değil doğrudan)
-			scroll:SetAttribute("Yenile", os.clock())
-		end
-		if state then
-			Store.changed.fire(state)
-		end
+		render(Store.get())
 	end
 end
 
@@ -211,10 +206,10 @@ local function updateRow(row: BusRow, bus: Types.BusInfo, order: number, state: 
 	local def = Config.busModel(bus.model)
 	local modelName = if def then def.name else bus.model
 	local capacity = if def then def.capacity else 0
-	local number = string.match(bus.id, "%d+") or bus.id
+	local serial = string.match(bus.id, "%d+") or bus.id
 	row.frame.LayoutOrder = order
 	row.swatch.BackgroundColor3 = Theme.hex(if def then def.color else nil, Theme.Colors.gold)
-	row.name.Text = Text.fill(Text.Fleet.name, { name = modelName, id = number })
+	row.name.Text = Text.fill(Text.Fleet.name, { name = modelName, id = serial })
 	local statusText = Text.BusStatus[bus.status] or Text.Unknown
 	local passengers = Text.fill(Text.Fleet.passengers, { n = bus.passengers or 0, max = capacity })
 	row.status.Text = `{statusText} · {passengers}`
@@ -246,7 +241,7 @@ local function updateRow(row: BusRow, bus: Types.BusInfo, order: number, state: 
 	end
 end
 
-local function render(state: Types.PlayerState?)
+render = function(state: Types.PlayerState?)
 	local scroll, count, empty = listScroll, countLabel, emptyView
 	if not scroll or not count or not empty then
 		return
@@ -324,7 +319,9 @@ local panel: Router.Panel = {
 	title = Text.Fleet.title,
 	icon = Text.Icons.fleet,
 	build = build,
-	refresh = render,
+	refresh = function(state: Types.PlayerState?)
+		render(state)
+	end,
 	onOpen = onOpen,
 	onClose = onClose,
 }
