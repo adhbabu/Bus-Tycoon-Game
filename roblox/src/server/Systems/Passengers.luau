@@ -37,8 +37,8 @@ end
 
 --- Araç durağa yanaştı: binen yolcu sayısını döndürür ve duraktan alınanları düşer.
 function Passengers.board(stopId: string, capacity: number): number
-	local current = waiting[stopId]
-	if current == nil then
+	local current: number? = waiting[stopId]
+	if not current then
 		return 0
 	end
 	local boarded, taken = Economy.board(RULES, capacity, current)

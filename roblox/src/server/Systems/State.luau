@@ -39,13 +39,14 @@ function State.build(player: Player): Types.PlayerState?
 	local perLine: { [string]: number } = {}
 	for _, bus in profile.buses do
 		local status, passengers = BusSim.status(player, bus.id)
-		table.insert(buses, {
+		local info: Types.BusInfo = {
 			id = bus.id,
 			model = bus.model,
 			line = bus.line,
-			status = status,
+			status = status :: Types.BusStatus,
 			passengers = passengers,
-		})
+		}
+		table.insert(buses, info)
 		local lineId = bus.line
 		if lineId then
 			perLine[lineId] = (perLine[lineId] or 0) + 1

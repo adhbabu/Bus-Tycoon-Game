@@ -92,7 +92,10 @@ function WorldApi.parkingSlots(index: number): { CFrame }
 end
 
 function WorldApi.setGarageOwner(index: number, ownerName: string?, color: Color3?)
-	local ok, err = pcall(World.setGarageOwner, index, ownerName, color)
+	local ok, err = pcall(function(): boolean
+		World.setGarageOwner(index, ownerName, color)
+		return true
+	end)
 	if not ok then
 		warn(`[WorldApi] setGarageOwner({index}) başarısız: {err}`)
 	end

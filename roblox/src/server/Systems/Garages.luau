@@ -76,7 +76,8 @@ local function onLoaded(player: Player, profile: Types.Profile)
 	end
 	local free: number? = nil
 	for _, garage in CityLayout.GARAGES do
-		if owners[garage.index] == nil then
+		local owner: Player? = owners[garage.index]
+		if not owner then
 			free = garage.index
 			break
 		end

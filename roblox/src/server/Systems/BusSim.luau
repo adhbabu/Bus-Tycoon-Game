@@ -365,12 +365,18 @@ local function step(dt: number)
 		local endsAt = bus.endsAt
 		if not bus.removed and endsAt then
 			local start = if now - endsAt < CATCH_UP then endsAt else now
-			local ok, err = pcall(onLegEnd, bus, start)
+			local ok, err = pcall(function(): boolean
+				onLegEnd(bus, start)
+				return true
+			end)
 			if not ok then
 				warn(`[BusSim] {bus.key}: ayak sonu hatası: {err}`)
 				bus.targetLine = nil
 				bus.endsAt = nil
-				pcall(park, bus, now, nil)
+				pcall(function(): boolean
+					park(bus, now, nil)
+					return true
+				end)
 			end
 		end
 	end

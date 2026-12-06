@@ -52,7 +52,6 @@ local entries: { [string]: Entry } = {}
 local barButtons: { [string]: BarButton } = {}
 
 local screen: ScreenGui? = nil
-local moneyCard: Frame? = nil
 local moneyScale: UIScale? = nil
 local moneyLabel: TextLabel? = nil
 local companyLabel: TextLabel? = nil
@@ -161,7 +160,6 @@ local function buildMoneyCard(parent: ScreenGui)
 	)
 
 	card.Parent = parent
-	moneyCard = card
 	moneyScale = scale
 	moneyLabel = money
 	companyLabel = company
@@ -641,7 +639,6 @@ function Hud.destroy()
 		gui:Destroy()
 	end
 	screen = nil
-	moneyCard = nil
 	table.clear(entries)
 	table.clear(barButtons)
 end

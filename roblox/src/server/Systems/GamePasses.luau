@@ -77,11 +77,17 @@ end
 --- Oyuncu bu geçişe sahip mi (QA geçersiz kılması önce gelir).
 function GamePasses.has(player: Player, key: string): boolean
 	local override = overrides[player]
-	if override and override[key] ~= nil then
-		return override[key]
+	if override then
+		local forced: boolean? = override[key]
+		if forced ~= nil then
+			return forced
+		end
 	end
 	local set = owned[player]
-	return set ~= nil and set[key] == true
+	if not set then
+		return false
+	end
+	return set[key] == true
 end
 
 --- Bütün geçişler: anahtar → sahip mi (State için).
