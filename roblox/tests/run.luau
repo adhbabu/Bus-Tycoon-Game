@@ -34,7 +34,10 @@ check("compact small", Format.compact(950) == "950 TL", Format.compact(950))
 check("compact thousands", Format.compact(12500) == "12,5 B TL", Format.compact(12500))
 check("compact million", Format.compact(3400000) == "3,4 Mn TL", Format.compact(3400000))
 check("compact billion", Format.compact(2e9) == "2 Mr TL", Format.compact(2e9))
-check("duration", Format.duration(75) == "1 dk 15 sn" and Format.duration(40) == "40 sn" and Format.duration(120) == "2 dk")
+check(
+	"duration",
+	Format.duration(75) == "1 dk 15 sn" and Format.duration(40) == "40 sn" and Format.duration(120) == "2 dk"
+)
 
 -- ---------------------------------------------------------------- Economy
 local rules = Config :: any
@@ -138,14 +141,17 @@ end
 do
 	local net = CityLayout.buildNetwork(RoadGraph)
 	local graph = net.graph
-	check("all stops in network", (function()
-		for _, stop in CityLayout.STOPS do
-			if not net.stops[stop.id] then
-				return false
+	check(
+		"all stops in network",
+		(function()
+			for _, stop in CityLayout.STOPS do
+				if not net.stops[stop.id] then
+					return false
+				end
 			end
-		end
-		return true
-	end)())
+			return true
+		end)()
+	)
 	-- Durak ve garaj kapıları farklı yol parçalarında
 	local used: { [string]: boolean } = {}
 	local function key(a: { number }, b: { number }): string
@@ -173,7 +179,10 @@ do
 	-- Garaj arsaları şehrin dışında ve birbirinden ayrı
 	for _, garage in CityLayout.GARAGES do
 		local x, z = CityLayout.garagePlot(garage)
-		check(`garage {garage.index} outside city`, math.max(math.abs(x), math.abs(z)) > CityLayout.HALF + CityLayout.ROAD / 2)
+		check(
+			`garage {garage.index} outside city`,
+			math.max(math.abs(x), math.abs(z)) > CityLayout.HALF + CityLayout.ROAD / 2
+		)
 		check(`garage {garage.index} not in sea`, z < CityLayout.SHORE_Z)
 		for _, other in CityLayout.GARAGES do
 			if other.index > garage.index then

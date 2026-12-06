@@ -21,7 +21,7 @@ function Net.setup()
 		folder.Name = FOLDER_NAME
 		folder.Parent = ReplicatedStorage
 	end
-	assert(folder)
+	assert(folder, "Remotes klasörü kurulamadı")
 	for _, name in Remotes do
 		if not folder:FindFirstChild(name) then
 			local remote = Instance.new("RemoteEvent")
