@@ -1,0 +1,74 @@
+--!strict
+-- Duraklarda bekleyen yolcular (sunucu yetkili; bütün oyuncular aynı duraktan alır). Saniyede bir artar,
+-- durak modelinin "Waiting" özniteliği yalnız tam sayı değişince yazılır (istemci kalabalığı buradan çizer).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CityLayout = require(ReplicatedStorage.Shared.CityLayout)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Economy = require(ReplicatedStorage.Shared.Util.Economy)
+local WorldApi = require(script.Parent.Parent.Lib.WorldApi)
+
+local RULES: Economy.Rules = Config :: any
+local START_SHARE = 0.25 -- açılışta durak bu oranda dolu başlar
+local ATTRIBUTE = "Waiting"
+
+local Passengers = {}
+
+local waiting: { [string]: number } = {}
+local shown: { [string]: number } = {}
+
+local function publish(stopId: string)
+	local value = math.floor(waiting[stopId] or 0)
+	if shown[stopId] == value then
+		return
+	end
+	local model = WorldApi.stopModel(stopId)
+	if model then
+		model:SetAttribute(ATTRIBUTE, value)
+		shown[stopId] = value
+	end
+end
+
+--- Duraktaki bekleyen (tam sayı).
+function Passengers.waiting(stopId: string): number
+	return math.floor(waiting[stopId] or 0)
+end
+
+--- Araç durağa yanaştı: binen yolcu sayısını döndürür ve duraktan alınanları düşer.
+function Passengers.board(stopId: string, capacity: number): number
+	local current = waiting[stopId]
+	if current == nil then
+		return 0
+	end
+	local boarded, taken = Economy.board(RULES, capacity, current)
+	waiting[stopId] = math.max(current - taken, 0)
+	publish(stopId)
+	return boarded
+end
+
+function Passengers.init()
+	for _, stop in CityLayout.STOPS do
+		waiting[stop.id] = math.floor(Config.PASSENGER_CAP * START_SHARE)
+	end
+end
+
+function Passengers.start()
+	for _, stop in CityLayout.STOPS do
+		publish(stop.id)
+	end
+	local last = os.clock()
+	while true do
+		task.wait(1)
+		local now = os.clock()
+		local dt = math.min(now - last, 5)
+		last = now
+		for _, stop in CityLayout.STOPS do
+			local id = stop.id
+			waiting[id] = math.min((waiting[id] or 0) + Config.PASSENGER_RATE * dt, Config.PASSENGER_CAP)
+			publish(id)
+		end
+	end
+end
+
+return Passengers
