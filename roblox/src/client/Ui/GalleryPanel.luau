@@ -116,7 +116,8 @@ local function makeCard(model: Config.BusModel, order: number, parent: Scrolling
 	price.LayoutOrder = 4
 	price.Parent = frame
 
-	local description = Components.label(Config.busDescription(model, Text.lang), Theme.Fonts.body, 13, Theme.Colors.textSoft)
+	local description =
+		Components.label(Config.busDescription(model, Text.lang), Theme.Fonts.body, 13, Theme.Colors.textSoft)
 	description.TextXAlignment = Enum.TextXAlignment.Center
 	description.Size = UDim2.new(1, 0, 0, 15)
 	description.LayoutOrder = 5

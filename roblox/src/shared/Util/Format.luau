@@ -15,7 +15,10 @@ function Format.setDefault(lang: Lang)
 end
 
 local function pick(lang: Lang?): Lang
-	return lang or defaultLang
+	if lang == "en" or lang == "tr" then
+		return lang :: Lang
+	end
+	return defaultLang
 end
 
 --- 1234567 → "1.234.567" (en: "1,234,567"); tam sayıya yuvarlanır, eksi işareti korunur.
@@ -55,7 +58,7 @@ end
 --- Kısa biçim: 950 → "950 TL", 12500 → "12,5 B TL", 3400000 → "3,4 Mn TL", 2e9 → "2 Mr TL"
 --- (en: "12.5K TL", "3.4M TL", "2B TL").
 function Format.compact(value: number, lang: Lang?): string
-	local l = pick(lang)
+	local l: Lang = pick(lang) :: Lang
 	local abs = math.abs(value)
 	local sign = if value < 0 then "-" else ""
 	local en = l == "en"

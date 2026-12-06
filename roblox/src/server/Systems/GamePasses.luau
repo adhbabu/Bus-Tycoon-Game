@@ -67,7 +67,11 @@ local function onPurchaseFinished(player: Player, passId: number, purchased: boo
 			local set = owned[player] or {}
 			owned[player] = set
 			set[pass.key] = true
-			Notify.send(player, Strings.fill(Strings.of(player).PassThanks, { pass = Config.passName(pass, Strings.lang(player)) }), "success")
+			Notify.send(
+				player,
+				Strings.fill(Strings.of(player).PassThanks, { pass = Config.passName(pass, Strings.lang(player)) }),
+				"success"
+			)
 			GamePasses.changed.fire(player)
 			return
 		end

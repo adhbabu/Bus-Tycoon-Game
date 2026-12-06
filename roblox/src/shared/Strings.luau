@@ -83,7 +83,8 @@ Strings.en = EN
 --- Roblox dil kodundan oyun dili: "tr…" → Türkçe, diğer her şey İngilizce.
 function Strings.langOf(localeId: string?): Lang
 	local id = string.lower(localeId or "")
-	return if string.sub(id, 1, 2) == "tr" then "tr" else "en"
+	local lang: Lang = if string.sub(id, 1, 2) == "tr" then "tr" else "en"
+	return lang
 end
 
 --- Oyuncunun dili (Player.LocaleId, sunucuda da okunur).

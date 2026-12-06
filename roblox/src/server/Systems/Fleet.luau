@@ -66,11 +66,18 @@ function Fleet.assign(player: Player, bus: Types.SavedBus, line: Types.SavedLine
 	if line then
 		State.notify(
 			player,
-			Strings.fill(Strings.of(player).BusAssigned, { name = modelName(player, bus.model), line = Fleet.lineName(line) }),
+			Strings.fill(
+				Strings.of(player).BusAssigned,
+				{ name = modelName(player, bus.model), line = Fleet.lineName(line) }
+			),
 			"success"
 		)
 	else
-		State.notify(player, Strings.fill(Strings.of(player).BusUnassigned, { name = modelName(player, bus.model) }), "info")
+		State.notify(
+			player,
+			Strings.fill(Strings.of(player).BusUnassigned, { name = modelName(player, bus.model) }),
+			"info"
+		)
 	end
 	State.markDirty(player)
 end
@@ -88,7 +95,14 @@ local function onBuyBus(player: Player, rawModel: unknown)
 	local passKey = model.pass
 	if passKey and not GamePasses.has(player, passKey) then
 		local pass = Config.gamePass(passKey)
-		State.notify(player, Strings.fill(Strings.of(player).NeedPass, { pass = if pass then Config.passName(pass, Strings.lang(player)) else passKey }), "error")
+		State.notify(
+			player,
+			Strings.fill(
+				Strings.of(player).NeedPass,
+				{ pass = if pass then Config.passName(pass, Strings.lang(player)) else passKey }
+			),
+			"error"
+		)
 		return
 	end
 	if #profile.buses >= Fleet.slots(player, profile) then
@@ -96,7 +110,11 @@ local function onBuyBus(player: Player, rawModel: unknown)
 		return
 	end
 	if not PlayerData.spend(player, model.price) then
-		State.notify(player, Strings.fill(Strings.of(player).NotEnoughMoney, { cost = Format.money(model.price, Strings.lang(player)) }), "error")
+		State.notify(
+			player,
+			Strings.fill(Strings.of(player).NotEnoughMoney, { cost = Format.money(model.price, Strings.lang(player)) }),
+			"error"
+		)
 		return
 	end
 	local id = PlayerData.newId(player, "b")
@@ -106,7 +124,11 @@ local function onBuyBus(player: Player, rawModel: unknown)
 	local saved: Types.SavedBus = { id = id, model = model.id, line = nil }
 	table.insert(profile.buses, saved)
 	BusSim.addBus(player, saved)
-	State.notify(player, Strings.fill(Strings.of(player).BusBought, { name = Config.busName(model, Strings.lang(player)) }), "success")
+	State.notify(
+		player,
+		Strings.fill(Strings.of(player).BusBought, { name = Config.busName(model, Strings.lang(player)) }),
+		"success"
+	)
 	State.markDirty(player)
 end
 
@@ -129,7 +151,10 @@ local function onSellBus(player: Player, rawBus: unknown)
 	end
 	State.notify(
 		player,
-		Strings.fill(Strings.of(player).BusSold, { name = modelName(player, bus.model), amount = Format.money(value, Strings.lang(player)) }),
+		Strings.fill(
+			Strings.of(player).BusSold,
+			{ name = modelName(player, bus.model), amount = Format.money(value, Strings.lang(player)) }
+		),
 		"success"
 	)
 	State.markDirty(player)
@@ -174,7 +199,11 @@ local function onUpgradeGarage(player: Player)
 		return
 	end
 	if not PlayerData.spend(player, cost) then
-		State.notify(player, Strings.fill(Strings.of(player).NotEnoughMoney, { cost = Format.money(cost, Strings.lang(player)) }), "error")
+		State.notify(
+			player,
+			Strings.fill(Strings.of(player).NotEnoughMoney, { cost = Format.money(cost, Strings.lang(player)) }),
+			"error"
+		)
 		return
 	end
 	profile.garageLevel = math.min(profile.garageLevel + 1, #Config.GARAGE_LEVELS)

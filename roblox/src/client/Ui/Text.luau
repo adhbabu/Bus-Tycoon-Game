@@ -332,7 +332,7 @@ local EN: Texts = {
 }
 
 local player = Players.LocalPlayer
-local lang = Strings.langOf(if player then player.LocaleId else nil)
+local lang: Strings.Lang = Strings.langOf(if player then player.LocaleId else nil) :: Strings.Lang
 Format.setDefault(lang) -- para ve sayı biçimleri de oyuncunun dilinde
 
 local Text: Texts = if lang == "tr" then TR else EN

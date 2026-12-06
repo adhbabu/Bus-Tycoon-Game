@@ -66,7 +66,11 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 	end
 	local fee = Economy.lineFee(RULES, length)
 	if not PlayerData.spend(player, fee) then
-		State.notify(player, Strings.fill(Strings.of(player).NotEnoughMoney, { cost = Format.money(fee, Strings.lang(player)) }), "error")
+		State.notify(
+			player,
+			Strings.fill(Strings.of(player).NotEnoughMoney, { cost = Format.money(fee, Strings.lang(player)) }),
+			"error"
+		)
 		return
 	end
 	local id = PlayerData.newId(player, "h")
@@ -77,7 +81,10 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 	table.insert(profile.lines, line)
 	State.notify(
 		player,
-		Strings.fill(Strings.of(player).LineCreated, { a = stopA.name, b = stopB.name, fee = Format.money(fee, Strings.lang(player)) }),
+		Strings.fill(
+			Strings.of(player).LineCreated,
+			{ a = stopA.name, b = stopB.name, fee = Format.money(fee, Strings.lang(player)) }
+		),
 		"success"
 	)
 

@@ -51,7 +51,10 @@ check("default stays tr", Format.money(1000) == "1.000 TL")
 -- ---------------------------------------------------------------- Strings (iki dil)
 do
 	check("langOf tr", Strings.langOf("tr-tr") == "tr" and Strings.langOf("TR") == "tr")
-	check("langOf en", Strings.langOf("en-us") == "en" and Strings.langOf("de-de") == "en" and Strings.langOf(nil) == "en")
+	check(
+		"langOf en",
+		Strings.langOf("en-us") == "en" and Strings.langOf("de-de") == "en" and Strings.langOf(nil) == "en"
+	)
 	local tr, en = Strings.tr :: any, Strings.en :: any
 	for key, value in tr do
 		check(`strings en has {key}`, typeof(en[key]) == "string" and en[key] ~= "")
@@ -115,7 +118,10 @@ do
 		check(`bus {bus.id} sane`, bus.price > 0 and bus.capacity > 0 and bus.speed > 0 and bus.length > 0)
 		check(`bus {bus.id} color`, string.match(bus.color, "^#%x%x%x%x%x%x$") ~= nil)
 		check(`bus {bus.id} english`, bus.nameEn ~= "" and bus.descriptionEn ~= "")
-		check(`bus {bus.id} name by lang`, Config.busName(bus, "en") == bus.nameEn and Config.busName(bus, "tr") == bus.name)
+		check(
+			`bus {bus.id} name by lang`,
+			Config.busName(bus, "en") == bus.nameEn and Config.busName(bus, "tr") == bus.name
+		)
 		if bus.pass then
 			check(`bus {bus.id} pass exists`, Config.gamePass(bus.pass) ~= nil)
 		end
