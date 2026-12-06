@@ -136,11 +136,16 @@ Text.Passes = table.freeze({
 
 Text.Qa = table.freeze({
 	title = "QA (yalnız Studio)",
-	money = "+{n} TL",
-	night = "Gece yap",
-	day = "Gündüz yap",
+	money = "+{n}",
+	levelMax = "Garaj en üst",
+	levelMin = "Garaj 1. seviye",
+	pass = "Geçiş aç/kapa: {name}",
+	night = "Gece görünümü",
+	day = "Gündüz görünümü",
+	auto = "Saat: otomatik",
 	reset = "Kaydı sıfırla",
-	fill = "Durakları doldur",
+	resetConfirm = "Sıfırla? Tekrar dokun",
+	note = "Bu komutlar yalnız Studio'da çalışır (sunucu denetler).",
 })
 
 --- "{ad}" yer tutucularını doldurur.
