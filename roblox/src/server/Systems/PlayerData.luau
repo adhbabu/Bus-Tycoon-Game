@@ -431,7 +431,7 @@ local function onClose()
 		return
 	end
 	local start = os.clock()
-	while next(sessions) ~= nil and os.clock() - start < CLOSE_TIMEOUT do
+	while next(sessions) and os.clock() - start < CLOSE_TIMEOUT do
 		task.wait(0.25)
 	end
 end

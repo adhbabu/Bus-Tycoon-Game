@@ -131,7 +131,7 @@ end
 function State.start()
 	while true do
 		task.wait(FLUSH_INTERVAL)
-		if next(dirty) ~= nil then
+		if next(dirty) then
 			local players: { Player } = {}
 			for player in dirty do
 				table.insert(players, player)

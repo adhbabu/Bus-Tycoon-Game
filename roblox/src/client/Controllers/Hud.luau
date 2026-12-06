@@ -69,6 +69,18 @@ local openId: string? = nil
 local closeToken = 0
 local hasMoney = false
 
+-- Panel kodundaki bir hata bütün arayüzü düşürmesin: yakala, uyar, devam et
+local function try(label: string, callback: () -> ()): boolean
+	local ok, err = pcall(function(): any
+		callback()
+		return nil
+	end)
+	if not ok then
+		warn(`[Hud] {label}: {err}`)
+	end
+	return ok
+end
+
 -- ---------------------------------------------------------------- para kartı
 
 local function companyText(state: Types.PlayerState?): string
@@ -115,7 +127,7 @@ end
 local function buildMoneyCard(parent: ScreenGui)
 	local card = Components.card("ParaKarti")
 	card.AnchorPoint = Vector2.new(0, 0)
-	card.Position = UDim2.new(0, 10, 0, 10)
+	card.Position = UDim2.fromOffset(10, 10)
 	card.Size = UDim2.fromScale(0.27, 0.16)
 	local aspect = Components.aspect(card, 3.3)
 	aspect.AspectType = Enum.AspectType.FitWithinMaxSize
@@ -332,7 +344,7 @@ local function buildShell(parent: ScreenGui)
 
 	local title = Components.label("", Theme.Fonts.title, 24, Theme.Colors.text)
 	title.Name = "Yazi"
-	title.Position = UDim2.new(0, 16, 0, 0)
+	title.Position = UDim2.fromOffset(16, 0)
 	title.Size = UDim2.new(1, -230, 1, 0)
 	title.Parent = header
 
@@ -365,14 +377,14 @@ local function buildShell(parent: ScreenGui)
 	divider.Name = "Cizgi"
 	divider.BackgroundColor3 = Theme.Colors.creamDark
 	divider.BorderSizePixel = 0
-	divider.Position = UDim2.new(0, 12, 0, 53)
+	divider.Position = UDim2.fromOffset(12, 53)
 	divider.Size = UDim2.new(1, -24, 0, 2)
 	divider.Parent = frame
 
 	local content = Instance.new("Frame")
 	content.Name = "Govde"
 	content.BackgroundTransparency = 1
-	content.Position = UDim2.new(0, 12, 0, 60)
+	content.Position = UDim2.fromOffset(12, 60)
 	content.Size = UDim2.new(1, -24, 1, -70)
 	content.ClipsDescendants = true
 	content.Parent = frame
@@ -402,13 +414,11 @@ local function ensureBuilt(entry: Entry): boolean
 	if entry.built then
 		return true
 	end
-	local ok, err = pcall(entry.panel.build, entry.content)
-	if not ok then
-		warn(`[Hud] {entry.panel.id} paneli kurulamadı: {err}`)
-		return false
-	end
-	entry.built = true
-	return true
+	local ok = try(`{entry.panel.id} paneli kurulamadı`, function()
+		entry.panel.build(entry.content)
+	end)
+	entry.built = ok
+	return ok
 end
 
 local function slideBar(shown: boolean)
@@ -427,10 +437,7 @@ local function closePanel()
 	Router.setCurrent(nil)
 	local entry = entries[id]
 	if entry then
-		local ok, err = pcall(entry.panel.onClose)
-		if not ok then
-			warn(`[Hud] {id} kapanışta hata: {err}`)
-		end
+		try(`{id} kapanışta hata`, entry.panel.onClose)
 	end
 	closeToken += 1
 	local token = closeToken
@@ -480,7 +487,7 @@ local function openPanel(id: string, arg: string?)
 	end
 	local previous = if openId then entries[openId] else nil
 	if previous then
-		pcall(previous.panel.onClose)
+		try("önceki panel kapanışı", previous.panel.onClose)
 		previous.content.Visible = false
 	end
 	local wasOpen = openId ~= nil
@@ -495,13 +502,10 @@ local function openPanel(id: string, arg: string?)
 	end
 	setTitle(`{entry.panel.icon} {entry.panel.title}`)
 	entry.content.Visible = true
-	local ok, err = pcall(function()
+	try(`{id} açılışta hata`, function()
 		entry.panel.onOpen(arg)
 		entry.panel.refresh(Store.get())
 	end)
-	if not ok then
-		warn(`[Hud] {id} açılışta hata: {err}`)
-	end
 
 	local frame, scale, dim = shell, shellScale, backdrop
 	if frame and scale then
@@ -531,10 +535,9 @@ local function onState(state: Types.PlayerState)
 	if id then
 		local entry = entries[id]
 		if entry and entry.built then
-			local ok, err = pcall(entry.panel.refresh, state)
-			if not ok then
-				warn(`[Hud] {id} yenilenemedi: {err}`)
-			end
+			try(`{id} yenilenemedi`, function()
+				entry.panel.refresh(state)
+			end)
 		end
 	end
 end
@@ -546,7 +549,7 @@ function Hud.isOpen(): boolean
 end
 
 function Hud.init()
-	pcall(function()
+	try("Backpack kapatılamadı", function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false) -- alet yok
 	end)
 

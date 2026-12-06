@@ -39,7 +39,7 @@ local function spawnCharacter(player: Player)
 	end
 	spawning[player] = true
 	local ok, err = pcall(function()
-		player:LoadCharacter()
+		player:LoadCharacterAsync()
 	end)
 	spawning[player] = nil
 	if not ok then
@@ -57,7 +57,10 @@ local function isAlive(character: Model?): boolean
 		return false
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	return humanoid ~= nil and humanoid.Health > 0
+	if not humanoid then
+		return false
+	end
+	return humanoid.Health > 0
 end
 
 local function onCharacterAdded(player: Player, character: Model)

@@ -145,7 +145,7 @@ function Components.button(text: string, style: ButtonStyle, onClick: () -> ()):
 	instance.Font = Theme.Fonts.bold
 	instance.TextScaled = true
 	instance.TextWrapped = true
-	instance.Size = UDim2.new(0, 120, 0, 44)
+	instance.Size = UDim2.fromOffset(120, 44)
 	Components.corner(instance, Theme.RADIUS_SMALL)
 	local stroke = Components.stroke(instance)
 	Components.textLimit(instance, 10, 20)
@@ -303,7 +303,7 @@ function Components.emptyState(message: string, buttonText: string?, onClick: ((
 	label.Parent = frame
 	if buttonText and onClick then
 		local button = Components.button(buttonText, "primary", onClick)
-		button.instance.Size = UDim2.new(0, 200, 0, 48)
+		button.instance.Size = UDim2.fromOffset(200, 48)
 		button.instance.LayoutOrder = 2
 		button.instance.Parent = frame
 	end
