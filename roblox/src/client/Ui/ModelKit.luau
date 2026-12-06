@@ -154,10 +154,22 @@ function ModelKit.passenger(seed: number): Model
 	return final
 end
 
---- Modelin pivotundan tabanına (en alt noktasına) dikey uzaklık: zemine oturtmak için.
+--- Modelin pivotundan görünen en alt noktasına dikey uzaklık: zemine oturtmak için. Görünmez parçalar (ör.
+--- pivottaki 1×1×1 "Root") sayılmaz; döndürülmüş parçaların dünya Y yarı-boyu da hesaba katılır.
 function ModelKit.pivotLift(model: Model): number
-	local boxCFrame, boxSize = model:GetBoundingBox()
-	local bottom = boxCFrame.Position.Y - boxSize.Y / 2
+	local bottom = math.huge
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BasePart") and descendant.Transparency < 1 then
+			local cf, size = descendant.CFrame, descendant.Size
+			local halfY = math.abs(cf.RightVector.Y) * size.X / 2
+				+ math.abs(cf.UpVector.Y) * size.Y / 2
+				+ math.abs(cf.LookVector.Y) * size.Z / 2
+			bottom = math.min(bottom, cf.Position.Y - halfY)
+		end
+	end
+	if bottom == math.huge then
+		return 0
+	end
 	return model:GetPivot().Position.Y - bottom
 end
 

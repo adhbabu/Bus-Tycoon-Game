@@ -249,7 +249,9 @@ local function buildList(content: Frame)
 	scroll.Size = UDim2.new(1, 0, 1, -54)
 	scroll.Parent = view
 
-	local empty = Components.emptyState(Text.Lines.empty)
+	local empty = Components.emptyState(Text.Lines.empty, Text.Lines.newLine, function()
+		Router.open("lines", "new")
+	end)
 	empty.Position = UDim2.fromOffset(0, 54)
 	empty.Size = UDim2.new(1, 0, 1, -54)
 	empty.Visible = false
