@@ -1,192 +1,201 @@
 --!strict
--- Şehrin yol ağı: sunucuda tek kopya (CityLayout.buildNetwork bir kez çağrılır). Güzergâh ve hat uzunlukları
--- önbelleğe alınır (ağ değişmez).
+-- Şehrin yol ağı: gerçek yol çizgesi (CityStore.graph) üstünde sunucudaki tek yol bulucu. Maliyet yol sınıfına
+-- göredir (ana 1, ara 1,15, mahalle 1,4): otobüsler ana yolları yeğler; dönen uzunluklar gerçek uzunluktur.
+--
+-- Güzergâhlar düğüm çiftine göre önbelleklenir. Bir çiftin yolu hep küçük numaralı düğümden büyüğüne doğru
+-- hesaplanır, ters yön onun tersidir: gidiş ile dönüş aynı yoldan geçer ve aynı uzunluktadır.
+-- Dönen nokta listeleri paylaşılır ve dondurulmuştur (table.freeze): çağıran değiştiremez, kopyalayıp kullanır.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local CityLayout = require(ReplicatedStorage.Shared.CityLayout)
+local City = require(ReplicatedStorage.Shared.City)
+local PathFinder = require(ReplicatedStorage.Shared.Util.PathFinder)
 local RoadGraph = require(ReplicatedStorage.Shared.Util.RoadGraph)
+local CityStore = require(script.Parent.CityStore)
 
-type Point = RoadGraph.Point
+export type Point = RoadGraph.Point
 
-local built = CityLayout.buildNetwork(RoadGraph)
-local graph: RoadGraph.Graph = built.graph
+type Entry = {
+	centre: { Point }?, -- yol ortası (nil: yol yok)
+	length: number, -- yol ortasından gerçek uzunluk (stud)
+	lane: { Point }?, -- sağ şerit (ilk istekte hesaplanır)
+	laneLength: number,
+}
+
+local CLASS_COST = { 1, 1.15, 1.4 } -- yol sınıfı 0 ana, 1 ara, 2 mahalle
+local KEY_BASE = 131072 -- önbellek anahtarı: from * KEY_BASE + to (düğüm numaraları 65536'yı geçmez)
+local MAX_ROUTES = 1500 -- önbellekteki güzergâh bu sayıya varınca önbellek boşaltılır (gerekenler yeniden hesaplanır)
+local MIN_STEP = 0.05 -- bundan yakın ardışık noktalar tek nokta sayılır
 
 local Network = {}
 
-Network.graph = graph
-Network.stops = built.stops -- durak kimliği → düğüm
-Network.garages = built.garages -- garaj → garaj içindeki düğüm
-Network.gates = built.gates -- garaj → çevre yolundaki kapı düğümü
+local finder: PathFinder.Finder? = nil
+local finderFailed = false
+local nodeCount = 0
+local routes: { [number]: Entry } = {}
+local routeCount = 0
+local lengths: { [number]: number } = {} -- hat uzunlukları (durak çifti; küçük sayılar, hiç boşaltılmaz)
 
-local routeCache: { [string]: { Point } } = {}
-local lengthCache: { [string]: number } = {}
-
---- Durağın düğümü (bilinmeyen durak: nil).
-function Network.stopNode(stopId: string): number?
-	return built.stops[stopId]
-end
-
---- Garajın içindeki düğüm (bilinmeyen garaj: nil).
-function Network.depotNode(index: number): number?
-	return built.garages[index]
-end
-
---- İki düğüm arası şerit çizgisi: en kısa yol → sağ şeride kaydırılmış (yuvarlanmamış). Paylaşılan tablo:
---- çağıran değiştirmemeli. Yol yoksa nil.
-function Network.route(from: number, to: number): { Point }?
-	local key = `{from}>{to}`
-	local cached = routeCache[key]
-	if cached then
-		return cached
+-- Yol bulucu ilk istekte kurulur (şehir verisi o zaman çözülür). Veri bozuksa bir kez uyarılır, yol bulunmaz.
+local function getFinder(): PathFinder.Finder?
+	local current = finder
+	if current or finderFailed then
+		return current
 	end
-	local path = RoadGraph.shortestPath(graph, from, to)
-	if not path or #path < 2 then
+	local ok, result = pcall(function(): PathFinder.Finder
+		return PathFinder.new(CityStore.graph(), CLASS_COST)
+	end)
+	if not ok then
+		finderFailed = true
+		warn(`[Network] yol ağı kurulamadı: {tostring(result)}`)
 		return nil
 	end
-	local points = RoadGraph.offset(RoadGraph.polyline(graph, path), CityLayout.LANE_OFFSET)
-	table.freeze(points)
-	routeCache[key] = points
-	return points
-end
-
-local function lane(points: { Point }): { Point }
-	local result = RoadGraph.offset(points, CityLayout.LANE_OFFSET)
-	table.freeze(result)
+	finder = result
+	nodeCount = result.nodeCount
 	return result
 end
 
-local function append(path: { number }, middle: { number })
-	for _, id in middle do
-		if path[#path] ~= id then
-			table.insert(path, id)
+local function validNode(node: number): boolean
+	return node == node and node >= 1 and node <= nodeCount and node % 1 == 0
+end
+
+local function store(key: number, entry: Entry)
+	if routeCount >= MAX_ROUTES then
+		table.clear(routes)
+		routeCount = 0
+	end
+	routes[key] = entry
+	routeCount += 1
+end
+
+local function reversed(points: { Point }): { Point }
+	local count = #points
+	local result: { Point } = table.create(count)
+	for i = count, 1, -1 do
+		table.insert(result, points[i])
+	end
+	return table.freeze(result)
+end
+
+-- from → to en kısa yol (yol bulucuyla). Yol yoksa centre = nil.
+local function compute(pathFinder: PathFinder.Finder, from: number, to: number): Entry
+	local entry: Entry = { centre = nil, length = 0, lane = nil, laneLength = 0 }
+	local path, length = PathFinder.path(pathFinder, from, to)
+	if not path or #path < 2 then
+		return entry
+	end
+	-- üst üste binen ardışık düğümler atılır: sıfır boylu parçada şerit kaydırması sapar
+	local points: { Point } = table.create(#path)
+	for _, node in path do
+		local point: Point = table.freeze({ x = pathFinder.x[node], z = pathFinder.z[node] })
+		local last = points[#points]
+		if not last or RoadGraph.distance(last, point) > MIN_STEP then
+			table.insert(points, point)
 		end
 	end
+	if #points < 2 then
+		return entry
+	end
+	entry.centre = table.freeze(points)
+	entry.length = length
+	return entry
 end
 
-local function garageDef(index: number): CityLayout.GarageDef?
-	for _, garage in CityLayout.GARAGES do
-		if garage.index == index then
-			return garage
+-- Düğüm çiftinin önbellek kaydı (geçersiz düğüm ya da aynı düğüm: nil).
+local function lookup(from: number, to: number): Entry?
+	local pathFinder = getFinder()
+	if not pathFinder or not validNode(from) or not validNode(to) or from == to then
+		return nil
+	end
+	local key = from * KEY_BASE + to
+	local cached = routes[key]
+	if cached then
+		return cached
+	end
+	local entry: Entry
+	if from < to then
+		entry = compute(pathFinder, from, to)
+	else
+		-- ters yön: küçükten büyüğe hesaplanan yolun tersi
+		local forward = lookup(to, from)
+		local centre = if forward then forward.centre else nil
+		entry = {
+			centre = if centre then reversed(centre) else nil,
+			length = if forward then forward.length else 0,
+			lane = nil,
+			laneLength = 0,
+		}
+	end
+	store(key, entry)
+	return entry
+end
+
+--- Durağın yol ağındaki düğümü (bilinmeyen durak: nil).
+function Network.stopNode(stopId: string): number?
+	local stop = City.stopById(stopId)
+	if not stop or not getFinder() or not validNode(stop.node) then
+		return nil
+	end
+	return stop.node
+end
+
+--- Garajın yola bağlandığı düğüm (bilinmeyen garaj: nil).
+function Network.depotNode(index: number): number?
+	local depot = City.depot(index)
+	if not depot or not getFinder() or not validNode(depot.node) then
+		return nil
+	end
+	return depot.node
+end
+
+--- İki düğüm arası yol ortası çizgisi ve gerçek uzunluğu. Yol yoksa, düğüm geçersizse ya da iki düğüm aynıysa
+--- (nil, 0). Liste paylaşılır ve dondurulmuştur.
+function Network.centreline(fromNode: number, toNode: number): ({ Point }?, number)
+	local entry = lookup(fromNode, toNode)
+	local centre = if entry then entry.centre else nil
+	if not entry or not centre then
+		return nil, 0
+	end
+	return centre, entry.length
+end
+
+--- Aynı yol, gidiş yönünün sağına City.LANE_OFFSET kadar kaydırılmış (otobüsün şeridi; köşeler yuvarlanmamış) ve
+--- o çizginin uzunluğu. Yol yoksa (nil, 0). Liste paylaşılır ve dondurulmuştur.
+function Network.route(fromNode: number, toNode: number): ({ Point }?, number)
+	local entry = lookup(fromNode, toNode)
+	local centre = if entry then entry.centre else nil
+	if not entry or not centre then
+		return nil, 0
+	end
+	local lane = entry.lane
+	if not lane then
+		local shifted = RoadGraph.offset(centre, City.LANE_OFFSET)
+		for _, point in shifted do
+			table.freeze(point)
 		end
+		table.freeze(shifted)
+		entry.lane = shifted
+		entry.laneLength = RoadGraph.length(shifted)
+		lane = shifted
 	end
-	return nil
+	return lane, entry.laneLength
 end
 
-export type YardFrame = { x: number, z: number, outX: number, outZ: number }
-
---- Garaj arsasının merkezi ve dışarı yönü (kapıdan arsaya doğru birim vektör).
-function Network.yardFrame(index: number): YardFrame?
-	local garage = garageDef(index)
-	if not garage then
-		return nil
-	end
-	local cx, cz = CityLayout.garagePlot(garage)
-	return { x = cx, z = cz, outX = garage.outX, outZ = garage.outZ }
-end
-
---- Avlu girişi: arsanın kapıya bakan kenarının biraz önü (bağlantı yolunun üstü).
-local function yardEntrance(index: number): Point?
-	local frame = Network.yardFrame(index)
-	if not frame then
-		return nil
-	end
-	local back = CityLayout.GARAGE_SIZE / 2 + 4
-	return { x = frame.x - frame.outX * back, z = frame.z - frame.outZ * back }
-end
-
---- Duraktan durağa sefer: durak yolunun b ucuna doğru çıkar, hedefe a ucundan girer. Böylece araç durakta U
---- dönüşü yapmaz (bir ada dolanır) ve hep sığınağın olduğu şeritte (a → b yönünün sağı) durur. Yol yoksa nil.
-function Network.stopToStop(fromStop: string, toStop: string): { Point }?
-	local key = `s{fromStop}>s{toStop}`
-	local cached = routeCache[key]
-	if cached then
-		return cached
-	end
-	local s1, s2 = built.stops[fromStop], built.stops[toStop]
-	local e1, e2 = built.stopEnds[fromStop], built.stopEnds[toStop]
-	if not s1 or not s2 or not e1 or not e2 or s1 == s2 then
-		return nil
-	end
-	local middle = if e1.b == e2.a
-		then { e1.b }
-		else RoadGraph.shortestPath(graph, e1.b, e2.a, { [s1] = true, [s2] = true })
-	if not middle then
-		return nil
-	end
-	local path = { s1 }
-	append(path, middle)
-	append(path, { s2 })
-	local points = lane(RoadGraph.polyline(graph, path))
-	routeCache[key] = points
-	return points
-end
-
---- Garajdan durağa: avlu girişi → kapı → … → durağa a ucundan. Yol yoksa nil.
-function Network.garageToStop(index: number, toStop: string): { Point }?
-	local key = `g{index}>s{toStop}`
-	local cached = routeCache[key]
-	if cached then
-		return cached
-	end
-	local gate, s2, e2 = built.gates[index], built.stops[toStop], built.stopEnds[toStop]
-	local entrance = yardEntrance(index)
-	if not gate or not s2 or not e2 or not entrance then
-		return nil
-	end
-	local middle = if gate == e2.a then { gate } else RoadGraph.shortestPath(graph, gate, e2.a, { [s2] = true })
-	if not middle then
-		return nil
-	end
-	local path: { number } = {}
-	append(path, middle)
-	append(path, { s2 })
-	local points = RoadGraph.polyline(graph, path)
-	table.insert(points, 1, entrance)
-	points = lane(points)
-	routeCache[key] = points
-	return points
-end
-
---- Duraktan garaja: durak yolunun b ucuna doğru çıkar → … → kapı → avlu girişi. Yol yoksa nil.
-function Network.stopToGarage(fromStop: string, index: number): { Point }?
-	local key = `s{fromStop}>g{index}`
-	local cached = routeCache[key]
-	if cached then
-		return cached
-	end
-	local s1, e1, gate = built.stops[fromStop], built.stopEnds[fromStop], built.gates[index]
-	local entrance = yardEntrance(index)
-	if not s1 or not e1 or not gate or not entrance then
-		return nil
-	end
-	local middle = if e1.b == gate then { gate } else RoadGraph.shortestPath(graph, e1.b, gate, { [s1] = true })
-	if not middle then
-		return nil
-	end
-	local path = { s1 }
-	append(path, middle)
-	local points = RoadGraph.polyline(graph, path)
-	table.insert(points, entrance)
-	points = lane(points)
-	routeCache[key] = points
-	return points
-end
-
---- Hat uzunluğu (yol ortasından, gidiş; iki yön aynı). Geçersiz ya da ulaşılamaz duraklar: 0.
+--- Hat uzunluğu (yol ortasından, gidiş; iki yön aynı). Geçersiz, aynı ya da ulaşılamayan duraklar: 0.
 function Network.lineLength(stopA: string, stopB: string): number
-	local key = if stopA < stopB then `{stopA}|{stopB}` else `{stopB}|{stopA}`
-	local cached = lengthCache[key]
-	if cached then
-		return cached
-	end
-	local a, b = built.stops[stopA], built.stops[stopB]
+	local a, b = Network.stopNode(stopA), Network.stopNode(stopB)
 	if not a or not b or a == b then
 		return 0
 	end
-	local path = RoadGraph.shortestPath(graph, a, b)
-	local length = if path then RoadGraph.length(RoadGraph.polyline(graph, path)) else 0
-	lengthCache[key] = length
+	local low, high = math.min(a, b), math.max(a, b)
+	local key = low * KEY_BASE + high
+	local cached = lengths[key]
+	if cached then
+		return cached
+	end
+	local entry = lookup(low, high)
+	local length = if entry then entry.length else 0
+	lengths[key] = length
 	return length
 end
 

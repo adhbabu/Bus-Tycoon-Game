@@ -1,6 +1,7 @@
 --!strict
 -- Oyuncuya giden tam durum (Types.PlayerState): profil + garaj + geçişler + araç durumları. Değişiklikler
--- yalnız "kirli" işareti koyar; durum saniyede en çok 5 kez toplanıp yollanır. RequestSync de burada.
+-- yalnız "kirli" işareti koyar; durum saniyede en çok 5 kez toplanıp yollanır. RequestSync de burada: tam durum
+-- ve bütün araçların ayakları buradan gider, sonra syncRequested ateşlenir (Lines hat güzergâhlarını yollar).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +25,9 @@ local State = {}
 
 --- Durum oyuncuya yollandı: (player, state) — Leaderstats buradan güncellenir.
 State.sent = Signal.new() :: Signal.Signal<Player, Types.PlayerState>
+--- İstemci RequestSync yolladı; durum ve araç ayakları gittikten sonra ateşlenir. Lines bunu dinler (State, Lines'ı
+--- require edemez: döngü olur).
+State.syncRequested = Signal.new() :: Signal.Signal<Player>
 
 local dirty: { [Player]: boolean } = {}
 local stateEvent: RemoteEvent
@@ -68,7 +72,7 @@ function State.build(player: Player): Types.PlayerState?
 	local state: Types.PlayerState = {
 		money = profile.money,
 		totalEarned = profile.totalEarned,
-		garageIndex = Garages.indexOf(player) or 0,
+		garageIndex = Garages.indexOf(player) or 0, -- City.DEPOTS'taki sıra; 0 = henüz yok
 		garageLevel = profile.garageLevel,
 		slots = Economy.slots(RULES, profile.garageLevel, GamePasses.has(player, "bigGarage")),
 		nextUpgradeCost = Economy.upgradeCost(RULES, profile.garageLevel),
@@ -108,6 +112,7 @@ local function onRequestSync(player: Player)
 		flush(player)
 	end
 	BusSim.sendAllLegsTo(player)
+	State.syncRequested.fire(player)
 end
 
 function State.init()

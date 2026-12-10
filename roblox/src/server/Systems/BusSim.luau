@@ -6,12 +6,17 @@
 -- ("driving") → bekle → A'ya sür → … Hat değişimi, garaja çekme ve hat silme, o anki ayak bitince uygulanır;
 -- dönen araç garaja sürer ("returning") ve park eder. Satılan ya da sahibi çıkan araç hemen kalkar (BusRemoved).
 -- Zamanlama: tek Heartbeat zamanlayıcısı (0,1 sn çözünürlük), zamanlar workspace:GetServerTimeNow() cinsinden.
+--
+-- Yol: gerçek yol ağı (Lib/Network). Garaj numarası = City.DEPOTS sırası. Garajdan çıkış: park yeri → kapı →
+-- garajın yol düğümü → hattın ilk durağı. Duraklar arası: Network.route(durak düğümü, durak düğümü); araç durakta
+-- olduğu yerden döner (sonraki ayak durduğu yerden başlar). Dönüş: garaj düğümü → kapı → park yeri.
+-- Her sürüş ayağı aracın o anki konumundan başlar: ayaklar kesintisizdir.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local CityLayout = require(ReplicatedStorage.Shared.CityLayout)
+local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -57,12 +62,34 @@ type Fleet = {
 	earned: { [string]: number }, -- hat → bu oturumdaki kazanç
 }
 
+-- Garaj avlusu: kapı (arsanın yola bakan kenarının ortası), yola doğru birim vektör ve arsa merkezi
+type Yard = {
+	gateX: number,
+	gateZ: number,
+	nodeX: number, -- garajın yoldaki düğümü
+	nodeZ: number,
+	ux: number,
+	uz: number,
+	centreX: number,
+	centreZ: number,
+}
+
 local RULES: Economy.Rules = Config :: any
 local TICK = 0.1
-local SMOOTH_RADIUS = 8
-local SMOOTH_STEPS = 4
-local FACING = 4 -- bekleme ayağında yön için ikinci noktanın uzaklığı
-local AISLE_U = -(CityLayout.GARAGE_SIZE / 2 - 2) -- garaj avlusunda ön sıranın önündeki koridor (merkezden kapıya)
+local SMOOTH_RADIUS = 2.5 -- köşe yuvarlama yarıçapı (harita ölçeği: 1 stud = 8 m)
+local SMOOTH_STEPS = 2
+local GENTLE_COS = math.cos(math.rad(14)) -- bundan hafif kıvrımlar yuvarlanmaz (ayak verisi küçük kalsın)
+local FACING = 2 -- bekleme ayağında yön için ikinci noktanın uzaklığı
+local MIN_STEP = 0.05 -- bundan yakın ardışık noktalar tek nokta sayılır
+local MIN_SEGMENT = 0.35 -- ayak çizgisinde bundan kısa parça kalmaz (yuvarlama kısa parçanın yönünü bozar)
+local NEAR_STOP = 4 -- güzergâhın başı bu kadar yakınsa araç o durağın düğümünde duruyordur
+local LANE = City.LANE_OFFSET
+local GATE_DISTANCE = 23 -- garaj kapısı: arsa merkezinden yola doğru (arsanın yarı derinliği)
+local EXIT_AHEAD = 2 -- park yerinden çıkan araç önce bu kadar düz ilerler
+local BAY_SIDE = 2.15 -- park yerine dönen aracın geçtiği yan şerit (yarım bölme)
+local BAY_AHEAD = 3 -- yan şeride park yerinin bu kadar önünden girer
+local BAY_BEHIND = 6 -- park yerinin bu kadar arkasında döner, yerine arkadan girer (burnu yola bakar)
+local U_TURN = 1.5 -- durakta geri dönerken öne doğru çizilen kavis
 local MIN_LEG = 0.2
 local DEPART_DELAY = 0.5 -- park eden araç yeniden hatta çıkmadan önce
 local DEPART_STAGGER = 1.5 -- açılışta araçlar sırayla çıkar
@@ -74,6 +101,7 @@ local BusSim = {}
 BusSim.changed = Signal.new() :: Signal.Signal<Player>
 
 local fleets: { [Player]: Fleet } = {}
+local yards: { [number]: Yard } = {}
 local due: { Bus } = {}
 local accumulator = 0
 
@@ -140,24 +168,125 @@ local function slotPose(bus: Bus): (number, number, number, number)
 	return cframe.Position.X, cframe.Position.Z, lx, lz
 end
 
--- Park yerinin tam önündeki koridor noktası: araç park yerinden düz ileri çıkar, sonra avlu girişine döner
--- (garaja dönüşte de bu noktadan park yerine girer). Park yeri zaten koridorun önündeyse nil.
-local function aislePoint(bus: Bus): Point?
-	local frame = Network.yardFrame(Garages.indexOf(bus.owner) or 0)
-	if not frame then
+-- Garajın avlu ölçüleri (City.DEPOTS'tan; bilinmeyen garaj: nil)
+local function yardOf(index: number?): Yard?
+	if not index then
 		return nil
 	end
-	local sx, sz = slotPose(bus)
-	local rx, rz = sx - frame.x, sz - frame.z
-	local u = rx * frame.outX + rz * frame.outZ -- dışarı ekseni
-	local w = rx * -frame.outZ + rz * frame.outX -- yan eksen
-	if u <= AISLE_U + 2 then
+	local cached = yards[index]
+	if cached then
+		return cached
+	end
+	local depot = City.depot(index)
+	if not depot then
 		return nil
 	end
-	return {
-		x = frame.x + frame.outX * AISLE_U - frame.outZ * w,
-		z = frame.z + frame.outZ * AISLE_U + frame.outX * w,
+	local ux, uz = normalize(depot.dirX, depot.dirZ, 0, -1)
+	local yard: Yard = {
+		gateX = depot.plotX + ux * GATE_DISTANCE,
+		gateZ = depot.plotZ + uz * GATE_DISTANCE,
+		nodeX = depot.x,
+		nodeZ = depot.z,
+		ux = ux,
+		uz = uz,
+		centreX = depot.plotX,
+		centreZ = depot.plotZ,
 	}
+	yards[index] = yard
+	return yard
+end
+
+-- Garajdan çıkış: park yerinden düz ileri, sonra kapının sağ yanından yola (sağ: gidiş yönü (ux, uz) için (-uz, ux))
+local function exitYard(bus: Bus, yard: Yard, points: { Point })
+	table.insert(points, { x = bus.x + bus.dirX * EXIT_AHEAD, z = bus.z + bus.dirZ * EXIT_AHEAD })
+	table.insert(points, { x = yard.gateX - yard.uz * LANE, z = yard.gateZ + yard.ux * LANE })
+end
+
+-- Garaja giriş: kapının (giriş yönüne göre) sağ yanından avluya, park yerinin arsa ortasına bakan yanından geçer,
+-- arkasında döner ve yerine burnu yola dönük girer (park ayağıyla aynı yön: araç yerinde dönmez)
+local function enterYard(bus: Bus, yard: Yard, points: { Point })
+	local sx, sz, lx, lz = slotPose(bus)
+	table.insert(points, { x = yard.gateX + yard.uz * LANE, z = yard.gateZ - yard.ux * LANE })
+	local rx, rz = -lz, lx -- park yönünün sağı
+	local across = (sx - yard.centreX) * rx + (sz - yard.centreZ) * rz
+	local side = if across >= 0 then -BAY_SIDE else BAY_SIDE
+	local ax, az = sx + rx * side, sz + rz * side
+	table.insert(points, { x = ax + lx * BAY_AHEAD, z = az + lz * BAY_AHEAD })
+	table.insert(points, { x = ax - lx * BAY_BEHIND, z = az - lz * BAY_BEHIND })
+	table.insert(points, { x = sx - lx * BAY_BEHIND, z = sz - lz * BAY_BEHIND })
+	table.insert(points, { x = sx, z = sz })
+end
+
+-- Duraktan çıkış. Araç durağın düğümünde, geldiği yönün sağ şeridinde durur; güzergâhın ilk noktası aynı düğümün
+-- gidiş yönüne göre sağ şerididir. Güzergâh aracın geldiği yöne geri gidiyorsa (aynı yoldan dönüş) araç karşı
+-- şeride kısa bir U dönüşüyle geçer; değilse o ilk nokta atlanır (aracın yanında ya da arkasında kalır) ve araç
+-- durduğu yerden doğrudan ikinci noktaya yönelir.
+local function leaveStop(bus: Bus, route: { Point }): { Point }
+	local points: { Point } = table.create(#route + 2)
+	local first, second = route[1], route[2]
+	local start = 1
+	if first and second then
+		local gap = RoadGraph.distance({ x = bus.x, z = bus.z }, first)
+		if gap > MIN_STEP and gap < NEAR_STOP then
+			local ex, ez = normalize(second.x - first.x, second.z - first.z, 0, 0)
+			if ex * bus.dirX + ez * bus.dirZ < -0.3 then
+				table.insert(points, { x = bus.x + bus.dirX * U_TURN, z = bus.z + bus.dirZ * U_TURN })
+				table.insert(points, { x = first.x - ex * U_TURN, z = first.z - ez * U_TURN })
+			else
+				start = 2
+			end
+		end
+	end
+	for i = start, #route do
+		table.insert(points, route[i])
+	end
+	return points
+end
+
+-- Köşeleri yuvarlar (RoadGraph.smooth). Gerçek yol ağında köşe çoktur: çok hafif kıvrımlar olduğu gibi kalır.
+local function roundCorners(points: { Point }): { Point }
+	local count = #points
+	if count < 3 then
+		return points
+	end
+	local result: { Point } = table.create(count * 2)
+	table.insert(result, points[1])
+	for i = 2, count - 1 do
+		local before, corner, after = points[i - 1], points[i], points[i + 1]
+		local inX, inZ = normalize(corner.x - before.x, corner.z - before.z, 0, 0)
+		local outX, outZ = normalize(after.x - corner.x, after.z - corner.z, 0, 0)
+		if inX * outX + inZ * outZ > GENTLE_COS then
+			table.insert(result, corner)
+		else
+			local arc = RoadGraph.smooth({ before, corner, after }, SMOOTH_RADIUS, SMOOTH_STEPS)
+			for k = 2, #arc - 1 do
+				table.insert(result, arc[k])
+			end
+		end
+	end
+	table.insert(result, points[count])
+	return result
+end
+
+-- Ayak çizgisini istemciye gidecek hâle getirir: koordinatlar 0,1 studa yuvarlanır (RoadGraph.flatten ile aynı;
+-- sunucu ile istemci aynı çizgiyi ölçer) ve çok kısa parçalar atılır. Son nokta korunur.
+local function tidy(path: { Point }): { Point }
+	local count = #path
+	local result: { Point } = table.create(count)
+	for i, point in path do
+		local rounded: Point = { x = math.round(point.x * 10) / 10, z = math.round(point.z * 10) / 10 }
+		local last = result[#result]
+		if not last or RoadGraph.distance(last, rounded) >= MIN_SEGMENT then
+			table.insert(result, rounded)
+		elseif i == count then
+			if #result > 1 then
+				result[#result] = rounded
+			elseif RoadGraph.distance(last, rounded) > MIN_STEP then
+				table.insert(result, rounded)
+			end
+		end
+	end
+	return result
 end
 
 local function send(bus: Bus, kind: "drive" | "dwell", points: { Point }, startTime: number, duration: number)
@@ -189,23 +318,21 @@ local function holdAt(bus: Bus, phase: Phase, start: number, duration: number?)
 	BusSim.changed.fire(bus.owner)
 end
 
--- Şimdiki konumdan güzergâh boyunca sür (tail: sona eklenen nokta, ör. park yeri)
-local function driveAlong(bus: Bus, phase: Phase, route: { Point }, start: number, tail: Point?)
-	local points: { Point } = table.create(#route + 2)
-	local first = route[1]
-	if not first or RoadGraph.distance({ x = bus.x, z = bus.z }, first) > 0.5 then
-		table.insert(points, { x = bus.x, z = bus.z })
+-- Şimdiki konumdan verilen noktalar boyunca sür (ayak her zaman aracın durduğu yerden başlar)
+local function driveAlong(bus: Bus, phase: Phase, waypoints: { Point }, start: number)
+	local points: { Point } = table.create(#waypoints + 1)
+	table.insert(points, { x = bus.x, z = bus.z })
+	for _, point in waypoints do
+		if RoadGraph.distance(points[#points], point) > MIN_STEP then
+			table.insert(points, point)
+		end
 	end
-	for _, point in route do
-		table.insert(points, point)
+	local path = tidy(roundCorners(points))
+	if #path < 2 then
+		-- gidilecek yer aracın durduğu yer: kısa bir bekleme, sonra sıradaki adım
+		holdAt(bus, phase, start, MIN_LEG)
+		return
 	end
-	if tail then
-		table.insert(points, tail)
-	end
-	if #points < 2 then
-		table.insert(points, { x = bus.x + bus.dirX, z = bus.z + bus.dirZ })
-	end
-	local path = RoadGraph.smooth(points, SMOOTH_RADIUS, SMOOTH_STEPS)
 	local duration = math.max(RoadGraph.length(path) / bus.speed, MIN_LEG)
 
 	-- ayak sonu: konum ve son anlamlı parçanın yönü
@@ -240,35 +367,36 @@ local function park(bus: Bus, start: number, departDelay: number?)
 	end
 end
 
+-- Bulunduğu duraktan garaja: garajın yol düğümüne sürer, kapıdan girip park yerine yanaşır
 local function returnHome(bus: Bus, start: number)
 	bus.line = nil
 	bus.stopA = nil
 	bus.stopB = nil
 	bus.passengers = 0
 	local stop = bus.atStop
-	local index = Garages.indexOf(bus.owner)
-	local route: { Point }? = nil
-	local home = if stop and index then Network.stopToGarage(stop, index) else nil
-	if home then
-		-- durak yolunun ileri ucundan çıkar, avlu girişinden koridora, oradan park yerine
-		local points = table.clone(home)
-		local aisle = aislePoint(bus)
-		if aisle then
-			table.insert(points, aisle)
-		end
-		route = points
-	else
-		local depot = Network.depotNode(index or 0)
-		local from = if stop then Network.stopNode(stop) else nil
-		route = if from and depot then Network.route(from, depot) else nil
-	end
 	bus.atStop = nil
-	if not route then
+	local index = Garages.indexOf(bus.owner)
+	local yard = yardOf(index)
+	local from = if stop then Network.stopNode(stop) else nil
+	local depot = if index then Network.depotNode(index) else nil
+	if not yard or not from or not depot then
+		-- zaten garajda (ya da yol ağı bilinmiyor): doğrudan park
 		park(bus, start, nil)
 		return
 	end
-	local sx, sz = slotPose(bus)
-	driveAlong(bus, "returning", route, start, { x = sx, z = sz })
+	local waypoints: { Point }
+	if from == depot then
+		waypoints = {} -- durak garajın önünde
+	else
+		local route = Network.route(from, depot)
+		if not route then
+			park(bus, start, nil)
+			return
+		end
+		waypoints = leaveStop(bus, route)
+	end
+	enterYard(bus, yard, waypoints)
+	driveAlong(bus, "returning", waypoints, start)
 end
 
 -- Durakta: inen yolcudan gelir, sonra (hatta kalıyorsa) biniş; ardından bekleme ayağı.
@@ -296,6 +424,13 @@ local function beginDwell(bus: Bus, start: number)
 	holdAt(bus, "dwell", start, Config.DWELL_SECONDS)
 end
 
+-- İstenen hatta çıkılamadı (durak ya da yol yok): atama simülasyonda düşer, araç garaja döner
+local function abandonLine(bus: Bus, start: number, stopId: string)
+	warn(`[BusSim] {bus.key}: {stopId} durağına yol bulunamadı`)
+	bus.targetLine = nil
+	returnHome(bus, start)
+end
+
 -- Bulunduğu yerden (garaj ya da durak) istenen hattın ilk durağına
 local function joinLine(bus: Bus, start: number)
 	local line = findLine(bus.owner, bus.targetLine)
@@ -304,52 +439,64 @@ local function joinLine(bus: Bus, start: number)
 		returnHome(bus, start)
 		return
 	end
-	local here = bus.atStop
-	local from = if here then Network.stopNode(here) else Network.depotNode(Garages.indexOf(bus.owner) or 0)
 	local target = Network.stopNode(line.a)
+	if not target then
+		abandonLine(bus, start, line.a)
+		return
+	end
+	local here = bus.atStop
+	local waypoints: { Point }
+	if here then
+		-- duraktan durağa (hat değişimi)
+		local from = Network.stopNode(here)
+		if from == target then
+			waypoints = {}
+		else
+			local route = if from then Network.route(from, target) else nil
+			if not route then
+				abandonLine(bus, start, line.a)
+				return
+			end
+			waypoints = leaveStop(bus, route)
+		end
+	else
+		-- garajdan: park yeri → kapı → garajın yol düğümü → durak
+		local index = Garages.indexOf(bus.owner)
+		local yard = yardOf(index)
+		local depot = if index then Network.depotNode(index) else nil
+		if not yard or not depot then
+			abandonLine(bus, start, line.a)
+			return
+		end
+		waypoints = {}
+		exitYard(bus, yard, waypoints)
+		if depot == target then
+			table.insert(waypoints, { x = yard.nodeX, z = yard.nodeZ }) -- durak garajın önünde
+		else
+			local route = Network.route(depot, target)
+			if not route then
+				abandonLine(bus, start, line.a)
+				return
+			end
+			for _, point in route do
+				table.insert(waypoints, point)
+			end
+		end
+	end
 	bus.line = line.id
 	bus.stopA = line.a
 	bus.stopB = line.b
 	bus.passengers = 0
-	if from and from == target then
-		bus.atStop = line.a
+	bus.atStop = line.a
+	if #waypoints == 0 then
+		-- zaten o durakta
 		beginDwell(bus, start)
 		return
 	end
-	-- Yönlü güzergâh: duraktan ileri çıkış, hedefe sığınak şeridinden giriş; garajdan önce koridora düz çıkış
-	local route: { Point }? = nil
-	if here then
-		route = Network.stopToStop(here, line.a)
-	else
-		local index = Garages.indexOf(bus.owner)
-		local fromGarage = if index then Network.garageToStop(index, line.a) else nil
-		if fromGarage then
-			local points: { Point } = {}
-			local aisle = aislePoint(bus)
-			if aisle then
-				table.insert(points, aisle)
-			end
-			for _, point in fromGarage do
-				table.insert(points, point)
-			end
-			route = points
-		end
-	end
-	if not route and from and target then
-		route = Network.route(from, target)
-	end
-	if not route then
-		warn(`[BusSim] {bus.key}: {line.a} durağına yol bulunamadı`)
-		bus.targetLine = nil
-		returnHome(bus, start)
-		return
-	end
-	-- garajdan çıkışta driveAlong güzergâhın başına şimdiki konumu (park yerini) ekler
-	bus.atStop = line.a
-	driveAlong(bus, "toLine", route, start, nil)
+	driveAlong(bus, "toLine", waypoints, start)
 end
 
--- Hattın öbür durağına
+-- Hattın öbür durağına (araç durakta durduğu yerden döner)
 local function driveOn(bus: Bus, start: number)
 	local stopA, stopB, here = bus.stopA, bus.stopB, bus.atStop
 	if not stopA or not stopB or not here then
@@ -357,18 +504,15 @@ local function driveOn(bus: Bus, start: number)
 		return
 	end
 	local nextStop = if here == stopA then stopB else stopA
-	local route = Network.stopToStop(here, nextStop)
-	if not route then
-		local from, to = Network.stopNode(here), Network.stopNode(nextStop)
-		route = if from and to then Network.route(from, to) else nil
-	end
+	local from, to = Network.stopNode(here), Network.stopNode(nextStop)
+	local route = if from and to then Network.route(from, to) else nil
 	if not route then
 		bus.targetLine = nil
 		returnHome(bus, start)
 		return
 	end
 	bus.atStop = nextStop
-	driveAlong(bus, "driving", route, start, nil)
+	driveAlong(bus, "driving", leaveStop(bus, route), start)
 end
 
 local function leaveLine(bus: Bus, start: number)
@@ -571,7 +715,7 @@ function BusSim.status(player: Player, busId: string): (Types.BusStatus, number)
 	return statusOf(bus.phase), bus.passengers
 end
 
---- İki durak arası hat uzunluğu (stud, önbellekli; geçersizse 0).
+--- İki durak arası hat uzunluğu (stud, yol ortasından, önbellekli; geçersizse 0).
 function BusSim.lineLength(stopA: string, stopB: string): number
 	return Network.lineLength(stopA, stopB)
 end
@@ -601,6 +745,9 @@ function BusSim.init()
 	legEvent = Net.event("BusLeg")
 	removedEvent = Net.event("BusRemoved")
 	earnedEvent = Net.event("Earned")
+
+	-- yol bulucu açılışta kurulsun (ilk sefer beklemesin)
+	Network.depotNode(1)
 
 	Garages.assigned.connect(function(player: Player, _index: number)
 		local profile = PlayerData.get(player)

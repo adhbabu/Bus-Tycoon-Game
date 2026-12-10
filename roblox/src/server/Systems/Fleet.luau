@@ -4,7 +4,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local CityLayout = require(ReplicatedStorage.Shared.CityLayout)
+local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -45,7 +45,7 @@ local function modelName(player: Player, modelId: string): string
 end
 
 local function stopName(stopId: string): string
-	local stop = CityLayout.stopById(stopId)
+	local stop = City.stopById(stopId)
 	return if stop then stop.name else stopId
 end
 

@@ -1,86 +1,67 @@
 --!strict
--- Dünya sistemine (Systems/World) güvenli kapı: her çağrı pcall içinde, hata olursa şehir planından hesaplanan
+-- Dünya sistemine (Systems/World) güvenli kapı: her çağrı pcall içinde, hata olursa şehir verisinden hesaplanan
 -- yedek değer döner. Oyun sistemleri World'ü doğrudan değil, bu modül üzerinden kullanır.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local CityLayout = require(ReplicatedStorage.Shared.CityLayout)
+local City = require(ReplicatedStorage.Shared.City)
 
 type World = {
-	spawnCFrame: () -> CFrame,
-	garageSpawnCFrame: (index: number) -> CFrame,
 	parkingSlots: (index: number) -> { CFrame },
 	setGarageOwner: (index: number, ownerName: string?, color: Color3?) -> (),
-	stopModel: (stopId: string) -> Model,
+	stopModel: (stopId: string) -> Model?,
 }
 
 local World: World = require(script.Parent.Parent.Systems.World) :: any
 
+-- Yedek park düzeni (World/Depots ile aynı ölçüler): arsada 4 sıra × 7 bölme, ilk 25'i kullanılır
 local SLOT_COUNT = 25
+local ROWS = 4
+local BAY_ORDER = { 0, -1, 1, -2, 2, -3, 3 } -- sıra içinde önce ortadaki bölmeler
+local BAY_PITCH = 4.3 -- bölme eni
+local ROW_PITCH = 10 -- bölme boyu
+local FRONT_EDGE = 21.5 -- ön sıranın yola bakan kenarı (arsa merkezinden yola doğru)
 
 local WorldApi = {}
 
 local slotCache: { [number]: { CFrame } } = {}
 local stopCache: { [string]: Model } = {}
 
-local function garageDef(index: number): CityLayout.GarageDef?
-	for _, garage in CityLayout.GARAGES do
-		if garage.index == index then
-			return garage
-		end
-	end
-	return nil
-end
-
--- Yedek: arsada 5 × 5 park yeri, burunlar kapıya (şehre) dönük
+-- Yedek: garaj arsasında ön sıradan (yola en yakın) başlayan park yerleri, burunlar yola dönük
 local function fallbackSlots(index: number): { CFrame }
-	local garage = garageDef(index) or CityLayout.GARAGES[1]
-	local cx, cz = CityLayout.garagePlot(garage)
-	local inX, inZ = -garage.outX, -garage.outZ -- kapıya doğru
-	local sideX, sideZ = -inZ, inX
+	local depot = City.depot(index) or City.DEPOTS[1]
+	local length = math.sqrt(depot.dirX * depot.dirX + depot.dirZ * depot.dirZ)
+	local ux, uz = 0, -1
+	if length > 1e-3 then
+		ux, uz = depot.dirX / length, depot.dirZ / length
+	end
+	local sideX, sideZ = -uz, ux
+	local facing = Vector3.new(ux, 0, uz)
 	local slots: { CFrame } = table.create(SLOT_COUNT)
-	for k = 0, SLOT_COUNT - 1 do
-		local row, column = k // 5, k % 5
-		local along = (row - 2) * 11
-		local across = (column - 2) * 11
-		local x = cx + inX * along + sideX * across
-		local z = cz + inZ * along + sideZ * across
-		local position = Vector3.new(x, CityLayout.ROAD_Y, z)
-		table.insert(slots, CFrame.lookAt(position, position + Vector3.new(inX, 0, inZ)))
+	for row = 0, ROWS - 1 do
+		local along = FRONT_EDGE - (row + 0.5) * ROW_PITCH
+		for _, bay in BAY_ORDER do
+			if #slots < SLOT_COUNT then
+				local across = bay * BAY_PITCH
+				local x = depot.plotX + ux * along + sideX * across
+				local z = depot.plotZ + uz * along + sideZ * across
+				local position = Vector3.new(x, City.ROAD_Y, z)
+				table.insert(slots, CFrame.lookAt(position, position + facing))
+			end
+		end
 	end
 	return slots
 end
 
-function WorldApi.spawnCFrame(): CFrame
-	local ok, result = pcall(World.spawnCFrame)
-	if ok and typeof(result) == "CFrame" then
-		return result
-	end
-	local x, z = CityLayout.blockCenter(2, 2)
-	return CFrame.new(x, CityLayout.GROUND_Y + 4, z)
-end
-
-function WorldApi.garageSpawnCFrame(index: number): CFrame
-	local ok, result = pcall(World.garageSpawnCFrame, index)
-	if ok and typeof(result) == "CFrame" then
-		return result
-	end
-	local garage = garageDef(index)
-	if not garage then
-		return WorldApi.spawnCFrame()
-	end
-	local x, z = CityLayout.garagePlot(garage)
-	return CFrame.new(x, CityLayout.GROUND_Y + 4, z)
-end
-
---- Garajın park yerleri (en az bir eleman; World hata verirse plandan hesaplanır).
+--- Garajın park yerleri (en az bir eleman; ön sıralar önce, LookVector yola bakar). World hata verirse şehir
+--- verisinden hesaplanır. Liste paylaşılır: çağıran değiştirmemeli.
 function WorldApi.parkingSlots(index: number): { CFrame }
 	local cached = slotCache[index]
 	if cached then
 		return cached
 	end
 	local ok, result = pcall(World.parkingSlots, index)
-	if ok and typeof(result) == "table" and #result > 0 then
+	if ok and typeof(result) == "table" and #result > 0 and typeof(result[1]) == "CFrame" then
 		local slots = result :: { CFrame }
 		slotCache[index] = slots
 		return slots
@@ -91,17 +72,18 @@ function WorldApi.parkingSlots(index: number): { CFrame }
 	return slots
 end
 
+--- Garaj tabelası: sahibin adı (nil: boş garaj) ve vurgu rengi.
 function WorldApi.setGarageOwner(index: number, ownerName: string?, color: Color3?)
 	local ok, err = pcall(function(): boolean
 		World.setGarageOwner(index, ownerName, color)
 		return true
 	end)
 	if not ok then
-		warn(`[WorldApi] setGarageOwner({index}) başarısız: {err}`)
+		warn(`[WorldApi] setGarageOwner({index}) başarısız: {tostring(err)}`)
 	end
 end
 
---- Durağın modeli; dünya henüz kurulmadıysa nil.
+--- Durağın modeli; dünya henüz kurulmadıysa ya da durak yoksa nil.
 function WorldApi.stopModel(stopId: string): Model?
 	local cached = stopCache[stopId]
 	if cached and cached.Parent then

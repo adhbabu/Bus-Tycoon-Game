@@ -5,16 +5,20 @@
 -- Kayıt biçimi (anahtar "u_<UserId>"): { data = Profile, lock = { job = JobId, time = os.time() }? }
 -- Studio'da DataStore erişimi kapalıysa bellekte varsayılan profil kullanılır (kaydedilmez, uyarı yazılır).
 -- Canlı sunucuda yükleme başarısızsa oyuncu atılır: varsayılan profille oynatmak gerçek kaydı ezer.
+-- Şehir değiştiyse (ör. eski ızgara kasabasından gerçek haritaya geçiş) durağı artık olmayan kayıtlı hatlar
+-- yüklemede düşer, araçları garaja alınır; oyuncuya bildirilir ve hat başına ruhsatın sabit bedeli iade edilir.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local CityLayout = require(ReplicatedStorage.Shared.CityLayout)
+local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Format = require(ReplicatedStorage.Shared.Util.Format)
+local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 
 local STORE_NAME = "OtobusImparatoru_v1"
@@ -122,11 +126,12 @@ local function validId(value: any): boolean
 	return typeof(value) == "string" and #value > 0 and #value <= 24 and string.match(value, "^[%w_]+$") ~= nil
 end
 
--- Kayıttan gelen veriyi temiz bir profile çevirir (bozuk alanlar varsayılana döner).
-local function sanitize(raw: any): Types.Profile
+-- Kayıttan gelen veriyi temiz bir profile çevirir (bozuk alanlar varsayılana döner). İkinci değer: durağı artık
+-- şehirde olmadığı için düşen hat sayısı (bu hatlara atanmış araçlar garaja alınır, sabit ruhsat bedeli iade edilir).
+local function sanitize(raw: any): (Types.Profile, number)
 	local profile = defaultProfile()
 	if typeof(raw) ~= "table" then
-		return profile
+		return profile, 0
 	end
 	local data = migrate(raw)
 	profile.money = math.floor(finiteNumber(data.money, Config.START_MONEY, 0, MAX_MONEY))
@@ -135,6 +140,7 @@ local function sanitize(raw: any): Types.Profile
 	profile.nextId = math.floor(finiteNumber(data.nextId, 1, 1, 1e9))
 
 	local lineIds: { [string]: boolean } = {}
+	local dropped = 0
 	if typeof(data.lines) == "table" then
 		for _, line in data.lines do
 			if #profile.lines >= MAX_LINES_STORED then
@@ -143,9 +149,11 @@ local function sanitize(raw: any): Types.Profile
 			if typeof(line) == "table" and validId(line.id) and not lineIds[line.id] then
 				local a, b = line.a, line.b
 				if typeof(a) == "string" and typeof(b) == "string" and a ~= b then
-					if CityLayout.stopById(a) and CityLayout.stopById(b) then
+					if City.stopById(a) and City.stopById(b) then
 						lineIds[line.id] = true
 						table.insert(profile.lines, { id = line.id :: string, a = a :: string, b = b :: string })
+					else
+						dropped += 1 -- durak artık yok (şehir değişti)
 					end
 				end
 			end
@@ -173,7 +181,20 @@ local function sanitize(raw: any): Types.Profile
 			end
 		end
 	end
-	return profile
+	if dropped > 0 then
+		profile.money = math.min(profile.money + dropped * Config.LINE_BASE_FEE, MAX_MONEY)
+	end
+	return profile, dropped
+end
+
+-- Şehir değişince kapanan hatların bildirimi (Strings'te yok: iki dilde burada kurulur)
+local function closedLinesText(player: Player, count: number): string
+	local lang = Strings.lang(player)
+	local refund = Format.money(count * Config.LINE_BASE_FEE, lang)
+	if lang == "tr" then
+		return `Şehir yenilendi. Kapanan eski hat: {count} ({refund} iade edildi). Araçların garajında bekliyor.`
+	end
+	return `The city was rebuilt. Old lines closed: {count} ({refund} refunded). Your buses wait in the garage.`
 end
 
 -- ---------------------------------------------------------------- DataStore
@@ -332,10 +353,12 @@ local function onPlayerAdded(player: Player)
 
 	local profile: Types.Profile? = nil
 	local memoryOnly = false
+	local closedLines = 0
 	if result == "ok" then
-		local ok, sanitized = pcall(sanitize, raw)
+		local ok, sanitized, dropped = pcall(sanitize, raw)
 		if ok then
 			profile = sanitized
+			closedLines = dropped
 		else
 			warn(`[PlayerData] {userId}: kayıt okunamadı: {sanitized}`)
 			result = "error"
@@ -377,6 +400,9 @@ local function onPlayerAdded(player: Player)
 	sessions[player] = session
 	PlayerData.loaded.fire(player, profile)
 	PlayerData.changed.fire(player)
+	if closedLines > 0 then
+		Notify.send(player, closedLinesText(player, closedLines), "info")
+	end
 end
 
 -- Son kayıt + kilit bırakma (bir kez).

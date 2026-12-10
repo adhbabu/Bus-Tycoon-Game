@@ -1,11 +1,12 @@
 --!strict
--- Garajlar: profil yüklenince oyuncuya ilk boş garaj verilir (tabelada "<Ad> Turizm"), çıkınca boşalır.
--- Boş garaj yoksa oyuncu bilgilendirilip birkaç saniye sonra atılır.
+-- Garajlar: şehirdeki 16 garaj arsası (City.DEPOTS; 1 numara en merkezî). Profil yüklenince oyuncuya ilk boş
+-- garaj verilir (tabelada "<Ad> Turizm"), çıkınca boşalır. Boş garaj yoksa oyuncu bilgilendirilip birkaç saniye
+-- sonra atılır. Garaj numarası = City.DEPOTS'taki sıra (State.garageIndex, BusSim, WorldApi aynı numarayı kullanır).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local CityLayout = require(ReplicatedStorage.Shared.CityLayout)
+local City = require(ReplicatedStorage.Shared.City)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Notify = require(script.Parent.Parent.Lib.Notify)
@@ -15,7 +16,7 @@ local PlayerData = require(script.Parent.PlayerData)
 
 local KICK_DELAY = 6
 
--- Garaj tabelası renkleri (garaj numarasına göre)
+-- Garaj tabelası ve ofis çatısı renkleri (garaj numarasına göre; 16 garaj, 16 renk)
 local COLORS: { Color3 } = {
 	Color3.fromRGB(231, 76, 60),
 	Color3.fromRGB(52, 152, 219),
@@ -25,6 +26,14 @@ local COLORS: { Color3 } = {
 	Color3.fromRGB(230, 126, 34),
 	Color3.fromRGB(26, 188, 156),
 	Color3.fromRGB(236, 112, 160),
+	Color3.fromRGB(192, 57, 43),
+	Color3.fromRGB(41, 128, 185),
+	Color3.fromRGB(39, 174, 96),
+	Color3.fromRGB(214, 162, 46),
+	Color3.fromRGB(125, 96, 196),
+	Color3.fromRGB(211, 84, 0),
+	Color3.fromRGB(72, 201, 176),
+	Color3.fromRGB(205, 97, 85),
 }
 
 local Garages = {}
@@ -36,27 +45,6 @@ Garages.released = Signal.new() :: Signal.Signal<Player, number>
 
 local owners: { [number]: Player } = {}
 local indexByPlayer: { [Player]: number } = {}
-
-local function sideName(player: Player, garage: CityLayout.GarageDef): string
-	local text = Strings.of(player)
-	if garage.outZ < 0 then
-		return text.North
-	elseif garage.outZ > 0 then
-		return text.South
-	elseif garage.outX > 0 then
-		return text.East
-	end
-	return text.West
-end
-
-local function garageLabel(player: Player, index: number): string
-	for _, garage in CityLayout.GARAGES do
-		if garage.index == index then
-			return Strings.fill(Strings.of(player).GarageLabel, { index = index, side = sideName(player, garage) })
-		end
-	end
-	return `No. {index}`
-end
 
 local function release(player: Player)
 	local index = indexByPlayer[player]
@@ -75,11 +63,12 @@ local function onLoaded(player: Player, profile: Types.Profile)
 	if indexByPlayer[player] or player.Parent ~= Players then
 		return
 	end
-	local free: number? = nil
-	for _, garage in CityLayout.GARAGES do
-		local owner: Player? = owners[garage.index]
+	-- ilk boş garaj: liste merkezden dışa doğru sıralıdır
+	local free: City.Depot? = nil
+	for _, depot in City.DEPOTS do
+		local owner: Player? = owners[depot.index]
 		if not owner then
-			free = garage.index
+			free = depot
 			break
 		end
 	end
@@ -92,7 +81,7 @@ local function onLoaded(player: Player, profile: Types.Profile)
 		end)
 		return
 	end
-	local index = free
+	local index = free.index
 	owners[index] = player
 	indexByPlayer[player] = index
 	local color = COLORS[(index - 1) % #COLORS + 1]
@@ -100,14 +89,15 @@ local function onLoaded(player: Player, profile: Types.Profile)
 
 	local fresh = #profile.buses == 0 and profile.totalEarned == 0
 	if fresh then
-		Notify.send(player, Strings.fill(Strings.of(player).Welcome, { garage = garageLabel(player, index) }), "info")
+		-- {garage}: garajın bulunduğu semt
+		Notify.send(player, Strings.fill(Strings.of(player).Welcome, { garage = free.name }), "info")
 	else
 		Notify.send(player, Strings.of(player).WelcomeBack, "info")
 	end
 	Garages.assigned.fire(player, index)
 end
 
---- Oyuncunun garaj numarası (1..#CityLayout.GARAGES); henüz yoksa nil.
+--- Oyuncunun garaj numarası (1..#City.DEPOTS); henüz yoksa nil.
 function Garages.indexOf(player: Player): number?
 	return indexByPlayer[player]
 end
