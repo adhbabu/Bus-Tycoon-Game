@@ -189,7 +189,7 @@ end
 
 -- Şehir değişince kapanan hatların bildirimi (Strings'te yok: iki dilde burada kurulur)
 local function closedLinesText(player: Player, count: number): string
-	local lang = Strings.lang(player)
+	local lang: Strings.Lang = Strings.lang(player)
 	local refund = Format.money(count * Config.LINE_BASE_FEE, lang)
 	if lang == "tr" then
 		return `Şehir yenilendi. Kapanan eski hat: {count} ({refund} iade edildi). Araçların garajında bekliyor.`

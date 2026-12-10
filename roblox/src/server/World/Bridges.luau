@@ -185,14 +185,19 @@ local function deck(folder: Instance, graph: CityCodec.Graph, edge: number, rail
 	local top = Roads.top(kind)
 	local frame = CFrame.lookAt(Vector3.new((ax + bx) / 2, 0, (az + bz) / 2), Vector3.new(bx, 0, bz))
 
-	local slabSize = Vector3.new(width, SLAB, length + width)
-	block(folder, "Deck", slabSize, frame + Vector3.new(0, top - SLAB / 2, 0), Roads.color(kind))
+	-- uçlar Roads ile aynı gönye payıyla uzar: yolla ve komşu tabliyeyle boşluksuz, taşmasız birleşir
+	local startExt, endExt = Roads.extension(edge, a), Roads.extension(edge, b)
+	local total = length + startExt + endExt
+	local shift = (endExt - startExt) / 2 -- b'ye doğru (çerçevenin önü: yerel −Z)
+
+	local slabSize = Vector3.new(width, SLAB, total)
+	block(folder, "Deck", slabSize, frame * CFrame.new(0, top - SLAB / 2, -shift), Roads.color(kind))
 
 	local wallHeight = SLAB + RAIL_HEIGHT
-	local wallSize = Vector3.new(BORDER, wallHeight, length + BORDER)
+	local wallSize = Vector3.new(BORDER, wallHeight, total)
 	local wallY = top + RAIL_HEIGHT - wallHeight / 2
 	for _, side in { -1, 1 } do
-		local offset = CFrame.new(side * (width + BORDER) / 2, wallY, 0)
+		local offset = CFrame.new(side * (width + BORDER) / 2, wallY, -shift)
 		block(folder, "Rail", wallSize, frame * offset, railColor)
 	end
 end

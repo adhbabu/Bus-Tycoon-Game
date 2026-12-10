@@ -28,8 +28,8 @@ local ROWS = 4
 local BAY_PITCH = 4.3 -- bölme eni (en geniş otobüs 3,6 stud)
 local ROW_PITCH = 10 -- bölme boyu
 local FRONT_EDGE = HALF_DEPTH - 1.5 -- ön sıranın yola bakan kenarı (u)
-local BAY_ORDER = { 0, -1, 1, -2, 2, -3, 3 } -- önce ortadaki bölmeler
-local LAST_ORDER = { 0, -1, -2, -3 } -- son sıranın sağ üç bölmesi yok: orada ofis durur
+local BAY_ORDER: { number } = { 0, -1, 1, -2, 2, -3, 3 } -- önce ortadaki bölmeler
+local LAST_ORDER: { number } = { 0, -1, -2, -3 } -- son sıranın sağ üç bölmesi yok: orada ofis durur
 local YARD_TOP = 0.02 -- avlunun üstü yol yüzeyinin bu kadar üstünde: altından geçen mahalle yolunu örter
 local SLAB = 0.6 -- döşeme kalınlığı
 local FENCE = 0.9 -- çit yüksekliği
@@ -222,7 +222,7 @@ function Depots.parkingSlots(index: number): { CFrame }
 	end
 	for row = 0, ROWS - 1 do
 		local u = FRONT_EDGE - (row + 0.5) * ROW_PITCH
-		local order = if row == ROWS - 1 then LAST_ORDER else BAY_ORDER
+		local order: { number } = if row == ROWS - 1 then LAST_ORDER else BAY_ORDER
 		for _, bay in order do
 			if #slots < SLOT_COUNT then
 				table.insert(slots, at(frame, u, 0, bay * BAY_PITCH))

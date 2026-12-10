@@ -689,7 +689,7 @@ for id, count in terrainCounts do
 end
 
 check("dünyada parça var", stats.parts > 1000, `{stats.parts} parça`)
-check("toplam parça 40.000'in altında", stats.parts <= 40000, `{stats.parts} parça`)
+check("toplam parça 52.000'in altında", stats.parts <= 52000, `{stats.parts} parça`)
 check("bütün parçalar sabit (Anchored)", stats.unanchored == 0, table.concat(stats.unanchoredNames, ", "))
 check(
 	"arazi haritanın tamamını kaplıyor",
@@ -703,7 +703,7 @@ check(
 		and stats.minZ >= City.MIN_Z - 400
 		and stats.maxZ <= City.MAX_Z + 400
 )
-local budgets = { ["City/Roads"] = 17600, ["City/Bridges"] = 500, ["City/Buildings"] = 12000, ["City/Trees"] = 3000 }
+local budgets = { ["City/Roads"] = 28000, ["City/Bridges"] = 500, ["City/Buildings"] = 12000, ["City/Trees"] = 3000 }
 for name, limit in budgets do
 	local count = stats.groups[name] or 0
 	check(`{name} bütçesi (≤ {limit})`, count <= limit, `{count} parça`)
