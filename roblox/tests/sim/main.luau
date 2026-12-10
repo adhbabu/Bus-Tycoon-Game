@@ -141,7 +141,11 @@ if city then
 				untagged += 1
 			end
 		end
-		check(`{#City.STOPS} durağın modeli var`, #missing == 0, `eksik: {table.concat(missing, ", ", 1, math.min(#missing, 6))}`)
+		check(
+			`{#City.STOPS} durağın modeli var`,
+			#missing == 0,
+			`eksik: {table.concat(missing, ", ", 1, math.min(#missing, 6))}`
+		)
 		check('durak modellerinde PrimaryPart "Platform"', badPrimary == 0, `{badPrimary} durakta yok`)
 		check("durak platformu durağın yanında (≤ 16 birim)", far == 0, `{far} durak uzakta`)
 		check("durak nitelikleri (StopId, StopName, Waiting)", badAttributes == 0, `{badAttributes} durakta eksik`)
@@ -315,12 +319,12 @@ if playerGui then
 end
 check("arayüz kuruldu (PlayerGui dolu)", guiCount > 10, `{guiCount} arayüz öğesi`)
 local camera = workspace.CurrentCamera
+check("kamera betikle yönetiliyor", camera.CameraType == Types.Enum.CameraType.Scriptable, tostring(camera.CameraType))
 check(
-	"kamera betikle yönetiliyor",
-	camera.CameraType == Types.Enum.CameraType.Scriptable,
-	tostring(camera.CameraType)
+	"kamera yukarıdan bakıyor",
+	camera.CFrame.Y > 30 and camera.CFrame.LookVector.Y < -0.3,
+	tostring(camera.CFrame.Position)
 )
-check("kamera yukarıdan bakıyor", camera.CFrame.Y > 30 and camera.CFrame.LookVector.Y < -0.3, tostring(camera.CFrame.Position))
 
 -- ---------------------------------------------------------------- oyun akışı
 local function send(name, ...)
@@ -354,7 +358,11 @@ if remotes then
 				.. `{#state.buses} araç, {#state.lines} hat`
 		)
 		check("başlangıç parası", state.money == Config.START_MONEY, tostring(state.money))
-		check("garaj atandı", state.garageIndex >= 1 and state.garageIndex <= #City.DEPOTS, tostring(state.garageIndex))
+		check(
+			"garaj atandı",
+			state.garageIndex >= 1 and state.garageIndex <= #City.DEPOTS,
+			tostring(state.garageIndex)
+		)
 
 		-- garaja yakın iki durak (200–700 birim arası)
 		local depot = City.DEPOTS[math.max(state.garageIndex, 1)]
@@ -380,7 +388,11 @@ if remotes then
 		preview = preview and preview[1]
 		check("hat önizlemesi geldi", preview ~= nil)
 		if preview then
-			check("önizleme geçerli", preview.ok == true and preview.length > 0, `ok={preview.ok} uzunluk={preview.length}`)
+			check(
+				"önizleme geçerli",
+				preview.ok == true and preview.length > 0,
+				`ok={preview.ok} uzunluk={preview.length}`
+			)
 			check("önizlemede güzergâh noktaları", type(preview.points) == "table" and #preview.points >= 4)
 			print(`  önizleme: {math.floor(preview.length)} birim, ruhsat {preview.fee} TL, bilet {preview.fare} TL`)
 		end
@@ -412,7 +424,9 @@ if remotes then
 			Sim.advance(360)
 			state = lastState()
 			local legs = #inbox.BusLeg - legsBefore
-			print(`  6 dakikada {legs} araç ayağı, {#inbox.Earned} gelir olayı, para {moneyBefore} → {state.money}`)
+			print(
+				`  6 dakikada {legs} araç ayağı, {#inbox.Earned} gelir olayı, para {moneyBefore} → {state.money}`
+			)
 			check("araç hatta çalışıyor (BusLeg geldi)", legs >= 2, `{legs} ayak`)
 			check("sefer geliri geldi (Earned)", #inbox.Earned >= 1, `{#inbox.Earned} olay`)
 			check("para arttı", state.money > moneyBefore, `{moneyBefore} → {state.money}`)
@@ -539,7 +553,15 @@ if remotes then
 	Sim.fire(userInput, "InputBegan", input("Touch", "Begin"), false)
 	Sim.fire(userInput, "InputChanged", input("Touch", "Change", { Delta = vec3(12, 8, 0) }), false)
 	Sim.fire(userInput, "InputEnded", input("Touch", "End"), false)
-	Sim.fire(userInput, "TouchPinch", { Types.vec2(900, 500), Types.vec2(1000, 600) }, 1.2, 0, Types.Enum.UserInputState.Change, false)
+	Sim.fire(
+		userInput,
+		"TouchPinch",
+		{ Types.vec2(900, 500), Types.vec2(1000, 600) },
+		1.2,
+		0,
+		Types.Enum.UserInputState.Change,
+		false
+	)
 	Sim.advance(2)
 	check("girdi olaylarında hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 	check("kamera hâlâ yukarıda", camera.CFrame.Y > 20, tostring(camera.CFrame.Position))
@@ -552,7 +574,10 @@ do
 	local errorsBefore = #Sim.errors
 	local guests = {}
 	for index = 2, #City.DEPOTS do
-		table.insert(guests, Sim.addPlayer("Misafir" .. index, 2000 + index, if index % 2 == 0 then "en-us" else "tr-tr"))
+		table.insert(
+			guests,
+			Sim.addPlayer("Misafir" .. index, 2000 + index, if index % 2 == 0 then "en-us" else "tr-tr")
+		)
 		Sim.advance(0.5)
 	end
 	Sim.advance(3)
@@ -579,7 +604,11 @@ do
 	end
 	local extra = Sim.addPlayer("Fazla", 2999, "tr-tr")
 	Sim.advance(3)
-	print(`  {#City.DEPOTS + 1}. oyuncu: {if Sim.kicked[extra] then "atıldı (" .. Sim.kicked[extra] .. ")" else "kabul edildi"}`)
+	print(
+		`  {#City.DEPOTS + 1}. oyuncu: {if Sim.kicked[extra]
+			then "atıldı (" .. Sim.kicked[extra] .. ")"
+			else "kabul edildi"}`
+	)
 	for _, guest in guests do
 		Sim.removePlayer(guest)
 	end
@@ -668,7 +697,10 @@ check(
 )
 check(
 	"parçalar harita sınırında",
-	stats.minX >= City.MIN_X - 400 and stats.maxX <= City.MAX_X + 400 and stats.minZ >= City.MIN_Z - 400 and stats.maxZ <= City.MAX_Z + 400
+	stats.minX >= City.MIN_X - 400
+		and stats.maxX <= City.MAX_X + 400
+		and stats.minZ >= City.MIN_Z - 400
+		and stats.maxZ <= City.MAX_Z + 400
 )
 local budgets = { ["City/Roads"] = 17600, ["City/Bridges"] = 500, ["City/Buildings"] = 12000, ["City/Trees"] = 3000 }
 for name, limit in budgets do

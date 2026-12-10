@@ -1481,7 +1481,8 @@ Defaults.IntValue = { Value = 0 }
 Defaults.NumberValue = { Value = 0 }
 Defaults.StringValue = { Value = "" }
 Defaults.BoolValue = { Value = false }
-Defaults.Sound = { Volume = 0.5, IsPlaying = false, IsLoaded = true, TimeLength = 1, PlaybackSpeed = 1, TimePosition = 0 }
+Defaults.Sound =
+	{ Volume = 0.5, IsPlaying = false, IsLoaded = true, TimeLength = 1, PlaybackSpeed = 1, TimePosition = 0 }
 Defaults.Highlight = { Enabled = true, FillTransparency = 0.5, OutlineTransparency = 0 }
 
 local function applyNow(self, properties)
@@ -1630,7 +1631,8 @@ Methods.DataModel = {
 	end,
 }
 
-Defaults.Workspace = { Gravity = 196.2, DistributedGameTime = 0, StreamingEnabled = false, FallenPartsDestroyHeight = -500 }
+Defaults.Workspace =
+	{ Gravity = 196.2, DistributedGameTime = 0, StreamingEnabled = false, FallenPartsDestroyHeight = -500 }
 
 local function groundHit(origin, direction)
 	-- yalnız zemin düzlemi (Y = 0) sınanır
@@ -2701,7 +2703,11 @@ function Sim.startClient(player)
 		local scripts = copy:GetDescendants()
 		table.insert(scripts, 1, copy)
 		for _, instance in scripts do
-			if instance.ClassName == "LocalScript" and instance._p.Disabled ~= true and instance._p.Enabled ~= false then
+			if
+				instance.ClassName == "LocalScript"
+				and instance._p.Disabled ~= true
+				and instance._p.Enabled ~= false
+			then
 				table.insert(threads, { script = instance, co = Sim.runScript(instance, "client") })
 			end
 		end
