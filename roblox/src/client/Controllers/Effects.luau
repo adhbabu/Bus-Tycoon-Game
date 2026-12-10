@@ -1,20 +1,22 @@
 --!strict
--- Kazanç efektleri: Earned gelince seferin bittiği yerde yükselip kaybolan "+X TL" yazısı (1,4 sn). Kendi
--- araçların: altın ve büyük, para kartında küçük bir "pıt". Başkalarınınki: küçük beyaz, yalnız kameraya 200
--- stud'dan yakınsa. Yazılar havuzdan gelir (görünmez sabit parça + BillboardGui); aynı anda en çok 24 tane.
+-- Kazanç efektleri: Earned gelince seferin bittiği yerde yükselip kaybolan "+X" yazısı (1,4 sn). Kendi
+-- araçların: altın ve büyük. Başkalarınınki: küçük beyaz, yalnız kameranın baktığı yere yakınsa ve harita çok
+-- uzaktan görülmüyorsa. Yazılar ekranda hep aynı boydadır (piksel ölçülü BillboardGui); başlangıç yüksekliği
+-- ve yükselme kamera uzaklığıyla ölçeklenir ki her yakınlıkta aynı görünsün. Yazılar havuzdan gelir (görünmez
+-- sabit parça + BillboardGui); aynı anda en çok 24 tane. Para kartındaki "pıt"ı Hud kendi dinler.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local CityLayout = require(Shared:WaitForChild("CityLayout"))
+local City = require(Shared:WaitForChild("City"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Net = require(Shared:WaitForChild("Net"))
 
 local Ui = script.Parent.Parent.Ui
 local Theme = require(Ui.Theme)
 
-local Hud = require(script.Parent.Hud)
+local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
 
 local Effects = {}
@@ -27,13 +29,19 @@ type Floater = {
 	token: number,
 }
 
+local FOLDER_NAME = "ClientEffects"
 local POOL_LIMIT = 24
 local LIFETIME = 1.4
-local RISE = 8 -- yükselme (stud)
-local HEIGHT = 10 -- yol üstünden başlangıç yüksekliği
-local OTHER_DISTANCE = 200
-local OWN_SIZE = UDim2.fromOffset(220, 48)
-local OTHER_SIZE = UDim2.fromOffset(130, 28)
+local LIFT_RATIO = 0.02 -- başlangıç yüksekliği = kamera uzaklığı × bu
+local LIFT_MIN = 2.5
+local RISE_RATIO = 0.05 -- yükselme = kamera uzaklığı × bu (ekranda hep aynı yol)
+local RISE_MIN = 3
+local LABEL_DISTANCE = 6000 -- en uzak görünümde de çizilsin
+local OTHER_ZOOM = 800 -- kamera bundan uzaksa başkalarının kazancı gösterilmez
+local OTHER_RATIO = 0.6 -- başkalarının kazancı: bakılan noktaya kamera uzaklığı × bu kadar yakınsa
+local OTHER_MIN = 150
+local OWN_SIZE = UDim2.fromOffset(170, 38)
+local OTHER_SIZE = UDim2.fromOffset(110, 24)
 
 local RISE_INFO = TweenInfo.new(LIFETIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local FADE_INFO = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, LIFETIME - 0.55)
@@ -59,8 +67,8 @@ local function create(parent: Folder): Floater
 	billboard.Adornee = part
 	billboard.AlwaysOnTop = true
 	billboard.LightInfluence = 0
-	billboard.MaxDistance = 1000
-	billboard.Size = OWN_SIZE
+	billboard.MaxDistance = LABEL_DISTANCE
+	billboard.Size = OWN_SIZE -- piksel: ekranda hep aynı boy
 	billboard.Enabled = false
 
 	local label = Instance.new("TextLabel")
@@ -103,7 +111,10 @@ local function show(amount: number, x: number, z: number, own: boolean)
 	local token = counter
 	floater.busy = true
 	floater.token = token
-	floater.part.CFrame = CFrame.new(x, CityLayout.ROAD_Y + HEIGHT, z)
+	local distance = Camera.distance()
+	local lift = math.max(distance * LIFT_RATIO, LIFT_MIN)
+	local rise = math.max(distance * RISE_RATIO, RISE_MIN)
+	floater.part.CFrame = CFrame.new(x, City.ROAD_Y + lift, z)
 
 	local billboard, label = floater.billboard, floater.label
 	billboard.Size = if own then OWN_SIZE else OTHER_SIZE
@@ -114,7 +125,7 @@ local function show(amount: number, x: number, z: number, own: boolean)
 	label.TextStrokeTransparency = if own then 0.1 else 0.4
 	billboard.Enabled = true
 
-	TweenService:Create(billboard, RISE_INFO, { StudsOffsetWorldSpace = Vector3.new(0, RISE, 0) }):Play()
+	TweenService:Create(billboard, RISE_INFO, { StudsOffsetWorldSpace = Vector3.new(0, rise, 0) }):Play()
 	TweenService:Create(label, FADE_INFO, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 	task.delay(LIFETIME, function()
 		if floater.token == token then
@@ -138,27 +149,27 @@ local function onEarned(raw: any)
 	end
 	if Store.isOwnKey(key) then
 		show(amount, x, z, true)
-		Hud.pop()
 		return
 	end
-	local camera = workspace.CurrentCamera
-	if not camera then
+	local distance = Camera.distance()
+	if distance > OTHER_ZOOM then
 		return
 	end
-	local position = camera.CFrame.Position
-	local dx, dz = position.X - x, position.Z - z
-	if dx * dx + dz * dz <= OTHER_DISTANCE * OTHER_DISTANCE then
+	local fx, fz = Camera.focus()
+	local dx, dz = fx - x, fz - z
+	local reach = math.max(distance * OTHER_RATIO, OTHER_MIN)
+	if dx * dx + dz * dz <= reach * reach then
 		show(amount, x, z, false)
 	end
 end
 
 function Effects.init()
-	local existing = workspace:FindFirstChild("ClientEffects")
+	local existing = workspace:FindFirstChild(FOLDER_NAME)
 	if existing then
 		existing:Destroy()
 	end
 	local created = Instance.new("Folder")
-	created.Name = "ClientEffects"
+	created.Name = FOLDER_NAME
 	created.Parent = workspace
 	folder = created
 end
@@ -173,9 +184,9 @@ function Effects.destroy()
 	end
 	table.clear(connections)
 	table.clear(pool)
-	local root = folder
-	if root then
-		root:Destroy()
+	local parent = folder
+	if parent then
+		parent:Destroy()
 	end
 	folder = nil
 end

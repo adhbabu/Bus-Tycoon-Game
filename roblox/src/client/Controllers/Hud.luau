@@ -77,7 +77,7 @@ local body: Frame? = nil
 local openId: string? = nil
 local closeToken = 0
 local hasMoney = false
-local lastPop = 0
+local lastPop = -1
 local hintTarget: string? = nil -- ipucunun önerdiği panel (balona dokununca açılır)
 local hintArg: string? = nil
 
@@ -322,6 +322,7 @@ local function buildBar(parent: ScreenGui)
 	padding.PaddingBottom = UDim.new(0, 7)
 	padding.Parent = hint
 	local hintLimit = Instance.new("UISizeConstraint")
+	hintLimit.MinSize = Vector2.new(0, 44) -- dokunmaya rahat yükseklik
 	hintLimit.MaxSize = Vector2.new(HINT_MAX_WIDTH, math.huge)
 	hintLimit.Parent = hint
 	hint.Activated:Connect(function()

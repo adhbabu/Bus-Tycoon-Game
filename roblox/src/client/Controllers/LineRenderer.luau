@@ -2,10 +2,14 @@
 -- Hat çizici: oyuncunun kendi hatlarını haritada renkli şerit olarak çizer (workspace.ClientLines; yalnız bu
 -- istemcide). Güzergâh sunucudan LineRoute(lineId, points | nil) ile gelir: düz XZ dizisi, yol ortası. Aynı hat
 -- yeniden gelirse (RequestSync) şerit yerinde kalır; nil gelirse ya da hat State'ten düşerse silinir.
--- Şerit: çizgi boyunca yassı ince parçalar + her kırılma noktasında aynı genişlikte yassı yuvarlak disk (silindir):
+-- Şerit: çizgi boyunca yassı ince parçalar + kırılma noktalarında aynı genişlikte yassı yuvarlak disk (silindir):
 -- dönemeçler yuvarlak görünür, köşe çıkıntısı ve boşluk kalmaz; iki uç da yuvarlaktır.
--- Uzun çizgiler sadeleştirilir (hat başına en çok MAX_PARTS parça). Genişlik kamera uzaklaştıkça büyür (yakınlaşma
--- ~%15 değişince, kare başına bir şerit yeniden boyutlanır): hatlar uzaktan da seçilir.
+-- Hat başına en çok MAX_PARTS parça. Kısa hatta her noktada disk olur. Uzun hatta çizgiyi kabalaştırmak yerine
+-- önce diskten kısılır: yumuşak dönemeçlerde (SHARP_ANGLE altı) disk yerine iki parça dış kenarları buluşacak
+-- kadar uzatılır (gönye; boşluk da köşe de kalmaz), disk yalnız keskin dönemeçlere ve uçlara konur. Böylece
+-- eğriler iki kat sık örneklenir ve köşeli görünmez. O da yetmezse çizgi sadeleştirilir.
+-- Genişlik kamera uzaklaştıkça büyür (yakınlaşma ~%15 değişince, kare başına bir şerit yeniden yerleştirilir):
+-- hatlar uzaktan da seçilir.
 -- Her hattın rengi sabit bir listeden, hat kimliğine göre. Aynı yoldan geçen hatlar titremesin diye her şerit
 -- ayrı kalınlıktadır (hepsi yola oturur, üst yüzleri farklı yüksekliktedir) ve alçak olan biraz daha geniştir.
 -- setPreview: hat açılırken altın önizleme şeridi.
@@ -30,7 +34,11 @@ local LineRenderer = {}
 type Ribbon = {
 	folder: Folder,
 	segments: { Part }, -- i. parça: i. noktadan (i + 1). noktaya
-	joints: { Part }, -- her noktada bir disk
+	joints: { Part }, -- diskler: k. disk discs[k]. noktada
+	xs: { number }, -- şerit noktaları
+	zs: { number },
+	miters: { number }, -- nokta başına gönye payı (genişliğin katı); diskli noktada ve uçlarda 0
+	discs: { number }, -- disk konan noktaların sırası
 	flat: { number }, -- sunucudan gelen ham dizi (aynısı gelirse yeniden kurulmaz)
 	color: Color3,
 	material: Enum.Material,
@@ -43,10 +51,12 @@ type Ribbon = {
 
 local FOLDER_NAME = "ClientLines"
 local MAX_PARTS = 150 -- hat başına parça + disk üst sınırı
-local MAX_SEGMENTS = MAX_PARTS // 2 - 1
+local MAX_SEGMENTS = MAX_PARTS // 2 - 1 -- her noktada diskle sığan parça sayısı
+local SHARP_ANGLE = math.rad(22) -- bundan keskin dönemeçte hep disk olur; yumuşağı gönyeyle de pürüzsüzdür
 local MIN_SPACING = 1.5 -- birbirine bundan yakın noktalar birleştirilir (stud)
 local TOLERANCE = 0.3 -- sadeleştirmede çizgiden en çok sapma (stud); parça sınırı aşılırsa büyütülür
-local TOLERANCE_GROWTH = 1.5
+local TOLERANCE_GROWTH = 1.3
+local MAX_PASSES = 24 -- tolerans en çok 0,3 × 1,3²³ ≈ 125 stud'a çıkar
 local BOTTOM_Y = City.ROAD_Y + 0.06 -- şeritlerin tabanı: yol yüzeyinin hemen üstü
 local THICKNESS = 0.12 -- en alçak şeridin kalınlığı
 local LAYER_STEP = 0.025 -- renk sırası başına ek kalınlık (üst yüzler çakışmasın)
@@ -123,9 +133,32 @@ local function reduce(xs: { number }, zs: { number }, tolerance: number): { bool
 	return keep
 end
 
+-- i. noktadaki dönüş açısı (radyan, 0..π); uçlarda 0
+local function bendAt(xs: { number }, zs: { number }, i: number): number
+	if i <= 1 or i >= #xs then
+		return 0
+	end
+	local ax, az = xs[i] - xs[i - 1], zs[i] - zs[i - 1]
+	local bx, bz = xs[i + 1] - xs[i], zs[i + 1] - zs[i]
+	return math.abs(math.atan2(ax * bz - az * bx, ax * bx + az * bz))
+end
+
+-- Disk yalnız uçlara ve keskin dönemeçlere konursa şeridin parça sayısı
+local function sparseCount(xs: { number }, zs: { number }): number
+	local count = #xs
+	local discs = 2
+	for i = 2, count - 1 do
+		if bendAt(xs, zs, i) > SHARP_ANGLE then
+			discs += 1
+		end
+	end
+	return count - 1 + discs
+end
+
 -- Düz XZ dizisini şerit noktalarına indirger: bozuk ve üst üste noktalar atılır, sonra parça sınırına sığana
--- kadar tolerans büyütülerek sadeleştirilir. İkiden az nokta kalırsa boş döner.
-local function simplify(flat: { number }): ({ number }, { number })
+-- kadar tolerans büyütülerek sadeleştirilir. İkiden az nokta kalırsa boş döner. Üçüncü değer: her noktaya disk
+-- sığıyor mu (false: disk yalnız uçlarda ve keskin dönemeçlerde).
+local function simplify(flat: { number }): ({ number }, { number }, boolean)
 	local xs: { number } = {}
 	local zs: { number } = {}
 	local total = #flat // 2
@@ -146,11 +179,11 @@ local function simplify(flat: { number }): ({ number }, { number })
 		end
 	end
 	if #xs < 2 then
-		return {}, {}
+		return {}, {}, true
 	end
 
 	local tolerance = TOLERANCE
-	for _ = 1, 16 do
+	for _ = 1, MAX_PASSES do
 		local keep = reduce(xs, zs, tolerance)
 		local keptXs: { number } = {}
 		local keptZs: { number } = {}
@@ -161,7 +194,10 @@ local function simplify(flat: { number }): ({ number }, { number })
 			end
 		end
 		if #keptXs - 1 <= MAX_SEGMENTS then
-			return keptXs, keptZs
+			return keptXs, keptZs, true
+		end
+		if sparseCount(keptXs, keptZs) <= MAX_PARTS then
+			return keptXs, keptZs, false
 		end
 		tolerance *= TOLERANCE_GROWTH
 	end
@@ -175,7 +211,7 @@ local function simplify(flat: { number }): ({ number }, { number })
 		table.insert(sparseXs, xs[index])
 		table.insert(sparseZs, zs[index])
 	end
-	return sparseXs, sparseZs
+	return sparseXs, sparseZs, true
 end
 
 local function sameFlat(a: { number }, b: { number }): boolean
@@ -201,8 +237,6 @@ local function makePart(ribbon: Ribbon, name: string, disc: boolean): Part
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
 	part.Material = ribbon.material
 	part.Color = ribbon.color
 	return part
@@ -221,46 +255,65 @@ local function fit(ribbon: Ribbon, list: { Part }, wanted: number, name: string,
 	end
 end
 
--- Şeridi verilen noktalara kurar (var olan parçalar yeniden kullanılır)
-local function build(ribbon: Ribbon, xs: { number }, zs: { number })
-	local count = #xs
+-- Parçaları geçerli genişliğe göre yerleştirir. Disksiz (yumuşak) dönemeçte iki parça, dış kenarları buluşacak
+-- kadar uzatılır (gönye payı = genişlik × tan(açı / 2) / 2): boşluk da köşe çıkıntısı da kalmaz.
+local function layout(ribbon: Ribbon)
+	local xs, zs, miters = ribbon.xs, ribbon.zs, ribbon.miters
 	local width, thickness, y = ribbon.width, ribbon.thickness, ribbon.y
-	local segments, joints = ribbon.segments, ribbon.joints
-	fit(ribbon, segments, math.max(count - 1, 0), "Serit", false)
-	fit(ribbon, joints, count, "Dirsek", true)
-	for i = 1, count - 1 do
+	for i, part in ribbon.segments do
 		local ax, az, bx, bz = xs[i], zs[i], xs[i + 1], zs[i + 1]
 		local dx, dz = bx - ax, bz - az
-		local length = math.sqrt(dx * dx + dz * dz)
-		local part = segments[i]
-		part.Size = Vector3.new(width, thickness, math.max(length, 0.05))
-		-- parçanın Z ekseni çizgi boyunca: dönüş açısı yaw, ön (−sin yaw, −cos yaw)
-		local yaw = math.atan2(-dx, -dz)
-		local c, s = math.cos(yaw), math.sin(yaw)
-		part.CFrame = CFrame.new((ax + bx) / 2, y, (az + bz) / 2, c, 0, s, 0, 1, 0, -s, 0, c)
-		if part.Parent ~= ribbon.folder then
-			part.Parent = ribbon.folder
-		end
+		local length = math.max(math.sqrt(dx * dx + dz * dz), 1e-3)
+		local ux, uz = dx / length, dz / length
+		local before, after = miters[i] * width, miters[i + 1] * width
+		local slide = (after - before) / 2 -- uzatma iki uçta eşit değilse orta nokta kayar
+		local mx, mz = (ax + bx) / 2 + ux * slide, (az + bz) / 2 + uz * slide
+		part.Size = Vector3.new(width, thickness, length + before + after)
+		-- parçanın Z ekseni çizgi boyunca: ön (ux, 0, uz)
+		part.CFrame = CFrame.new(mx, y, mz, -uz, 0, -ux, 0, 1, 0, ux, 0, -uz)
 	end
-	for i = 1, count do
-		local part = joints[i]
+	local discs = ribbon.discs
+	for k, part in ribbon.joints do
+		local i = discs[k]
 		part.Size = Vector3.new(thickness, width, width)
 		part.CFrame = CFrame.new(xs[i], y + JOINT_LIFT, zs[i]) * UPRIGHT
-		if part.Parent ~= ribbon.folder then
-			part.Parent = ribbon.folder
+	end
+end
+
+-- Şeridi verilen noktalara kurar (var olan parçalar yeniden kullanılır). rounded: her noktaya disk.
+local function build(ribbon: Ribbon, xs: { number }, zs: { number }, rounded: boolean)
+	local count = #xs
+	local miters: { number } = table.create(count, 0)
+	local discs: { number } = {}
+	for i = 1, count do
+		local bend = bendAt(xs, zs, i)
+		if rounded or i == 1 or i == count or bend > SHARP_ANGLE then
+			table.insert(discs, i)
+		else
+			miters[i] = math.tan(bend / 2) / 2
+		end
+	end
+	ribbon.xs, ribbon.zs, ribbon.miters, ribbon.discs = xs, zs, miters, discs
+	local segments, joints = ribbon.segments, ribbon.joints
+	fit(ribbon, segments, math.max(count - 1, 0), "Serit", false)
+	fit(ribbon, joints, #discs, "Dirsek", true)
+	layout(ribbon)
+	local folder = ribbon.folder
+	for _, part in segments do
+		if part.Parent ~= folder then
+			part.Parent = folder
+		end
+	end
+	for _, part in joints do
+		if part.Parent ~= folder then
+			part.Parent = folder
 		end
 	end
 end
 
 local function applyWidth(ribbon: Ribbon, width: number)
 	ribbon.width = width
-	local thickness = ribbon.thickness
-	for _, part in ribbon.segments do
-		part.Size = Vector3.new(width, thickness, part.Size.Z)
-	end
-	for _, part in ribbon.joints do
-		part.Size = Vector3.new(thickness, width, width)
-	end
+	layout(ribbon)
 end
 
 local function newRibbon(name: string, color: Color3, material: Enum.Material, slot: number, scale: number): Ribbon
@@ -271,6 +324,10 @@ local function newRibbon(name: string, color: Color3, material: Enum.Material, s
 		folder = folder,
 		segments = {},
 		joints = {},
+		xs = {},
+		zs = {},
+		miters = {},
+		discs = {},
 		flat = {},
 		color = color,
 		material = material,
@@ -330,7 +387,7 @@ local function onRoute(lineId: any, points: any)
 	if existing and sameFlat(existing.flat, flat) then
 		return -- aynı güzergâh yeniden geldi (RequestSync)
 	end
-	local xs, zs = simplify(flat)
+	local xs, zs, rounded = simplify(flat)
 	if #xs < 2 then
 		removeLine(lineId)
 		return
@@ -347,7 +404,7 @@ local function onRoute(lineId: any, points: any)
 		ribbons[lineId] = ribbon
 	end
 	ribbon.flat = flat
-	build(ribbon, xs, zs)
+	build(ribbon, xs, zs, rounded)
 	if ribbon.folder.Parent ~= parent then
 		ribbon.folder.Parent = parent
 	end
@@ -395,9 +452,9 @@ end
 function LineRenderer.setPreview(points: { number }?)
 	local parent = root
 	local current = preview
-	local xs: { number }, zs: { number } = {}, {}
+	local xs: { number }, zs: { number }, rounded = {}, {}, true
 	if points and parent then
-		xs, zs = simplify(points)
+		xs, zs, rounded = simplify(points)
 	end
 	if #xs < 2 or not parent then
 		if current then
@@ -409,7 +466,7 @@ function LineRenderer.setPreview(points: { number }?)
 	local ribbon = current or newRibbon("Onizleme", Theme.Colors.gold, Enum.Material.Neon, PREVIEW_SLOT, PREVIEW_SCALE)
 	preview = ribbon
 	ribbon.width = baseWidth * ribbon.scale
-	build(ribbon, xs, zs)
+	build(ribbon, xs, zs, rounded)
 	if ribbon.folder.Parent ~= parent then
 		ribbon.folder.Parent = parent
 	end

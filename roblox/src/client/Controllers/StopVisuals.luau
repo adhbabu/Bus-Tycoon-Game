@@ -64,6 +64,7 @@ local NAME_HEIGHT = 22
 local COUNT_HEIGHT = 18
 local LANDMARK_HEIGHT = 8 -- model bulunamazsa mekân yazısının yüksekliği
 local SETTLE_RETRY = 5
+local SETTLE_TRIES = 12 -- dünya geç kurulursa (ör. Studio'da sunucuyla aynı anda açılış) bir dakika boyunca denenir
 
 -- Mekân türü → küçük simge (City.Landmark.kind)
 local KIND_ICONS: { [number]: string } = {
@@ -286,7 +287,7 @@ local function attach(instance: Instance)
 	end
 	local model = instance :: Model
 	local id = model:GetAttribute("StopId")
-	local key = if typeof(id) == "string" then id else model.Name
+	local key: string = if typeof(id) == "string" then id else model.Name
 	local seed = 0
 	for i = 1, #key do
 		seed += string.byte(key, i) * i
@@ -460,12 +461,21 @@ function StopVisuals.init()
 	labelFolder = labels
 end
 
+-- Dünya geç geldiyse yazılar aralıklarla yeniden oturtulur: hepsi oturunca, deneme bitince ya da yıkılınca durur
+local function settleLater(triesLeft: number)
+	task.delay(SETTLE_RETRY, function()
+		if labelFolder and not settleLandmarks() and triesLeft > 1 then
+			settleLater(triesLeft - 1)
+		end
+	end)
+end
+
 function StopVisuals.start()
 	local labels = labelFolder
 	if labels then
 		buildLandmarks(labels)
 		if not settleLandmarks() then
-			task.delay(SETTLE_RETRY, settleLandmarks) -- dünya geç geldiyse bir kez daha dene
+			settleLater(SETTLE_TRIES)
 		end
 	end
 	table.insert(connections, CollectionService:GetInstanceAddedSignal(TAG):Connect(attach))
