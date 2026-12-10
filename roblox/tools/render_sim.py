@@ -14,7 +14,7 @@ import math
 import os
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 # Roblox'un varsayılan arazi renkleri (oyun SetMaterialColor ile değiştirirse dökümdeki renk kullanılır)
 TERRAIN_COLORS = {
@@ -199,19 +199,48 @@ def face_normal(points):
     return n / length if length > 1e-12 else np.array([0.0, 1.0, 0.0])
 
 
+# ---------------------------------------------------------------- zemin dokusu
+TEXTURE_SCALE = 3  # hücre başına doku pikseli
+EMPTY = (40, 40, 46)
+FLAT_TOP = 0.75  # üstü bundan alçak parçalar yere yatık sayılır: yalnız üst yüzleri çizilir
+
+
+def ground_texture(world):
+    """Arazi ızgarasından yumuşatılmış zemin dokusu. Roblox arazisi voksel köşelerini yuvarlar ve malzemeleri
+    birbirine geçirir; burada her malzemenin maskesi bulanıklaştırılıp keskinleştirilerek aynı etki taklit
+    edilir (kare kare değil, yuvarlak sınırlar)."""
+    if getattr(world, "_texture", None) is not None:
+        return world._texture
+    _min_x, _min_z, cols, rows, _cell = world.grid
+    ids = np.zeros((rows, cols), dtype=np.uint8)
+    for row, runs in world.rows.items():
+        col = 0
+        for ident, count in runs:
+            ids[row, col:col + count] = ident
+            col += count
+    size = (cols * TEXTURE_SCALE, rows * TEXTURE_SCALE)
+    total = np.zeros((size[1], size[0], 3), dtype=np.float32)
+    weight = np.zeros((size[1], size[0]), dtype=np.float32)
+    for ident in np.unique(ids):
+        color = np.array(EMPTY if ident == 0 else world.material_color(int(ident)), dtype=np.float32)
+        mask = Image.fromarray(((ids == ident) * 255).astype(np.uint8), "L").resize(size, Image.NEAREST)
+        mask = mask.filter(ImageFilter.GaussianBlur(radius=TEXTURE_SCALE * 0.62))
+        share = (np.asarray(mask, dtype=np.float32) / 255.0) ** 5
+        total += share[..., None] * color
+        weight += share
+    texture = (total / np.maximum(weight, 1e-6)[..., None]).astype(np.uint8)
+    world._texture = texture
+    return texture
+
+
 # ---------------------------------------------------------------- tepeden genel görünüm
 def render_overview(world, path, scale):
     min_x, min_z, cols, rows, cell = world.grid if world.grid else (-2520, -1256, 1260, 627, 4)
     width, height = int(cols * cell * scale), int(rows * cell * scale)
-    base = np.zeros((rows, cols, 3), dtype=np.uint8)
-    base[:] = (40, 40, 46)
-    for row, runs in world.rows.items():
-        col = 0
-        for ident, count in runs:
-            if ident:
-                base[row, col:col + count] = world.material_color(ident)
-            col += count
-    image = Image.fromarray(base, "RGB").resize((width, height), Image.NEAREST)
+    if world.grid:
+        image = Image.fromarray(ground_texture(world), "RGB").resize((width, height), Image.LANCZOS)
+    else:
+        image = Image.new("RGB", (width, height), EMPTY)
     draw = ImageDraw.Draw(image, "RGBA")
 
     def to_px(x, z):
@@ -293,33 +322,38 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
     else:
         view = (focus[0] - reach, focus[2] - reach, focus[0] + reach, focus[2] + reach)
 
-    # arazi: satır satır, uzaktan yakına (bakış yönüne göre)
+    # zemin: her ekran pikselinden yere ışın atılır, renk yumuşatılmış dokudan okunur (uzakta hafif pus)
     if world.grid:
         min_x, min_z, cols, rows, cell = world.grid
-        r0 = max(0, int((view[1] - min_z) / cell) - 1)
-        r1 = min(rows - 1, int((view[3] - min_z) / cell) + 1)
-        row_order = range(r0, r1 + 1)
-        if camera.position[2] < focus[2]:
-            row_order = reversed(row_order)
-        for row in row_order:
-            runs = world.rows.get(row)
-            if not runs:
-                continue
-            z0 = min_z + row * cell
-            col = 0
-            for ident, count in runs:
-                x0 = min_x + col * cell
-                x1 = x0 + count * cell
-                col += count
-                if not ident or x1 < view[0] or x0 > view[2]:
-                    continue
-                x0, x1 = max(x0, view[0]), min(x1, view[2])
-                top = world.material_top(ident)
-                quad = np.array([[x0, top, z0], [x1, top, z0], [x1, top, z0 + cell], [x0, top, z0 + cell]])
-                points, depth = camera.project(quad)
-                if depth.min() < 1:
-                    continue
-                draw.polygon([tuple(p) for p in points], fill=world.material_color(ident) + (255,))
+        texture = ground_texture(world)
+        sea = np.array(world.water[0] if world.water else (94, 166, 196), dtype=np.float32)
+        sky = np.array((188, 214, 232), dtype=np.float32)
+        pixels = np.asarray(image, dtype=np.uint8).copy()
+        per_stud = TEXTURE_SCALE / cell
+        columns = (np.arange(width, dtype=np.float32) + 0.5) / width * 2 - 1
+        nx = columns * camera.tan * camera.aspect
+        for y0 in range(0, height, 256):
+            y1 = min(height, y0 + 256)
+            ny = (1 - (np.arange(y0, y1, dtype=np.float32) + 0.5) / height * 2) * camera.tan
+            dx = camera.basis[0][0] * nx[None, :] + camera.basis[1][0] * ny[:, None] + camera.basis[2][0]
+            dy = camera.basis[0][1] * nx[None, :] + camera.basis[1][1] * ny[:, None] + camera.basis[2][1]
+            dz = camera.basis[0][2] * nx[None, :] + camera.basis[1][2] * ny[:, None] + camera.basis[2][2]
+            down = dy < -1e-4
+            t = np.where(down, -camera.position[1] / np.where(down, dy, -1.0), 0.0)
+            gx, gz = camera.position[0] + dx * t, camera.position[2] + dz * t
+            u = np.floor((gx - min_x) * per_stud).astype(np.int64)
+            v = np.floor((gz - min_z) * per_stud).astype(np.int64)
+            inside = down & (u >= 0) & (u < texture.shape[1]) & (v >= 0) & (v < texture.shape[0])
+            colors = np.empty((y1 - y0, width, 3), dtype=np.float32)
+            colors[:] = sea
+            colors[inside] = texture[v[inside], u[inside]]
+            reach_to = np.sqrt(dx * dx + dy * dy + dz * dz) * t
+            haze = np.clip((reach_to - distance * 2.5) / (distance * 9), 0, 0.55)[..., None]
+            colors = colors * (1 - haze) + sky * haze
+            block = pixels[y0:y1]
+            block[down] = colors[down].astype(np.uint8)
+        image = Image.fromarray(pixels, "RGB")
+        draw = ImageDraw.Draw(image, "RGBA")
 
     margin = 60
     visible = [p for p in world.parts
@@ -349,10 +383,16 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
     draw = ImageDraw.Draw(image, "RGBA")
 
     # parçalar: yüzler uzaktan yakına
+    # Yere yatık ince parçalar (yollar, diskler, zemin levhaları) önce ve alçaktan yükseğe çizilir, yalnız üst
+    # yüzleriyle: gerçek motorda iç içe geçen uçlar görünmez, alt sınıf yol üsttekinin altında kalır.
     faces = []
     for part in visible:
+        top = part["pos"][1] + abs(part["rot"][1] @ part["size"]) / 2
+        flat = top <= FLAT_TOP
         for face in faces_of(part):
             normal = face_normal(face)
+            if flat and normal[1] < 0.5:
+                continue
             centre = face.mean(axis=0)
             if normal @ (camera.position - centre) <= 0:
                 continue
@@ -363,12 +403,11 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
                     or points[:, 1].min() > height:
                 continue
             distance_to = float(np.linalg.norm(camera.position - centre))
-            # yere yatık ince parçalar (yollar, çizgiler) aynı uzaklıktaki kutulardan önce çizilsin
-            bias = 0.0 if part["size"][1] > 1.2 or part["pos"][1] > 1.5 else 4000.0
-            faces.append((distance_to + bias, points, shade(part["color"], normal, part["material"]),
+            key = (0, top, -distance_to) if flat else (1, -distance_to, 0.0)
+            faces.append((key, points, shade(part["color"], normal, part["material"]),
                           int(255 * part["alpha"])))
-    faces.sort(key=lambda item: -item[0])
-    for _distance, points, color, alpha_value in faces:
+    faces.sort(key=lambda item: item[0])
+    for _key, points, color, alpha_value in faces:
         draw.polygon([tuple(p) for p in points], fill=color + (alpha_value,))
 
     if supersample > 1:

@@ -202,9 +202,7 @@ local function analyse(): Joints
 			end
 			if first > 0 then
 				local bend = math.acos(math.clamp(-lowest, -1, 1))
-				local inner = #list == 2
-					and graph.flags[first] < Roads.BRIDGE
-					and graph.flags[second] < Roads.BRIDGE
+				local inner = #list == 2 and graph.flags[first] < Roads.BRIDGE and graph.flags[second] < Roads.BRIDGE
 				if inner then
 					result.interior[node] = true
 					result.bend[node] = bend
