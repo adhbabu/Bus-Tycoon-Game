@@ -3,7 +3,7 @@
 -- istemcide). Yolda: konum = çizgi üzerinde (sunucuSaati - startTime) × speed, sona kırpılır; yön yumuşak döner.
 -- Durakta/parkta: points[1]'de, points[2]'ye bakar. Tek RenderStepped bağlantısı; araç başına iş parçacığı yok.
 -- Görünüm: sade harita jetonu. Gövde hattın renginde (Style.lineColorFor; kendi araçlarının hattı durumdan okunur,
--- hatsız ya da hattı bilinmeyen araç arduvaz gri), çatı beyaz, camlar koyu; tekerlek, ayna ve lambalar gizli.
+-- hatsız ya da hattı bilinmeyen araç arduvaz gri), çatı aynı rengin açık tonu, camlar koyu; tekerlek, ayna ve lambalar gizli.
 -- Hepsi düz malzeme, parlamasız ve gölgesiz. Hat değişince araç yeniden boyanır.
 -- Harita ölçeği: model City.BUS_SCALE × yakınlık çarpanı kadar küçültülür; çarpan kamera uzaklığıyla büyür
 -- (uzaklık / Style.CAMERA_DISTANCE_DEFAULT, 0,75–4 arası, 0,25'lik basamaklarla): araçlar uzaktan da seçilir
@@ -39,6 +39,7 @@ type Entry = {
 	own: boolean,
 	body: { BasePart }, -- hat rengine boyanan gövde parçaları
 	shaded: { BasePart }, -- gövdenin koyu tonu (körük)
+	roof: { BasePart }, -- tavan: hat renginin açık tonu (yukarıdan bakınca jeton hat renginde okunsun)
 	lineId: string?, -- boyandığı hat (nil: hatsız)
 	legLine: string?, -- ayakta gelen hat kimliği (sunucu yollarsa; başkalarının araçları için)
 	billboard: BillboardGui?,
@@ -77,7 +78,7 @@ local RESCALE_BUDGET = 8 -- kare başına yeniden ölçeklenen araç
 local LABEL_DISTANCE = 1500 -- yolcu etiketi kamera bundan yakınken görünür
 local LABEL_GAP = 0.6 -- etiketin aracın tepesinden boşluğu (stud)
 local GLASS_COLOR = Style.map.ink
-local ROOF_COLOR = Style.map.stop
+local ROOF_LIFT = 0.3 -- tavan: gövde rengi beyaza doğru bu kadar
 local UNASSIGNED = Style.map.ink:Lerp(Style.map.stop, 0.3) -- hatsız araç: arduvaz gri
 local SHADE = 0.3 -- körük: gövde rengi koyuya doğru bu kadar
 
@@ -183,9 +184,10 @@ end
 
 -- Modeli harita jetonuna çevirir: düz malzeme, parlamasız, gölgesiz; camlar koyu, çatı beyaz, küçük ayrıntılar
 -- (tekerlek, ayna, lambalar) gizli. Dönüş: hat rengine boyanacak gövde parçaları ve koyu ton parçaları.
-local function restyle(model: Model): ({ BasePart }, { BasePart })
+local function restyle(model: Model): ({ BasePart }, { BasePart }, { BasePart })
 	local body: { BasePart } = {}
 	local shaded: { BasePart } = {}
+	local roof: { BasePart } = {}
 	for _, descendant in model:GetDescendants() do
 		if descendant:IsA("BasePart") then
 			local part = descendant :: BasePart
@@ -198,7 +200,7 @@ local function restyle(model: Model): ({ BasePart }, { BasePart })
 			elseif GLASS[name] then
 				part.Color = GLASS_COLOR
 			elseif ROOF[name] then
-				part.Color = ROOF_COLOR
+				table.insert(roof, part)
 			elseif SHADED[name] then
 				table.insert(shaded, part)
 			else
@@ -206,7 +208,7 @@ local function restyle(model: Model): ({ BasePart }, { BasePart })
 			end
 		end
 	end
-	return body, shaded
+	return body, shaded, roof
 end
 
 -- Gövdeyi hattın rengine boyar (nil: hatsız, arduvaz gri)
@@ -219,6 +221,10 @@ local function applyColor(entry: Entry, lineId: string?)
 	end
 	for _, part in entry.shaded do
 		part.Color = dark
+	end
+	local light = color:Lerp(Style.map.stop, ROOF_LIFT)
+	for _, part in entry.roof do
+		part.Color = light
 	end
 end
 
@@ -369,7 +375,7 @@ local function onLeg(raw: any)
 	if not entry then
 		local model = ModelKit.bus(modelId)
 		model.Name = leg.key
-		local body, shaded = restyle(model)
+		local body, shaded, roof = restyle(model)
 		local _, size = model:GetBoundingBox()
 		local own = leg.owner == LocalPlayer.UserId
 		local created: Entry = {
@@ -380,6 +386,7 @@ local function onLeg(raw: any)
 			own = own,
 			body = body,
 			shaded = shaded,
+			roof = roof,
 			lineId = nil,
 			legLine = legLine,
 			billboard = nil,
