@@ -46,7 +46,9 @@ Style.lines = table.freeze({
 	hex("#D9468F"), -- pembe
 	hex("#6B7A8F"), -- arduvaz
 	hex("#9C6B3F"), -- kahve
-} :: { Color3 })
+	hex("#86B82F"), -- fıstık
+	hex("#4B57C9"), -- çivit
+} :: { Color3 }) -- Config.MAX_LINES (12) kadar: bir oyuncunun hatları hep ayrı renkte
 
 --- n. hattın rengi (1'den başlar; liste biterse başa döner).
 function Style.lineColor(index: number): Color3
@@ -68,18 +70,39 @@ function Style.mute(color: Color3): Color3
 	return Color3.new(channel(color.R), channel(color.G), channel(color.B))
 end
 
--- Hat şeritleri: kalınlık kameraya göre ayarlanır (uzakta da okunur)
-Style.LINE_WIDTH_MIN = 1.4 -- yakın görünümde şerit eni (stud)
-Style.LINE_WIDTH_PER_STUD = 0.012 -- kamera uzaklığının bu kesri kadar en (uzaklaşınca kalınlaşır)
-Style.LINE_WIDTH_MAX = 14
-Style.LINE_LIFT = 0.12 -- yol yüzeyinin bu kadar üstünde
-Style.STOP_RADIUS = 1.6 -- durak dairesinin yarıçapı (yakın görünüm)
+--- Hattın rengi, kimliğine göre (ör. "h3" → 3. renk): harita şeridi, otobüs ve arayüz aynı rengi gösterir.
+function Style.lineColorFor(lineId: string): Color3
+	local digits = string.match(lineId, "%d+")
+	local parsed = if digits then tonumber(digits) else nil
+	if parsed then
+		return Style.lineColor(parsed)
+	end
+	local seed = 0
+	for i = 1, #lineId do
+		seed += string.byte(lineId, i) * i
+	end
+	return Style.lineColor(seed + 1)
+end
 
--- Kamera: tepeden, neredeyse dik açılı, dar görüş açısı (harita gibi düz görünür)
-Style.CAMERA_FOV = 24
+-- Hat şeritleri: kalınlık kamera uzaklığıyla orantılı (ekranda hep aynı kalınlıkta görünür, ~7 piksel)
+Style.LINE_WIDTH_MIN = 1.4 -- en yakın görünümde şerit eni (stud)
+Style.LINE_WIDTH_PER_STUD = 0.0034 -- kamera uzaklığının bu kesri kadar en
+Style.LINE_WIDTH_MAX = 24
+Style.LINE_LIFT = 0.12 -- yol yüzeyinin bu kadar üstünde
+Style.STOP_SIZE_PER_STUD = 0.0085 -- durak simgesinin çapı = kamera uzaklığı × bu (şeridin ~2,5 katı)
+Style.STOP_SIZE_MIN = 3.4
+Style.STOP_SIZE_MAX = 58
+
+-- Kamera: tepeden, dik açılı, dar görüş açısı (harita gibi düz görünür). Uzaklıklar bu açıya göre: en uzakta
+-- bütün şehir (≈ 5 040 stud genişlik) ekrana sığar.
+Style.CAMERA_FOV = 24 -- dikey görüş açısı (derece)
 Style.CAMERA_PITCH = 72 -- yataydan derece
 Style.CAMERA_PITCH_MIN = 50
 Style.CAMERA_PITCH_MAX = 89
+Style.CAMERA_DISTANCE_MIN = 120
+Style.CAMERA_DISTANCE_MAX = 6800
+Style.CAMERA_DISTANCE_DEFAULT = 900
+Style.CAMERA_DISTANCE_HOME = 650 -- oyuncunun garajına bakarken
 
 -- Işık: gölgeler yumuşak ve soluk, renkler olduğu gibi görünür
 Style.light = table.freeze({
