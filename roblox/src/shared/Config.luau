@@ -140,11 +140,12 @@ Config.WALK_UP_SHARE = 0.25 -- kalabalık olmasa da araç kapasitesinin bu kadar
 -- Gün döngüsü: bir tam gün (gerçek saniye)
 Config.DAY_SECONDS = 600
 
--- Oyun geçişleri (Robux). id'ler Creator Hub'da oluşturulunca buraya yazılır (roblox/README.md).
+-- Oyun geçişleri (Robux): "Bus Empire Tycoon" deneyiminde (universe 10783787394) Open Cloud ile oluşturuldu
+-- (tools/roblox-cloud.sh pass). Başka bir deneyime taşınırsa geçişler orada yeniden oluşturulup id'ler güncellenir.
 Config.GAME_PASSES = table.freeze({
 	{
 		key = "doubleIncome",
-		id = 0,
+		id = 2116968813,
 		name = "2x Gelir",
 		nameEn = "2x Income",
 		description = "Bütün hatlardan iki kat kazanç.",
@@ -153,7 +154,7 @@ Config.GAME_PASSES = table.freeze({
 	},
 	{
 		key = "vipBus",
-		id = 0,
+		id = 2116938748,
 		name = "Altın VIP Otobüs",
 		nameEn = "Gold VIP Bus",
 		description = "Galeride Altın İki Katlı otobüsün kilidi açılır.",
@@ -162,7 +163,7 @@ Config.GAME_PASSES = table.freeze({
 	},
 	{
 		key = "bigGarage",
-		id = 0,
+		id = 2117736780,
 		name = "Büyük Garaj",
 		nameEn = "Big Garage",
 		description = "Garajına 5 park yeri daha.",

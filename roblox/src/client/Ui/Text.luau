@@ -189,7 +189,7 @@ local EN: Texts = {
 	fill = fill,
 	Icons = ICONS,
 
-	GameName = "Bus Tycoon",
+	GameName = "Bus Empire Tycoon",
 	Loading = "Loading…",
 	Close = "✕",
 	Confirm = "Are you sure?",

@@ -42,7 +42,7 @@ local TR = table.freeze({
 export type Table = typeof(TR)
 
 local EN: Table = table.freeze({
-	Welcome = "Welcome to Bus Tycoon! Your garage: {garage}. Buy your first minibus in the gallery.",
+	Welcome = "Welcome to Bus Empire Tycoon! Your garage: {garage}. Buy your first minibus in the gallery.",
 	WelcomeBack = "Welcome back! Your fleet is waiting in your garage.",
 	NoGarage = "No free garage left on this server. Try joining another server.",
 	DataLoadFailed = "Your save couldn't be loaded. Please rejoin in a moment.",
