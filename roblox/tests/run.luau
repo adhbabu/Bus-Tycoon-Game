@@ -272,7 +272,11 @@ do
 		if stop.id ~= first.id then
 			local path, length = PathFinder.path(finder, first.node, stop.node)
 			local straight = math.sqrt((stop.x - first.x) ^ 2 + (stop.z - first.z) ^ 2)
-			check(`route {first.id} → {stop.id}`, path ~= nil and length >= straight - 1 and length < straight * 4 + 200, `{length}`)
+			check(
+				`route {first.id} → {stop.id}`,
+				path ~= nil and length >= straight - 1 and length < straight * 4 + 200,
+				`{length}`
+			)
 		end
 	end
 	for _, depot in meta.depots do
@@ -288,10 +292,20 @@ do
 		local back, backLength = PathFinder.path(finder, b.node, a.node)
 		check("route symmetric length", path ~= nil and back ~= nil and near(length, backLength, 0.01))
 		local points = PathFinder.polyline(finder, assert(path, "yol yok"))
-		check("polyline matches path", #points == #assert(path, "yol yok") and near(RoadGraph.length(points), length, 0.01))
+		check(
+			"polyline matches path",
+			#points == #assert(path, "yol yok") and near(RoadGraph.length(points), length, 0.01)
+		)
 		check("path to self", select(2, PathFinder.path(finder, a.node, a.node)) == 0)
-		check("invalid node → nil", PathFinder.path(finder, 0, a.node) == nil and PathFinder.path(finder, a.node, 0 / 0) == nil)
-		check("nearest finds stop node", PathFinder.nearest(finder, a.x, a.z) == a.node or near(finder.x[PathFinder.nearest(finder, a.x, a.z)], a.x, 0.3))
+		check(
+			"invalid node → nil",
+			PathFinder.path(finder, 0, a.node) == nil and PathFinder.path(finder, a.node, 0 / 0) == nil
+		)
+		check(
+			"nearest finds stop node",
+			PathFinder.nearest(finder, a.x, a.z) == a.node
+				or near(finder.x[PathFinder.nearest(finder, a.x, a.z)], a.x, 0.3)
+		)
 	end
 end
 
