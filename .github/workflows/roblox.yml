@@ -84,6 +84,25 @@ jobs:
           set -o pipefail
           luau tests/run.luau 2>&1 | tee ../tests.log
 
+      # Oyunun sunucu ve istemci kodu sahte Roblox üstünde (tests/sim) baştan sona çalıştırılır: dünya kurulur,
+      # oyuncu katılır, hat açar, araç alır, sefer yapar. Parça ve arazi dökümü resim üretmek için saklanır
+      # (tools/render_sim.py). Şimdilik bilgilendirici: düşerse iş kırmızı olmaz, sonuç sim.log'da yazar.
+      - name: Canlandırma denemesi (sahte Roblox)
+        if: success() || failure()
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          python3 tools/sim_bundle.py
+          set +e
+          luau tests/sim/main.luau > ../sim.out 2>&1
+          code=$?
+          set -e
+          grep -v -E '^(P|TR|TG|TM)\|' ../sim.out > ../sim.log || true
+          grep -E '^(P|TR|TG|TM)\|' ../sim.out | gzip -9 > ../sim-world.txt.gz || true
+          echo "çıkış kodu: $code" >> ../sim.log
+          tail -n 80 ../sim.log
+          exit $code
+
       - name: Yer dosyasını derle (Rojo)
         if: success() || failure()
         run: |
@@ -120,7 +139,7 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         run: |
           out=$(mktemp -d)
-          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log; do
+          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log sim.log sim-world.txt.gz; do
             if [ -f "$file" ]; then cp "$file" "$out/"; fi
           done
           if [ -s stylua.patch ]; then cp stylua.patch "$out/"; fi
