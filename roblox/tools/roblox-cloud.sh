@@ -8,6 +8,11 @@
 #   tools/roblox-cloud.sh passes    <universeId>
 #   tools/roblox-cloud.sh pass      <universeId> <ad> <açıklama> <simge.png> <fiyatRobux>
 #   tools/roblox-cloud.sh pass-icon <universeId> <gamePassId> <simge.png>
+#   tools/roblox-cloud.sh description <universeId> <placeId> <metin dosyası>      (izin: universe.place:write)
+#   tools/roblox-cloud.sh server-size <universeId> <placeId> <oyuncu sayısı>      (izin: universe.place:write)
+#   tools/roblox-cloud.sh l10n-text <universeId> <dil> <ad> <açıklama dosyası>    (izin: legacy-universe:manage; kaynak dil olmaz)
+#   tools/roblox-cloud.sh l10n-icon <universeId> <dil> <simge.png>                (izin: legacy-universe:manage; kaynak dil olmaz)
+#   tools/roblox-cloud.sh l10n-thumbnail <universeId> <dil> <görsel>              (izin: legacy-universe:manage; kaynak dil olmaz)
 set -euo pipefail
 
 API="https://apis.roblox.com"
@@ -61,8 +66,38 @@ pass-icon)
 	call "200 204" -X PATCH "$API/game-passes/v1/universes/$universe/game-passes/$pass" \
 		-F "imageFile=@$icon;type=image/png"
 	;;
+description)
+	universe="$2" place="$3" file="$4"
+	payload=$(python3 -c 'import json,sys; print(json.dumps({"description": open(sys.argv[1], encoding="utf-8").read().strip()}))' "$file")
+	call "200" -X PATCH "$API/cloud/v2/universes/$universe/places/$place?updateMask=description" \
+		-H "Content-Type: application/json" --data "$payload"
+	;;
+server-size)
+	universe="$2" place="$3" size="$4"
+	call "200" -X PATCH "$API/cloud/v2/universes/$universe/places/$place?updateMask=serverSize" \
+		-H "Content-Type: application/json" --data "{\"serverSize\": $size}"
+	;;
+l10n-text)
+	universe="$2" lang="$3" name="$4" file="$5"
+	payload=$(python3 -c 'import json,sys
+lang, name, text = sys.argv[1], sys.argv[2], open(sys.argv[3], encoding="utf-8").read().strip()
+print(json.dumps({"data": [{"name": name, "updateType": "Name", "languageCode": lang},
+                           {"description": text, "updateType": "Description", "languageCode": lang}]}))' "$lang" "$name" "$file")
+	call "200" -X PATCH "$API/legacy-game-internationalization/v1/name-description/games/$universe" \
+		-H "Content-Type: application/json" --data "$payload"
+	;;
+l10n-icon)
+	universe="$2" lang="$3" icon="$4"
+	call "200" -X POST "$API/legacy-game-internationalization/v1/game-icon/games/$universe/language-codes/$lang" \
+		-F "Files=@$icon;type=image/png"
+	;;
+l10n-thumbnail)
+	universe="$2" lang="$3" image="$4"
+	call "200" -X POST "$API/legacy-game-internationalization/v1/game-thumbnails/games/$universe/language-codes/$lang/image" \
+		-F "Files=@$image"
+	;;
 *)
-	sed -n '2,11p' "$0"
+	sed -n '2,16p' "$0"
 	exit 2
 	;;
 esac
