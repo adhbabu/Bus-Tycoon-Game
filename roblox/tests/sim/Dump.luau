@@ -134,10 +134,15 @@ function Dump.parts(Sim, root, emit)
 				if child.CastShadow then
 					stats.shadows += 1
 				end
-				local reach = math.max(size.X, size.Y, size.Z) / 2
-				stats.minX, stats.maxX = math.min(stats.minX, cf.X - reach), math.max(stats.maxX, cf.X + reach)
-				stats.minY, stats.maxY = math.min(stats.minY, cf.Y - reach), math.max(stats.maxY, cf.Y + reach)
-				stats.minZ, stats.maxZ = math.min(stats.minZ, cf.Z - reach), math.max(stats.maxZ, cf.Z + reach)
+				-- eksenlere hizalı kutu; ufka uzanan deniz levhaları (…/Sea) sınır ölçümüne girmez
+				if not string.find(childGroup, "/Sea", 1, true) then
+					local hx = (math.abs(cf.r00) * size.X + math.abs(cf.r01) * size.Y + math.abs(cf.r02) * size.Z) / 2
+					local hy = (math.abs(cf.r10) * size.X + math.abs(cf.r11) * size.Y + math.abs(cf.r12) * size.Z) / 2
+					local hz = (math.abs(cf.r20) * size.X + math.abs(cf.r21) * size.Y + math.abs(cf.r22) * size.Z) / 2
+					stats.minX, stats.maxX = math.min(stats.minX, cf.X - hx), math.max(stats.maxX, cf.X + hx)
+					stats.minY, stats.maxY = math.min(stats.minY, cf.Y - hy), math.max(stats.maxY, cf.Y + hy)
+					stats.minZ, stats.maxZ = math.min(stats.minZ, cf.Z - hz), math.max(stats.maxZ, cf.Z + hz)
+				end
 			elseif Sim.isA(class, "Light") then
 				stats.lights += 1
 			elseif class == "TextLabel" then

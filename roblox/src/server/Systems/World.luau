@@ -29,6 +29,7 @@ local SLOT_COUNT = 25
 local World = {}
 
 local state = 0 -- 0 kurulmadı, 1 kuruluyor, 2 hazır
+local buildThread: thread? = nil
 local cityFolder: Folder? = nil
 local depots: DepotsModule? = nil
 local stops: StopsModule? = nil
@@ -60,12 +61,14 @@ function World.init()
 		return
 	end
 	if state == 1 then
-		while state ~= 2 do
+		-- kurulumun kendi içinden gelen çağrı beklemez; başka iş parçacığı kurulumun bitmesini bekler
+		while state ~= 2 and coroutine.running() ~= buildThread do
 			task.wait()
 		end
 		return
 	end
 	state = 1
+	buildThread = coroutine.running()
 	local started = os.clock()
 
 	local old = Workspace:FindFirstChild("City")
@@ -124,8 +127,9 @@ local function fallbackSlots(index: number): { CFrame }
 	local facing = Vector3.new(depot.dirX, 0, depot.dirZ)
 	local slots: { CFrame } = table.create(SLOT_COUNT)
 	for k = 0, SLOT_COUNT - 1 do
-		local along = 14 - (k // 5) * 8
-		local across = (k % 5 - 2) * 5.6
+		local row, column = k // 5, k % 5
+		local along = 14 - row * 8
+		local across = (column - 2) * 5.6
 		local x = depot.plotX + depot.dirX * along + sideX * across
 		local z = depot.plotZ + depot.dirZ * along + sideZ * across
 		local position = Vector3.new(x, City.ROAD_Y, z)
@@ -141,7 +145,7 @@ function World.parkingSlots(index: number): { CFrame }
 	if module then
 		local ok, slots = pcall(module.parkingSlots, index)
 		if ok and typeof(slots) == "table" and #slots > 0 then
-			return slots
+			return slots :: { CFrame }
 		end
 		warn(`[World] Depots.parkingSlots({index}) okunamadı, yedek park yerleri kullanılıyor`)
 	end
