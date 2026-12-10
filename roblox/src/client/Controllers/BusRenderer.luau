@@ -2,9 +2,13 @@
 -- Araç çizici: sunucunun BusLeg ayaklarından her aracı istemcide çizer (workspace.ClientBuses, yalnız bu
 -- istemcide). Yolda: konum = çizgi üzerinde (sunucuSaati - startTime) × speed, sona kırpılır; yön yumuşak döner.
 -- Durakta/parkta: points[1]'de, points[2]'ye bakar. Tek RenderStepped bağlantısı; araç başına iş parçacığı yok.
--- Harita ölçeği: model City.BUS_SCALE × yakınlık çarpanı kadar küçültülür; çarpan kamera uzaklaştıkça büyür
--- (uzaklık / 420, 1–2,4 arası, 0,2'lik basamaklarla) ki araçlar uzaktan da seçilsin. Yeniden ölçekleme yalnız
--- basamak değişince ve kare başına birkaç araçla yapılır.
+-- Görünüm: sade harita jetonu. Gövde hattın renginde (Style.lineColorFor; kendi araçlarının hattı durumdan okunur,
+-- hatsız ya da hattı bilinmeyen araç arduvaz gri), çatı beyaz, camlar koyu; tekerlek, ayna ve lambalar gizli.
+-- Hepsi düz malzeme, parlamasız ve gölgesiz. Hat değişince araç yeniden boyanır.
+-- Harita ölçeği: model City.BUS_SCALE × yakınlık çarpanı kadar küçültülür; çarpan kamera uzaklığıyla büyür
+-- (uzaklık / Style.CAMERA_DISTANCE_DEFAULT, 0,75–4 arası, 0,25'lik basamaklarla): araçlar uzaktan da seçilir
+-- ama en uzakta da durak simgesinden küçük kalır. Yeniden ölçekleme yalnız basamak değişince ve kare başına
+-- birkaç araçla yapılır.
 -- Kameranın baktığı noktaya ~900 stud'dan uzak araçlar seyrek (0,25 sn'de bir) güncellenir.
 
 local Players = game:GetService("Players")
@@ -14,22 +18,29 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Net = require(Shared:WaitForChild("Net"))
+local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Camera = require(script.Parent.Camera)
+local Store = require(script.Parent.Store)
 
 local Ui = script.Parent.Parent.Ui
 local ModelKit = require(Ui.ModelKit)
+local Signal = require(Ui.Signal)
 local Text = require(Ui.Text)
-local Theme = require(Ui.Theme)
 
 local BusRenderer = {}
 
 type Entry = {
 	key: string,
+	busId: string, -- anahtarın oyuncu içindeki kısmı ("b12")
 	modelId: string,
 	model: Model,
 	own: boolean,
+	body: { BasePart }, -- hat rengine boyanan gövde parçaları
+	shaded: { BasePart }, -- gövdenin koyu tonu (körük)
+	lineId: string?, -- boyandığı hat (nil: hatsız)
+	legLine: string?, -- ayakta gelen hat kimliği (sunucu yollarsa; başkalarının araçları için)
 	billboard: BillboardGui?,
 	label: TextLabel?,
 	height: number, -- modelin ölçeksiz yüksekliği (etiket tepeye otursun)
@@ -57,20 +68,56 @@ local FOLDER_NAME = "ClientBuses"
 local NEAR_DISTANCE = 900 -- kameranın baktığı noktadan (stud)
 local FAR_INTERVAL = 0.25
 local TURN_RATE = 9 -- yön yumuşatma (büyük: daha hızlı döner)
-local ZOOM_BASE = 420 -- bu uzaklıkta çarpan 1
-local STEP_SIZE = 0.2 -- çarpan basamağı
-local MIN_STEP = 5 -- çarpan 1
-local MAX_STEP = 12 -- çarpan 2,4
+local ZOOM_BASE = Style.CAMERA_DISTANCE_DEFAULT -- bu uzaklıkta çarpan 1
+local STEP_SIZE = 0.25 -- çarpan basamağı
+local MIN_STEP = 3 -- çarpan 0,75: yakın çekimde araçlar küçük kalır
+local MAX_STEP = 16 -- çarpan 4: en uzakta da seçilir, durak simgesinden küçük kalır
 local STEP_HYSTERESIS = 0.6 -- basamak sınırında gidip gelmeyi önler
 local RESCALE_BUDGET = 8 -- kare başına yeniden ölçeklenen araç
-local LABEL_DISTANCE = 700 -- yolcu etiketi kamera bundan yakınken görünür
+local LABEL_DISTANCE = 1500 -- yolcu etiketi kamera bundan yakınken görünür
 local LABEL_GAP = 0.6 -- etiketin aracın tepesinden boşluğu (stud)
+local GLASS_COLOR = Style.map.ink
+local ROOF_COLOR = Style.map.stop
+local UNASSIGNED = Style.map.ink:Lerp(Style.map.stop, 0.3) -- hatsız araç: arduvaz gri
+local SHADE = 0.3 -- körük: gövde rengi koyuya doğru bu kadar
+
+-- Model parçalarının jeton görünümündeki rolü (BusModels parça adları; geri kalan her şey gövde rengi)
+local GLASS: { [string]: boolean } = {
+	Window = true,
+	UpperWindow = true,
+	Windshield = true,
+	UpperWindshield = true,
+	RearWindow = true,
+	UpperRearWindow = true,
+}
+local ROOF: { [string]: boolean } = {
+	Roof = true,
+	RoofUnit = true,
+	RoofSign = true,
+	Battery = true,
+	BatteryNose = true,
+	BatteryTail = true,
+}
+local HIDDEN: { [string]: boolean } = {
+	Root = true,
+	Wheel = true,
+	Hub = true,
+	Mirror = true,
+	Headlight = true,
+	Taillight = true,
+	Display = true,
+	Marker = true,
+	LightBar = true,
+	Grille = true,
+}
+local SHADED: { [string]: boolean } = { Bellow = true }
 
 local LocalPlayer = Players.LocalPlayer
 local ROAD_Y = City.ROAD_Y
 
 local entries: { [string]: Entry } = {}
 local connections: { RBXScriptConnection } = {}
+local storeConnection: Signal.Connection? = nil
 local folder: Folder? = nil
 local zoomStep = MIN_STEP
 
@@ -101,34 +148,103 @@ local function makeLabel(entry: Entry)
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "Yolcular"
 	billboard.Adornee = root
-	billboard.Size = UDim2.fromOffset(62, 20)
+	billboard.Size = UDim2.fromOffset(56, 18)
 	billboard.SizeOffset = Vector2.new(0, 0.5) -- alt kenarı aracın tepesinde
 	billboard.MaxDistance = LABEL_DISTANCE
 	billboard.AlwaysOnTop = true -- yapılar etiketi örtmesin
 	billboard.LightInfluence = 0
 	billboard.ResetOnSpawn = false
 
+	-- sade beyaz hap, koyu yazı
 	local label = Instance.new("TextLabel")
 	label.Name = "Sayi"
-	label.BackgroundColor3 = Theme.Colors.cream
+	label.BackgroundColor3 = Style.map.stop
+	label.BackgroundTransparency = 0.05
 	label.BorderSizePixel = 0
 	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Theme.Fonts.bold
-	label.TextSize = 13
-	label.TextColor3 = Theme.Colors.text
+	label.Font = Enum.Font.BuilderSansBold
+	label.TextSize = 12
+	label.TextColor3 = Style.map.ink
 	label.Text = ""
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(1, 0)
 	corner.Parent = label
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Thickness = 1.5
-	stroke.Color = Theme.Colors.ink
+	stroke.Thickness = 1
+	stroke.Color = Style.map.ink
+	stroke.Transparency = 0.6
 	stroke.Parent = label
 	label.Parent = billboard
 	billboard.Parent = root
 	entry.billboard = billboard
 	entry.label = label
+end
+
+-- Modeli harita jetonuna çevirir: düz malzeme, parlamasız, gölgesiz; camlar koyu, çatı beyaz, küçük ayrıntılar
+-- (tekerlek, ayna, lambalar) gizli. Dönüş: hat rengine boyanacak gövde parçaları ve koyu ton parçaları.
+local function restyle(model: Model): ({ BasePart }, { BasePart })
+	local body: { BasePart } = {}
+	local shaded: { BasePart } = {}
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			local part = descendant :: BasePart
+			local name = part.Name
+			part.Material = Enum.Material.SmoothPlastic
+			part.Reflectance = 0
+			part.CastShadow = false
+			if HIDDEN[name] then
+				part.Transparency = 1
+			elseif GLASS[name] then
+				part.Color = GLASS_COLOR
+			elseif ROOF[name] then
+				part.Color = ROOF_COLOR
+			elseif SHADED[name] then
+				table.insert(shaded, part)
+			else
+				table.insert(body, part)
+			end
+		end
+	end
+	return body, shaded
+end
+
+-- Gövdeyi hattın rengine boyar (nil: hatsız, arduvaz gri)
+local function applyColor(entry: Entry, lineId: string?)
+	entry.lineId = lineId
+	local color = if lineId then Style.lineColorFor(lineId) else UNASSIGNED
+	local dark = color:Lerp(Style.map.ink, SHADE)
+	for _, part in entry.body do
+		part.Color = color
+	end
+	for _, part in entry.shaded do
+		part.Color = dark
+	end
+end
+
+-- Aracın hattı: kendi aracınsa son durumdan, değilse ayakta geldiyse oradan; bilinmiyorsa nil
+local function lineOf(entry: Entry): string?
+	if not entry.own then
+		return entry.legLine
+	end
+	local state = Store.get()
+	if not state then
+		return nil
+	end
+	for _, bus in state.buses do
+		if bus.id == entry.busId then
+			local line = bus.line
+			return if line and line ~= "" then line else nil
+		end
+	end
+	return nil
+end
+
+local function refreshColor(entry: Entry)
+	local lineId = lineOf(entry)
+	if lineId ~= entry.lineId then
+		applyColor(entry, lineId)
+	end
 end
 
 -- Modeli basamağa göre ölçekler (pivot alt-ortada: tekerlekler yolda kalır) ve etiketi tepeye taşır
@@ -236,6 +352,11 @@ local function onLeg(raw: any)
 		return
 	end
 	local modelId = if typeof(leg.model) == "string" then leg.model else ""
+	-- sunucu ayağa hat kimliği eklerse başkalarının araçları da hat renginde görünür (yoksa arduvaz)
+	local legLine: string? = nil
+	if typeof(raw.line) == "string" and raw.line ~= "" then
+		legLine = raw.line
+	end
 	local existing: Entry? = entries[leg.key]
 	local entry: Entry? = nil
 	if existing then
@@ -248,13 +369,19 @@ local function onLeg(raw: any)
 	if not entry then
 		local model = ModelKit.bus(modelId)
 		model.Name = leg.key
+		local body, shaded = restyle(model)
 		local _, size = model:GetBoundingBox()
 		local own = leg.owner == LocalPlayer.UserId
 		local created: Entry = {
 			key = leg.key,
+			busId = string.match(leg.key, ":(.+)$") or leg.key,
 			modelId = modelId,
 			model = model,
 			own = own,
+			body = body,
+			shaded = shaded,
+			lineId = nil,
+			legLine = legLine,
 			billboard = nil,
 			label = nil,
 			height = size.Y,
@@ -278,6 +405,7 @@ local function onLeg(raw: any)
 		if own then
 			makeLabel(created)
 		end
+		applyColor(created, lineOf(created))
 		applyScale(created, zoomStep)
 		applyLeg(created, leg)
 		if created.drive then
@@ -287,7 +415,18 @@ local function onLeg(raw: any)
 		model.Parent = parent
 		entries[leg.key] = created
 	else
+		entry.legLine = legLine
+		refreshColor(entry)
 		applyLeg(entry, leg)
+	end
+end
+
+-- Hat atamaları değişmiş olabilir: kendi araçlarını yeniden boyar
+local function onState(_state: Types.PlayerState)
+	for _, entry in entries do
+		if entry.own then
+			refreshColor(entry)
+		end
 	end
 end
 
@@ -358,6 +497,7 @@ end
 
 function BusRenderer.start()
 	refreshZoomStep()
+	storeConnection = Store.changed.connect(onState)
 	table.insert(connections, Net.event("BusLeg").OnClientEvent:Connect(onLeg))
 	table.insert(connections, Net.event("BusRemoved").OnClientEvent:Connect(onRemoved))
 	table.insert(connections, RunService.RenderStepped:Connect(onRender))
@@ -368,6 +508,11 @@ function BusRenderer.destroy()
 		connection:Disconnect()
 	end
 	table.clear(connections)
+	local store = storeConnection
+	if store then
+		store.disconnect()
+	end
+	storeConnection = nil
 	for _, entry in entries do
 		entry.model:Destroy()
 	end

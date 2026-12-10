@@ -3,6 +3,8 @@
 -- küçük bir kart durur (haritanın ortasını kapatmaz): 1) kalkış durağı, 2) varış durağı, sonra sunucunun
 -- önizlemesi (uzunluk, ruhsat, bilet, en ucuz araçla tahmini sefer geliri) ve "Hattı aç". Seçim sürerken
 -- MapPicker açıktır, güzergâh şeridini LineRenderer çizer. Kartı Hud kurar (mount) ve yönetir (start / cancel).
+-- Kart sade: beyaz, ince çizgili; solunda küçük bir güzergâh simgesi (iki durak noktası, haritadaki A/B renkleri)
+-- seçilen durakları doldurarak adımı gösterir.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -29,15 +31,21 @@ type Widgets = {
 	title: TextLabel,
 	sub: TextLabel,
 	open: Components.Button,
+	stopA: Frame,
+	stopB: Frame,
 }
 
-local CARD_HEIGHT = 98
+local CARD_HEIGHT = 100
 local MAX_WIDTH = 560
 local RETRY_SECONDS = 2 -- yanıt gelmezse (sunucu hız sınırı) önizleme yeniden istenir
 local RETRIES = 2
 local SEPARATOR = "  ·  "
-local TITLE_ALONE = UDim2.new(0.8, -8, 1, 0)
-local TITLE_WITH_OPEN = UDim2.new(0.48, -14, 1, 0)
+local ROUTE_WIDTH = 44 -- soldaki güzergâh simgesi
+local TITLE_LEFT = ROUTE_WIDTH + 12
+local TITLE_ALONE = UDim2.new(0.8, -(TITLE_LEFT + 8), 1, 0)
+local TITLE_WITH_OPEN = UDim2.new(0.48, -(TITLE_LEFT + 14), 1, 0)
+local COLOR_A = Theme.Colors.info -- kalkış (MapPicker'ın A halkasıyla aynı: Style.lines[2])
+local COLOR_B = Theme.Colors.accent -- varış (MapPicker'ın B halkasıyla aynı: Style.lines[1])
 
 local LinePicker = {}
 
@@ -131,6 +139,9 @@ local function render()
 	end
 	local a, b = pickA, pickB
 	local state = Store.get()
+	-- seçilen durağın noktası dolar
+	w.stopA.BackgroundColor3 = if a then COLOR_A else Theme.Colors.cream
+	w.stopB.BackgroundColor3 = if b then COLOR_B else Theme.Colors.cream
 
 	if not a or not b then
 		-- 1. ve 2. adım: durak bekleniyor
@@ -288,7 +299,7 @@ function LinePicker.start()
 	render()
 	if not wasActive then
 		w.card.Visible = true
-		w.scale.Scale = 0.9
+		w.scale.Scale = 0.96
 		Components.tween(w.scale, Theme.Tween.open, { Scale = 1 })
 		changed.fire(true)
 		MapPicker.setEnabled(true)
@@ -309,11 +320,11 @@ function LinePicker.mount(anchor: GuiObject, screen: ScreenGui)
 	end
 	local card = Components.card("HatSecici")
 	card.AnchorPoint = Vector2.new(0.5, 1)
-	card.Position = UDim2.new(0.5, 0, 0, -8)
-	card.Size = UDim2.new(1.25, 0, 0, CARD_HEIGHT)
+	card.Position = UDim2.new(0.5, 0, 0, -10)
+	card.Size = UDim2.fromOffset(MAX_WIDTH, CARD_HEIGHT) -- ekran darsa aşağıdaki sınır daraltır
 	card.Active = true -- karta dokunmak arkadaki haritaya geçmesin
 	card.Visible = false
-	Components.padding(card, 8)
+	Components.padding(card, 12)
 	local limit = Instance.new("UISizeConstraint")
 	limit.MaxSize = Vector2.new(MAX_WIDTH, math.huge)
 	limit.Parent = card
@@ -323,11 +334,40 @@ function LinePicker.mount(anchor: GuiObject, screen: ScreenGui)
 	local top = Instance.new("Frame")
 	top.Name = "Ust"
 	top.BackgroundTransparency = 1
-	top.Size = UDim2.new(1, 0, 0, 44)
+	top.Size = UDim2.new(1, 0, 0, 40)
 	top.Parent = card
 
-	local title = Components.scaledLabel("", Theme.Fonts.title, 11, 20)
+	-- güzergâh simgesi: iki durak noktası ve aralarında ince şerit (önizleme şeridinin rengi)
+	local route = Instance.new("Frame")
+	route.Name = "Rota"
+	route.BackgroundTransparency = 1
+	route.AnchorPoint = Vector2.new(0, 0.5)
+	route.Position = UDim2.fromScale(0, 0.5)
+	route.Size = UDim2.fromOffset(ROUTE_WIDTH, 16)
+	route.Parent = top
+	local ribbon = Instance.new("Frame")
+	ribbon.Name = "Serit"
+	ribbon.BackgroundColor3 = Theme.Colors.gold
+	ribbon.BorderSizePixel = 0
+	ribbon.AnchorPoint = Vector2.new(0.5, 0.5)
+	ribbon.Position = UDim2.fromScale(0.5, 0.5)
+	ribbon.Size = UDim2.new(1, -12, 0, 3)
+	ribbon.Parent = route
+	local function routeStop(xScale: number, xOffset: number, color: Color3): Frame
+		local stop = Components.dot(Theme.Colors.cream, 12)
+		stop.AnchorPoint = Vector2.new(0.5, 0.5)
+		stop.Position = UDim2.new(xScale, xOffset, 0.5, 0)
+		stop.ZIndex = 2
+		Components.stroke(stop, 2, color)
+		stop.Parent = route
+		return stop
+	end
+	local stopA = routeStop(0, 6, COLOR_A)
+	local stopB = routeStop(1, -6, COLOR_B)
+
+	local title = Components.scaledLabel("", Theme.Fonts.title, 11, 19)
 	title.Name = "Baslik"
+	title.Position = UDim2.fromOffset(TITLE_LEFT, 0)
 	title.Size = TITLE_ALONE
 	title.Parent = top
 
@@ -351,8 +391,8 @@ function LinePicker.mount(anchor: GuiObject, screen: ScreenGui)
 	local sub = Components.scaledLabel("", Theme.Fonts.bold, 9, 15)
 	sub.Name = "Bilgi"
 	sub.TextColor3 = Theme.Colors.textSoft
-	sub.Position = UDim2.fromOffset(0, 48)
-	sub.Size = UDim2.new(1, 0, 0, 34)
+	sub.Position = UDim2.fromOffset(0, 44)
+	sub.Size = UDim2.new(1, 0, 0, 32)
 	sub.Parent = card
 
 	-- dar ekranda kart ekrandan taşmasın
@@ -364,7 +404,7 @@ function LinePicker.mount(anchor: GuiObject, screen: ScreenGui)
 	fit()
 
 	card.Parent = anchor
-	widgets = { card = card, scale = scale, title = title, sub = sub, open = open }
+	widgets = { card = card, scale = scale, title = title, sub = sub, open = open, stopA = stopA, stopB = stopB }
 
 	table.insert(subscriptions, MapPicker.picked.connect(onPicked))
 	table.insert(subscriptions, Store.linePreview.connect(onPreview))

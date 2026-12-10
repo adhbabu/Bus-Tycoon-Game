@@ -1,9 +1,11 @@
 --!strict
--- Kazanç efektleri: Earned gelince seferin bittiği yerde yükselip kaybolan "+X" yazısı (1,4 sn). Kendi
--- araçların: altın ve büyük. Başkalarınınki: küçük beyaz, yalnız kameranın baktığı yere yakınsa ve harita çok
--- uzaktan görülmüyorsa. Yazılar ekranda hep aynı boydadır (piksel ölçülü BillboardGui); başlangıç yüksekliği
--- ve yükselme kamera uzaklığıyla ölçeklenir ki her yakınlıkta aynı görünsün. Yazılar havuzdan gelir (görünmez
--- sabit parça + BillboardGui); aynı anda en çok 24 tane. Para kartındaki "pıt"ı Hud kendi dinler.
+-- Kazanç efektleri: Earned gelince seferin bittiği yerde yavaşça yükselip silinen küçük, düz "+X" yazısı (1,6 sn;
+-- parçacık ve parlama yok). Kendi araçların: hattın renginde (Style.lineColorFor), ince beyaz konturlu. Başkalarınınki:
+-- daha küçük ve soluk, yalnız kameranın baktığı yere yakınsa ve harita çok uzaktan görülmüyorsa. Hattı bilinmeyen
+-- kazanç yeşil (Style.lines[4]). Yazılar ekranda hep aynı boydadır (piksel ölçülü BillboardGui); başlangıç kayması
+-- ve yükselme kameraya göre yukarı doğrudur ve kamera uzaklığıyla ölçeklenir ki her yakınlıkta ve eğimde aynı
+-- görünsün. Yazılar havuzdan gelir (görünmez sabit parça + BillboardGui); aynı anda en çok 24 tane. Para kartındaki
+-- "pıt"ı Hud kendi dinler.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -12,9 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Net = require(Shared:WaitForChild("Net"))
-
-local Ui = script.Parent.Parent.Ui
-local Theme = require(Ui.Theme)
+local Style = require(Shared:WaitForChild("Style"))
 
 local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
@@ -25,26 +25,32 @@ type Floater = {
 	part: Part,
 	billboard: BillboardGui,
 	label: TextLabel,
+	stroke: UIStroke,
 	busy: boolean,
 	token: number,
 }
 
 local FOLDER_NAME = "ClientEffects"
 local POOL_LIMIT = 24
-local LIFETIME = 1.4
-local LIFT_RATIO = 0.02 -- başlangıç yüksekliği = kamera uzaklığı × bu
-local LIFT_MIN = 2.5
-local RISE_RATIO = 0.05 -- yükselme = kamera uzaklığı × bu (ekranda hep aynı yol)
-local RISE_MIN = 3
-local LABEL_DISTANCE = 6000 -- en uzak görünümde de çizilsin
-local OTHER_ZOOM = 800 -- kamera bundan uzaksa başkalarının kazancı gösterilmez
-local OTHER_RATIO = 0.6 -- başkalarının kazancı: bakılan noktaya kamera uzaklığı × bu kadar yakınsa
-local OTHER_MIN = 150
-local OWN_SIZE = UDim2.fromOffset(170, 38)
-local OTHER_SIZE = UDim2.fromOffset(110, 24)
+local LIFETIME = 1.6
+local FADE_TIME = 0.7 -- ömrün sonundaki silinme
+local FADE_DELAY = LIFETIME - FADE_TIME
+local BASE_Y = City.ROAD_Y + 1.2 -- şeritlerin ve durak simgelerinin üstü
+local LIFT_RATIO = 0.009 -- başlangıç kayması (kameraya göre yukarı) = kamera uzaklığı × bu
+local LIFT_MIN = 1
+local RISE_RATIO = 0.022 -- yükselme = kamera uzaklığı × bu (ekranda hep aynı yol, ~%5 ekran boyu)
+local RISE_MIN = 2
+local LABEL_DISTANCE = 20000 -- en uzak görünümde de çizilsin
+local OTHER_ZOOM = 1760 -- kamera bundan uzaksa başkalarının kazancı gösterilmez
+local OTHER_RATIO = 0.4 -- başkalarının kazancı: bakılan noktaya kamera uzaklığı × bu kadar yakınsa (≈ ekran)
+local OTHER_MIN = 330
+local OWN_SIZE = UDim2.fromOffset(120, 26)
+local OTHER_SIZE = UDim2.fromOffset(84, 18)
+local OTHER_FADE = 0.25 -- başkalarının yazısı bu kadar saydam başlar
+local UNKNOWN_COLOR = Style.map.ink
 
-local RISE_INFO = TweenInfo.new(LIFETIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local FADE_INFO = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, LIFETIME - 0.55)
+local RISE_INFO = TweenInfo.new(LIFETIME, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+local FADE_INFO = TweenInfo.new(FADE_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, FADE_DELAY)
 
 local pool: { Floater } = {}
 local connections: { RBXScriptConnection } = {}
@@ -75,16 +81,19 @@ local function create(parent: Folder): Floater
 	label.Name = "Tutar"
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Theme.Fonts.title
+	label.Font = Enum.Font.BuilderSansBold
 	label.TextScaled = true
-	label.TextColor3 = Theme.Colors.gold
-	label.TextStrokeColor3 = Theme.Colors.ink
-	label.TextStrokeTransparency = 0.1
+	label.TextColor3 = UNKNOWN_COLOR
+	label.TextStrokeTransparency = 1
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Style.map.stop
+	stroke.Thickness = 2
+	stroke.Parent = label
 	label.Parent = billboard
 	billboard.Parent = part
 
 	part.Parent = parent
-	return { part = part, billboard = billboard, label = label, busy = false, token = 0 }
+	return { part = part, billboard = billboard, label = label, stroke = stroke, busy = false, token = 0 }
 end
 
 local function acquire(): Floater?
@@ -102,7 +111,26 @@ local function acquire(): Floater?
 	return floater
 end
 
-local function show(amount: number, x: number, z: number, own: boolean)
+-- Kendi aracının hattının rengi (araç anahtarı "<UserId>:<busId>"); bilinmiyorsa yeşil
+local function colorOf(key: string): Color3
+	local state = Store.get()
+	local busId = string.match(key, ":(.+)$")
+	if not state or not busId then
+		return UNKNOWN_COLOR
+	end
+	for _, bus in state.buses do
+		if bus.id == busId then
+			local line = bus.line
+			if line and line ~= "" then
+				return Style.lineColorFor(line)
+			end
+			break
+		end
+	end
+	return UNKNOWN_COLOR
+end
+
+local function show(amount: number, x: number, z: number, own: boolean, color: Color3)
 	local floater = acquire()
 	if not floater then
 		return
@@ -114,19 +142,22 @@ local function show(amount: number, x: number, z: number, own: boolean)
 	local distance = Camera.distance()
 	local lift = math.max(distance * LIFT_RATIO, LIFT_MIN)
 	local rise = math.max(distance * RISE_RATIO, RISE_MIN)
-	floater.part.CFrame = CFrame.new(x, City.ROAD_Y + lift, z)
+	floater.part.CFrame = CFrame.new(x, BASE_Y, z)
 
-	local billboard, label = floater.billboard, floater.label
+	local billboard, label, stroke = floater.billboard, floater.label, floater.stroke
+	local start = if own then 0 else OTHER_FADE
 	billboard.Size = if own then OWN_SIZE else OTHER_SIZE
-	billboard.StudsOffsetWorldSpace = Vector3.zero
+	billboard.StudsOffset = Vector3.new(0, lift, 0)
 	label.Text = `+{Format.compact(amount)}`
-	label.TextColor3 = if own then Theme.Colors.gold else Theme.Colors.white
-	label.TextTransparency = 0
-	label.TextStrokeTransparency = if own then 0.1 else 0.4
+	label.TextColor3 = color
+	label.TextTransparency = start
+	stroke.Transparency = start
 	billboard.Enabled = true
 
-	TweenService:Create(billboard, RISE_INFO, { StudsOffsetWorldSpace = Vector3.new(0, rise, 0) }):Play()
-	TweenService:Create(label, FADE_INFO, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	-- yükselme kameraya göre yukarı (StudsOffset): dik bakışta da ekranda yükselir
+	TweenService:Create(billboard, RISE_INFO, { StudsOffset = Vector3.new(0, lift + rise, 0) }):Play()
+	TweenService:Create(label, FADE_INFO, { TextTransparency = 1 }):Play()
+	TweenService:Create(stroke, FADE_INFO, { Transparency = 1 }):Play()
 	task.delay(LIFETIME, function()
 		if floater.token == token then
 			floater.billboard.Enabled = false
@@ -148,7 +179,7 @@ local function onEarned(raw: any)
 		return
 	end
 	if Store.isOwnKey(key) then
-		show(amount, x, z, true)
+		show(amount, x, z, true, colorOf(key))
 		return
 	end
 	local distance = Camera.distance()
@@ -159,7 +190,7 @@ local function onEarned(raw: any)
 	local dx, dz = fx - x, fz - z
 	local reach = math.max(distance * OTHER_RATIO, OTHER_MIN)
 	if dx * dx + dz * dz <= reach * reach then
-		show(amount, x, z, false)
+		show(amount, x, z, false, UNKNOWN_COLOR)
 	end
 end
 

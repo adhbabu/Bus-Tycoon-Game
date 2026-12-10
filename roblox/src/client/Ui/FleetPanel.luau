@@ -2,6 +2,8 @@
 -- Filo paneli: her araç için model, durum, yolcu, hat. "Hat" düğmesi dokundukça oyuncunun hatları ve "Garaj"
 -- arasında döner; son dokunuştan kısa süre sonra seçim AssignBus olarak istenir (ara seçimler sunucuya gitmez).
 -- "Sat": ilk dokunuş geri ödemeyi gösterir, ikincisi SellBus ister. Üstteki "Garaja git" kamerayı garaja götürür.
+-- Satırın solundaki daire, aracın çalıştığı hattın rengindedir (haritadaki şerit ve otobüsle aynı renk); hatsız araç
+-- beyaz dairede görünür.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -9,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
+local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Components = require(script.Parent.Components)
@@ -22,6 +25,8 @@ local Store = require(script.Parent.Parent.Controllers.Store)
 type BusRow = {
 	frame: Frame,
 	swatch: Frame,
+	swatchStroke: UIStroke,
+	glyph: Frame,
 	info: Frame,
 	actions: Frame,
 	name: TextLabel,
@@ -35,6 +40,7 @@ type Pending = { target: string, token: number }
 
 local ROW_WIDE = 80
 local ROW_NARROW = 128
+local SWATCH = 44 -- hat rengindeki dairenin çapı
 local WIDE_WIDTH = 600 -- liste bundan genişse düğmeler bilginin sağında, darsa altında durur
 local CONFIRM_SECONDS = 3
 local COMMIT_DELAY = 1.1 -- son "Hat" dokunuşundan sonra bekleme (sn)
@@ -175,17 +181,14 @@ end
 local function makeRow(busId: string, parent: ScrollingFrame): BusRow
 	local frame = Components.card("Arac", Theme.Colors.paper)
 
-	local swatch = Instance.new("Frame")
+	-- hat rengindeki daire ve içinde küçük otobüs simgesi
+	local swatch = Components.dot(Theme.Colors.cream, SWATCH)
 	swatch.Name = "Renk"
-	swatch.Position = UDim2.fromOffset(10, 17)
-	swatch.Size = UDim2.fromOffset(46, 46)
-	swatch.BorderSizePixel = 0
-	Components.corner(swatch, Theme.RADIUS_SMALL)
-	Components.stroke(swatch)
-	local icon = Components.scaledLabel(Text.Icons.fleet, Theme.Fonts.title, 10, 28)
-	icon.TextXAlignment = Enum.TextXAlignment.Center
-	icon.Size = UDim2.fromScale(1, 1)
-	icon.Parent = swatch
+	swatch.Position = UDim2.fromOffset(12, 18)
+	local swatchStroke = Components.stroke(swatch)
+	Components.padding(swatch, 11)
+	local glyph = Components.glyph("fleet")
+	glyph.Parent = swatch
 	swatch.Parent = frame
 
 	local info = Instance.new("Frame")
@@ -197,9 +200,9 @@ local function makeRow(busId: string, parent: ScrollingFrame): BusRow
 
 	local name = infoLabel(Theme.Fonts.title, 12, 18, Theme.Colors.text, 1)
 	name.Parent = info
-	local status = infoLabel(Theme.Fonts.bold, 10, 14, Theme.Colors.textSoft, 2)
+	local status = infoLabel(Theme.Fonts.body, 10, 14, Theme.Colors.textSoft, 2)
 	status.Parent = info
-	local line = infoLabel(Theme.Fonts.bold, 10, 14, Theme.Colors.money, 3)
+	local line = infoLabel(Theme.Fonts.bold, 10, 14, Theme.Colors.text, 3)
 	line.Parent = info
 
 	local actions = Instance.new("Frame")
@@ -229,6 +232,8 @@ local function makeRow(busId: string, parent: ScrollingFrame): BusRow
 	local row: BusRow = {
 		frame = frame,
 		swatch = swatch,
+		swatchStroke = swatchStroke,
+		glyph = glyph,
 		info = info,
 		actions = actions,
 		name = name,
@@ -248,15 +253,25 @@ local function updateRow(row: BusRow, bus: Types.BusInfo, order: number, state: 
 	local capacity = if def then def.capacity else 0
 	local serial = string.match(bus.id, "%d+") or bus.id
 	row.frame.LayoutOrder = order
-	row.swatch.BackgroundColor3 = Theme.hex(if def then def.color else nil, Theme.Colors.gold)
 	row.name.Text = Text.fill(Text.Fleet.name, { name = modelName, id = serial })
 	local statusText = Text.BusStatus[bus.status] or Text.Unknown
 	local passengers = Text.fill(Text.Fleet.passengers, { n = bus.passengers or 0, max = capacity })
 	row.status.Text = `{statusText} · {passengers}`
 
+	-- daire hattın renginde (üstünde okunan simge rengiyle); hatsız araç beyaz dairede soluk simge
 	local lineInfo = Store.findLine(state, bus.line)
+	if lineInfo then
+		local color = Style.lineColorFor(lineInfo.id)
+		row.swatch.BackgroundColor3 = color
+		row.swatchStroke.Transparency = 1
+		Components.paintGlyph(row.glyph, Components.inkOn(color), color)
+	else
+		row.swatch.BackgroundColor3 = Theme.Colors.cream
+		row.swatchStroke.Transparency = 0
+		Components.paintGlyph(row.glyph, Theme.Colors.textSoft, Theme.Colors.cream)
+	end
 	row.line.Text = if lineInfo then Store.lineName(lineInfo) else Text.Fleet.noLine
-	row.line.TextColor3 = if lineInfo then Theme.Colors.money else Theme.Colors.textSoft
+	row.line.TextColor3 = if lineInfo then Theme.Colors.text else Theme.Colors.textSoft
 
 	local waiting = pending[bus.id]
 	if #state.lines == 0 then
@@ -341,7 +356,7 @@ local function build(content: Frame)
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	buttons.Parent = header
 
-	local home = Components.button(`{Text.Icons.home} {Text.GoToGarage}`, "secondary", function()
+	local home = Components.button(Text.GoToGarage, "secondary", function()
 		Router.close()
 		Camera.home()
 	end)
@@ -351,7 +366,7 @@ local function build(content: Frame)
 	headerLimit(home.instance)
 	home.instance.Parent = buttons
 
-	local gallery = Components.button(`{Text.Icons.gallery} {Text.Bar.gallery}`, "primary", function()
+	local gallery = Components.button(Text.Bar.gallery, "primary", function()
 		Router.open("gallery")
 	end)
 	gallery.instance.Name = "Galeri"

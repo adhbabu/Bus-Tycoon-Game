@@ -1,6 +1,7 @@
 --!strict
 -- Mağaza: Config.GAME_PASSES kartları. Sahipse "Sahipsin ✓"; id 0 ise "Yakında"; değilse Robux satın alma
 -- penceresi açılır. Geçişi sunucu doğrular ve yeni State yollar (istemci yalnız pencereyi açar).
+-- Kartlar sade: geçişin simgesi açık renkli bir dairede, yanında ad, açıklama ve fiyat.
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -68,7 +69,8 @@ local function makeCard(pass: Config.GamePass, order: number, parent: ScrollingF
 	icon.Size = UDim2.fromOffset(56, 56)
 	icon.BackgroundTransparency = 0
 	icon.BackgroundColor3 = Theme.Colors.creamDark
-	Components.corner(icon, Theme.RADIUS_SMALL)
+	Components.corner(icon, UDim.new(1, 0))
+	Components.padding(icon, 10)
 	icon.Parent = frame
 
 	local info = Instance.new("Frame")
@@ -79,7 +81,7 @@ local function makeCard(pass: Config.GamePass, order: number, parent: ScrollingF
 	Components.listLayout(info, Enum.FillDirection.Vertical, 2)
 	info.Parent = frame
 
-	local name = Components.label(Config.passName(pass, Text.lang), Theme.Fonts.title, 19, Theme.Colors.text)
+	local name = Components.label(Config.passName(pass, Text.lang), Theme.Fonts.title, 18, Theme.Colors.text)
 	name.Size = UDim2.new(1, 0, 0, 24)
 	name.LayoutOrder = 1
 	name.Parent = info
@@ -93,7 +95,7 @@ local function makeCard(pass: Config.GamePass, order: number, parent: ScrollingF
 	description.LayoutOrder = 2
 	description.Parent = info
 
-	local price = Components.label("", Theme.Fonts.bold, 14, Theme.Colors.money)
+	local price = Components.label("", Theme.Fonts.title, 14, Theme.Colors.money)
 	price.Size = UDim2.new(1, 0, 0, 18)
 	price.LayoutOrder = 3
 	price.Visible = false

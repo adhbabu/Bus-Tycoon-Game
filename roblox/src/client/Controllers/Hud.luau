@@ -1,8 +1,9 @@
 --!strict
--- Ana arayüz (kuş bakışı haritanın üstünde; karakter yok): sol üstte para kartı, altta beş düğmeli çubuk ve ipucu
--- balonu, sağ kenarda yuvarlak harita düğmeleri (garaj, yakınlaş, uzaklaş), tek seferde tek açık panel ve haritada
--- yeni hat seçimi (Ui/LinePicker). Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
--- Esc / gamepad B / karartıya dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
+-- Ana arayüz (kuş bakışı haritanın üstünde; karakter yok), sade ve açık: sol üstte ince bilgi hapı (para, son bir
+-- dakikanın geliri, şirket), altta yuvarlak simgeli kısa düğme çubuğu ve ipucu balonu, sağ kenarda yuvarlak harita
+-- düğmeleri (garaj, yakınlaş, uzaklaş), tek seferde tek açık panel ve haritada yeni hat seçimi (Ui/LinePicker).
+-- Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
+-- Esc / gamepad B / örtüye dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -42,15 +43,37 @@ type Entry = {
 type BarButton = {
 	button: TextButton,
 	scale: UIScale,
+	circle: Frame,
+	stroke: UIStroke,
+	glyph: Frame,
+	caption: TextLabel,
+	hovered: boolean,
 }
 
+type Earning = { at: number, amount: number }
+
 local BAR_ORDER = { "gallery", "lines", "fleet", "garage", "passes" }
-local BAR_SHOWN = UDim2.new(0.5, 0, 1, -10)
-local BAR_HIDDEN = UDim2.new(0.5, 0, 1, 160)
-local HINT_MAX_WIDTH = 520
+local BAR_ITEM_WIDTH = 62 -- bir düğmenin alanı: daire ve altındaki küçük yazı
+local BAR_ITEM_HEIGHT = 56
+local BAR_CIRCLE = 40
+local BAR_PAD = 7
+local BAR_GAP = 2
+local BAR_WIDTH = BAR_PAD * 2 + #BAR_ORDER * BAR_ITEM_WIDTH + (#BAR_ORDER - 1) * BAR_GAP
+local BAR_HEIGHT = BAR_PAD * 2 + BAR_ITEM_HEIGHT
+local BAR_SHOWN = UDim2.new(0.5, 0, 1, -12)
+local BAR_HIDDEN = UDim2.new(0.5, 0, 1, BAR_HEIGHT + 40)
+local HINT_MAX_WIDTH = 460
+local MAP_BUTTON = 44 -- sağ kenardaki yuvarlak düğmelerin çapı (piksel)
+local MAP_GAP = 8
+local HEADER_HEIGHT = 58 -- panel başlığı
+local HOVER_SHADE = 0.05
 local ZOOM_IN = 0.7 -- yakınlaş: kamera uzaklığı bu oranla çarpılır
 local ZOOM_OUT = 1.4
-local POP_GAP = 0.15 -- para kartı "pıt"ları arasında en az bu kadar saniye
+local POP_GAP = 0.15 -- bilgi hapı "pıt"ları arasında en az bu kadar saniye
+local INCOME_WINDOW = 60 -- dakikalık gelir: son bu kadar saniyede kazanılanların toplamı
+local INCOME_REFRESH = 1 -- gelir yazısı en çok bu kadar saniyede bir yenilenir (eski kazançlar düşsün)
+local SHELL_SMALL = 0.96 -- panel bu ölçekten açılır, bu ölçeğe kapanır
+local VEIL = 0.8 -- panel açıkken haritanın üstündeki örtünün saydamlığı
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -59,10 +82,12 @@ local storeConnection: { disconnect: () -> () }? = nil
 local pickerConnection: { disconnect: () -> () }? = nil
 local entries: { [string]: Entry } = {}
 local barButtons: { [string]: BarButton } = {}
+local earnings: { Earning } = {} -- kendi araçlarının son kazançları (en eski başta)
 
 local screen: ScreenGui? = nil
 local moneyScale: UIScale? = nil
 local moneyLabel: TextLabel? = nil
+local incomeLabel: TextLabel? = nil
 local companyLabel: TextLabel? = nil
 local moneyValue: NumberValue? = nil
 local bar: Frame? = nil
@@ -71,6 +96,7 @@ local backdrop: TextButton? = nil
 local shell: Frame? = nil
 local shellScale: UIScale? = nil
 local titleLabel: TextLabel? = nil
+local titleIcon: Frame? = nil
 local pillLabel: TextLabel? = nil
 local body: Frame? = nil
 
@@ -80,6 +106,7 @@ local hasMoney = false
 local lastPop = -1
 local hintTarget: string? = nil -- ipucunun önerdiği panel (balona dokununca açılır)
 local hintArg: string? = nil
+local incomeClock = 0
 
 -- Panel kodundaki bir hata bütün arayüzü düşürmesin: yakala, uyar, devam et
 local function try(label: string, callback: () -> ()): boolean
@@ -93,7 +120,7 @@ local function try(label: string, callback: () -> ()): boolean
 	return ok
 end
 
--- ---------------------------------------------------------------- para kartı
+-- ---------------------------------------------------------------- bilgi hapı
 
 local function companyText(state: Types.PlayerState?): string
 	local name = LocalPlayer.DisplayName
@@ -124,59 +151,89 @@ local function renderMoney(state: Types.PlayerState?)
 	end
 	local pill = pillLabel
 	if pill then
-		pill.Text = `{Text.Icons.money} {Format.money(state.money)}`
+		pill.Text = Format.money(state.money)
 	end
 end
 
---- Para kartına küçük bir "pıt" (kendi aracın kazanç getirdiğinde). Art arda gelen çağrılar tek "pıt" olur.
+-- Son bir dakikada kendi araçlarının getirdiği toplam (Earned olaylarından; yalnız gösterim)
+local function renderIncome()
+	local label = incomeLabel
+	if not label then
+		return
+	end
+	local now = os.clock()
+	while #earnings > 0 and now - earnings[1].at > INCOME_WINDOW do
+		table.remove(earnings, 1)
+	end
+	local total = 0
+	for _, earning in earnings do
+		total += earning.amount
+	end
+	label.Text = Text.fill(Text.PerMinute, { amount = Format.compact(total) })
+end
+
+--- Bilgi hapına küçük bir "pıt" (kendi aracın kazanç getirdiğinde). Art arda gelen çağrılar tek "pıt" olur.
 function Hud.pop()
 	local scale = moneyScale
 	local now = os.clock()
 	if scale and now - lastPop >= POP_GAP then
 		lastPop = now
-		Components.pop(scale, 1.1)
+		Components.pop(scale, 1.05)
 	end
 end
 
-local function buildMoneyCard(parent: ScreenGui)
-	local card = Components.card("ParaKarti")
-	card.AnchorPoint = Vector2.new(0, 0)
-	card.Position = UDim2.fromOffset(10, 10)
-	card.Size = UDim2.fromScale(0.27, 0.16)
-	card.Active = true -- karta dokunmak arkadaki haritaya geçmesin
-	local aspect = Components.aspect(card, 3.3)
-	aspect.AspectType = Enum.AspectType.FitWithinMaxSize
-	local limit = Instance.new("UISizeConstraint")
-	limit.MinSize = Vector2.new(170, 52)
-	limit.MaxSize = Vector2.new(320, 97)
-	limit.Parent = card
+-- Sol üstte iki hap: üstte para ve dakikalık gelir, altında şirket adı (garaj, 2x gelir)
+local function buildInfo(parent: ScreenGui)
+	local holder = Instance.new("Frame")
+	holder.Name = "ParaKarti"
+	holder.BackgroundTransparency = 1
+	holder.Position = UDim2.fromOffset(12, 12)
+	holder.Size = UDim2.fromOffset(0, 0)
+	holder.AutomaticSize = Enum.AutomaticSize.XY
+	local layout = Components.listLayout(holder, Enum.FillDirection.Vertical, 6)
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	local scale = Instance.new("UIScale")
-	scale.Parent = card
+	scale.Parent = holder
 
-	local icon = Components.scaledLabel(Text.Icons.money, Theme.Fonts.title, 14, 48)
-	icon.TextXAlignment = Enum.TextXAlignment.Center
-	icon.AnchorPoint = Vector2.new(0, 0.5)
-	icon.Position = UDim2.fromScale(0.04, 0.5)
-	icon.Size = UDim2.fromScale(0.22, 0.72)
-	icon.Parent = card
+	local main = Components.pill("Bilgi", 40, 8)
+	main.Active = true -- hapa dokunmak arkadaki haritaya geçmesin
+	main.LayoutOrder = 1
+	main.Parent = holder
 
-	local money = Components.scaledLabel(Text.Loading, Theme.Fonts.title, 14, 34)
+	local dot = Components.dot(Theme.Colors.money, 10)
+	dot.LayoutOrder = 1
+	dot.Parent = main
+
+	local money = Components.inlineLabel(Text.Loading, Theme.Fonts.title, 19, Theme.Colors.text)
 	money.Name = "Para"
-	money.TextColor3 = Theme.Colors.money
-	money.Position = UDim2.fromScale(0.28, 0.1)
-	money.Size = UDim2.fromScale(0.68, 0.5)
-	money.Parent = card
+	money.LayoutOrder = 2
+	money.Parent = main
 
-	local company = Components.scaledLabel("", Theme.Fonts.bold, 9, 17)
+	local divider = Instance.new("Frame")
+	divider.Name = "Ayrac"
+	divider.BackgroundColor3 = Theme.Colors.stroke
+	divider.BorderSizePixel = 0
+	divider.Size = UDim2.fromOffset(1, 18)
+	divider.LayoutOrder = 3
+	divider.Parent = main
+
+	local income = Components.inlineLabel("", Theme.Fonts.bold, 14, Theme.Colors.money)
+	income.Name = "Gelir"
+	income.LayoutOrder = 4
+	income.Parent = main
+
+	local sub = Components.pill("Sirket", 26, 0)
+	sub.Active = true
+	sub.LayoutOrder = 2
+	sub.Parent = holder
+
+	local company = Components.inlineLabel("", Theme.Fonts.bold, 13, Theme.Colors.textSoft)
 	company.Name = "Sirket"
-	company.TextColor3 = Theme.Colors.textSoft
-	company.Position = UDim2.fromScale(0.28, 0.6)
-	company.Size = UDim2.fromScale(0.68, 0.3)
-	company.Parent = card
+	company.Parent = sub
 
 	local value = Instance.new("NumberValue")
 	value.Name = "GosterilenPara"
-	value.Parent = card
+	value.Parent = holder
 	table.insert(
 		connections,
 		value:GetPropertyChangedSignal("Value"):Connect(function()
@@ -186,9 +243,10 @@ local function buildMoneyCard(parent: ScreenGui)
 		end)
 	)
 
-	card.Parent = parent
+	holder.Parent = parent
 	moneyScale = scale
 	moneyLabel = money
+	incomeLabel = income
 	companyLabel = company
 	moneyValue = value
 end
@@ -214,6 +272,21 @@ local function hintFor(state: Types.PlayerState?): (string?, string?, string?)
 	return Text.Hints.assignBus, "lines", nil
 end
 
+-- Çubuk düğmesinin rengi: ipucunun önerdiği düğme dolu koyu daire, üstüne gelinen hafif koyu, öteki beyaz
+local function paintBarButton(entry: BarButton, highlighted: boolean)
+	local background = Theme.Colors.cream
+	local ink = Theme.Colors.text
+	if highlighted then
+		background, ink = Theme.Colors.primary, Theme.Colors.white
+	elseif entry.hovered then
+		background = Components.shade(Theme.Colors.cream, HOVER_SHADE)
+	end
+	entry.circle.BackgroundColor3 = background
+	entry.stroke.Transparency = if highlighted then 1 else 0
+	Components.paintGlyph(entry.glyph, ink, background)
+	entry.caption.TextColor3 = if highlighted then Theme.Colors.text else Theme.Colors.textSoft
+end
+
 local function renderHint(state: Types.PlayerState?)
 	local hint = hintButton
 	if not hint then
@@ -226,8 +299,79 @@ local function renderHint(state: Types.PlayerState?)
 		hint.Text = text
 	end
 	for id, entry in barButtons do
-		entry.button.BackgroundColor3 = if id == target then Theme.Colors.gold else Theme.Colors.cream
+		paintBarButton(entry, id == target)
 	end
+end
+
+local function buildBarButton(id: string, order: number, parent: Frame)
+	local button = Instance.new("TextButton")
+	button.Name = id
+	button.AutoButtonColor = false
+	button.Text = ""
+	button.BackgroundTransparency = 1
+	button.BorderSizePixel = 0
+	button.Size = UDim2.fromOffset(BAR_ITEM_WIDTH, BAR_ITEM_HEIGHT)
+	button.LayoutOrder = order
+	local scale = Instance.new("UIScale")
+	scale.Parent = button
+
+	local circle = Instance.new("Frame")
+	circle.Name = "Daire"
+	circle.AnchorPoint = Vector2.new(0.5, 0)
+	circle.Position = UDim2.fromScale(0.5, 0)
+	circle.Size = UDim2.fromOffset(BAR_CIRCLE, BAR_CIRCLE)
+	circle.BackgroundColor3 = Theme.Colors.cream
+	circle.BorderSizePixel = 0
+	Components.corner(circle, UDim.new(1, 0))
+	local stroke = Components.stroke(circle)
+	Components.padding(circle, 9)
+	local glyph = Components.glyph(id)
+	glyph.Parent = circle
+	circle.Parent = button
+
+	local caption = Components.scaledLabel((Text.Bar :: any)[id] or id, Theme.Fonts.bold, 9, 12)
+	caption.TextXAlignment = Enum.TextXAlignment.Center
+	caption.TextColor3 = Theme.Colors.textSoft
+	caption.Position = UDim2.fromOffset(0, BAR_CIRCLE + 2)
+	caption.Size = UDim2.new(1, 0, 0, BAR_ITEM_HEIGHT - BAR_CIRCLE - 2)
+	caption.Parent = button
+
+	local entry: BarButton = {
+		button = button,
+		scale = scale,
+		circle = circle,
+		stroke = stroke,
+		glyph = glyph,
+		caption = caption,
+		hovered = false,
+	}
+	button.MouseEnter:Connect(function()
+		entry.hovered = true
+		paintBarButton(entry, id == hintTarget)
+	end)
+	button.MouseLeave:Connect(function()
+		entry.hovered = false
+		paintBarButton(entry, id == hintTarget)
+	end)
+	button.InputBegan:Connect(function(input: InputObject)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+			Components.tween(scale, Theme.Tween.fast, { Scale = 0.94 })
+		end
+	end)
+	button.InputEnded:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			entry.hovered = false -- dokunmatikte "üstünde" durumu kalmasın
+			paintBarButton(entry, id == hintTarget)
+		end
+		Components.tween(scale, Theme.Tween.popBack, { Scale = 1 })
+	end)
+	button.Activated:Connect(function()
+		Router.open(id)
+	end)
+	button.Parent = parent
+	barButtons[id] = entry
+	paintBarButton(entry, false)
 end
 
 local function buildBar(parent: ScreenGui)
@@ -236,64 +380,25 @@ local function buildBar(parent: ScreenGui)
 	frame.BackgroundTransparency = 1
 	frame.AnchorPoint = Vector2.new(0.5, 1)
 	frame.Position = BAR_SHOWN
-	frame.Size = UDim2.fromScale(0.7, 0.17)
-	local aspect = Components.aspect(frame, 5.6)
-	aspect.AspectType = Enum.AspectType.FitWithinMaxSize
-	local limit = Instance.new("UISizeConstraint")
-	limit.MinSize = Vector2.new(280, 50)
-	limit.MaxSize = Vector2.new(600, 107)
-	limit.Parent = frame
-	-- düğmeler ayrı bir satırda: UIListLayout çubuğun bütün çocuklarını dizer, ipucu balonu da dizilmesin
-	local row = Instance.new("Frame")
-	row.Name = "Dugmeler"
-	row.BackgroundTransparency = 1
-	row.Size = UDim2.fromScale(1, 1)
-	row.Parent = frame
-	local layout = Components.listLayout(row, Enum.FillDirection.Horizontal, 0)
-	layout.Padding = UDim.new(0.015, 0)
+	frame.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT)
+
+	-- düğmeler ayrı bir kutuda: UIListLayout kutunun bütün çocuklarını dizer, ipucu balonu da dizilmesin
+	local tray = Instance.new("Frame")
+	tray.Name = "Dugmeler"
+	tray.BackgroundColor3 = Theme.Colors.cream
+	tray.BorderSizePixel = 0
+	tray.Size = UDim2.fromScale(1, 1)
+	tray.Active = true -- düğmelerin arasına dokunmak arkadaki haritaya geçmesin
+	Components.corner(tray, UDim.new(0, 22))
+	Components.stroke(tray)
+	Components.padding(tray, BAR_PAD)
+	local layout = Components.listLayout(tray, Enum.FillDirection.Horizontal, BAR_GAP)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	tray.Parent = frame
 
 	for index, id in BAR_ORDER do
-		local button = Instance.new("TextButton")
-		button.Name = id
-		button.AutoButtonColor = false
-		button.Text = ""
-		button.BackgroundColor3 = Theme.Colors.cream
-		button.BorderSizePixel = 0
-		button.Size = UDim2.fromScale(0.188, 1)
-		button.LayoutOrder = index
-		Components.corner(button)
-		Components.stroke(button)
-		local scale = Instance.new("UIScale")
-		scale.Parent = button
-
-		local icon = Components.scaledLabel((Text.Icons :: any)[id] or "", Theme.Fonts.title, 12, 36)
-		icon.TextXAlignment = Enum.TextXAlignment.Center
-		icon.Position = UDim2.fromScale(0, 0.06)
-		icon.Size = UDim2.fromScale(1, 0.52)
-		icon.Parent = button
-
-		local caption = Components.scaledLabel((Text.Bar :: any)[id] or id, Theme.Fonts.bold, 9, 19)
-		caption.TextXAlignment = Enum.TextXAlignment.Center
-		caption.Position = UDim2.fromScale(0.04, 0.58)
-		caption.Size = UDim2.fromScale(0.92, 0.34)
-		caption.Parent = button
-
-		button.InputBegan:Connect(function(input: InputObject)
-			local kind = input.UserInputType
-			if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
-				Components.tween(scale, Theme.Tween.fast, { Scale = 0.92 })
-			end
-		end)
-		button.InputEnded:Connect(function()
-			Components.tween(scale, Theme.Tween.popBack, { Scale = 1 })
-		end)
-		button.Activated:Connect(function()
-			Router.open(id)
-		end)
-		button.Parent = row
-		barButtons[id] = { button = button, scale = scale }
+		buildBarButton(id, index, tray)
 	end
 
 	-- ipucu balonu: çubuğun hemen üstünde, çubukla birlikte kayar; dokununca önerdiği yeri açar. Uzun yazı
@@ -302,29 +407,34 @@ local function buildBar(parent: ScreenGui)
 	hint.Name = "Ipucu"
 	hint.AutoButtonColor = false
 	hint.BorderSizePixel = 0
-	hint.BackgroundColor3 = Theme.Colors.paper
+	hint.BackgroundColor3 = Theme.Colors.primary
 	hint.Text = ""
 	hint.Font = Theme.Fonts.bold
-	hint.TextSize = 16
-	hint.TextColor3 = Theme.Colors.text
+	hint.TextSize = 15
+	hint.TextColor3 = Theme.Colors.white
 	hint.TextWrapped = true
 	hint.AnchorPoint = Vector2.new(0.5, 1)
-	hint.Position = UDim2.new(0.5, 0, 0, -8)
+	hint.Position = UDim2.new(0.5, 0, 0, -10)
 	hint.Size = UDim2.fromOffset(0, 0)
 	hint.AutomaticSize = Enum.AutomaticSize.XY
 	hint.Visible = false
-	Components.corner(hint, UDim.new(0, 16))
-	Components.stroke(hint)
+	Components.corner(hint, UDim.new(0, 18))
 	local padding = Instance.new("UIPadding")
-	padding.PaddingLeft = UDim.new(0, 14)
-	padding.PaddingRight = UDim.new(0, 14)
-	padding.PaddingTop = UDim.new(0, 7)
-	padding.PaddingBottom = UDim.new(0, 7)
+	padding.PaddingLeft = UDim.new(0, 16)
+	padding.PaddingRight = UDim.new(0, 16)
+	padding.PaddingTop = UDim.new(0, 9)
+	padding.PaddingBottom = UDim.new(0, 9)
 	padding.Parent = hint
 	local hintLimit = Instance.new("UISizeConstraint")
-	hintLimit.MinSize = Vector2.new(0, 44) -- dokunmaya rahat yükseklik
+	hintLimit.MinSize = Vector2.new(0, 40) -- dokunmaya rahat yükseklik
 	hintLimit.MaxSize = Vector2.new(HINT_MAX_WIDTH, math.huge)
 	hintLimit.Parent = hint
+	hint.MouseEnter:Connect(function()
+		hint.BackgroundColor3 = Theme.Colors.goldDark
+	end)
+	hint.MouseLeave:Connect(function()
+		hint.BackgroundColor3 = Theme.Colors.primary
+	end)
 	hint.Activated:Connect(function()
 		local target = hintTarget
 		if target then
@@ -358,34 +468,27 @@ local function buildMapButtons(parent: ScreenGui)
 	stack.Name = "HaritaDugmeleri"
 	stack.BackgroundTransparency = 1
 	stack.AnchorPoint = Vector2.new(1, 0.5)
-	stack.Position = UDim2.new(1, -10, 0.5, 0)
-	stack.Size = UDim2.fromScale(0.07, 0.5)
-	local aspect = Components.aspect(stack, 0.31)
-	aspect.AspectType = Enum.AspectType.FitWithinMaxSize
-	local limit = Instance.new("UISizeConstraint")
-	limit.MinSize = Vector2.new(46, 150)
-	limit.MaxSize = Vector2.new(58, 188)
-	limit.Parent = stack
-	local layout = Components.listLayout(stack, Enum.FillDirection.Vertical, 0)
-	layout.Padding = UDim.new(0.04, 0)
+	stack.Position = UDim2.new(1, -12, 0.5, 0)
+	stack.Size = UDim2.fromOffset(MAP_BUTTON, MAP_BUTTON * 3 + MAP_GAP * 2)
+	local layout = Components.listLayout(stack, Enum.FillDirection.Vertical, MAP_GAP)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 
-	local function add(name: string, icon: string, order: number, onClick: () -> ())
-		local button = Components.roundButton(icon, onClick)
+	local function add(name: string, kind: string, order: number, onClick: () -> ())
+		local button = Components.roundButton("", onClick)
 		button.Name = name
-		button.Size = UDim2.fromScale(1, 0.3)
+		button.Size = UDim2.fromOffset(MAP_BUTTON, MAP_BUTTON)
 		button.LayoutOrder = order
-		Components.aspect(button, 1)
+		local glyph = Components.glyph(kind)
+		glyph.Parent = button
 		button.Parent = stack
 	end
-	add("Garaj", Text.Icons.home, 1, function()
+	add("Garaj", "home", 1, function()
 		Camera.home()
 	end)
-	add("Yakinlas", Text.Icons.zoomIn, 2, function()
+	add("Yakinlas", "zoomIn", 2, function()
 		zoom(ZOOM_IN)
 	end)
-	add("Uzaklas", Text.Icons.zoomOut, 3, function()
+	add("Uzaklas", "zoomOut", 3, function()
 		zoom(ZOOM_OUT)
 	end)
 
@@ -399,6 +502,21 @@ local function setTitle(title: string)
 	if label then
 		label.Text = title
 	end
+end
+
+-- Başlığın solundaki dairede açık panelin simgesi
+local function setPanelIcon(id: string)
+	local holder = titleIcon
+	if not holder then
+		return
+	end
+	for _, child in holder:GetChildren() do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	local glyph = Components.glyph(id, Theme.Colors.text, Theme.Colors.creamDark)
+	glyph.Parent = holder
 end
 
 local function buildShell(parent: ScreenGui)
@@ -423,7 +541,7 @@ local function buildShell(parent: ScreenGui)
 	frame.Size = UDim2.fromScale(0.94, 0.92)
 	frame.ZIndex = 6
 	frame.Visible = false
-	frame.Active = true -- arkadaki karartmaya tıklama geçmesin
+	frame.Active = true -- arkadaki örtüye tıklama geçmesin
 	local limit = Instance.new("UISizeConstraint")
 	limit.MaxSize = Vector2.new(880, 640)
 	limit.Parent = frame
@@ -433,54 +551,64 @@ local function buildShell(parent: ScreenGui)
 	local header = Instance.new("Frame")
 	header.Name = "Baslik"
 	header.BackgroundTransparency = 1
-	header.Size = UDim2.new(1, 0, 0, 52)
+	header.Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)
 	header.Parent = frame
 
+	local icon = Instance.new("Frame")
+	icon.Name = "PanelSimgesi"
+	icon.AnchorPoint = Vector2.new(0, 0.5)
+	icon.Position = UDim2.new(0, 16, 0.5, 0)
+	icon.Size = UDim2.fromOffset(34, 34)
+	icon.BackgroundColor3 = Theme.Colors.creamDark
+	icon.BorderSizePixel = 0
+	Components.corner(icon, UDim.new(1, 0))
+	Components.padding(icon, 8)
+	icon.Parent = header
+
 	-- başlık dar ekranda kesilmesin: kutuya sığacak kadar küçülür
-	local title = Components.scaledLabel("", Theme.Fonts.title, 13, 24)
+	local title = Components.scaledLabel("", Theme.Fonts.title, 13, 22)
 	title.Name = "Yazi"
-	title.Position = UDim2.fromOffset(16, 8)
-	title.Size = UDim2.new(1, -230, 1, -16)
+	title.Position = UDim2.fromOffset(60, 12)
+	title.Size = UDim2.new(1, -290, 1, -24)
 	title.Parent = header
 
-	local pill = Components.label("", Theme.Fonts.title, 17, Theme.Colors.money)
-	pill.Name = "Para"
-	pill.BackgroundTransparency = 0
-	pill.BackgroundColor3 = Theme.Colors.moneyLight
-	pill.TextXAlignment = Enum.TextXAlignment.Center
+	-- açık panelde de para görünsün: küçük hap (yeşil nokta ve tutar)
+	local pill = Components.pill("Para", 32, 6)
 	pill.AnchorPoint = Vector2.new(1, 0.5)
 	pill.Position = UDim2.new(1, -62, 0.5, 0)
-	pill.Size = UDim2.fromOffset(0, 32)
-	pill.AutomaticSize = Enum.AutomaticSize.X
-	Components.corner(pill, UDim.new(1, 0))
-	local pillPadding = Instance.new("UIPadding")
-	pillPadding.PaddingLeft = UDim.new(0, 12)
-	pillPadding.PaddingRight = UDim.new(0, 12)
-	pillPadding.Parent = pill
 	pill.Parent = header
+	local dot = Components.dot(Theme.Colors.money, 8)
+	dot.LayoutOrder = 1
+	dot.Parent = pill
+	local amount = Components.inlineLabel("", Theme.Fonts.title, 16, Theme.Colors.text)
+	amount.Name = "Tutar"
+	amount.LayoutOrder = 2
+	amount.Parent = pill
 
-	local close = Components.button(Text.Close, "ghost", function()
+	local close = Components.roundButton("", function()
 		Router.close()
 	end)
-	close.instance.Name = "Kapat"
-	close.instance.AnchorPoint = Vector2.new(1, 0.5)
-	close.instance.Position = UDim2.new(1, -8, 0.5, 0)
-	close.instance.Size = UDim2.fromOffset(46, 44)
-	close.instance.Parent = header
+	close.Name = "Kapat"
+	close.AnchorPoint = Vector2.new(1, 0.5)
+	close.Position = UDim2.new(1, -14, 0.5, 0)
+	close.Size = UDim2.fromOffset(36, 36)
+	local cross = Components.glyph("close")
+	cross.Parent = close
+	close.Parent = header
 
 	local divider = Instance.new("Frame")
 	divider.Name = "Cizgi"
-	divider.BackgroundColor3 = Theme.Colors.creamDark
+	divider.BackgroundColor3 = Theme.Colors.stroke
 	divider.BorderSizePixel = 0
-	divider.Position = UDim2.fromOffset(12, 53)
-	divider.Size = UDim2.new(1, -24, 0, 2)
+	divider.Position = UDim2.fromOffset(0, HEADER_HEIGHT)
+	divider.Size = UDim2.new(1, 0, 0, 1)
 	divider.Parent = frame
 
 	local content = Instance.new("Frame")
 	content.Name = "Govde"
 	content.BackgroundTransparency = 1
-	content.Position = UDim2.fromOffset(12, 60)
-	content.Size = UDim2.new(1, -24, 1, -70)
+	content.Position = UDim2.fromOffset(14, HEADER_HEIGHT + 12)
+	content.Size = UDim2.new(1, -28, 1, -(HEADER_HEIGHT + 24))
 	content.ClipsDescendants = true
 	content.Parent = frame
 
@@ -489,7 +617,8 @@ local function buildShell(parent: ScreenGui)
 	shell = frame
 	shellScale = scale
 	titleLabel = title
-	pillLabel = pill
+	titleIcon = icon
+	pillLabel = amount
 	body = content
 end
 
@@ -538,7 +667,7 @@ local function closePanel()
 	local token = closeToken
 	local frame, scale, dim = shell, shellScale, backdrop
 	if scale then
-		Components.tween(scale, Theme.Tween.close, { Scale = 0.85 })
+		Components.tween(scale, Theme.Tween.close, { Scale = SHELL_SMALL })
 	end
 	if dim then
 		Components.tween(dim, Theme.Tween.fade, { BackgroundTransparency = 1 })
@@ -604,7 +733,8 @@ local function openPanel(id: string, arg: string?)
 			other.content.Visible = false
 		end
 	end
-	setTitle(`{entry.panel.icon} {entry.panel.title}`)
+	setTitle(entry.panel.title)
+	setPanelIcon(id)
 	entry.content.Visible = true
 	try(`{id} açılışta hata`, function()
 		entry.panel.onOpen(arg)
@@ -615,15 +745,15 @@ local function openPanel(id: string, arg: string?)
 	if frame and scale then
 		frame.Visible = true
 		if wasOpen then
-			Components.pop(scale, 1.03)
+			Components.pop(scale, 1.015)
 		else
-			scale.Scale = 0.85
+			scale.Scale = SHELL_SMALL
 			Components.tween(scale, Theme.Tween.open, { Scale = 1 })
 		end
 	end
 	if dim then
 		dim.Visible = true
-		Components.tween(dim, Theme.Tween.fade, { BackgroundTransparency = 0.55 })
+		Components.tween(dim, Theme.Tween.fade, { BackgroundTransparency = VEIL })
 	end
 	slideBar(false)
 	local hint = hintButton
@@ -677,7 +807,7 @@ function Hud.init()
 	gui.DisplayOrder = 10
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-	buildMoneyCard(gui)
+	buildInfo(gui)
 	buildBar(gui)
 	buildMapButtons(gui)
 	buildShell(gui)
@@ -696,18 +826,19 @@ function Hud.init()
 	register(PassesPanel)
 	if RunService:IsStudio() then
 		register(CheatPanel)
-		local qa = Components.button(`{Text.Icons.qa} {Text.Bar.qa}`, "secondary", function()
+		local qa = Components.button(Text.Bar.qa, "secondary", function()
 			Router.open(CheatPanel.id)
 		end)
 		qa.instance.Name = "QA"
 		qa.instance.AnchorPoint = Vector2.new(1, 0)
-		qa.instance.Position = UDim2.new(1, -10, 0, 10)
-		qa.instance.Size = UDim2.fromOffset(84, 44)
+		qa.instance.Position = UDim2.new(1, -12, 0, 12)
+		qa.instance.Size = UDim2.fromOffset(64, 36)
 		qa.instance.Parent = gui
 	end
 
 	Router.bind(openPanel, closePanel, setTitle)
 	renderMoney(nil)
+	renderIncome()
 
 	gui.Parent = playerGui
 	screen = gui
@@ -753,12 +884,29 @@ function Hud.start()
 		end)
 	)
 
-	-- kendi aracın sefer geliri getirdi: para kartı küçük bir "pıt" yapar
+	-- kendi aracın sefer geliri getirdi: bilgi hapı küçük bir "pıt" yapar, dakikalık gelir güncellenir
 	table.insert(
 		connections,
 		Net.event("Earned").OnClientEvent:Connect(function(raw: any)
 			if typeof(raw) == "table" and typeof(raw.key) == "string" and Store.isOwnKey(raw.key) then
 				Hud.pop()
+				local amount = raw.amount
+				if typeof(amount) == "number" and amount == amount then
+					table.insert(earnings, { at = os.clock(), amount = amount })
+					renderIncome()
+				end
+			end
+		end)
+	)
+
+	-- bir dakikadan eski kazançlar yazıdan düşsün
+	table.insert(
+		connections,
+		RunService.Heartbeat:Connect(function(dt: number)
+			incomeClock += dt
+			if incomeClock >= INCOME_REFRESH then
+				incomeClock = 0
+				renderIncome()
 			end
 		end)
 	)
@@ -789,6 +937,7 @@ function Hud.destroy()
 	Router.setCurrent(nil)
 	table.clear(entries)
 	table.clear(barButtons)
+	table.clear(earnings)
 end
 
 return Hud

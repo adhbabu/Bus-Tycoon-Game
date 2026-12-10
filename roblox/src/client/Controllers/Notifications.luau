@@ -1,5 +1,6 @@
 --!strict
--- Bildirimler: ekranın üst ortasında kısa kartlar. En çok 4 tane görünür, 3,5 sn sonra kaybolur, dokununca kapanır.
+-- Bildirimler: ekranın üst ortasında küçük beyaz haplar (ince çizgi, türünü gösteren renkli nokta: bilgi koyu,
+-- başarı yeşil, hata kırmızı). En çok 4 tane görünür, 3,5 sn sonra yavaşça solar, dokununca kapanır.
 -- Sunucunun Notify olayını dinler; diğer denetleyiciler Notifications.show ile yerel bildirim de gösterebilir.
 
 local Players = game:GetService("Players")
@@ -12,27 +13,28 @@ local Types = require(Shared:WaitForChild("Types"))
 
 local Ui = script.Parent.Parent.Ui
 local Components = require(Ui.Components)
-local Text = require(Ui.Text)
 local Theme = require(Ui.Theme)
 
 local Notifications = {}
 
 local MAX_VISIBLE = 4
 local LIFETIME = 3.5
-
-type Style = { background: Color3, text: Color3, icon: string }
+local MAX_WIDTH = 440
+local DOT_SIZE = 8
+local TEXT_LEFT = 30 -- yazının soldan boşluğu (noktaya yer)
+local ENTER_SCALE = 0.96
 
 type Toast = {
 	button: TextButton,
-	label: TextLabel,
 	stroke: UIStroke,
+	dot: Frame,
 	alive: boolean,
 }
 
-local STYLES: { [string]: Style } = {
-	info = { background = Theme.Colors.cream, text = Theme.Colors.text, icon = Text.Icons.info },
-	success = { background = Theme.Colors.money, text = Theme.Colors.white, icon = Text.Icons.success },
-	error = { background = Theme.Colors.danger, text = Theme.Colors.white, icon = Text.Icons.error },
+local DOT_COLORS: { [string]: Color3 } = {
+	info = Theme.Colors.text,
+	success = Theme.Colors.money,
+	error = Theme.Colors.danger,
 }
 
 local gui: ScreenGui? = nil
@@ -55,9 +57,9 @@ local function dismiss(toast: Toast)
 	toast.alive = false
 	removeFromList(toast)
 	local info = Theme.Tween.fade
-	TweenService:Create(toast.label, info, { TextTransparency = 1 }):Play()
 	TweenService:Create(toast.stroke, info, { Transparency = 1 }):Play()
-	local tween = TweenService:Create(toast.button, info, { BackgroundTransparency = 1 })
+	TweenService:Create(toast.dot, info, { BackgroundTransparency = 1 }):Play()
+	local tween = TweenService:Create(toast.button, info, { BackgroundTransparency = 1, TextTransparency = 1 })
 	tween.Completed:Connect(function()
 		toast.button:Destroy()
 	end)
@@ -70,7 +72,7 @@ function Notifications.show(message: string, kind: Types.NotifyKind?)
 	if not holder or message == "" then
 		return
 	end
-	local style = STYLES[kind or "info"] or STYLES.info
+	local dotColor = DOT_COLORS[kind or "info"] or DOT_COLORS.info
 
 	-- en eski fazlalıklar beklemeden gider
 	while #toasts >= MAX_VISIBLE do
@@ -81,46 +83,61 @@ function Notifications.show(message: string, kind: Types.NotifyKind?)
 		end
 	end
 
+	-- hap: yazı düğmenin kendisinde (boyu yazıya göre), nokta solda yazının önünde
 	order += 1
 	local button = Instance.new("TextButton")
 	button.Name = "Toast"
 	button.AutoButtonColor = false
-	button.Text = ""
-	button.BackgroundColor3 = style.background
-	button.BackgroundTransparency = 1
 	button.BorderSizePixel = 0
-	button.Size = UDim2.fromScale(1, 0)
-	button.AutomaticSize = Enum.AutomaticSize.Y
+	button.BackgroundColor3 = Theme.Colors.cream
+	button.BackgroundTransparency = 1
+	button.Text = message
+	button.Font = Theme.Fonts.bold
+	button.TextSize = 15
+	button.TextColor3 = Theme.Colors.text
+	button.TextTransparency = 1
+	button.TextWrapped = true
+	button.TextXAlignment = Enum.TextXAlignment.Left
+	button.Size = UDim2.fromOffset(0, 0)
+	button.AutomaticSize = Enum.AutomaticSize.XY
 	button.LayoutOrder = order
-	Components.corner(button, Theme.RADIUS_SMALL)
+	Components.corner(button, UDim.new(0, 18))
 	local stroke = Components.stroke(button)
 	stroke.Transparency = 1
-	Components.padding(button, 10)
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = UDim.new(0, TEXT_LEFT)
+	padding.PaddingRight = UDim.new(0, 16)
+	padding.PaddingTop = UDim.new(0, 9)
+	padding.PaddingBottom = UDim.new(0, 9)
+	padding.Parent = button
+	local limit = Instance.new("UISizeConstraint")
+	limit.MinSize = Vector2.new(0, 38)
+	limit.MaxSize = Vector2.new(MAX_WIDTH, math.huge)
+	limit.Parent = button
 	local scale = Instance.new("UIScale")
-	scale.Scale = 0.85
+	scale.Scale = ENTER_SCALE
 	scale.Parent = button
 
-	local label = Components.label(`{style.icon}  {message}`, Theme.Fonts.bold, 17, style.text)
-	label.TextWrapped = true
-	label.TextTruncate = Enum.TextTruncate.None
-	label.TextXAlignment = Enum.TextXAlignment.Center
-	label.Size = UDim2.fromScale(1, 0)
-	label.AutomaticSize = Enum.AutomaticSize.Y
-	label.TextTransparency = 1
-	label.Parent = button
+	-- nokta: dolgu alanının solunda (UIPadding çocukları da içeri iter; eksi konumla kenara yaklaşır)
+	local dot = Components.dot(dotColor, DOT_SIZE)
+	dot.AnchorPoint = Vector2.new(0, 0.5)
+	dot.Position = UDim2.new(0, -(TEXT_LEFT - 14), 0.5, 0)
+	dot.BackgroundTransparency = 1
+	dot.Parent = button
 
-	local toast: Toast = { button = button, label = label, stroke = stroke, alive = true }
+	local toast: Toast = { button = button, stroke = stroke, dot = dot, alive = true }
 	table.insert(toasts, toast)
 	button.Activated:Connect(function()
 		dismiss(toast)
 	end)
 	button.Parent = holder
 
-	-- giriş: hafif büyüyerek belir
+	-- giriş: yavaşça belirip yerine oturur
+	local info = Theme.Tween.fade
 	TweenService:Create(scale, Theme.Tween.open, { Scale = 1 }):Play()
-	TweenService:Create(button, Theme.Tween.fade, { BackgroundTransparency = 0 }):Play()
-	TweenService:Create(label, Theme.Tween.fade, { TextTransparency = 0 }):Play()
-	TweenService:Create(stroke, Theme.Tween.fade, { Transparency = 0 }):Play()
+	TweenService:Create(button, info, { BackgroundTransparency = 0, TextTransparency = 0 }):Play()
+	TweenService:Create(stroke, info, { Transparency = 0 }):Play()
+	TweenService:Create(dot, info, { BackgroundTransparency = 0 }):Play()
 
 	task.delay(LIFETIME, dismiss, toast)
 end
@@ -137,13 +154,13 @@ function Notifications.init()
 	holder.Name = "Liste"
 	holder.BackgroundTransparency = 1
 	holder.AnchorPoint = Vector2.new(0.5, 0)
-	holder.Position = UDim2.new(0.5, 0, 0, 8)
+	holder.Position = UDim2.new(0.5, 0, 0, 12)
 	holder.Size = UDim2.fromScale(0.46, 0.6)
 	local limit = Instance.new("UISizeConstraint")
 	limit.MinSize = Vector2.new(260, 0)
-	limit.MaxSize = Vector2.new(460, math.huge)
+	limit.MaxSize = Vector2.new(MAX_WIDTH, math.huge)
 	limit.Parent = holder
-	local layout = Components.listLayout(holder, Enum.FillDirection.Vertical, 6)
+	local layout = Components.listLayout(holder, Enum.FillDirection.Vertical, 8)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	holder.Parent = screen
 

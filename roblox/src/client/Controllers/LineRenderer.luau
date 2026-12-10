@@ -1,18 +1,21 @@
 --!strict
--- Hat çizici: oyuncunun kendi hatlarını haritada renkli şerit olarak çizer (workspace.ClientLines; yalnız bu
--- istemcide). Güzergâh sunucudan LineRoute(lineId, points | nil) ile gelir: düz XZ dizisi, yol ortası. Aynı hat
+-- Hat çizici: oyuncunun kendi hatlarını haritada kalın, düz renkli şerit olarak çizer (workspace.ClientLines; yalnız
+-- bu istemcide). Güzergâh sunucudan LineRoute(lineId, points | nil) ile gelir: düz XZ dizisi, yol ortası. Aynı hat
 -- yeniden gelirse (RequestSync) şerit yerinde kalır; nil gelirse ya da hat State'ten düşerse silinir.
--- Şerit: çizgi boyunca yassı ince parçalar + kırılma noktalarında aynı genişlikte yassı yuvarlak disk (silindir):
--- dönemeçler yuvarlak görünür, köşe çıkıntısı ve boşluk kalmaz; iki uç da yuvarlaktır.
--- Hat başına en çok MAX_PARTS parça. Kısa hatta her noktada disk olur. Uzun hatta çizgiyi kabalaştırmak yerine
--- önce diskten kısılır: yumuşak dönemeçlerde (SHARP_ANGLE altı) disk yerine iki parça dış kenarları buluşacak
--- kadar uzatılır (gönye; boşluk da köşe de kalmaz), disk yalnız keskin dönemeçlere ve uçlara konur. Böylece
--- eğriler iki kat sık örneklenir ve köşeli görünmez. O da yetmezse çizgi sadeleştirilir.
--- Genişlik kamera uzaklaştıkça büyür (yakınlaşma ~%15 değişince, kare başına bir şerit yeniden yerleştirilir):
--- hatlar uzaktan da seçilir.
--- Her hattın rengi sabit bir listeden, hat kimliğine göre. Aynı yoldan geçen hatlar titremesin diye her şerit
--- ayrı kalınlıktadır (hepsi yola oturur, üst yüzleri farklı yüksekliktedir) ve alçak olan biraz daha geniştir.
--- setPreview: hat açılırken altın önizleme şeridi.
+-- Şerit: çizgi boyunca yassı ince parçalar. Çizgi önce sadeleştirilir, sonra ~10°'den keskin her köşe kısa bir
+-- daire yayıyla yuvarlanır (yarıçap ≈ 1,5 × en, komşu parçaların yarısını aşmaz): hatlar ulaşım haritasındaki gibi
+-- yumuşak kıvrılır. Yay parçaları ve yumuşak dönemeçler gönyeyle birleşir (iki parça dış kenarları buluşacak
+-- kadar uzatılır; boşluk da köşe çıkıntısı da kalmaz). Uçlarda ve yayı sığmayan keskin köşelerde aynı genişlikte
+-- yassı yuvarlak disk (silindir) durur.
+-- Hat başına en çok MAX_PARTS parça: sadeleştirme, köşeler en kaba yay örneklemesiyle yuvarlansa da sınıra
+-- sığacak kadar yapılır. Yaylar önce ince örneklenir; sığmazsa kabalaştırılır, en kaba hâli de sığmazsa (eşit
+-- aralıklı yedek çizgide) önce en keskin köşeler yuvarlanır.
+-- Genişlik kamera uzaklığıyla orantılıdır (Style.LINE_WIDTH_*; ekranda hep aşağı yukarı aynı kalınlık).
+-- Yakınlaşma ~%15 değişince kare başına bir şerit yeniden kurulur (yay yarıçapı da enle değişir).
+-- Renk: Style.lineColorFor(hat kimliği) (harita, otobüs ve arayüz aynı rengi gösterir). Aynı yoldan geçen hatlar
+-- titremesin diye her şerit ayrı kalınlıktadır (hepsi yola oturur, üst yüzleri farklı yüksekliktedir); sıradan
+-- yükseklikten başka bir şey türetilmez.
+-- setPreview: hat açılırken koyu, yarı saydam ve biraz daha ince önizleme şeridi.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -20,14 +23,13 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Net = require(Shared:WaitForChild("Net"))
+local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
 
-local Ui = script.Parent.Parent.Ui
-local Signal = require(Ui.Signal)
-local Theme = require(Ui.Theme)
+local Signal = require(script.Parent.Parent.Ui.Signal)
 
 local LineRenderer = {}
 
@@ -35,65 +37,63 @@ type Ribbon = {
 	folder: Folder,
 	segments: { Part }, -- i. parça: i. noktadan (i + 1). noktaya
 	joints: { Part }, -- diskler: k. disk discs[k]. noktada
-	xs: { number }, -- şerit noktaları
+	baseXs: { number }, -- sadeleştirilmiş çizgi (köşeler yuvarlanmadan önce)
+	baseZs: { number },
+	xs: { number }, -- şerit noktaları (köşeler yuvarlanmış)
 	zs: { number },
-	miters: { number }, -- nokta başına gönye payı (genişliğin katı); diskli noktada ve uçlarda 0
+	miters: { number }, -- nokta başına gönye payı (genişliğin katı); diskli noktada 0
 	discs: { number }, -- disk konan noktaların sırası
 	flat: { number }, -- sunucudan gelen ham dizi (aynısı gelirse yeniden kurulmaz)
 	color: Color3,
-	material: Enum.Material,
+	transparency: number,
 	thickness: number,
 	y: number, -- şeridin orta yüksekliği
 	scale: number, -- genişlik çarpanı
 	width: number, -- uygulanan genişlik (stud)
-	slot: number, -- renk sırası (kalınlığı da belirler)
+	slot: number, -- yükseklik sırası (yalnız kalınlığı belirler)
+}
+
+-- Yuvarlanacak köşe: yay yarıçapı ve kaç parçayla örnekleneceği
+type Fillet = {
+	index: number,
+	bend: number,
+	radius: number,
+	pieces: number,
 }
 
 local FOLDER_NAME = "ClientLines"
 local MAX_PARTS = 150 -- hat başına parça + disk üst sınırı
-local MAX_SEGMENTS = MAX_PARTS // 2 - 1 -- her noktada diskle sığan parça sayısı
-local SHARP_ANGLE = math.rad(22) -- bundan keskin dönemeçte hep disk olur; yumuşağı gönyeyle de pürüzsüzdür
+local MAX_SEGMENTS = MAX_PARTS // 2 - 1 -- eşit aralıklı yedek çizginin parça sayısı
+local ROUND_ANGLE = math.rad(10) -- bundan keskin köşeler yayla yuvarlanır
+local SHARP_ANGLE = math.rad(22) -- yayı sığmayan köşe bundan keskinse disk konur; yumuşağı gönyeyle birleşir
+local FILLET_RADIUS = 1.5 -- yay yarıçapı = şerit eni × bu
+local FILLET_MIN = 0.5 -- yarıçap enin bu katına sığmıyorsa yay yerine disk (disk de o kadar yuvarlar)
+local FILLET_STEPS = { math.rad(12), math.rad(18), math.rad(24), math.rad(30) } -- yay parçası başına dönüş
 local MIN_SPACING = 1.5 -- birbirine bundan yakın noktalar birleştirilir (stud)
+local MIN_GAP = 0.01 -- yuvarlanmış çizgide üst üste düşen noktalar (stud)
 local TOLERANCE = 0.3 -- sadeleştirmede çizgiden en çok sapma (stud); parça sınırı aşılırsa büyütülür
 local TOLERANCE_GROWTH = 1.3
 local MAX_PASSES = 24 -- tolerans en çok 0,3 × 1,3²³ ≈ 125 stud'a çıkar
 local BOTTOM_Y = City.ROAD_Y + 0.06 -- şeritlerin tabanı: yol yüzeyinin hemen üstü
 local THICKNESS = 0.12 -- en alçak şeridin kalınlığı
-local LAYER_STEP = 0.025 -- renk sırası başına ek kalınlık (üst yüzler çakışmasın)
+local LAYER_STEP = 0.025 -- yükseklik sırası başına ek kalınlık (üst yüzler çakışmasın)
 local JOINT_LIFT = 0.004 -- diskler şerit parçalarının kıl payı üstünde
-local WIDTH_RATIO = 0.0075 -- genişlik = kamera uzaklığı × oran
-local MIN_WIDTH = 1.6
-local MAX_WIDTH = 13
-local LAYER_WIDEN = 0.03 -- alttaki hat, üstündeki her hat için bu oranda daha geniş
-local PREVIEW_SCALE = 1.3
-local PREVIEW_SLOT = 14 -- önizlemenin kalınlık sırası: bütün hat renklerinden (12) yüksek
+local SLOT_COUNT = #Style.lines -- bir oyuncunun en çok hat sayısı kadar sıra
+local PREVIEW_SLOT = SLOT_COUNT + 2 -- önizleme bütün hatlardan yüksek (hep üstte görünür)
+local PREVIEW_SCALE = 0.8 -- önizleme gerçek hattan biraz ince
+local PREVIEW_TRANSPARENCY = 0.35
 local ZOOM_CHANGE = 0.15
+local MATERIAL = Enum.Material.SmoothPlastic
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekseni yerel X)
-
--- Birbirinden kolay ayrılan sıcak renkler (krem yol ve yeşil zemin üstünde okunur); altın önizlemeye ayrıldı
-local COLORS: { Color3 } = {
-	Color3.fromHex("E0533D"), -- domates
-	Color3.fromHex("3F8FD0"), -- mavi
-	Color3.fromHex("2E9E5B"), -- yeşil
-	Color3.fromHex("F08A4B"), -- turuncu
-	Color3.fromHex("9B5FCB"), -- mor
-	Color3.fromHex("22A6A1"), -- turkuaz
-	Color3.fromHex("D6519C"), -- pembe
-	Color3.fromHex("8DB33A"), -- fıstık
-	Color3.fromHex("4E5BC4"), -- çivit
-	Color3.fromHex("8A5A3C"), -- kahve
-	Color3.fromHex("A8324A"), -- vişne
-	Color3.fromHex("4F6272"), -- arduvaz
-}
 
 local root: Folder? = nil
 local ribbons: { [string]: Ribbon } = {}
-local slots: { [number]: string } = {} -- renk sırası → hat kimliği
+local slots: { [number]: string } = {} -- yükseklik sırası → hat kimliği
 local preview: Ribbon? = nil
 local connections: { RBXScriptConnection } = {}
 local storeConnection: Signal.Connection? = nil
 local zoomApplied = 0 -- genişliğin hesaplandığı kamera uzaklığı
-local baseWidth = MIN_WIDTH
+local baseWidth = Style.LINE_WIDTH_MIN
 
 local function finite(value: any): boolean
 	return typeof(value) == "number" and value == value and math.abs(value) ~= math.huge
@@ -143,22 +143,29 @@ local function bendAt(xs: { number }, zs: { number }, i: number): number
 	return math.abs(math.atan2(ax * bz - az * bx, ax * bx + az * bz))
 end
 
--- Disk yalnız uçlara ve keskin dönemeçlere konursa şeridin parça sayısı
-local function sparseCount(xs: { number }, zs: { number }): number
-	local count = #xs
-	local discs = 2
-	for i = 2, count - 1 do
-		if bendAt(xs, zs, i) > SHARP_ANGLE then
-			discs += 1
-		end
-	end
-	return count - 1 + discs
+-- Bir köşenin yayı kaç parçayla örneklenir (step: parça başına en çok dönüş)
+local function piecesFor(bend: number, step: number): number
+	return math.max(math.ceil(bend / step - 1e-6), 1)
 end
 
--- Düz XZ dizisini şerit noktalarına indirger: bozuk ve üst üste noktalar atılır, sonra parça sınırına sığana
--- kadar tolerans büyütülerek sadeleştirilir. İkiden az nokta kalırsa boş döner. Üçüncü değer: her noktaya disk
--- sığıyor mu (false: disk yalnız uçlarda ve keskin dönemeçlerde).
-local function simplify(flat: { number }): ({ number }, { number }, boolean)
+-- Bütün köşeler en kaba örneklemeyle yuvarlanırsa şeridin parça sayısı (üst sınır: yayı sığmayan köşeye konan
+-- disk tek parçadır, yay en az bir)
+local function roundedCount(xs: { number }, zs: { number }): number
+	local count = #xs
+	local coarse = FILLET_STEPS[#FILLET_STEPS]
+	local parts = count + 1 -- (count − 1) parça ve iki uç diski
+	for i = 2, count - 1 do
+		local bend = bendAt(xs, zs, i)
+		if bend > ROUND_ANGLE then
+			parts += piecesFor(bend, coarse)
+		end
+	end
+	return parts
+end
+
+-- Düz XZ dizisini çizginin ana noktalarına indirger: bozuk ve üst üste noktalar atılır, sonra köşeler
+-- yuvarlansa da parça sınırına sığana kadar tolerans büyütülerek sadeleştirilir. İkiden az nokta kalırsa boş döner.
+local function simplify(flat: { number }): ({ number }, { number })
 	local xs: { number } = {}
 	local zs: { number } = {}
 	local total = #flat // 2
@@ -179,7 +186,7 @@ local function simplify(flat: { number }): ({ number }, { number }, boolean)
 		end
 	end
 	if #xs < 2 then
-		return {}, {}, true
+		return {}, {}
 	end
 
 	local tolerance = TOLERANCE
@@ -193,25 +200,128 @@ local function simplify(flat: { number }): ({ number }, { number }, boolean)
 				table.insert(keptZs, zs[i])
 			end
 		end
-		if #keptXs - 1 <= MAX_SEGMENTS then
-			return keptXs, keptZs, true
-		end
-		if sparseCount(keptXs, keptZs) <= MAX_PARTS then
-			return keptXs, keptZs, false
+		if roundedCount(keptXs, keptZs) <= MAX_PARTS then
+			return keptXs, keptZs
 		end
 		tolerance *= TOLERANCE_GROWTH
 	end
 
-	-- hâlâ sığmadıysa (çok kıvrımlı, çok uzun çizgi): eşit aralıklı seyreltme
+	-- hâlâ sığmadıysa (çok kıvrımlı, çok uzun çizgi): eşit aralıklı seyreltme; yaylar sığdığı kadar konur
 	local sparseXs: { number } = {}
 	local sparseZs: { number } = {}
 	local last = #xs
+	local previous = 0
 	for k = 0, MAX_SEGMENTS do
 		local index = 1 + math.round((last - 1) * k / MAX_SEGMENTS)
-		table.insert(sparseXs, xs[index])
-		table.insert(sparseZs, zs[index])
+		if index ~= previous then
+			previous = index
+			table.insert(sparseXs, xs[index])
+			table.insert(sparseZs, zs[index])
+		end
 	end
-	return sparseXs, sparseZs, true
+	return sparseXs, sparseZs
+end
+
+-- Köşeleri yuvarlanmış şerit noktaları (width: şerit eni). ROUND_ANGLE'dan keskin her köşe, iki komşu parçaya
+-- teğet bir daire yayıyla değiştirilir. Üçüncü dönüş: disk konacak noktalar (uçlar, yayı sığmayan keskin köşeler).
+local function rounded(xs: { number }, zs: { number }, width: number): ({ number }, { number }, { boolean })
+	local count = #xs
+	local bends: { number } = table.create(count, 0)
+	local candidates: { Fillet } = {}
+	local sharp = 0 -- yaysız kalırsa disk isteyen köşe
+	for i = 2, count - 1 do
+		local bend = bendAt(xs, zs, i)
+		bends[i] = bend
+		if bend > SHARP_ANGLE then
+			sharp += 1
+		end
+		if bend > ROUND_ANGLE then
+			local before = math.sqrt((xs[i] - xs[i - 1]) ^ 2 + (zs[i] - zs[i - 1]) ^ 2)
+			local after = math.sqrt((xs[i + 1] - xs[i]) ^ 2 + (zs[i + 1] - zs[i]) ^ 2)
+			-- teğet noktaları komşu parçaların yarısını geçmez (yanındaki köşenin yayıyla çakışmasın)
+			local reach = math.min(before, after) / 2
+			local radius = math.min(width * FILLET_RADIUS, reach / math.tan(bend / 2))
+			if radius >= width * FILLET_MIN then
+				table.insert(candidates, { index = i, bend = bend, radius = radius, pieces = 1 })
+			end
+		end
+	end
+
+	-- hepsinin sığdığı en ince örnekleme; hiçbiri sığmazsa en kabasıyla önce en keskin köşeler
+	local plain = count - 1 + 2 + sharp -- yaysız şeridin parça sayısı
+	local fitted = false
+	for _, step in FILLET_STEPS do
+		local parts = plain
+		for _, fillet in candidates do
+			fillet.pieces = piecesFor(fillet.bend, step)
+			parts += fillet.pieces - (if fillet.bend > SHARP_ANGLE then 1 else 0)
+		end
+		if parts <= MAX_PARTS then
+			fitted = true
+			break
+		end
+	end
+	local chosen: { [number]: Fillet } = {}
+	if fitted then
+		for _, fillet in candidates do
+			chosen[fillet.index] = fillet
+		end
+	else
+		table.sort(candidates, function(a: Fillet, b: Fillet): boolean
+			return a.bend > b.bend
+		end)
+		local parts = plain
+		for _, fillet in candidates do
+			local extra = fillet.pieces - (if fillet.bend > SHARP_ANGLE then 1 else 0)
+			if parts + extra <= MAX_PARTS then
+				parts += extra
+				chosen[fillet.index] = fillet
+			end
+		end
+	end
+
+	local outXs: { number } = {}
+	local outZs: { number } = {}
+	local discAt: { boolean } = {}
+	local function emit(x: number, z: number, disc: boolean)
+		local last = #outXs
+		if last > 0 then
+			local dx, dz = x - outXs[last], z - outZs[last]
+			if dx * dx + dz * dz < MIN_GAP * MIN_GAP then
+				if disc then
+					outXs[last], outZs[last], discAt[last] = x, z, true
+				end
+				return
+			end
+		end
+		table.insert(outXs, x)
+		table.insert(outZs, z)
+		table.insert(discAt, disc)
+	end
+	for i = 1, count do
+		local fillet = chosen[i]
+		if fillet then
+			local ax, az = xs[i] - xs[i - 1], zs[i] - zs[i - 1]
+			local bx, bz = xs[i + 1] - xs[i], zs[i + 1] - zs[i]
+			local la = math.sqrt(ax * ax + az * az)
+			ax, az = ax / la, az / la
+			local side = if ax * bz - az * bx > 0 then 1 else -1 -- dönüş yönü
+			local radius, bend = fillet.radius, fillet.bend
+			local tangent = radius * math.tan(bend / 2)
+			-- yay gelen parçaya T noktasında teğet; merkez T'den dönüş yönüne dik, yarıçap kadar içeride
+			local tx, tz = xs[i] - ax * tangent, zs[i] - az * tangent
+			local cx, cz = tx - side * az * radius, tz + side * ax * radius
+			local vx, vz = tx - cx, tz - cz
+			for j = 0, fillet.pieces do
+				local angle = side * bend * j / fillet.pieces
+				local c, s = math.cos(angle), math.sin(angle)
+				emit(cx + vx * c - vz * s, cz + vx * s + vz * c, false)
+			end
+		else
+			emit(xs[i], zs[i], i == 1 or i == count or bends[i] > SHARP_ANGLE)
+		end
+	end
+	return outXs, outZs, discAt
 end
 
 local function sameFlat(a: { number }, b: { number }): boolean
@@ -237,8 +347,9 @@ local function makePart(ribbon: Ribbon, name: string, disc: boolean): Part
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
-	part.Material = ribbon.material
+	part.Material = MATERIAL
 	part.Color = ribbon.color
+	part.Transparency = ribbon.transparency
 	return part
 end
 
@@ -255,8 +366,8 @@ local function fit(ribbon: Ribbon, list: { Part }, wanted: number, name: string,
 	end
 end
 
--- Parçaları geçerli genişliğe göre yerleştirir. Disksiz (yumuşak) dönemeçte iki parça, dış kenarları buluşacak
--- kadar uzatılır (gönye payı = genişlik × tan(açı / 2) / 2): boşluk da köşe çıkıntısı da kalmaz.
+-- Parçaları geçerli genişliğe göre yerleştirir. Disksiz dönemeçte iki parça, dış kenarları buluşacak kadar
+-- uzatılır (gönye payı = genişlik × tan(açı / 2) / 2): boşluk da köşe çıkıntısı da kalmaz.
 local function layout(ribbon: Ribbon)
 	local xs, zs, miters = ribbon.xs, ribbon.zs, ribbon.miters
 	local width, thickness, y = ribbon.width, ribbon.thickness, ribbon.y
@@ -280,17 +391,17 @@ local function layout(ribbon: Ribbon)
 	end
 end
 
--- Şeridi verilen noktalara kurar (var olan parçalar yeniden kullanılır). rounded: her noktaya disk.
-local function build(ribbon: Ribbon, xs: { number }, zs: { number }, rounded: boolean)
+-- Şeridi ana noktalarından ve geçerli genişlikten kurar (var olan parçalar yeniden kullanılır)
+local function build(ribbon: Ribbon)
+	local xs, zs, discAt = rounded(ribbon.baseXs, ribbon.baseZs, ribbon.width)
 	local count = #xs
 	local miters: { number } = table.create(count, 0)
 	local discs: { number } = {}
 	for i = 1, count do
-		local bend = bendAt(xs, zs, i)
-		if rounded or i == 1 or i == count or bend > SHARP_ANGLE then
+		if discAt[i] then
 			table.insert(discs, i)
 		else
-			miters[i] = math.tan(bend / 2) / 2
+			miters[i] = math.tan(bendAt(xs, zs, i) / 2) / 2
 		end
 	end
 	ribbon.xs, ribbon.zs, ribbon.miters, ribbon.discs = xs, zs, miters, discs
@@ -311,12 +422,7 @@ local function build(ribbon: Ribbon, xs: { number }, zs: { number }, rounded: bo
 	end
 end
 
-local function applyWidth(ribbon: Ribbon, width: number)
-	ribbon.width = width
-	layout(ribbon)
-end
-
-local function newRibbon(name: string, color: Color3, material: Enum.Material, slot: number, scale: number): Ribbon
+local function newRibbon(name: string, color: Color3, transparency: number, slot: number, scale: number): Ribbon
 	local folder = Instance.new("Folder")
 	folder.Name = name
 	local thickness = THICKNESS + slot * LAYER_STEP
@@ -324,13 +430,15 @@ local function newRibbon(name: string, color: Color3, material: Enum.Material, s
 		folder = folder,
 		segments = {},
 		joints = {},
+		baseXs = {},
+		baseZs = {},
 		xs = {},
 		zs = {},
 		miters = {},
 		discs = {},
 		flat = {},
 		color = color,
-		material = material,
+		transparency = transparency,
 		thickness = thickness,
 		y = BOTTOM_Y + thickness / 2,
 		scale = scale,
@@ -339,7 +447,7 @@ local function newRibbon(name: string, color: Color3, material: Enum.Material, s
 	}
 end
 
--- Hattın renk sırası: kimliğindeki sayıya göre (aynı hat hep aynı renk); doluysa sıradaki boş renk
+-- Hattın yükseklik sırası: kimliğindeki sayıya göre (aynı hat hep aynı sırada); doluysa sıradaki boş sıra
 local function slotFor(lineId: string): number
 	local digits = string.match(lineId, "%d+")
 	local parsed = if digits then tonumber(digits) else nil
@@ -351,9 +459,9 @@ local function slotFor(lineId: string): number
 			seed += string.byte(lineId, i) * i
 		end
 	end
-	local start = seed % #COLORS
-	for offset = 0, #COLORS - 1 do
-		local slot = (start + offset) % #COLORS + 1
+	local start = seed % SLOT_COUNT
+	for offset = 0, SLOT_COUNT - 1 do
+		local slot = (start + offset) % SLOT_COUNT + 1
 		if not slots[slot] then
 			return slot
 		end
@@ -387,7 +495,7 @@ local function onRoute(lineId: any, points: any)
 	if existing and sameFlat(existing.flat, flat) then
 		return -- aynı güzergâh yeniden geldi (RequestSync)
 	end
-	local xs, zs, rounded = simplify(flat)
+	local xs, zs = simplify(flat)
 	if #xs < 2 then
 		removeLine(lineId)
 		return
@@ -398,13 +506,12 @@ local function onRoute(lineId: any, points: any)
 	else
 		local slot = slotFor(lineId)
 		slots[slot] = lineId
-		-- alçak şerit biraz daha geniş: aynı yoldan geçen hatlar iç içe şeritler gibi görünür
-		local scale = 1 + (#COLORS - slot) * LAYER_WIDEN
-		ribbon = newRibbon(lineId, COLORS[slot], Enum.Material.SmoothPlastic, slot, scale)
+		ribbon = newRibbon(lineId, Style.lineColorFor(lineId), 0, slot, 1)
 		ribbons[lineId] = ribbon
 	end
 	ribbon.flat = flat
-	build(ribbon, xs, zs, rounded)
+	ribbon.baseXs, ribbon.baseZs = xs, zs
+	build(ribbon)
 	if ribbon.folder.Parent ~= parent then
 		ribbon.folder.Parent = parent
 	end
@@ -427,12 +534,20 @@ local function onState(state: Types.PlayerState)
 	end
 end
 
--- Yakınlaşma belirgin değişince genişlik yeniden hesaplanır; kare başına en çok bir şerit boyutlanır
+-- Şeridi yeni genişlikte yeniden kurar (yay yarıçapı enle değişir)
+local function applyWidth(ribbon: Ribbon, width: number)
+	ribbon.width = width
+	if #ribbon.baseXs >= 2 then
+		build(ribbon)
+	end
+end
+
+-- Yakınlaşma belirgin değişince genişlik yeniden hesaplanır; kare başına en çok bir şerit yeniden kurulur
 local function onHeartbeat()
 	local distance = Camera.distance()
 	if math.abs(distance - zoomApplied) > zoomApplied * ZOOM_CHANGE then
 		zoomApplied = distance
-		baseWidth = math.clamp(distance * WIDTH_RATIO, MIN_WIDTH, MAX_WIDTH)
+		baseWidth = math.clamp(distance * Style.LINE_WIDTH_PER_STUD, Style.LINE_WIDTH_MIN, Style.LINE_WIDTH_MAX)
 	end
 	local shown = preview
 	if shown and shown.width ~= baseWidth * shown.scale then
@@ -448,13 +563,13 @@ local function onHeartbeat()
 	end
 end
 
---- Hat açılırken önizleme şeridi (altın): düz XZ dizisi; nil ya da boş dizi önizlemeyi kaldırır.
+--- Hat açılırken önizleme şeridi (koyu, yarı saydam): düz XZ dizisi; nil ya da boş dizi önizlemeyi kaldırır.
 function LineRenderer.setPreview(points: { number }?)
 	local parent = root
 	local current = preview
-	local xs: { number }, zs: { number }, rounded = {}, {}, true
+	local xs: { number }, zs: { number } = {}, {}
 	if points and parent then
-		xs, zs, rounded = simplify(points)
+		xs, zs = simplify(points)
 	end
 	if #xs < 2 or not parent then
 		if current then
@@ -462,20 +577,20 @@ function LineRenderer.setPreview(points: { number }?)
 		end
 		return
 	end
-	-- önizleme bütün hatlardan yüksek (hep üstte görünür)
-	local ribbon = current or newRibbon("Onizleme", Theme.Colors.gold, Enum.Material.Neon, PREVIEW_SLOT, PREVIEW_SCALE)
+	local ribbon = current or newRibbon("Onizleme", Style.map.ink, PREVIEW_TRANSPARENCY, PREVIEW_SLOT, PREVIEW_SCALE)
 	preview = ribbon
 	ribbon.width = baseWidth * ribbon.scale
-	build(ribbon, xs, zs, rounded)
+	ribbon.baseXs, ribbon.baseZs = xs, zs
+	build(ribbon)
 	if ribbon.folder.Parent ~= parent then
 		ribbon.folder.Parent = parent
 	end
 end
 
---- Hattın haritadaki rengi (şeridi çizildiyse); arayüz aynı rengi kullanabilsin diye.
+--- Hattın haritadaki rengi (Style.lineColorFor ile aynı); arayüz aynı rengi kullanabilsin diye.
 function LineRenderer.colorOf(lineId: string): Color3?
 	local ribbon: Ribbon? = ribbons[lineId]
-	return if ribbon then ribbon.color else nil
+	return if ribbon then ribbon.color else Style.lineColorFor(lineId)
 end
 
 function LineRenderer.init()

@@ -1,13 +1,15 @@
 --!strict
--- Kamera: kuş bakışı 3B harita kamerası (oyuncunun karakteri yok). Durum: yerdeki odak noktası (x, z), dönüş (yaw),
--- eğim (pitch, 35°–80°) ve uzaklık (60–1600 stud); hepsi hedefe üstel yumuşatmayla yaklaşır (RenderStepped).
+-- Kamera: kuş bakışı 3B harita kamerası (oyuncunun karakteri yok). Dar görüş açısı ve dik eğim: harita bir
+-- çizim gibi düz görünür. Durum: yerdeki odak noktası (x, z), dönüş (yaw), eğim (pitch, 50°–89°) ve uzaklık
+-- (120–6800 stud; açı ve uzaklıklar Shared.Style'dan); hepsi hedefe üstel yumuşatmayla yaklaşır (RenderStepped).
+-- Yakınlaştırma çarpanla (üstel) çalışır: geniş uzaklık aralığında her adım ekranda aynı oranda büyütür.
 -- Masaüstü: WASD/ok tuşları kaydırır, tekerlek imlecin altına yakınlaşır, sağ tuşla sürükleme döndürür ve eğer,
 -- sol tuşla sürükleme haritayı tutup çeker (imlecin altındaki yer imleçle gelir), Q/E döndürür, +/− yakınlaştırır.
 -- Dokunmatik: tek parmak haritayı sürükler; iki parmak yakınlaştırır, döndürür ve kaydırır.
 -- Oyun kolu: sol çubuk kaydırır, sağ çubuk döndürür/eğer, tetikler yakınlaştırır.
 -- Arayüzün yuttuğu girdi (gameProcessed) sayılmaz; yazı kutusu odaktayken tuşlar haritayı oynatmaz.
 -- İlk garajlı State'te kamera oyuncunun garajına atlar (süzülmeden); ondan önce şehir merkezine (Boğaz) bakar.
--- Yakın çekimde hafif bir alan derinliği (minyatür/maket havası) eklenir; uzaklaşınca kapanır.
+-- Alan derinliği (bulanıklık) yok: düz harita her yakınlıkta keskin kalır; eski sürümden kalan efekt silinir.
 
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
@@ -17,6 +19,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
+local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Signal = require(script.Parent.Parent.Ui.Signal)
@@ -30,34 +33,28 @@ type Touch = { x: number, y: number }
 local Key = Enum.KeyCode
 local InputType = Enum.UserInputType
 
-local FIELD_OF_VIEW = 50
-local MIN_PITCH = math.rad(35)
-local MAX_PITCH = math.rad(80)
-local DEFAULT_PITCH = math.rad(58)
-local MIN_DISTANCE = 60
-local MAX_DISTANCE = 1600
-local DEFAULT_DISTANCE = 420
-local HOME_DISTANCE = 300 -- garaja bakarken
+local FIELD_OF_VIEW = Style.CAMERA_FOV
+local MIN_PITCH = math.rad(Style.CAMERA_PITCH_MIN)
+local MAX_PITCH = math.rad(Style.CAMERA_PITCH_MAX)
+local DEFAULT_PITCH = math.rad(Style.CAMERA_PITCH)
+local MIN_DISTANCE = Style.CAMERA_DISTANCE_MIN
+local MAX_DISTANCE = Style.CAMERA_DISTANCE_MAX
+local DEFAULT_DISTANCE = Style.CAMERA_DISTANCE_DEFAULT
+local HOME_DISTANCE = Style.CAMERA_DISTANCE_HOME -- garaja bakarken
 local EDGE_MARGIN = 40 -- odak, harita kenarına bundan çok yaklaşmaz
 local SMOOTHING = 10 -- üstel yumuşatma hızı (1/sn)
-local PAN_SPEED = 0.9 -- tuşla kaydırma: saniyede uzaklığın bu katı
+local PAN_SPEED = 0.42 -- tuşla kaydırma: saniyede uzaklığın bu katı (dar açıda ≈ saniyede bir ekran boyu)
 local TURN_SPEED = 1.6 -- Q/E ve sağ çubuk: radyan/sn
 local TILT_SPEED = 0.9 -- sağ çubuk: radyan/sn
-local KEY_ZOOM_SPEED = 1.3 -- +/− ve tetikler: saniyede üstel yakınlaşma
-local WHEEL_STEP = 0.86 -- tekerlek çentiği başına uzaklık çarpanı
+local KEY_ZOOM_SPEED = 1.6 -- +/− ve tetikler: saniyede üstel yakınlaşma (bütün aralık ~2,5 sn)
+local WHEEL_STEP = 0.82 -- tekerlek çentiği başına uzaklık çarpanı (bütün aralık ~20 çentik)
 local ROTATE_SENSITIVITY = 0.006 -- sağ tuş: piksel başına radyan
 local TILT_SENSITIVITY = 0.004
 local DRAG_START = 6 -- sol tuş bu kadar piksel oynamadan harita çekilmez (tıklama haritayı kaydırmasın)
 local MAX_GRAB = 0.6 -- tek olayda en çok uzaklığın bu katı kadar çekilir (ufka yakın tutuş sıçratmasın)
 local PINCH_MIN = 8 -- iki parmak arası bundan kısaysa (piksel) açı ve oran güvenilmez
 local STICK_DEADZONE = 0.18
-
--- Alan derinliği yalnız yakın çekimde: motor odak uzaklığını sınırlar, uzakta bütün harita bulanırdı
-local BLUR_NAME = "MapTiltShift"
-local BLUR_FULL = 140 -- bu uzaklığa kadar tam etki
-local BLUR_END = 260 -- buradan sonra kapalı
-local BLUR_FAR = 0.3
-local BLUR_NEAR = 0.18
+local OLD_BLUR = "MapTiltShift" -- eski sürümün alan derinliği efekti (varsa silinir)
 
 local MIN_X, MAX_X = City.MIN_X + EDGE_MARGIN, City.MAX_X - EDGE_MARGIN
 local MIN_Z, MAX_Z = City.MIN_Z + EDGE_MARGIN, City.MAX_Z - EDGE_MARGIN
@@ -83,9 +80,6 @@ local touchCount = 0
 
 local stickX, stickY, stickTurn, stickTilt = 0, 0, 0, 0
 local triggerIn, triggerOut = 0, 0
-
-local blur: DepthOfFieldEffect? = nil
-local blurDistance = -1 -- son uygulanan uzaklık
 
 -- radyan farkını [-π, π) aralığına çeker
 local function wrapAngle(angle: number): number
@@ -161,28 +155,6 @@ local function zoomAt(factor: number, anchor: Vector3?)
 	end
 end
 
-local function updateBlur()
-	local effect = blur
-	if not effect then
-		return
-	end
-	local distance = view.distance
-	if math.abs(distance - blurDistance) < blurDistance * 0.02 then
-		return
-	end
-	blurDistance = distance
-	local strength = math.clamp((BLUR_END - distance) / (BLUR_END - BLUR_FULL), 0, 1)
-	if strength <= 0.02 then
-		effect.Enabled = false
-		return
-	end
-	effect.FocusDistance = distance
-	effect.InFocusRadius = distance * 0.3
-	effect.FarIntensity = BLUR_FAR * strength
-	effect.NearIntensity = BLUR_NEAR * strength
-	effect.Enabled = true
-end
-
 -- Görünen durumu kameraya yazar. yaw = 0: kamera odağın güneyinde, kuzeye bakar (kuzey ekranın üstü).
 local function apply(camera: Camera)
 	if camera.CameraType ~= Enum.CameraType.Scriptable then
@@ -197,7 +169,6 @@ local function apply(camera: Camera)
 	local eye = target + Vector3.new(math.sin(view.yaw) * flat, height, math.cos(view.yaw) * flat)
 	camera.CFrame = CFrame.lookAt(eye, target)
 	camera.Focus = CFrame.new(target)
-	updateBlur()
 end
 
 local function snap()
@@ -488,18 +459,11 @@ function Camera.groundAt(screenX: number, screenY: number): Vector3?
 end
 
 function Camera.init()
-	local existing = Lighting:FindFirstChild(BLUR_NAME)
+	-- eski sürümün alan derinliği efekti kaldıysa sil: düz harita keskin kalmalı
+	local existing = Lighting:FindFirstChild(OLD_BLUR)
 	if existing then
 		existing:Destroy()
 	end
-	local effect = Instance.new("DepthOfFieldEffect")
-	effect.Name = BLUR_NAME
-	effect.Enabled = false
-	effect.FarIntensity = 0
-	effect.NearIntensity = 0
-	effect.Parent = Lighting
-	blur = effect
-	blurDistance = -1
 	bindCamera()
 end
 
@@ -528,11 +492,6 @@ function Camera.destroy()
 	end
 	storeConnection = nil
 	releaseAll()
-	local effect = blur
-	if effect then
-		effect:Destroy()
-	end
-	blur = nil
 end
 
 return Camera

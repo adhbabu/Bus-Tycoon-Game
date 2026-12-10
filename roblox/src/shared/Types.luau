@@ -74,6 +74,7 @@ export type BusLeg = {
 	duration: number, -- ayağın süresi (sn)
 	passengers: number,
 	capacity: number,
+	line: string?, -- aracın çalıştığı hat (renk için); garajda/boşta nil
 }
 
 export type Earned = {

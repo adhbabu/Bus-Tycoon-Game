@@ -2,7 +2,8 @@
 -- Hatlar paneli: her hat için duraklar, uzunluk (km), bilet, araç sayısı ve oturum geliri. "Göster" kamerayı hatta
 -- götürür; "Araç ekle" garajdaki ilk boş aracı atar (yoksa galeriyi açar); "Kapat" ikinci dokunuşla onaylanır.
 -- "+ Yeni hat" paneli kapatır ve haritada durak seçimini başlatır (Hud → Ui/LinePicker). Bilet tahmini
--- istemcide hesaplanır; asıl hesabı sunucu yapar.
+-- istemcide hesaplanır; asıl hesabı sunucu yapar. Her satırın solunda hattın kendi renginde kısa bir şerit ve iki
+-- ucunda durak simgeleri durur (haritadaki şerit ve otobüslerle aynı renk: Style.lineColorFor).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,6 +12,7 @@ local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
+local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Components = require(script.Parent.Components)
@@ -23,6 +25,7 @@ local Store = require(script.Parent.Parent.Controllers.Store)
 
 type LineRow = {
 	frame: Frame,
+	ribbon: Frame,
 	info: Frame,
 	actions: Frame,
 	title: TextLabel,
@@ -35,6 +38,9 @@ type LineRow = {
 local CONFIRM_SECONDS = 3
 local ROW_WIDE = 88
 local ROW_NARROW = 134
+local RIBBON_WIDTH = 6 -- satırın solundaki hat şeridi (piksel)
+local RIBBON_STOP = 14 -- şeridin uçlarındaki durak simgesinin çapı
+local INFO_LEFT = 40 -- bilgi yazılarının soldan başladığı yer (şeride yer)
 local WIDE_WIDTH = 600 -- liste bundan genişse düğmeler bilginin sağında, darsa altında durur
 local FOCUS_MIN = 140 -- "Göster" kamera uzaklığı sınırları (stud)
 local FOCUS_MAX = 1600
@@ -109,13 +115,13 @@ end
 local function layoutRow(row: LineRow)
 	if wide then
 		row.frame.Size = UDim2.new(1, -8, 0, ROW_WIDE)
-		row.info.Size = UDim2.new(0.5, -12, 0, 66)
+		row.info.Size = UDim2.new(0.5, -INFO_LEFT, 0, 66)
 		row.actions.AnchorPoint = Vector2.new(1, 0.5)
 		row.actions.Position = UDim2.new(1, -10, 0.5, 0)
 		row.actions.Size = UDim2.new(0.5, -14, 0, 46)
 	else
 		row.frame.Size = UDim2.new(1, -8, 0, ROW_NARROW)
-		row.info.Size = UDim2.new(1, -24, 0, 66)
+		row.info.Size = UDim2.new(1, -(INFO_LEFT + 12), 0, 66)
 		row.actions.AnchorPoint = Vector2.new(0.5, 1)
 		row.actions.Position = UDim2.new(0.5, 0, 1, -8)
 		row.actions.Size = UDim2.new(1, -20, 0, 46)
@@ -145,19 +151,41 @@ local function infoLabel(font: Enum.Font, minSize: number, maxSize: number, colo
 	return label
 end
 
+-- Hattın renginde dikey şerit; iki ucunda haritadaki gibi beyaz durak simgesi (koyu halka)
+local function makeRibbon(parent: Frame): Frame
+	local ribbon = Instance.new("Frame")
+	ribbon.Name = "Serit"
+	ribbon.BorderSizePixel = 0
+	ribbon.Position = UDim2.fromOffset(16 + (RIBBON_STOP - RIBBON_WIDTH) / 2, 16)
+	ribbon.Size = UDim2.fromOffset(RIBBON_WIDTH, 50)
+	Components.corner(ribbon, UDim.new(1, 0))
+	for _, y in { 0, 1 } do
+		local stop = Components.dot(Theme.Colors.cream, RIBBON_STOP)
+		stop.Name = "Durak"
+		stop.AnchorPoint = Vector2.new(0.5, 0.5)
+		stop.Position = UDim2.fromScale(0.5, y)
+		stop.ZIndex = 2
+		Components.stroke(stop, 2.5, Theme.Colors.text)
+		stop.Parent = ribbon
+	end
+	ribbon.Parent = parent
+	return ribbon
+end
+
 local function makeRow(lineId: string, parent: ScrollingFrame): LineRow
 	local frame = Components.card("Hat", Theme.Colors.paper)
+	local ribbon = makeRibbon(frame)
 
 	local info = Instance.new("Frame")
 	info.Name = "Bilgi"
 	info.BackgroundTransparency = 1
-	info.Position = UDim2.fromOffset(12, 8)
+	info.Position = UDim2.fromOffset(INFO_LEFT, 8)
 	Components.listLayout(info, Enum.FillDirection.Vertical, 2)
 	info.Parent = frame
 
 	local title = infoLabel(Theme.Fonts.title, 12, 19, Theme.Colors.text, 1)
 	title.Parent = info
-	local details = infoLabel(Theme.Fonts.bold, 10, 14, Theme.Colors.textSoft, 2)
+	local details = infoLabel(Theme.Fonts.body, 10, 14, Theme.Colors.textSoft, 2)
 	details.Parent = info
 	local stats = infoLabel(Theme.Fonts.bold, 10, 14, Theme.Colors.money, 3)
 	stats.Parent = info
@@ -170,7 +198,7 @@ local function makeRow(lineId: string, parent: ScrollingFrame): LineRow
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	actions.Parent = frame
 
-	local show = Components.button(`{Text.Icons.show} {Text.Lines.show}`, "ghost", function()
+	local show = Components.button(Text.Lines.show, "ghost", function()
 		onShow(lineId)
 	end)
 	show.instance.Name = "Goster"
@@ -196,6 +224,7 @@ local function makeRow(lineId: string, parent: ScrollingFrame): LineRow
 
 	local row: LineRow = {
 		frame = frame,
+		ribbon = ribbon,
 		info = info,
 		actions = actions,
 		title = title,
@@ -214,6 +243,7 @@ local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasI
 	local fare = Economy.fare(Store.RULES, length)
 	local km = Text.decimal(length * City.METERS_PER_STUD / 1000)
 	row.frame.LayoutOrder = order
+	row.ribbon.BackgroundColor3 = Style.lineColorFor(line.id)
 	row.title.Text = Text.fill(Text.Lines.route, { a = Store.stopName(line.a), b = Store.stopName(line.b) })
 	row.details.Text = Text.fill(Text.Lines.details, { km = km, fare = Format.money(fare) })
 	row.stats.Text = Text.fill(Text.Lines.stats, { buses = line.buses or 0, earned = Format.money(line.earned or 0) })

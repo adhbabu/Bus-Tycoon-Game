@@ -1,55 +1,75 @@
 --!strict
 -- Arayüz teması: renkler, yazı tipleri, animasyon sabitleri. Bütün paneller buradan okur (tek görünüm dili).
+-- Sade ve açık: beyaz kartlar, 1 piksellik soluk çizgiler, düz renkler; gölge, kalın çerçeve ve renk geçişi yok.
+-- Canlı renk yalnız hatlarda (Style.lines) ve küçük vurgularda kalır; birincil düğme düz mürekkep rengindedir.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Style = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Style"))
+
+local function hex(value: string): Color3
+	return Color3.fromHex(value)
+end
+
+local INK = Style.map.ink -- koyu mürekkep: yazı, birincil düğme
+local HAIRLINE = hex("#E2DED6") -- ince çizgi (kart, düğme, ayırıcı)
 
 local Theme = {}
 
+-- Eski anahtarlar korunur (başka dosyalar okur); değerleri yeni görünüme göre
 Theme.Colors = table.freeze({
-	cream = Color3.fromHex("FFF6E6"), -- kart zemini
-	creamDark = Color3.fromHex("F3E4C8"), -- iç kutular, satırlar
-	paper = Color3.fromHex("FFFBF3"), -- açık vurgu
-	ink = Color3.fromHex("3A2A1E"), -- çerçeve
-	text = Color3.fromHex("4A2F1B"), -- ana yazı
-	textSoft = Color3.fromHex("8A6A4F"), -- ikincil yazı
-	gold = Color3.fromHex("F4B63E"), -- birincil düğme
-	goldDark = Color3.fromHex("D99A22"),
-	money = Color3.fromHex("3F8F4A"), -- para (yeşil)
-	moneyLight = Color3.fromHex("E3F2DC"),
-	danger = Color3.fromHex("C8553D"),
-	dangerLight = Color3.fromHex("F7DCD3"),
-	info = Color3.fromHex("4F7FB0"),
-	disabled = Color3.fromHex("D9CCB6"),
-	disabledText = Color3.fromHex("9C8B76"),
-	white = Color3.fromHex("FFFFFF"),
-	shadow = Color3.fromHex("000000"),
-	mapGround = Color3.fromHex("CFE3B4"),
-	mapRoad = Color3.fromHex("9C8F80"),
-	mapSea = Color3.fromHex("8FC9E8"),
-	mapSand = Color3.fromHex("F1DFAE"),
-	mapGarage = Color3.fromHex("B9A88F"),
-	mapStop = Color3.fromHex("FFFFFF"),
-	mapRoute = Color3.fromHex("E0533D"),
+	cream = hex("#FFFFFF"), -- kart ve panel zemini
+	creamDark = hex("#F1EEE8"), -- iç kutular, satırlar, önizleme zemini
+	paper = hex("#FAF9F6"), -- satır kartları, açık vurgu
+	page = hex("#F6F4F0"), -- sayfa zemini
+	ink = HAIRLINE, -- çerçeve rengi (artık ince ve soluk)
+	stroke = HAIRLINE, -- ince çizgi
+	strokeStrong = hex("#CFCAC1"), -- üstüne gelinen düğmenin çizgisi
+	text = INK, -- ana yazı
+	textSoft = hex("#8A8790"), -- ikincil yazı
+	primary = INK, -- birincil düğme (düz mürekkep, beyaz yazı)
+	gold = INK, -- eski adı: birincil düğme ve vurgu
+	goldDark = hex("#2A292E"),
+	accent = Style.lines[1], -- vurgu (mercan)
+	money = Style.lines[4], -- para (yeşil)
+	moneyLight = hex("#E3F3EB"),
+	danger = hex("#D9434F"), -- kırmızı (hata, silme onayı)
+	dangerLight = hex("#FBE4E5"),
+	info = Style.lines[2],
+	disabled = hex("#E7E4DE"),
+	disabledText = hex("#B3AFB8"),
+	white = hex("#FFFFFF"),
+	shadow = INK, -- panel açıkken haritanın üstündeki hafif örtü
+	mapGround = Style.map.land,
+	mapRoad = Style.map.road,
+	mapSea = Style.map.water,
+	mapSand = Style.map.sand,
+	mapGarage = Style.map.depot,
+	mapStop = Style.map.stop,
+	mapRoute = Style.lines[1],
 })
 
+-- Builder Sans ailesi, hafif ağırlıklarla: başlık kalın, vurgu orta, gövde düz
 Theme.Fonts = table.freeze({
-	title = Enum.Font.BuilderSansExtraBold,
-	bold = Enum.Font.BuilderSansBold,
+	title = Enum.Font.BuilderSansBold,
+	bold = Enum.Font.BuilderSansMedium,
 	body = Enum.Font.BuilderSans,
 })
 
-Theme.STROKE = 2 -- çerçeve kalınlığı (piksel)
-Theme.RADIUS = UDim.new(0, 14)
-Theme.RADIUS_SMALL = UDim.new(0, 10)
+Theme.STROKE = 1 -- çizgi kalınlığı (piksel)
+Theme.RADIUS = UDim.new(0, 10)
+Theme.RADIUS_SMALL = UDim.new(0, 8)
 
--- Animasyon sözlüğü: bütün arayüz aynı ritimde hareket etsin
+-- Animasyon sözlüğü: bütün arayüz aynı sakin ritimde hareket etsin (kısa, yumuşak; zıplama yok)
 Theme.Tween = table.freeze({
-	fast = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-	open = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-	close = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.In),
-	fade = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	fast = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	open = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	close = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+	fade = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 	count = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-	slide = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-	popOut = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-	popBack = TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+	slide = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	popOut = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	popBack = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 })
 
 --- "#RRGGBB" → Color3; bozuk değerde verilen yedek renk.

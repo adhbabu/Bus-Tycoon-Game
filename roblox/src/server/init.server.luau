@@ -18,7 +18,6 @@ local ORDER = {
 	"Fleet",
 	"Lines",
 	"Leaderstats",
-	"DayCycle",
 	"Cheats",
 }
 

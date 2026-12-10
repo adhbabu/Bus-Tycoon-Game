@@ -2,6 +2,7 @@
 -- Galeri: Config.BUSES kartları (3B önizleme, ad, fiyat, kapasite, hız) ve satın alma düğmesi.
 -- Düğme durumu: para yetmiyor / garaj dolu → devre dışı ve sebep; geçiş gerekiyor → "Mağazada" (mağazayı açar).
 -- Karttaki yazılar kutuya sığacak kadar küçülür; açıklama iki satıra kayabilir (uzun İngilizce metin kesilmesin).
+-- Kartlar beyaz ve ince çizgili; önizleme açık, düz bir zeminde ve yumuşak, gölgesiz ışıkla durur.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -51,25 +52,25 @@ end
 local function makeCard(model: Config.BusModel, order: number, parent: ScrollingFrame): Card
 	local frame = Components.card(model.id)
 	frame.LayoutOrder = order
-	Components.padding(frame, 6)
+	Components.padding(frame, 8)
 	local layout = Components.listLayout(frame, Enum.FillDirection.Vertical, 2)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Name = "Onizleme"
-	viewport.BackgroundColor3 = Theme.Colors.paper
+	viewport.BackgroundColor3 = Theme.Colors.creamDark
 	viewport.BorderSizePixel = 0
 	viewport.Size = UDim2.new(1, 0, 0, 86)
 	viewport.LayoutOrder = 1
-	viewport.Ambient = Color3.fromRGB(190, 180, 165)
-	viewport.LightColor = Color3.fromRGB(255, 248, 235)
-	viewport.LightDirection = Vector3.new(-0.6, -1, -0.4)
+	viewport.Ambient = Color3.fromRGB(205, 203, 200) -- düz görünüm: güçlü ortam ışığı, yumuşak yön ışığı
+	viewport.LightColor = Color3.fromRGB(255, 255, 255)
+	viewport.LightDirection = Vector3.new(-0.4, -1, -0.3)
 	Components.corner(viewport, Theme.RADIUS_SMALL)
 	local setAngle = ModelKit.preview(viewport, ModelKit.bus(model.id))
 
-	local badge = Components.label("", Theme.Fonts.bold, 13, Theme.Colors.text)
+	local badge = Components.label("", Theme.Fonts.bold, 12, Theme.Colors.white)
 	badge.BackgroundTransparency = 0
-	badge.BackgroundColor3 = Theme.Colors.gold
+	badge.BackgroundColor3 = Theme.Colors.primary
 	badge.TextXAlignment = Enum.TextXAlignment.Center
 	badge.AnchorPoint = Vector2.new(1, 0)
 	badge.Position = UDim2.new(1, -4, 0, 4)
@@ -84,14 +85,14 @@ local function makeCard(model: Config.BusModel, order: number, parent: Scrolling
 	badge.Parent = viewport
 
 	if model.pass then
-		local vip = Components.label("👑 VIP", Theme.Fonts.title, 13, Theme.Colors.text)
+		local vip = Components.label(Text.Gallery.vip, Theme.Fonts.title, 12, Theme.Colors.accent)
 		vip.BackgroundTransparency = 0
 		vip.BackgroundColor3 = Theme.Colors.cream
 		vip.TextXAlignment = Enum.TextXAlignment.Center
 		vip.Position = UDim2.fromOffset(4, 4)
-		vip.Size = UDim2.fromOffset(58, 20)
+		vip.Size = UDim2.fromOffset(44, 20)
 		Components.corner(vip, UDim.new(1, 0))
-		Components.stroke(vip, 1.5)
+		Components.stroke(vip)
 		vip.Parent = viewport
 	end
 	viewport.Parent = frame
@@ -104,8 +105,8 @@ local function makeCard(model: Config.BusModel, order: number, parent: Scrolling
 
 	local capacity = Text.fill(Text.Gallery.capacity, { n = model.capacity })
 	local speed = Text.fill(Text.Gallery.speed, { n = model.speed })
-	local statsText = `{Text.Icons.people} {capacity} · {speed}`
-	local stats = Components.scaledLabel(statsText, Theme.Fonts.bold, 9, 14)
+	local statsText = `{capacity} · {speed}`
+	local stats = Components.scaledLabel(statsText, Theme.Fonts.body, 9, 14)
 	stats.TextColor3 = Theme.Colors.textSoft
 	stats.TextXAlignment = Enum.TextXAlignment.Center
 	stats.Size = UDim2.new(1, 0, 0, 17)

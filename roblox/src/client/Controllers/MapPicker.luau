@@ -2,9 +2,11 @@
 -- Harita seçici: açıkken (setEnabled) haritadaki bir durağa tıklamayı/dokunmayı yakalar, picked(stopId) yayar.
 -- Tıklama = işaretçi bastığı yerden en çok ~8 piksel oynayıp ~0,35 sn içinde bırakıldıysa (harita sürükleme, iki
 -- parmak hareketi ve arayüzün yuttuğu basış sayılmaz). İşaretçiden geçen ışın zemine (Y = 0) indirilir; o noktaya
--- en yakın durak, uzaklaştıkça büyüyen seçim yarıçapının içindeyse seçilir (durak adının üstüne basmak da tutar).
--- setSelection(a, b): seçilen durakların üstünde parlayan halka ve "A"/"B" rozeti (workspace.ClientMap; yalnız bu
--- istemcide). Açıkken masaüstünde imlecin altındaki durakta yumuşak bir halka belirir.
+-- en yakın durak seçim yarıçapının içindeyse seçilir. Yarıçap ekran pikseliyle ölçülür (görüş açısı ve kamera
+-- uzaklığından stud'a çevrilir), durak simgesinden de küçük olmaz: her yakınlıkta aynı kolaylıkla seçilir.
+-- setSelection(a, b): seçilen durakların çevresinde hat renginde, sakince nabız atan halka ve "A"/"B" rozeti
+-- (workspace.ClientMap; yalnız bu istemcide). Açıkken masaüstünde imlecin altındaki durağın çevresinde ince koyu
+-- bir halka belirir (StopVisuals o durağın simgesini de biraz büyütür: MapPicker.hovered).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,13 +15,12 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
+local Style = require(Shared:WaitForChild("Style"))
 
 local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
 
-local Ui = script.Parent.Parent.Ui
-local Signal = require(Ui.Signal)
-local Theme = require(Ui.Theme)
+local Signal = require(script.Parent.Parent.Ui.Signal)
 
 local MapPicker = {}
 
@@ -42,18 +43,17 @@ local InputType = Enum.UserInputType
 local FOLDER_NAME = "ClientMap"
 local CLICK_PIXELS = 8
 local CLICK_SECONDS = 0.35
-local PICK_MIN = 7 -- seçim yarıçapı (stud): en az bu kadar; uzaklaştıkça uzaklığın PICK_RATIO katı
-local PICK_RATIO = 0.04
-local RING_MIN = 16 -- halka çapı (stud): uzaklaştıkça büyür, ekranda hep seçilir
-local RING_MAX = 110
-local RING_RATIO = 0.06
+local PICK_PIXELS = 22 -- seçim yarıçapı (ekran pikseli)
+local PICK_SYMBOL = 0.75 -- yarıçap en az durak simgesi çapının bu katı
+local PICK_MIN = 1.5 -- (stud)
+local RING_SCALE = 1.8 -- seçim halkası çapı / durak simgesi çapı
 local RING_PIXELS = 256 -- halkanın çizildiği tuvalin kenarı
-local RING_Y = City.ROAD_Y + 0.3
-local HOVER_SCALE = 0.8
-local BADGE_SIZE = 28
-local COLOR_A = Theme.Colors.money
-local COLOR_B = Theme.Colors.danger
-local PULSE = TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+local RING_Y = City.ROAD_Y + 1 -- şeritlerin üstünde (halka yine de her şeyin üstünde çizilir)
+local HOVER_SCALE = 0.82 -- imleç halkası seçim halkasının bu katı (simgeden biraz büyük)
+local BADGE_SIZE = 22
+local COLOR_A = Style.lines[2]
+local COLOR_B = Style.lines[1]
+local PULSE = TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 
 local picked: Signal.Signal<string> = Signal.new()
 --- Açıkken bir durağa tıklanınca/dokunulunca o durağın kimliğiyle ateşlenir.
@@ -93,7 +93,7 @@ local function outline(parent: GuiObject, color: Color3, thickness: number): UIS
 end
 
 -- Halka: görünmez yassı parçanın üst yüzünde yuvarlak çerçeve (tek parça, tam daire, her şeyin üstünde çizilir).
--- letter verilirse seçim halkasıdır: kalın, nabız atar, altında harf rozeti olur; yoksa imleç halkasıdır.
+-- letter verilirse seçim halkasıdır: kalın, sakince nabız atar, altında harf rozeti olur; yoksa ince imleç halkası.
 local function makeMarker(name: string, color: Color3, letter: string?, scale: number): Marker
 	local part = Instance.new("Part")
 	part.Name = name
@@ -103,7 +103,8 @@ local function makeMarker(name: string, color: Color3, letter: string?, scale: n
 	part.CanTouch = false
 	part.CastShadow = false
 	part.Transparency = 1
-	part.Size = Vector3.new(RING_MIN * scale, 0.1, RING_MIN * scale)
+	local side = Style.STOP_SIZE_MIN * RING_SCALE * scale
+	part.Size = Vector3.new(side, 0.1, side)
 
 	local surface = Instance.new("SurfaceGui")
 	surface.Name = "Halka"
@@ -111,32 +112,32 @@ local function makeMarker(name: string, color: Color3, letter: string?, scale: n
 	surface.CanvasSize = Vector2.new(RING_PIXELS, RING_PIXELS)
 	surface.AlwaysOnTop = true
 	surface.LightInfluence = 0
-	surface.Brightness = 1.5
+	surface.Brightness = 1
 	surface.ResetOnSpawn = false
 
 	local ring = Instance.new("Frame")
 	ring.Name = "Cember"
 	ring.AnchorPoint = Vector2.new(0.5, 0.5)
 	ring.Position = UDim2.fromScale(0.5, 0.5)
-	ring.Size = UDim2.fromScale(0.84, 0.84)
+	ring.Size = UDim2.fromScale(0.86, 0.86)
 	ring.BackgroundColor3 = color
-	ring.BackgroundTransparency = if letter then 0.78 else 0.88
+	ring.BackgroundTransparency = if letter then 0.9 else 1
 	ring.BorderSizePixel = 0
 	round(ring)
-	local stroke = outline(ring, color, if letter then 16 else 9)
-	stroke.Transparency = if letter then 0 else 0.25
+	local stroke = outline(ring, color, if letter then 14 else 7)
+	stroke.Transparency = if letter then 0 else 0.35
 	ring.Parent = surface
 	surface.Parent = part
 
 	local pulse: Tween? = nil
 	if letter then
-		pulse = TweenService:Create(stroke, PULSE, { Transparency = 0.55 })
+		pulse = TweenService:Create(stroke, PULSE, { Transparency = 0.5 })
 
 		local billboard = Instance.new("BillboardGui")
 		billboard.Name = "Rozet"
 		billboard.Adornee = part
 		billboard.Size = UDim2.fromOffset(BADGE_SIZE, BADGE_SIZE)
-		billboard.SizeOffset = Vector2.new(0, -0.75) -- durağın hemen altında: adının üstünü örtmez
+		billboard.SizeOffset = Vector2.new(0, -1) -- durağın altında: adının üstünü örtmez
 		billboard.AlwaysOnTop = true
 		billboard.LightInfluence = 0
 		billboard.ResetOnSpawn = false
@@ -146,12 +147,12 @@ local function makeMarker(name: string, color: Color3, letter: string?, scale: n
 		label.Size = UDim2.fromScale(1, 1)
 		label.BackgroundColor3 = color
 		label.BorderSizePixel = 0
-		label.Font = Theme.Fonts.title
-		label.TextSize = 18
-		label.TextColor3 = Theme.Colors.white
+		label.Font = Enum.Font.BuilderSansBold
+		label.TextSize = 14
+		label.TextColor3 = Style.map.stop
 		label.Text = letter
 		round(label)
-		outline(label, Theme.Colors.ink, Theme.STROKE)
+		outline(label, Style.map.stop, 2)
 		label.Parent = billboard
 		billboard.Parent = part
 	end
@@ -190,13 +191,34 @@ local function discard(marker: Marker?)
 	end
 end
 
+-- Durak simgesinin çapı (StopVisuals ile aynı ölçü)
+local function symbolSize(): number
+	return math.clamp(Camera.distance() * Style.STOP_SIZE_PER_STUD, Style.STOP_SIZE_MIN, Style.STOP_SIZE_MAX)
+end
+
+-- Seçim yarıçapı (stud): PICK_PIXELS kadar ekran pikseli, en az simgenin kendisi
+local function pickRadius(): number
+	local distance = Camera.distance()
+	local radius = symbolSize() * PICK_SYMBOL
+	local camera = workspace.CurrentCamera
+	if camera then
+		local height = camera.ViewportSize.Y
+		if height > 0 then
+			-- odak uzaklığında bir pikselin yerdeki karşılığı
+			local perPixel = 2 * distance * math.tan(math.rad(camera.FieldOfView) / 2) / height
+			radius = math.max(radius, PICK_PIXELS * perPixel)
+		end
+	end
+	return math.max(radius, PICK_MIN)
+end
+
 -- Ekran noktasının (InputObject.Position) altındaki durak: zemindeki noktaya en yakın, yarıçap içindeki
 local function stopAt(screenX: number, screenY: number): string?
 	local ground = Camera.groundAt(screenX, screenY)
 	if not ground then
 		return nil
 	end
-	local radius = math.max(PICK_MIN, Camera.distance() * PICK_RATIO)
+	local radius = pickRadius()
 	local best: string? = nil
 	local bestSquared = radius * radius
 	for _, stop in Store.stops do
@@ -292,8 +314,8 @@ local function onInputEnded(input: InputObject, _processed: boolean)
 end
 
 local function onRender()
-	-- halkalar uzaklaştıkça büyür (ekranda aşağı yukarı aynı boyda kalır)
-	local wanted = math.clamp(Camera.distance() * RING_RATIO, RING_MIN, RING_MAX)
+	-- halkalar durak simgesiyle birlikte uzaklaştıkça büyür (ekranda aşağı yukarı aynı boyda kalır)
+	local wanted = symbolSize() * RING_SCALE
 	if math.abs(wanted - ringSize) > ringSize * 0.08 then
 		ringSize = wanted
 		resize(markerA, wanted)
@@ -327,6 +349,11 @@ function MapPicker.isEnabled(): boolean
 	return active
 end
 
+--- Açıkken imlecin altındaki durak (seçili olanlar hariç), yoksa nil.
+function MapPicker.hovered(): string?
+	return hoverId
+end
+
 --- Seçilen durakları işaretler (A: kalkış, B: varış); nil o işareti kaldırır.
 function MapPicker.setSelection(a: string?, b: string?)
 	selectedA, selectedB = a, b
@@ -345,7 +372,7 @@ function MapPicker.init()
 	root = created
 	markerA = makeMarker("SecimA", COLOR_A, "A", 1)
 	markerB = makeMarker("SecimB", COLOR_B, "B", 1)
-	hoverMarker = makeMarker("Imlec", Theme.Colors.white, nil, HOVER_SCALE)
+	hoverMarker = makeMarker("Imlec", Style.map.ink, nil, HOVER_SCALE)
 	ringSize = 0
 end
 

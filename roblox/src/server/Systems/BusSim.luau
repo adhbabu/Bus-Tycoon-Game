@@ -301,6 +301,7 @@ local function send(bus: Bus, kind: "drive" | "dwell", points: { Point }, startT
 		duration = duration,
 		passengers = bus.passengers,
 		capacity = bus.capacity,
+		line = bus.line,
 	}
 	bus.leg = leg
 	legEvent:FireAllClients(leg)

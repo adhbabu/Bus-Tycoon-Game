@@ -81,7 +81,7 @@ local function fallbackBus(modelId: string): Model
 	root.Parent = model
 	local body = part("Body", Vector3.new(6, 5.5, length), CFrame.new(0, 3.35, 0), color)
 	body.Parent = model
-	local glass = part("Windshield", Vector3.new(5.4, 2, 0.2), CFrame.new(0, 4.3, -length / 2 - 0.05), Theme.Colors.ink)
+	local glass = part("Windshield", Vector3.new(5.4, 2, 0.2), CFrame.new(0, 4.3, -length / 2 - 0.05), Theme.Colors.text)
 	glass.Parent = model
 	model.PrimaryPart = root
 	return model

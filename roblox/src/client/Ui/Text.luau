@@ -46,6 +46,7 @@ local ICONS = table.freeze({
 	zoomIn = "+",
 	zoomOut = "−",
 	show = "📍",
+	parking = "P", -- garaj simgesindeki park levhası harfi
 })
 
 local TR = {
@@ -63,6 +64,7 @@ local TR = {
 	Company = "{name} Turizm",
 	CompanyGarage = "{name} Turizm · Garaj {garage}",
 	DoubleIncome = "2x gelir",
+	PerMinute = "+{amount}/dk", -- son bir dakikanın geliri
 	Unknown = "Bilinmiyor",
 	GoToGarage = "Garaja git",
 
@@ -91,6 +93,7 @@ local TR = {
 		inStore = "Mağazada",
 		needPass = "Geçiş gerekli",
 		owned = "Filonda: {n}",
+		vip = "VIP", -- geçişle açılan aracın etiketi
 	}),
 
 	Lines = table.freeze({
@@ -213,6 +216,7 @@ local EN: Texts = {
 	Company = "{name} Tours",
 	CompanyGarage = "{name} Tours · Garage {garage}",
 	DoubleIncome = "2x income",
+	PerMinute = "+{amount}/min",
 	Unknown = "Unknown",
 	GoToGarage = "Go to garage",
 
@@ -241,6 +245,7 @@ local EN: Texts = {
 		inStore = "In store",
 		needPass = "Pass required",
 		owned = "In fleet: {n}",
+		vip = "VIP",
 	}),
 
 	Lines = table.freeze({
