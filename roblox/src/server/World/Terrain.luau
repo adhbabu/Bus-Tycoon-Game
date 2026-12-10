@@ -269,11 +269,8 @@ local function fill(mask: Mask, layer: Layer, pace: () -> ()): number
 				buffer.fill(quarters, (qz + h) * qcols + qx, 0, width)
 			end
 			local size = Vector3.new(width * half, layer.thickness, height * half)
-			local centre = CFrame.new(
-				x0 + (qx + width / 2) * half,
-				layer.top - layer.thickness / 2,
-				z0 + (qz + height / 2) * half
-			)
+			local centre =
+				CFrame.new(x0 + (qx + width / 2) * half, layer.top - layer.thickness / 2, z0 + (qz + height / 2) * half)
 			Parts.part(layer.folder, layer.name, size, centre, layer.color)
 			made += 1
 			qx += width

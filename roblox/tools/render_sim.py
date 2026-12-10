@@ -222,7 +222,8 @@ def ground_texture(world):
     total = np.zeros((size[1], size[0], 3), dtype=np.float32)
     weight = np.zeros((size[1], size[0]), dtype=np.float32)
     for ident in np.unique(ids):
-        color = np.array(EMPTY if ident == 0 else world.material_color(int(ident)), dtype=np.float32)
+        empty = world.water[0] if world.water else EMPTY
+        color = np.array(empty if ident == 0 else world.material_color(int(ident)), dtype=np.float32)
         mask = Image.fromarray(((ids == ident) * 255).astype(np.uint8), "L").resize(size, Image.NEAREST)
         mask = mask.filter(ImageFilter.GaussianBlur(radius=TEXTURE_SCALE * 0.62))
         share = (np.asarray(mask, dtype=np.float32) / 255.0) ** 5
@@ -356,9 +357,12 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
         draw = ImageDraw.Draw(image, "RGBA")
 
     margin = 60
+    def reach_of(p):
+        return margin + float(max(p["size"][0], p["size"][2])) / 2
+
     visible = [p for p in world.parts
-               if view[0] - margin <= p["pos"][0] <= view[2] + margin
-               and view[1] - margin <= p["pos"][2] <= view[3] + margin and p["alpha"] >= 0.05]
+               if view[0] - reach_of(p) <= p["pos"][0] <= view[2] + reach_of(p)
+               and view[1] - reach_of(p) <= p["pos"][2] <= view[3] + reach_of(p) and p["alpha"] >= 0.05]
 
     # gölgeler
     shadow_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -416,22 +420,27 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
     return len(visible), len(faces)
 
 
+# Oyun kamerası (Shared/Style): dar görüş açısı, dik bakış. Uzaklıklar bu açıya göre.
+GAME_FOV = 24
+GAME_PITCH = 72
+
+
 def default_views(world):
-    views = [("genel", (0.0, 0.0, 0.0), 1500, 60, 0)]
+    views = [("genel", (0.0, 0.0, 0.0), 6200, GAME_PITCH, 0)]
     if world.stops:
         busiest = max(world.stops, key=lambda s: s["w"])
-        views.append(("merkez", (busiest["x"], 0.0, busiest["z"]), 420, 55, 0))
-        views.append(("merkez-yakin", (busiest["x"], 0.0, busiest["z"]), 150, 50, 30))
+        views.append(("merkez", (busiest["x"], 0.0, busiest["z"]), 1500, GAME_PITCH, 0))
+        views.append(("merkez-yakin", (busiest["x"], 0.0, busiest["z"]), 520, 62, 20))
     if world.depots:
         depot = world.depots[0]
-        views.append(("garaj", (depot["plotX"], 0.0, depot["plotZ"]), 110, 50, 20))
+        views.append(("garaj", (depot["plotX"], 0.0, depot["plotZ"]), 380, 62, 20))
     if world.landmarks:
         famous = max(world.landmarks, key=lambda l: l["fame"])
-        views.append(("simge", (famous["x"], 0.0, famous["z"]), 200, 48, -25))
+        views.append(("simge", (famous["x"], 0.0, famous["z"]), 700, 62, -25))
     bridges = [p for p in world.parts if p["group"].endswith("Bridges")]
     if bridges:
         longest = max(bridges, key=lambda p: max(p["size"]))
-        views.append(("kopru", (longest["pos"][0], 0.0, longest["pos"][2]), 330, 42, 35))
+        views.append(("kopru", (longest["pos"][0], 0.0, longest["pos"][2]), 1100, 60, 35))
     return views
 
 
@@ -458,7 +467,8 @@ def main():
     for name, focus, distance, pitch, yaw in views:
         if wanted and name not in wanted:
             continue
-        count, faces = render_view(world, os.path.join(args.out, "view-%s.png" % name), focus, distance, pitch, yaw)
+        count, faces = render_view(world, os.path.join(args.out, "view-%s.png" % name), focus, distance, pitch, yaw,
+                                   fov=GAME_FOV)
         print("view-%s.png: %d parça, %d yüz" % (name, count, faces))
 
 
