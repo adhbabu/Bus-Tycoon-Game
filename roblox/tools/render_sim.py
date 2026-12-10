@@ -451,7 +451,9 @@ def main():
     parser.add_argument("--scale", type=float, default=0.6, help="genel görünümde piksel/birim")
     parser.add_argument("--views", default="", help="yalnız bu görünümler (virgülle)")
     parser.add_argument("--at", default="", help="ek görünüm: ad:x:z:uzaklık[:eğim[:yön]]")
+    parser.add_argument("--size", default="1600x900", help="görünüm resmi boyutu (GENxYÜK)")
     args = parser.parse_args()
+    view_size = tuple(int(v) for v in args.size.lower().split("x"))
     world = load(args.dump)
     os.makedirs(args.out, exist_ok=True)
     print("parça: %d, arazi satırı: %d, durak: %d" % (len(world.parts), len(world.rows), len(world.stops)))
@@ -468,7 +470,7 @@ def main():
         if wanted and name not in wanted:
             continue
         count, faces = render_view(world, os.path.join(args.out, "view-%s.png" % name), focus, distance, pitch, yaw,
-                                   fov=GAME_FOV)
+                                   fov=GAME_FOV, size=view_size)
         print("view-%s.png: %d parça, %d yüz" % (name, count, faces))
 
 
