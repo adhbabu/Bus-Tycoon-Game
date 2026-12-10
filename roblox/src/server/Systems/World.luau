@@ -34,7 +34,7 @@ local depots: DepotsModule? = nil
 local stops: StopsModule? = nil
 local timings: { string } = {}
 
-local function load(name: string): any
+local function builder(name: string): any
 	local module = WorldFolder:FindFirstChild(name)
 	assert(module and module:IsA("ModuleScript"), `kurucu modül yok: World/{name}`)
 	return (require :: any)(module)
@@ -50,7 +50,8 @@ local function stage(name: string, run: () -> ())
 	if not ok then
 		warn(`[World] {name} aşaması başarısız: {tostring(err)}`)
 	end
-	table.insert(timings, `{name} {string.format("%.2f", os.clock() - started)}`)
+	local seconds = string.format("%.2f", os.clock() - started)
+	table.insert(timings, `{name} {seconds}`)
 end
 
 --- Bütün şehri kurar; bitene kadar bekleyebilir. İkinci çağrı bir şey yapmaz (kurulum sürüyorsa bitmesini bekler).
@@ -85,18 +86,18 @@ function World.init()
 		Bridges.build(city)
 	end)
 	stage("Depots", function()
-		local module = load("Depots") :: DepotsModule
+		local module = builder("Depots") :: DepotsModule
 		depots = module
 		module.build(city)
 	end)
 	stage("Stops", function()
-		local module = load("Stops") :: StopsModule
+		local module = builder("Stops") :: StopsModule
 		stops = module
 		module.build(city)
 	end)
 	for _, name in { "Landmarks", "Buildings", "Trees" } do
 		stage(name, function()
-			local module = load(name) :: Builder
+			local module = builder(name) :: Builder
 			module.build(city)
 		end)
 	end
@@ -112,7 +113,8 @@ function World.init()
 		end
 	end
 	local seconds = string.format("%.2f", os.clock() - started)
-	print(`[World] şehir kuruldu: {seconds} sn, {parts} parça ({table.concat(timings, ", ")})`)
+	local detail = table.concat(timings, ", ")
+	print(`[World] şehir kuruldu: {seconds} sn, {parts} parça ({detail})`)
 end
 
 -- Yedek park yerleri (Depots yoksa ya da bozuksa): arsada 5 × 5, burunlar yola dönük, ön sıra yola en yakın.
