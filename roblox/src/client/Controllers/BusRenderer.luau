@@ -2,19 +2,23 @@
 -- Araç çizici: sunucunun BusLeg ayaklarından her aracı istemcide çizer (workspace.ClientBuses, yalnız bu
 -- istemcide). Yolda: konum = çizgi üzerinde (sunucuSaati - startTime) × speed, sona kırpılır; yön yumuşak döner.
 -- Durakta/parkta: points[1]'de, points[2]'ye bakar. Tek RenderStepped bağlantısı; araç başına iş parçacığı yok.
--- Kameraya ~600 stud'dan uzak araçlar seyrek (0,5 sn'de bir) güncellenir.
+-- Harita ölçeği: model City.BUS_SCALE × yakınlık çarpanı kadar küçültülür; çarpan kamera uzaklaştıkça büyür
+-- (uzaklık / 420, 1–2,4 arası, 0,2'lik basamaklarla) ki araçlar uzaktan da seçilsin. Yeniden ölçekleme yalnız
+-- basamak değişince ve kare başına birkaç araçla yapılır.
+-- Kameranın baktığı noktaya ~900 stud'dan uzak araçlar seyrek (0,25 sn'de bir) güncellenir.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local CityLayout = require(Shared:WaitForChild("CityLayout"))
+local City = require(Shared:WaitForChild("City"))
 local Net = require(Shared:WaitForChild("Net"))
 local Types = require(Shared:WaitForChild("Types"))
 
+local Camera = require(script.Parent.Camera)
+
 local Ui = script.Parent.Parent.Ui
-local Components = require(Ui.Components)
 local ModelKit = require(Ui.ModelKit)
 local Text = require(Ui.Text)
 local Theme = require(Ui.Theme)
@@ -26,7 +30,10 @@ type Entry = {
 	modelId: string,
 	model: Model,
 	own: boolean,
+	billboard: BillboardGui?,
 	label: TextLabel?,
+	height: number, -- modelin ölçeksiz yüksekliği (etiket tepeye otursun)
+	step: number, -- uygulanmış ölçek basamağı
 	-- ayak verisi
 	drive: boolean,
 	xs: { number },
@@ -46,17 +53,26 @@ type Entry = {
 	nextFar: number, -- uzak araçta bir sonraki güncelleme zamanı
 }
 
-local NEAR_DISTANCE = 600
-local FAR_INTERVAL = 0.5
+local FOLDER_NAME = "ClientBuses"
+local NEAR_DISTANCE = 900 -- kameranın baktığı noktadan (stud)
+local FAR_INTERVAL = 0.25
 local TURN_RATE = 9 -- yön yumuşatma (büyük: daha hızlı döner)
-local LABEL_DISTANCE = 150
+local ZOOM_BASE = 420 -- bu uzaklıkta çarpan 1
+local STEP_SIZE = 0.2 -- çarpan basamağı
+local MIN_STEP = 5 -- çarpan 1
+local MAX_STEP = 12 -- çarpan 2,4
+local STEP_HYSTERESIS = 0.6 -- basamak sınırında gidip gelmeyi önler
+local RESCALE_BUDGET = 8 -- kare başına yeniden ölçeklenen araç
+local LABEL_DISTANCE = 700 -- yolcu etiketi kamera bundan yakınken görünür
+local LABEL_GAP = 0.6 -- etiketin aracın tepesinden boşluğu (stud)
 
 local LocalPlayer = Players.LocalPlayer
-local ROAD_Y = CityLayout.ROAD_Y
+local ROAD_Y = City.ROAD_Y
 
 local entries: { [string]: Entry } = {}
 local connections: { RBXScriptConnection } = {}
 local folder: Folder? = nil
+local zoomStep = MIN_STEP
 
 -- radyan farkını [-π, π] aralığına çeker
 local function wrapAngle(angle: number): number
@@ -68,31 +84,62 @@ local function yawOf(dx: number, dz: number): number
 	return math.atan2(-dx, -dz)
 end
 
-local function makeLabel(model: Model): TextLabel?
-	local root = model.PrimaryPart
-	if not root then
-		return nil
+-- Kamera uzaklığından ölçek basamağı (sınırda titremesin diye paylı)
+local function refreshZoomStep()
+	local raw = Camera.distance() / ZOOM_BASE / STEP_SIZE
+	if math.abs(raw - zoomStep) > STEP_HYSTERESIS then
+		zoomStep = math.clamp(math.round(raw), MIN_STEP, MAX_STEP)
 	end
-	local _, size = model:GetBoundingBox()
+end
+
+-- Kendi araçların üstündeki küçük yolcu etiketi (ekranda sabit boy)
+local function makeLabel(entry: Entry)
+	local root = entry.model.PrimaryPart
+	if not root then
+		return
+	end
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "Yolcular"
 	billboard.Adornee = root
-	billboard.Size = UDim2.fromOffset(78, 26)
-	billboard.StudsOffsetWorldSpace = Vector3.new(0, size.Y + 2.5, 0)
+	billboard.Size = UDim2.fromOffset(62, 20)
+	billboard.SizeOffset = Vector2.new(0, 0.5) -- alt kenarı aracın tepesinde
 	billboard.MaxDistance = LABEL_DISTANCE
+	billboard.AlwaysOnTop = true -- yapılar etiketi örtmesin
 	billboard.LightInfluence = 0
 	billboard.ResetOnSpawn = false
 
-	local label = Components.label("", Theme.Fonts.bold, 15, Theme.Colors.text)
-	label.BackgroundTransparency = 0
+	local label = Instance.new("TextLabel")
+	label.Name = "Sayi"
 	label.BackgroundColor3 = Theme.Colors.cream
-	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.BorderSizePixel = 0
 	label.Size = UDim2.fromScale(1, 1)
-	Components.corner(label, UDim.new(1, 0))
-	Components.stroke(label, 1.5)
+	label.Font = Theme.Fonts.bold
+	label.TextSize = 13
+	label.TextColor3 = Theme.Colors.text
+	label.Text = ""
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = label
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Thickness = 1.5
+	stroke.Color = Theme.Colors.ink
+	stroke.Parent = label
 	label.Parent = billboard
 	billboard.Parent = root
-	return label
+	entry.billboard = billboard
+	entry.label = label
+end
+
+-- Modeli basamağa göre ölçekler (pivot alt-ortada: tekerlekler yolda kalır) ve etiketi tepeye taşır
+local function applyScale(entry: Entry, step: number)
+	entry.step = step
+	local scale = City.BUS_SCALE * step * STEP_SIZE
+	entry.model:ScaleTo(scale)
+	local billboard = entry.billboard
+	if billboard then
+		billboard.StudsOffsetWorldSpace = Vector3.new(0, entry.height * scale + LABEL_GAP, 0)
+	end
 end
 
 local function destroyEntry(entry: Entry)
@@ -184,8 +231,8 @@ local function onLeg(raw: any)
 		return
 	end
 	local leg = raw :: Types.BusLeg
-	local root = folder
-	if not root then
+	local parent = folder
+	if not parent then
 		return
 	end
 	local modelId = if typeof(leg.model) == "string" then leg.model else ""
@@ -201,13 +248,17 @@ local function onLeg(raw: any)
 	if not entry then
 		local model = ModelKit.bus(modelId)
 		model.Name = leg.key
+		local _, size = model:GetBoundingBox()
 		local own = leg.owner == LocalPlayer.UserId
 		local created: Entry = {
 			key = leg.key,
 			modelId = modelId,
 			model = model,
 			own = own,
+			billboard = nil,
 			label = nil,
+			height = size.Y,
+			step = 0,
 			drive = false,
 			xs = {},
 			zs = {},
@@ -225,14 +276,15 @@ local function onLeg(raw: any)
 			nextFar = 0,
 		}
 		if own then
-			created.label = makeLabel(model)
+			makeLabel(created)
 		end
+		applyScale(created, zoomStep)
 		applyLeg(created, leg)
 		if created.drive then
 			sampleDrive(created, workspace:GetServerTimeNow())
 		end
 		place(created, 0, false)
-		model.Parent = root
+		model.Parent = parent
 		entries[leg.key] = created
 	else
 		applyLeg(entry, leg)
@@ -250,17 +302,19 @@ local function onRemoved(key: any)
 end
 
 local function onRender(dt: number)
-	local camera = workspace.CurrentCamera
-	if not camera then
-		return
-	end
-	local cameraPosition = camera.CFrame.Position
-	local cx, cz = cameraPosition.X, cameraPosition.Z
+	refreshZoomStep()
+	local step = zoomStep
+	local budget = RESCALE_BUDGET
+	local fx, fz = Camera.focus()
 	local now = workspace:GetServerTimeNow()
 	local clock = os.clock()
 	local nearSquared = NEAR_DISTANCE * NEAR_DISTANCE
 	for _, entry in entries do
-		local ex, ez = entry.x - cx, entry.z - cz
+		if entry.step ~= step and budget > 0 then
+			budget -= 1
+			applyScale(entry, step)
+		end
+		local ex, ez = entry.x - fx, entry.z - fz
 		local near = ex * ex + ez * ez <= nearSquared
 		if near or clock >= entry.nextFar then
 			if not near then
@@ -292,17 +346,18 @@ function BusRenderer.position(key: string): Vector3?
 end
 
 function BusRenderer.init()
-	local existing = workspace:FindFirstChild("ClientBuses")
+	local existing = workspace:FindFirstChild(FOLDER_NAME)
 	if existing then
 		existing:Destroy()
 	end
 	local created = Instance.new("Folder")
-	created.Name = "ClientBuses"
+	created.Name = FOLDER_NAME
 	created.Parent = workspace
 	folder = created
 end
 
 function BusRenderer.start()
+	refreshZoomStep()
 	table.insert(connections, Net.event("BusLeg").OnClientEvent:Connect(onLeg))
 	table.insert(connections, Net.event("BusRemoved").OnClientEvent:Connect(onRemoved))
 	table.insert(connections, RunService.RenderStepped:Connect(onRender))
@@ -317,9 +372,9 @@ function BusRenderer.destroy()
 		entry.model:Destroy()
 	end
 	table.clear(entries)
-	local root = folder
-	if root then
-		root:Destroy()
+	local parent = folder
+	if parent then
+		parent:Destroy()
 	end
 	folder = nil
 end
