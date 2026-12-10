@@ -1,7 +1,7 @@
 --!strict
 -- Filo paneli: her araç için model, durum, yolcu, hat. "Hat" düğmesi dokundukça oyuncunun hatları ve "Garaj"
 -- arasında döner; son dokunuştan kısa süre sonra seçim AssignBus olarak istenir (ara seçimler sunucuya gitmez).
--- "Sat": ilk dokunuş geri ödemeyi gösterir, ikincisi SellBus ister.
+-- "Sat": ilk dokunuş geri ödemeyi gösterir, ikincisi SellBus ister. Üstteki "Garaja git" kamerayı garaja götürür.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -16,11 +16,14 @@ local Router = require(script.Parent.Router)
 local Text = require(script.Parent.Text)
 local Theme = require(script.Parent.Theme)
 
+local Camera = require(script.Parent.Parent.Controllers.Camera)
 local Store = require(script.Parent.Parent.Controllers.Store)
 
 type BusRow = {
 	frame: Frame,
 	swatch: Frame,
+	info: Frame,
+	actions: Frame,
 	name: TextLabel,
 	status: TextLabel,
 	line: TextLabel,
@@ -30,7 +33,9 @@ type BusRow = {
 
 type Pending = { target: string, token: number }
 
-local ROW_HEIGHT = 80
+local ROW_WIDE = 80
+local ROW_NARROW = 128
+local WIDE_WIDTH = 600 -- liste bundan genişse düğmeler bilginin sağında, darsa altında durur
 local CONFIRM_SECONDS = 3
 local COMMIT_DELAY = 1.1 -- son "Hat" dokunuşundan sonra bekleme (sn)
 
@@ -38,6 +43,7 @@ local rows: { [string]: BusRow } = {}
 local sellConfirm: { [string]: number } = {}
 local pending: { [string]: Pending } = {}
 local tokenCounter = 0
+local wide = false
 
 local listScroll: ScrollingFrame? = nil
 local countLabel: TextLabel? = nil
@@ -79,7 +85,7 @@ local function onCycle(busId: string)
 		return
 	end
 	if #state.lines == 0 then
-		Router.open("lines", "new")
+		Router.open("lines", "new") -- hat yok: haritada yeni hat seçimi başlar
 		return
 	end
 	local targets: { string } = {}
@@ -126,14 +132,52 @@ local function onSell(busId: string)
 	rerender()
 end
 
+-- Geniş listede düğmeler bilginin sağında; dar ekranda (telefon) altında, tam genişlikte
+local function layoutRow(row: BusRow)
+	if wide then
+		row.frame.Size = UDim2.new(1, -8, 0, ROW_WIDE)
+		row.info.Size = UDim2.new(0.52, -66, 0, 64)
+		row.actions.AnchorPoint = Vector2.new(1, 0.5)
+		row.actions.Position = UDim2.new(1, -10, 0.5, 0)
+		row.actions.Size = UDim2.new(0.48, -16, 0, 46)
+	else
+		row.frame.Size = UDim2.new(1, -8, 0, ROW_NARROW)
+		row.info.Size = UDim2.new(1, -76, 0, 64)
+		row.actions.AnchorPoint = Vector2.new(0.5, 1)
+		row.actions.Position = UDim2.new(0.5, 0, 1, -8)
+		row.actions.Size = UDim2.new(1, -20, 0, 46)
+	end
+end
+
+local function relayout()
+	local scroll = listScroll
+	if not scroll then
+		return
+	end
+	local isWide = scroll.AbsoluteSize.X >= WIDE_WIDTH
+	if isWide == wide then
+		return
+	end
+	wide = isWide
+	for _, row in rows do
+		layoutRow(row)
+	end
+end
+
+local function infoLabel(font: Enum.Font, minSize: number, maxSize: number, color: Color3, order: number): TextLabel
+	local label = Components.scaledLabel("", font, minSize, maxSize)
+	label.TextColor3 = color
+	label.Size = UDim2.new(1, 0, 0, maxSize + 5)
+	label.LayoutOrder = order
+	return label
+end
+
 local function makeRow(busId: string, parent: ScrollingFrame): BusRow
 	local frame = Components.card("Arac", Theme.Colors.paper)
-	frame.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
 
 	local swatch = Instance.new("Frame")
 	swatch.Name = "Renk"
-	swatch.AnchorPoint = Vector2.new(0, 0.5)
-	swatch.Position = UDim2.new(0, 10, 0.5, 0)
+	swatch.Position = UDim2.fromOffset(10, 17)
 	swatch.Size = UDim2.fromOffset(46, 46)
 	swatch.BorderSizePixel = 0
 	Components.corner(swatch, Theme.RADIUS_SMALL)
@@ -147,30 +191,20 @@ local function makeRow(busId: string, parent: ScrollingFrame): BusRow
 	local info = Instance.new("Frame")
 	info.Name = "Bilgi"
 	info.BackgroundTransparency = 1
-	info.Position = UDim2.fromOffset(66, 6)
-	info.Size = UDim2.new(0.52, -66, 1, -12)
+	info.Position = UDim2.fromOffset(66, 8)
 	Components.listLayout(info, Enum.FillDirection.Vertical, 1)
 	info.Parent = frame
 
-	local name = Components.label("", Theme.Fonts.title, 18, Theme.Colors.text)
-	name.Size = UDim2.new(1, 0, 0, 23)
-	name.LayoutOrder = 1
+	local name = infoLabel(Theme.Fonts.title, 12, 18, Theme.Colors.text, 1)
 	name.Parent = info
-	local status = Components.label("", Theme.Fonts.bold, 14, Theme.Colors.textSoft)
-	status.Size = UDim2.new(1, 0, 0, 19)
-	status.LayoutOrder = 2
+	local status = infoLabel(Theme.Fonts.bold, 10, 14, Theme.Colors.textSoft, 2)
 	status.Parent = info
-	local line = Components.label("", Theme.Fonts.bold, 14, Theme.Colors.money)
-	line.Size = UDim2.new(1, 0, 0, 19)
-	line.LayoutOrder = 3
+	local line = infoLabel(Theme.Fonts.bold, 10, 14, Theme.Colors.money, 3)
 	line.Parent = info
 
 	local actions = Instance.new("Frame")
 	actions.Name = "Islemler"
 	actions.BackgroundTransparency = 1
-	actions.AnchorPoint = Vector2.new(1, 0.5)
-	actions.Position = UDim2.new(1, -10, 0.5, 0)
-	actions.Size = UDim2.new(0.48, -16, 0, 46)
 	local layout = Components.listLayout(actions, Enum.FillDirection.Horizontal, 8)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -179,6 +213,7 @@ local function makeRow(busId: string, parent: ScrollingFrame): BusRow
 	local assign = Components.button("", "secondary", function()
 		onCycle(busId)
 	end)
+	assign.instance.Name = "HatSec"
 	assign.instance.Size = UDim2.new(0.62, -4, 0, 44)
 	assign.instance.LayoutOrder = 1
 	assign.instance.Parent = actions
@@ -186,20 +221,25 @@ local function makeRow(busId: string, parent: ScrollingFrame): BusRow
 	local sell = Components.button(Text.Fleet.sell, "secondary", function()
 		onSell(busId)
 	end)
+	sell.instance.Name = "Sat"
 	sell.instance.Size = UDim2.new(0.38, -4, 0, 44)
 	sell.instance.LayoutOrder = 2
 	sell.instance.Parent = actions
 
-	frame.Parent = parent
-	return {
+	local row: BusRow = {
 		frame = frame,
 		swatch = swatch,
+		info = info,
+		actions = actions,
 		name = name,
 		status = status,
 		line = line,
 		assign = assign,
 		sell = sell,
 	}
+	layoutRow(row)
+	frame.Parent = parent
+	return row
 end
 
 local function updateRow(row: BusRow, bus: Types.BusInfo, order: number, state: Types.PlayerState)
@@ -270,6 +310,13 @@ render = function(state: Types.PlayerState?)
 	end
 end
 
+-- Üst satırdaki düğmeler geniş ekranda fazla uzamasın
+local function headerLimit(button: TextButton)
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(180, 44)
+	limit.Parent = button
+end
+
 local function build(content: Frame)
 	local header = Instance.new("Frame")
 	header.Name = "Ust"
@@ -279,16 +326,39 @@ local function build(content: Frame)
 
 	local count = Components.label("", Theme.Fonts.bold, 17, Theme.Colors.textSoft)
 	count.Position = UDim2.fromOffset(4, 0)
-	count.Size = UDim2.new(1, -170, 1, 0)
+	count.Size = UDim2.new(0.36, -8, 1, 0)
 	count.Parent = header
+
+	-- sağda iki düğme: "Garaja git" (kamera) ve "Galeri"
+	local buttons = Instance.new("Frame")
+	buttons.Name = "Dugmeler"
+	buttons.BackgroundTransparency = 1
+	buttons.AnchorPoint = Vector2.new(1, 0)
+	buttons.Position = UDim2.new(1, -4, 0, 0)
+	buttons.Size = UDim2.fromScale(0.64, 1)
+	local layout = Components.listLayout(buttons, Enum.FillDirection.Horizontal, 6)
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	buttons.Parent = header
+
+	local home = Components.button(`{Text.Icons.home} {Text.GoToGarage}`, "secondary", function()
+		Router.close()
+		Camera.home()
+	end)
+	home.instance.Name = "GarajaGit"
+	home.instance.Size = UDim2.new(0.5, -3, 0, 44)
+	home.instance.LayoutOrder = 1
+	headerLimit(home.instance)
+	home.instance.Parent = buttons
 
 	local gallery = Components.button(`{Text.Icons.gallery} {Text.Bar.gallery}`, "primary", function()
 		Router.open("gallery")
 	end)
-	gallery.instance.AnchorPoint = Vector2.new(1, 0.5)
-	gallery.instance.Position = UDim2.new(1, -4, 0.5, 0)
-	gallery.instance.Size = UDim2.fromOffset(150, 44)
-	gallery.instance.Parent = header
+	gallery.instance.Name = "Galeri"
+	gallery.instance.Size = UDim2.new(0.5, -3, 0, 44)
+	gallery.instance.LayoutOrder = 2
+	headerLimit(gallery.instance)
+	gallery.instance.Parent = buttons
 
 	local scroll = Components.scroll(8)
 	scroll.Position = UDim2.fromOffset(0, 54)
@@ -306,6 +376,9 @@ local function build(content: Frame)
 	listScroll = scroll
 	countLabel = count
 	emptyView = empty
+
+	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
+	relayout()
 end
 
 local function onOpen(_arg: string?) end

@@ -20,6 +20,16 @@ local function fill(template: string, values: { [string]: string | number }): st
 	)
 end
 
+-- Tek ondalıklı sayı: 12.44 → "12,4" (Türkçe) / "12.4" (İngilizce)
+local function oneDecimal(value: number, comma: boolean): string
+	local text = string.format("%.1f", value)
+	if comma then
+		local swapped = string.gsub(text, "%.", ",")
+		return swapped
+	end
+	return text
+end
+
 local ICONS = table.freeze({
 	money = "💰",
 	gallery = "🚌",
@@ -32,29 +42,29 @@ local ICONS = table.freeze({
 	success = "✅",
 	error = "⚠️",
 	people = "👥",
+	home = "🏠",
+	zoomIn = "+",
+	zoomOut = "−",
+	show = "📍",
 })
 
 local TR = {
 	lang = "tr" :: Strings.Lang,
 	fill = fill,
+	decimal = function(value: number): string
+		return oneDecimal(value, true)
+	end,
 	Icons = ICONS,
 
 	GameName = "Otobüs İmparatoru",
 	Loading = "Yükleniyor…",
 	Close = "✕",
 	Confirm = "Emin misin?",
-	NotYourGarage = "Bu garaj başka bir şirketin.",
-	NoGarageYet = "Garajın henüz hazır değil.",
 	Company = "{name} Turizm",
 	CompanyGarage = "{name} Turizm · Garaj {garage}",
 	DoubleIncome = "2x gelir",
 	Unknown = "Bilinmiyor",
-
-	Prompts = table.freeze({
-		gallery = "Galeriyi aç",
-		galleryObject = "Otobüs Galerisi",
-		garage = "Garajım",
-	}),
+	GoToGarage = "Garaja git",
 
 	Bar = table.freeze({
 		gallery = "Galeri",
@@ -67,7 +77,7 @@ local TR = {
 
 	Hints = table.freeze({
 		buyFirst = "İpucu: Galeri'den ilk dolmuşunu al!",
-		openLine = "İpucu: Hatlar ▸ Yeni hat ile iki durağı birbirine bağla.",
+		openLine = "İpucu: Hatlar ▸ Yeni hat: haritada iki durağa dokun.",
 		assignBus = "İpucu: Hatlar ▸ Araç ekle ile otobüsünü hatta çıkar.",
 	}),
 
@@ -85,33 +95,37 @@ local TR = {
 
 	Lines = table.freeze({
 		title = "Hatlarım",
-		newTitle = "Yeni hat",
 		newLine = "+ Yeni hat",
-		empty = "Henüz hattın yok. İki durağı bağlayıp ilk hattını aç!",
+		empty = "Henüz hattın yok. Haritada iki durağa dokunup ilk hattını aç!",
 		route = "{a} ⇄ {b}",
-		details = "{length} m · Bilet ≈ {fare}",
+		details = "{km} km · Bilet ≈ {fare}",
 		stats = "{buses} araç · Bu oturum: {earned}",
+		show = "Göster",
 		addBus = "Araç ekle",
 		buyBus = "Araç al",
 		close = "Kapat",
 		count = "{n}/{max} hat",
 		pickA = "1. Kalkış durağına dokun",
 		pickB = "2. Varış durağına dokun",
-		ready = "Hazır! Hattı açabilirsin.",
-		from = "Kalkış",
-		to = "Varış",
-		none = "—",
-		length = "Uzunluk ≈ {n} m",
-		fee = "Ruhsat: {fee}",
-		fare = "Bilet ≈ {fare} / yolcu",
-		income = "Dolmuşla sefer ≈ {income}",
 		open = "Hattı aç",
-		back = "‹ Geri",
 		exists = "Bu hat zaten var",
 		tooMany = "En çok {max} hat",
 		noMoney = "Yetersiz bakiye",
 		noPath = "Yol bulunamadı",
 		yourGarage = "Garajın",
+	}),
+
+	-- Haritada yeni hat seçimi (Ui/LinePicker)
+	Picker = table.freeze({
+		cancel = "İptal",
+		hintA = "Haritadaki duraklardan birini seç.",
+		hintB = "Kalkış: {a} · vazgeçmek için aynı durağa yeniden dokun",
+		computing = "Güzergâh hesaplanıyor…",
+		distance = "{km} km",
+		fee = "Ruhsat {fee}",
+		fare = "Bilet ≈ {fare}/yolcu",
+		income = "{bus} seferi ≈ {income}",
+		noPathHint = "Bu iki durak arasında yol yok. Başka bir durak seç.",
 	}),
 
 	Fleet = table.freeze({
@@ -187,24 +201,20 @@ export type Texts = typeof(TR)
 local EN: Texts = {
 	lang = "en" :: Strings.Lang,
 	fill = fill,
+	decimal = function(value: number): string
+		return oneDecimal(value, false)
+	end,
 	Icons = ICONS,
 
 	GameName = "Bus Empire Tycoon",
 	Loading = "Loading…",
 	Close = "✕",
 	Confirm = "Are you sure?",
-	NotYourGarage = "This garage belongs to another company.",
-	NoGarageYet = "Your garage isn't ready yet.",
 	Company = "{name} Tours",
 	CompanyGarage = "{name} Tours · Garage {garage}",
 	DoubleIncome = "2x income",
 	Unknown = "Unknown",
-
-	Prompts = table.freeze({
-		gallery = "Open gallery",
-		galleryObject = "Bus Gallery",
-		garage = "My garage",
-	}),
+	GoToGarage = "Go to garage",
 
 	Bar = table.freeze({
 		gallery = "Gallery",
@@ -217,7 +227,7 @@ local EN: Texts = {
 
 	Hints = table.freeze({
 		buyFirst = "Tip: buy your first minibus in the Gallery!",
-		openLine = "Tip: Lines ▸ New line connects two stops.",
+		openLine = "Tip: Lines ▸ New line: tap two stops on the map.",
 		assignBus = "Tip: Lines ▸ Add bus sends your bus out on the line.",
 	}),
 
@@ -235,33 +245,36 @@ local EN: Texts = {
 
 	Lines = table.freeze({
 		title = "My Lines",
-		newTitle = "New line",
 		newLine = "+ New line",
-		empty = "No lines yet. Connect two stops to open your first line!",
+		empty = "No lines yet. Tap two stops on the map to open your first line!",
 		route = "{a} ⇄ {b}",
-		details = "{length} m · Fare ≈ {fare}",
+		details = "{km} km · Fare ≈ {fare}",
 		stats = "{buses} buses · This session: {earned}",
+		show = "Show",
 		addBus = "Add bus",
 		buyBus = "Buy bus",
 		close = "Close",
 		count = "{n}/{max} lines",
 		pickA = "1. Tap the departure stop",
 		pickB = "2. Tap the arrival stop",
-		ready = "Ready! You can open the line.",
-		from = "From",
-		to = "To",
-		none = "—",
-		length = "Length ≈ {n} m",
-		fee = "Licence: {fee}",
-		fare = "Fare ≈ {fare} / passenger",
-		income = "Trip with a minibus ≈ {income}",
 		open = "Open line",
-		back = "‹ Back",
 		exists = "This line already exists",
 		tooMany = "At most {max} lines",
 		noMoney = "Not enough money",
 		noPath = "No route found",
 		yourGarage = "Your garage",
+	}),
+
+	Picker = table.freeze({
+		cancel = "Cancel",
+		hintA = "Pick any stop on the map.",
+		hintB = "From: {a} · tap the same stop again to deselect",
+		computing = "Finding the route…",
+		distance = "{km} km",
+		fee = "Licence {fee}",
+		fare = "Fare ≈ {fare}/passenger",
+		income = "{bus} trip ≈ {income}",
+		noPathHint = "No road connects these two stops. Pick another stop.",
 	}),
 
 	Fleet = table.freeze({

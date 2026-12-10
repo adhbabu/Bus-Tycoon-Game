@@ -1,6 +1,7 @@
 --!strict
 -- Galeri: Config.BUSES kartları (3B önizleme, ad, fiyat, kapasite, hız) ve satın alma düğmesi.
 -- Düğme durumu: para yetmiyor / garaj dolu → devre dışı ve sebep; geçiş gerekiyor → "Mağazada" (mağazayı açar).
+-- Karttaki yazılar kutuya sığacak kadar küçülür; açıklama iki satıra kayabilir (uzun İngilizce metin kesilmesin).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -26,7 +27,7 @@ type Card = {
 	setAngle: (angle: number) -> (),
 }
 
-local CELL_HEIGHT = 232
+local CELL_HEIGHT = 246
 local SPIN_SPEED = 0.5 -- radyan/sn
 local SPIN_INTERVAL = 1 / 30
 
@@ -95,7 +96,7 @@ local function makeCard(model: Config.BusModel, order: number, parent: Scrolling
 	end
 	viewport.Parent = frame
 
-	local name = Components.label(Config.busName(model, Text.lang), Theme.Fonts.title, 19, Theme.Colors.text)
+	local name = Components.scaledLabel(Config.busName(model, Text.lang), Theme.Fonts.title, 11, 19)
 	name.TextXAlignment = Enum.TextXAlignment.Center
 	name.Size = UDim2.new(1, 0, 0, 22)
 	name.LayoutOrder = 2
@@ -104,22 +105,25 @@ local function makeCard(model: Config.BusModel, order: number, parent: Scrolling
 	local capacity = Text.fill(Text.Gallery.capacity, { n = model.capacity })
 	local speed = Text.fill(Text.Gallery.speed, { n = model.speed })
 	local statsText = `{Text.Icons.people} {capacity} · {speed}`
-	local stats = Components.label(statsText, Theme.Fonts.bold, 14, Theme.Colors.textSoft)
+	local stats = Components.scaledLabel(statsText, Theme.Fonts.bold, 9, 14)
+	stats.TextColor3 = Theme.Colors.textSoft
 	stats.TextXAlignment = Enum.TextXAlignment.Center
 	stats.Size = UDim2.new(1, 0, 0, 17)
 	stats.LayoutOrder = 3
 	stats.Parent = frame
 
-	local price = Components.label(Format.money(model.price), Theme.Fonts.title, 19, Theme.Colors.money)
+	local price = Components.scaledLabel(Format.money(model.price), Theme.Fonts.title, 11, 19)
+	price.TextColor3 = Theme.Colors.money
 	price.TextXAlignment = Enum.TextXAlignment.Center
 	price.Size = UDim2.new(1, 0, 0, 22)
 	price.LayoutOrder = 4
 	price.Parent = frame
 
-	local description =
-		Components.label(Config.busDescription(model, Text.lang), Theme.Fonts.body, 13, Theme.Colors.textSoft)
+	-- açıklama: iki satıra kadar kayar, sığmazsa küçülür (kesilmez)
+	local description = Components.scaledLabel(Config.busDescription(model, Text.lang), Theme.Fonts.body, 9, 13)
+	description.TextColor3 = Theme.Colors.textSoft
 	description.TextXAlignment = Enum.TextXAlignment.Center
-	description.Size = UDim2.new(1, 0, 0, 15)
+	description.Size = UDim2.new(1, 0, 0, 30)
 	description.LayoutOrder = 5
 	description.Parent = frame
 

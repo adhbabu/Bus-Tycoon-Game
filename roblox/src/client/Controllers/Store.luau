@@ -1,17 +1,17 @@
 --!strict
 -- İstemci durum deposu: sunucudan gelen son PlayerState, değişim sinyali ve istek gönderme kapısı.
--- İstemci yalnız İSTER (Store.send); kararı sunucu verir ve yeni State yollar.
+-- İstemci yalnız İSTER (Store.send); kararı sunucu verir ve yeni State yollar. Hat önizlemesi de buradan geçer:
+-- Store.requestPreview sorar, sunucunun yanıtı (LinePreview) doğrulanıp Store.linePreview ile yayılır.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local CityLayout = require(Shared:WaitForChild("CityLayout"))
+local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local Net = require(Shared:WaitForChild("Net"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
-local RoadGraph = require(Shared:WaitForChild("Util"):WaitForChild("RoadGraph"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Signal = require(script.Parent.Parent.Ui.Signal)
@@ -25,15 +25,14 @@ Store.RULES = (Config :: any) :: Economy.Rules
 local changed: Signal.Signal<Types.PlayerState> = Signal.new()
 Store.changed = changed
 
--- Yerel duraklar (CityLayout'tan; sunucuya sormadan)
-Store.stops = CityLayout.STOPS
+-- Sunucu bir hat önizlemesi yolladığında (PreviewLine'ın yanıtı) ateşlenir
+local linePreview: Signal.Signal<Types.LinePreview> = Signal.new()
+Store.linePreview = linePreview
+
+-- Şehrin durakları (ortak veri; sunucuya sormadan)
+Store.stops = City.STOPS
 
 local current: Types.PlayerState? = nil
-local network: CityLayout.Network? = nil
-local stopNames: { [string]: string } = {}
-for _, stop in CityLayout.STOPS do
-	stopNames[stop.id] = stop.name
-end
 
 --- Son durum (henüz gelmediyse nil).
 function Store.get(): Types.PlayerState?
@@ -45,8 +44,14 @@ function Store.send(name: Remotes.Name, ...: any)
 	Net.event(name):FireServer(...)
 end
 
+--- İki durak arası hattın önizlemesini ister (güzergâh, uzunluk, ruhsat); yanıt Store.linePreview ile gelir.
+function Store.requestPreview(stopA: string, stopB: string)
+	Net.event("PreviewLine"):FireServer(stopA, stopB)
+end
+
 function Store.stopName(id: string): string
-	return stopNames[id] or id
+	local stop = City.stopById(id)
+	return if stop then stop.name else id
 end
 
 --- "Kadıköy – Moda" gibi kısa hat adı.
@@ -101,31 +106,15 @@ function Store.isOwnKey(key: string): boolean
 	return string.sub(key, 1, #ownPrefix) == ownPrefix
 end
 
---- İki durak arasındaki en kısa yolun noktaları (mini harita çizgisi ve tahmini uzunluk için; istemcide
---- hesaplanır, sunucunun değeri esastır).
-function Store.routePoints(stopA: string, stopB: string): { RoadGraph.Point }?
-	if not network then
-		network = CityLayout.buildNetwork(RoadGraph)
-	end
-	local net = network :: CityLayout.Network
-	local from, to = net.stops[stopA], net.stops[stopB]
-	if not from or not to or from == to then
-		return nil
-	end
-	local path = RoadGraph.shortestPath(net.graph, from, to)
-	if not path then
-		return nil
-	end
-	return RoadGraph.polyline(net.graph, path)
+-- Sonlu sayı değilse (yanlış tür, NaN) varsayılan
+local function num(value: any, default: number): number
+	return if typeof(value) == "number" and value == value then value else default
 end
 
 -- Gelen durumu sağlamlaştır: eksik alanlar boş/varsayılan olsun (arayüz hiç patlamasın)
 local function normalize(raw: any): Types.PlayerState?
 	if typeof(raw) ~= "table" then
 		return nil
-	end
-	local function num(value: any, default: number): number
-		return if typeof(value) == "number" and value == value then value else default
 	end
 	local buses: { Types.BusInfo } = {}
 	if typeof(raw.buses) == "table" then
@@ -138,7 +127,8 @@ local function normalize(raw: any): Types.PlayerState?
 	local lines: { Types.LineInfo } = {}
 	if typeof(raw.lines) == "table" then
 		for _, line in raw.lines do
-			if typeof(line) == "table" and typeof(line.id) == "string" and typeof(line.a) == "string" then
+			local valid = typeof(line) == "table" and typeof(line.id) == "string"
+			if valid and typeof(line.a) == "string" and typeof(line.b) == "string" then
 				table.insert(lines, line :: Types.LineInfo)
 			end
 		end
@@ -166,6 +156,40 @@ local function normalize(raw: any): Types.PlayerState?
 	}
 end
 
+-- Önizleme yanıtını doğrula: biçimi bozuksa nil; yol yoksa ok = false ve boş güzergâh
+local function normalizePreview(raw: any): Types.LinePreview?
+	if typeof(raw) ~= "table" or typeof(raw.a) ~= "string" or typeof(raw.b) ~= "string" then
+		return nil
+	end
+	local points: { number } = {}
+	if typeof(raw.points) == "table" then
+		for _, value in raw.points do
+			if typeof(value) ~= "number" or value ~= value then
+				return nil
+			end
+			table.insert(points, value)
+		end
+	end
+	if #points % 2 ~= 0 then
+		return nil -- düz XZ dizisi: çift sayıda olmalı
+	end
+	local length = num(raw.length, 0)
+	local ok = raw.ok == true and length > 0 and #points >= 4
+	if not ok then
+		length = 0
+		table.clear(points)
+	end
+	return {
+		a = raw.a,
+		b = raw.b,
+		ok = ok,
+		length = length,
+		fee = math.max(num(raw.fee, 0), 0),
+		fare = math.max(num(raw.fare, 0), 0),
+		points = points,
+	}
+end
+
 function Store.start()
 	Net.event("State").OnClientEvent:Connect(function(raw: any)
 		local state = normalize(raw)
@@ -174,6 +198,12 @@ function Store.start()
 		end
 		current = state
 		Store.changed.fire(state)
+	end)
+	Net.event("LinePreview").OnClientEvent:Connect(function(raw: any)
+		local preview = normalizePreview(raw)
+		if preview then
+			Store.linePreview.fire(preview)
+		end
 	end)
 end
 

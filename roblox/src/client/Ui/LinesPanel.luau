@@ -1,27 +1,30 @@
 --!strict
--- Hatlar paneli. Liste: her hat için duraklar, uzunluk, bilet, araç sayısı, oturum geliri; "Araç ekle" (garajdaki
--- ilk boş aracı atar) ve "Kapat" (ikinci dokunuşla onay). "Yeni hat": mini haritada iki durak seçilir, ruhsat ve
--- tahmini gelir gösterilir, "Hattı aç" CreateLine ister. Tahminler istemcide; asıl hesabı sunucu yapar.
+-- Hatlar paneli: her hat için duraklar, uzunluk (km), bilet, araç sayısı ve oturum geliri. "Göster" kamerayı hatta
+-- götürür; "Araç ekle" garajdaki ilk boş aracı atar (yoksa galeriyi açar); "Kapat" ikinci dokunuşla onaylanır.
+-- "+ Yeni hat" paneli kapatır ve haritada durak seçimini başlatır (Hud → Ui/LinePicker). Bilet tahmini
+-- istemcide hesaplanır; asıl hesabı sunucu yapar.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
-local RoadGraph = require(Shared:WaitForChild("Util"):WaitForChild("RoadGraph"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Components = require(script.Parent.Components)
-local MiniMap = require(script.Parent.MiniMap)
 local Router = require(script.Parent.Router)
 local Text = require(script.Parent.Text)
 local Theme = require(script.Parent.Theme)
 
+local Camera = require(script.Parent.Parent.Controllers.Camera)
 local Store = require(script.Parent.Parent.Controllers.Store)
 
 type LineRow = {
 	frame: Frame,
+	info: Frame,
+	actions: Frame,
 	title: TextLabel,
 	details: TextLabel,
 	stats: TextLabel,
@@ -30,61 +33,51 @@ type LineRow = {
 }
 
 local CONFIRM_SECONDS = 3
-local ROW_HEIGHT = 88
+local ROW_WIDE = 88
+local ROW_NARROW = 134
+local WIDE_WIDTH = 600 -- liste bundan genişse düğmeler bilginin sağında, darsa altında durur
+local FOCUS_MIN = 140 -- "Göster" kamera uzaklığı sınırları (stud)
+local FOCUS_MAX = 1600
 
 local rows: { [string]: LineRow } = {}
 local confirmUntil: { [string]: number } = {}
-local mode = "list" -- "list" | "new"
+local wide = false
 
--- liste görünümü
-local listView: Frame? = nil
 local listScroll: ScrollingFrame? = nil
 local countLabel: TextLabel? = nil
 local emptyView: Frame? = nil
+local newButton: Components.Button? = nil
 
--- yeni hat görünümü
-local newView: Frame? = nil
-local map: MiniMap.MiniMap? = nil
-local pickA: string? = nil
-local pickB: string? = nil
-local routeKey = ""
-local routePoints: { RoadGraph.Point }? = nil
+local render: (state: Types.PlayerState?) -> ()
 
-type NewLabels = {
-	step: TextLabel,
-	from: TextLabel,
-	to: TextLabel,
-	length: TextLabel,
-	fee: TextLabel,
-	fare: TextLabel,
-	income: TextLabel,
-	reason: TextLabel,
-}
-local labels: NewLabels? = nil
-local openButton: Components.Button? = nil
-
-local refresh: (state: Types.PlayerState?) -> ()
-
+-- panel açıksa son durumla yeniden çiz (onay süresi dolunca)
 local function rerender()
 	if Router.current() == "lines" then
-		refresh(Store.get())
+		render(Store.get())
 	end
 end
 
-local function setMode(newMode: string)
-	mode = newMode
-	local list, create = listView, newView
-	if list then
-		list.Visible = newMode == "list"
-	end
-	if create then
-		create.Visible = newMode == "new"
-	end
-	local title = if newMode == "new" then Text.Lines.newTitle else Text.Lines.title
-	Router.setTitle(`{Text.Icons.lines} {title}`)
+-- Yeni hat: Hud paneli kapatır ve haritada durak seçimini başlatır
+local function startNew()
+	Router.open("lines", "new")
 end
 
--- ---------------------------------------------------------------- liste
+local function onShow(lineId: string)
+	local state = Store.get()
+	local line = if state then Store.findLine(state, lineId) else nil
+	if not line then
+		return
+	end
+	local a, b = City.stopById(line.a), City.stopById(line.b)
+	if not a or not b then
+		return
+	end
+	-- iki durak da görünsün: orta noktaya, aradaki uzaklığa göre yükseklikten bak
+	local span = math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+	local distance = math.clamp(span * 1.4 + 80, FOCUS_MIN, FOCUS_MAX)
+	Router.close()
+	Camera.focusOn((a.x + b.x) / 2, (a.z + b.z) / 2, distance)
+end
 
 local function onAdd(lineId: string)
 	local state = Store.get()
@@ -112,66 +105,117 @@ local function onDelete(lineId: string)
 	rerender()
 end
 
+-- Geniş listede düğmeler bilginin sağında; dar ekranda (telefon) altında, tam genişlikte
+local function layoutRow(row: LineRow)
+	if wide then
+		row.frame.Size = UDim2.new(1, -8, 0, ROW_WIDE)
+		row.info.Size = UDim2.new(0.5, -12, 0, 66)
+		row.actions.AnchorPoint = Vector2.new(1, 0.5)
+		row.actions.Position = UDim2.new(1, -10, 0.5, 0)
+		row.actions.Size = UDim2.new(0.5, -14, 0, 46)
+	else
+		row.frame.Size = UDim2.new(1, -8, 0, ROW_NARROW)
+		row.info.Size = UDim2.new(1, -24, 0, 66)
+		row.actions.AnchorPoint = Vector2.new(0.5, 1)
+		row.actions.Position = UDim2.new(0.5, 0, 1, -8)
+		row.actions.Size = UDim2.new(1, -20, 0, 46)
+	end
+end
+
+local function relayout()
+	local scroll = listScroll
+	if not scroll then
+		return
+	end
+	local isWide = scroll.AbsoluteSize.X >= WIDE_WIDTH
+	if isWide == wide then
+		return
+	end
+	wide = isWide
+	for _, row in rows do
+		layoutRow(row)
+	end
+end
+
+local function infoLabel(font: Enum.Font, minSize: number, maxSize: number, color: Color3, order: number): TextLabel
+	local label = Components.scaledLabel("", font, minSize, maxSize)
+	label.TextColor3 = color
+	label.Size = UDim2.new(1, 0, 0, maxSize + 5)
+	label.LayoutOrder = order
+	return label
+end
+
 local function makeRow(lineId: string, parent: ScrollingFrame): LineRow
 	local frame = Components.card("Hat", Theme.Colors.paper)
-	frame.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
 
 	local info = Instance.new("Frame")
 	info.Name = "Bilgi"
 	info.BackgroundTransparency = 1
 	info.Position = UDim2.fromOffset(12, 8)
-	info.Size = UDim2.new(0.58, -12, 1, -16)
 	Components.listLayout(info, Enum.FillDirection.Vertical, 2)
 	info.Parent = frame
 
-	local title = Components.label("", Theme.Fonts.title, 19, Theme.Colors.text)
-	title.Size = UDim2.new(1, 0, 0, 24)
-	title.LayoutOrder = 1
+	local title = infoLabel(Theme.Fonts.title, 12, 19, Theme.Colors.text, 1)
 	title.Parent = info
-	local details = Components.label("", Theme.Fonts.bold, 14, Theme.Colors.textSoft)
-	details.Size = UDim2.new(1, 0, 0, 19)
-	details.LayoutOrder = 2
+	local details = infoLabel(Theme.Fonts.bold, 10, 14, Theme.Colors.textSoft, 2)
 	details.Parent = info
-	local stats = Components.label("", Theme.Fonts.bold, 14, Theme.Colors.money)
-	stats.Size = UDim2.new(1, 0, 0, 19)
-	stats.LayoutOrder = 3
+	local stats = infoLabel(Theme.Fonts.bold, 10, 14, Theme.Colors.money, 3)
 	stats.Parent = info
 
 	local actions = Instance.new("Frame")
 	actions.Name = "Islemler"
 	actions.BackgroundTransparency = 1
-	actions.AnchorPoint = Vector2.new(1, 0.5)
-	actions.Position = UDim2.new(1, -10, 0.5, 0)
-	actions.Size = UDim2.new(0.42, -14, 0, 46)
-	local layout = Components.listLayout(actions, Enum.FillDirection.Horizontal, 8)
+	local layout = Components.listLayout(actions, Enum.FillDirection.Horizontal, 6)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	actions.Parent = frame
 
+	local show = Components.button(`{Text.Icons.show} {Text.Lines.show}`, "ghost", function()
+		onShow(lineId)
+	end)
+	show.instance.Name = "Goster"
+	show.instance.Size = UDim2.new(0.26, -4, 0, 44)
+	show.instance.LayoutOrder = 1
+	show.instance.Parent = actions
+
 	local add = Components.button(Text.Lines.addBus, "primary", function()
 		onAdd(lineId)
 	end)
-	add.instance.Size = UDim2.new(0.5, -4, 0, 44)
-	add.instance.LayoutOrder = 1
+	add.instance.Name = "AracEkle"
+	add.instance.Size = UDim2.new(0.4, -4, 0, 44)
+	add.instance.LayoutOrder = 2
 	add.instance.Parent = actions
 
 	local close = Components.button(Text.Lines.close, "secondary", function()
 		onDelete(lineId)
 	end)
-	close.instance.Size = UDim2.new(0.5, -4, 0, 44)
-	close.instance.LayoutOrder = 2
+	close.instance.Name = "HattiKapat"
+	close.instance.Size = UDim2.new(0.34, -4, 0, 44)
+	close.instance.LayoutOrder = 3
 	close.instance.Parent = actions
 
+	local row: LineRow = {
+		frame = frame,
+		info = info,
+		actions = actions,
+		title = title,
+		details = details,
+		stats = stats,
+		add = add,
+		close = close,
+	}
+	layoutRow(row)
 	frame.Parent = parent
-	return { frame = frame, title = title, details = details, stats = stats, add = add, close = close }
+	return row
 end
 
 local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasIdle: boolean)
 	local length = line.length or 0
 	local fare = Economy.fare(Store.RULES, length)
+	local km = Text.decimal(length * City.METERS_PER_STUD / 1000)
 	row.frame.LayoutOrder = order
 	row.title.Text = Text.fill(Text.Lines.route, { a = Store.stopName(line.a), b = Store.stopName(line.b) })
-	row.details.Text = Text.fill(Text.Lines.details, { length = Format.thousands(length), fare = Format.money(fare) })
+	row.details.Text = Text.fill(Text.Lines.details, { km = km, fare = Format.money(fare) })
 	row.stats.Text = Text.fill(Text.Lines.stats, { buses = line.buses or 0, earned = Format.money(line.earned or 0) })
 	if hasIdle then
 		row.add.setText(Text.Lines.addBus)
@@ -190,9 +234,9 @@ local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasI
 	end
 end
 
-local function renderList(state: Types.PlayerState?)
-	local scroll, count, empty = listScroll, countLabel, emptyView
-	if not scroll or not count or not empty then
+render = function(state: Types.PlayerState?)
+	local scroll, count, empty, create = listScroll, countLabel, emptyView, newButton
+	if not scroll or not count or not empty or not create then
 		return
 	end
 	if not state then
@@ -202,6 +246,11 @@ local function renderList(state: Types.PlayerState?)
 	end
 	count.Text = Text.fill(Text.Lines.count, { n = #state.lines, max = Config.MAX_LINES })
 	empty.Visible = #state.lines == 0
+	-- hat sınırı dolduysa "Yeni hat" kapanır ve nedenini yazar
+	local full = #state.lines >= Config.MAX_LINES
+	create.setText(if full then Text.fill(Text.Lines.tooMany, { max = Config.MAX_LINES }) else Text.Lines.newLine)
+	create.setEnabled(not full)
+
 	local hasIdle = Store.idleBus(state) ~= nil
 	local seen: { [string]: boolean } = {}
 	for index, line in state.lines do
@@ -219,26 +268,20 @@ local function renderList(state: Types.PlayerState?)
 	end
 end
 
-local function buildList(content: Frame)
-	local view = Instance.new("Frame")
-	view.Name = "Liste"
-	view.BackgroundTransparency = 1
-	view.Size = UDim2.fromScale(1, 1)
-
+local function build(content: Frame)
 	local header = Instance.new("Frame")
 	header.Name = "Ust"
 	header.BackgroundTransparency = 1
 	header.Size = UDim2.new(1, 0, 0, 48)
-	header.Parent = view
+	header.Parent = content
 
 	local count = Components.label("", Theme.Fonts.bold, 17, Theme.Colors.textSoft)
 	count.Position = UDim2.fromOffset(4, 0)
 	count.Size = UDim2.new(1, -180, 1, 0)
 	count.Parent = header
 
-	local create = Components.button(Text.Lines.newLine, "primary", function()
-		Router.open("lines", "new")
-	end)
+	local create = Components.button(Text.Lines.newLine, "primary", startNew)
+	create.instance.Name = "YeniHat"
 	create.instance.AnchorPoint = Vector2.new(1, 0.5)
 	create.instance.Position = UDim2.new(1, -4, 0.5, 0)
 	create.instance.Size = UDim2.fromOffset(164, 44)
@@ -247,227 +290,24 @@ local function buildList(content: Frame)
 	local scroll = Components.scroll(8)
 	scroll.Position = UDim2.fromOffset(0, 54)
 	scroll.Size = UDim2.new(1, 0, 1, -54)
-	scroll.Parent = view
+	scroll.Parent = content
 
-	local empty = Components.emptyState(Text.Lines.empty, Text.Lines.newLine, function()
-		Router.open("lines", "new")
-	end)
+	local empty = Components.emptyState(Text.Lines.empty, Text.Lines.newLine, startNew)
 	empty.Position = UDim2.fromOffset(0, 54)
 	empty.Size = UDim2.new(1, 0, 1, -54)
 	empty.Visible = false
-	empty.Parent = view
+	empty.Parent = content
 
-	view.Parent = content
-	listView = view
 	listScroll = scroll
 	countLabel = count
 	emptyView = empty
-end
+	newButton = create
 
--- ---------------------------------------------------------------- yeni hat
-
-local function onStopTap(stopId: string)
-	if stopId == pickA then
-		pickA, pickB = pickB, nil
-	elseif stopId == pickB then
-		pickB = nil
-	elseif not pickA then
-		pickA = stopId
-	else
-		pickB = stopId
-	end
-	rerender()
-end
-
-local function lineExists(state: Types.PlayerState, a: string, b: string): boolean
-	for _, line in state.lines do
-		if (line.a == a and line.b == b) or (line.a == b and line.b == a) then
-			return true
-		end
-	end
-	return false
-end
-
-local function renderNew(state: Types.PlayerState?)
-	local minimap, texts, button = map, labels, openButton
-	if not minimap or not texts or not button then
-		return
-	end
-	if state then
-		minimap.setGarage(state.garageIndex)
-	end
-	minimap.setSelection(pickA, pickB)
-
-	texts.step.Text = if not pickA then Text.Lines.pickA elseif not pickB then Text.Lines.pickB else Text.Lines.ready
-	local nameA = if pickA then Store.stopName(pickA) else Text.Lines.none
-	local nameB = if pickB then Store.stopName(pickB) else Text.Lines.none
-	texts.from.Text = `{Text.Lines.from}: {nameA}`
-	texts.to.Text = `{Text.Lines.to}: {nameB}`
-
-	-- yol ve tahminler (aynı seçimde yeniden hesaplanmaz)
-	local a, b = pickA, pickB
-	local key = if a and b then `{a}>{b}` else ""
-	if key ~= routeKey then
-		routeKey = key
-		routePoints = if a and b then Store.routePoints(a, b) else nil
-	end
-	local points = routePoints
-	minimap.setRoute(points)
-
-	local fee: number? = nil
-	if points then
-		local length = RoadGraph.length(points)
-		local fare = Economy.fare(Store.RULES, length)
-		local dolmus = Config.busModel("dolmus")
-		local capacity = if dolmus then dolmus.capacity else 12
-		local multiplier = if state then state.multiplier else 1
-		local income = Economy.tripIncome(Store.RULES, length, capacity, multiplier)
-		fee = Economy.lineFee(Store.RULES, length)
-		texts.length.Text = Text.fill(Text.Lines.length, { n = Format.thousands(length) })
-		texts.fee.Text = Text.fill(Text.Lines.fee, { fee = Format.money(fee or 0) })
-		texts.fare.Text = Text.fill(Text.Lines.fare, { fare = Format.money(fare) })
-		texts.income.Text = Text.fill(Text.Lines.income, { income = Format.money(income) })
-	else
-		texts.length.Text = Text.fill(Text.Lines.length, { n = Text.Lines.none })
-		texts.fee.Text = Text.fill(Text.Lines.fee, { fee = Text.Lines.none })
-		texts.fare.Text = Text.fill(Text.Lines.fare, { fare = Text.Lines.none })
-		texts.income.Text = Text.fill(Text.Lines.income, { income = Text.Lines.none })
-	end
-
-	local reason: string? = nil
-	if not state then
-		reason = Text.Loading
-	elseif #state.lines >= Config.MAX_LINES then
-		reason = Text.fill(Text.Lines.tooMany, { max = Config.MAX_LINES })
-	elseif a and b then
-		if lineExists(state, a, b) then
-			reason = Text.Lines.exists
-		elseif not points then
-			reason = Text.Lines.noPath
-		elseif fee and state.money < fee then
-			reason = Text.Lines.noMoney
-		end
-	end
-	texts.reason.Text = reason or ""
-	texts.reason.Visible = reason ~= nil
-	button.setEnabled(a ~= nil and b ~= nil and reason == nil)
-end
-
-local function infoLabel(text: string, font: Enum.Font, size: number, color: Color3, order: number, parent: Instance)
-	local label = Components.label(text, font, size, color)
-	label.Size = UDim2.new(1, -8, 0, size + 6)
-	label.LayoutOrder = order
-	label.Parent = parent
-	return label
-end
-
-local function buildNew(content: Frame)
-	local view = Instance.new("Frame")
-	view.Name = "YeniHat"
-	view.BackgroundTransparency = 1
-	view.Size = UDim2.fromScale(1, 1)
-	view.Visible = false
-
-	local holder = Instance.new("Frame")
-	holder.Name = "HaritaKutusu"
-	holder.BackgroundTransparency = 1
-	holder.Size = UDim2.fromScale(0.6, 1)
-	holder.Parent = view
-
-	local minimap = MiniMap.new(onStopTap)
-	minimap.frame.Parent = holder
-
-	local info = Components.scroll(4)
-	info.Name = "Bilgi"
-	info.Parent = view
-
-	local soft, text = Theme.Colors.textSoft, Theme.Colors.text
-	local texts: NewLabels = {
-		step = infoLabel("", Theme.Fonts.title, 18, text, 1, info),
-		from = infoLabel("", Theme.Fonts.bold, 16, text, 2, info),
-		to = infoLabel("", Theme.Fonts.bold, 16, text, 3, info),
-		length = infoLabel("", Theme.Fonts.body, 15, soft, 4, info),
-		fee = infoLabel("", Theme.Fonts.bold, 16, Theme.Colors.danger, 5, info),
-		fare = infoLabel("", Theme.Fonts.body, 15, soft, 6, info),
-		income = infoLabel("", Theme.Fonts.bold, 16, Theme.Colors.money, 7, info),
-		reason = infoLabel("", Theme.Fonts.bold, 15, Theme.Colors.danger, 8, info),
-	}
-
-	local create = Components.button(Text.Lines.open, "primary", function()
-		local a, b = pickA, pickB
-		if a and b then
-			Store.send("CreateLine", a, b)
-			pickA, pickB = nil, nil
-			setMode("list")
-			rerender()
-		end
-	end)
-	create.instance.Size = UDim2.new(1, -8, 0, 46)
-	create.instance.LayoutOrder = 9
-	create.instance.Parent = info
-
-	local back = Components.button(Text.Lines.back, "ghost", function()
-		pickA, pickB = nil, nil
-		setMode("list")
-		rerender()
-	end)
-	back.instance.Size = UDim2.new(1, -8, 0, 44)
-	back.instance.LayoutOrder = 10
-	back.instance.Parent = info
-
-	-- yatay ekranda harita solda, dikeyde üstte
-	local function relayout()
-		local size = view.AbsoluteSize
-		if size.X <= 0 or size.Y <= 0 then
-			return
-		end
-		if size.X >= size.Y * 1.25 then
-			local side = math.min(size.Y, size.X * 0.6)
-			holder.Position = UDim2.fromOffset(0, 0)
-			holder.Size = UDim2.fromOffset(side, side)
-			info.Position = UDim2.fromOffset(side + 12, 0)
-			info.Size = UDim2.new(1, -(side + 12), 1, 0)
-		else
-			local side = math.min(size.X, size.Y * 0.62)
-			holder.Position = UDim2.new(0.5, -side / 2, 0, 0)
-			holder.Size = UDim2.fromOffset(side, side)
-			info.Position = UDim2.fromOffset(0, side + 8)
-			info.Size = UDim2.new(1, 0, 1, -(side + 8))
-		end
-	end
-	view:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
-
-	view.Parent = content
+	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
 	relayout()
-	newView = view
-	map = minimap
-	labels = texts
-	openButton = create
 end
 
--- ---------------------------------------------------------------- panel
-
-local function build(content: Frame)
-	buildList(content)
-	buildNew(content)
-end
-
-refresh = function(state: Types.PlayerState?)
-	if mode == "new" then
-		renderNew(state)
-	else
-		renderList(state)
-	end
-end
-
-local function onOpen(arg: string?)
-	if arg == "new" then
-		pickA, pickB = nil, nil
-		setMode("new")
-	else
-		setMode("list")
-	end
-end
+local function onOpen(_arg: string?) end
 
 local function onClose()
 	table.clear(confirmUntil)
@@ -479,7 +319,7 @@ local panel: Router.Panel = {
 	icon = Text.Icons.lines,
 	build = build,
 	refresh = function(state: Types.PlayerState?)
-		refresh(state)
+		render(state)
 	end,
 	onOpen = onOpen,
 	onClose = onClose,

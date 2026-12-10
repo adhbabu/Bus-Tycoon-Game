@@ -22,6 +22,14 @@ local CONFIRM_SECONDS = 3
 local resetButton: Components.Button? = nil
 local resetDeadline = 0
 
+-- Bu istemcinin gece/gündüz görünümünü zorlar (nil: otomatik). DayNight bu kapıyı sunmuyorsa sessizce geçer.
+local function setNight(value: boolean?)
+	local override = (DayNight :: any).setOverride
+	if typeof(override) == "function" then
+		override(value)
+	end
+end
+
 local function add(parent: Instance, order: number, text: string, style: Components.ButtonStyle, onClick: () -> ())
 	local button = Components.button(text, style, onClick)
 	button.instance.LayoutOrder = order
@@ -56,18 +64,19 @@ local function build(content: Frame)
 		Store.send("Cheat", "level", 1)
 	end)
 	for index, pass in Config.GAME_PASSES do
-		add(scroll, nextOrder(), Text.fill(Text.Qa.pass, { name = pass.name }), "secondary", function()
+		local label = Text.fill(Text.Qa.pass, { name = Config.passName(pass, Text.lang) })
+		add(scroll, nextOrder(), label, "secondary", function()
 			Store.send("Cheat", "pass", index)
 		end)
 	end
 	add(scroll, nextOrder(), Text.Qa.night, "secondary", function()
-		DayNight.setOverride(true)
+		setNight(true)
 	end)
 	add(scroll, nextOrder(), Text.Qa.day, "secondary", function()
-		DayNight.setOverride(false)
+		setNight(false)
 	end)
 	add(scroll, nextOrder(), Text.Qa.auto, "secondary", function()
-		DayNight.setOverride(nil)
+		setNight(nil)
 	end)
 
 	local reset: Components.Button

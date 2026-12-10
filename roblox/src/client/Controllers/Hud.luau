@@ -1,7 +1,8 @@
 --!strict
--- Ana arayüz: sol üstte para kartı, altta büyük düğmeli çubuk, ipucu balonu ve tek seferde tek açık panel.
--- Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir. Esc / gamepad B / karartıya
--- dokunmak paneli kapatır.
+-- Ana arayüz (kuş bakışı haritanın üstünde; karakter yok): sol üstte para kartı, altta beş düğmeli çubuk ve ipucu
+-- balonu, sağ kenarda yuvarlak harita düğmeleri (garaj, yakınlaş, uzaklaş), tek seferde tek açık panel ve haritada
+-- yeni hat seçimi (Ui/LinePicker). Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
+-- Esc / gamepad B / karartıya dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
+local Net = require(Shared:WaitForChild("Net"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Ui = script.Parent.Parent.Ui
@@ -19,12 +21,14 @@ local Components = require(Ui.Components)
 local FleetPanel = require(Ui.FleetPanel)
 local GalleryPanel = require(Ui.GalleryPanel)
 local GaragePanel = require(Ui.GaragePanel)
+local LinePicker = require(Ui.LinePicker)
 local LinesPanel = require(Ui.LinesPanel)
 local PassesPanel = require(Ui.PassesPanel)
 local Router = require(Ui.Router)
 local Text = require(Ui.Text)
 local Theme = require(Ui.Theme)
 
+local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
 
 local Hud = {}
@@ -43,11 +47,16 @@ type BarButton = {
 local BAR_ORDER = { "gallery", "lines", "fleet", "garage", "passes" }
 local BAR_SHOWN = UDim2.new(0.5, 0, 1, -10)
 local BAR_HIDDEN = UDim2.new(0.5, 0, 1, 160)
+local HINT_MAX_WIDTH = 520
+local ZOOM_IN = 0.7 -- yakınlaş: kamera uzaklığı bu oranla çarpılır
+local ZOOM_OUT = 1.4
+local POP_GAP = 0.15 -- para kartı "pıt"ları arasında en az bu kadar saniye
 
 local LocalPlayer = Players.LocalPlayer
 
 local connections: { RBXScriptConnection } = {}
 local storeConnection: { disconnect: () -> () }? = nil
+local pickerConnection: { disconnect: () -> () }? = nil
 local entries: { [string]: Entry } = {}
 local barButtons: { [string]: BarButton } = {}
 
@@ -57,7 +66,7 @@ local moneyLabel: TextLabel? = nil
 local companyLabel: TextLabel? = nil
 local moneyValue: NumberValue? = nil
 local bar: Frame? = nil
-local hintLabel: TextLabel? = nil
+local hintButton: TextButton? = nil
 local backdrop: TextButton? = nil
 local shell: Frame? = nil
 local shellScale: UIScale? = nil
@@ -68,6 +77,9 @@ local body: Frame? = nil
 local openId: string? = nil
 local closeToken = 0
 local hasMoney = false
+local lastPop = 0
+local hintTarget: string? = nil -- ipucunun önerdiği panel (balona dokununca açılır)
+local hintArg: string? = nil
 
 -- Panel kodundaki bir hata bütün arayüzü düşürmesin: yakala, uyar, devam et
 local function try(label: string, callback: () -> ()): boolean
@@ -116,10 +128,12 @@ local function renderMoney(state: Types.PlayerState?)
 	end
 end
 
---- Para kartına küçük bir "pıt" (kendi kazancında Effects çağırır).
+--- Para kartına küçük bir "pıt" (kendi aracın kazanç getirdiğinde). Art arda gelen çağrılar tek "pıt" olur.
 function Hud.pop()
 	local scale = moneyScale
-	if scale then
+	local now = os.clock()
+	if scale and now - lastPop >= POP_GAP then
+		lastPop = now
 		Components.pop(scale, 1.1)
 	end
 end
@@ -129,6 +143,7 @@ local function buildMoneyCard(parent: ScreenGui)
 	card.AnchorPoint = Vector2.new(0, 0)
 	card.Position = UDim2.fromOffset(10, 10)
 	card.Size = UDim2.fromScale(0.27, 0.16)
+	card.Active = true -- karta dokunmak arkadaki haritaya geçmesin
 	local aspect = Components.aspect(card, 3.3)
 	aspect.AspectType = Enum.AspectType.FitWithinMaxSize
 	local limit = Instance.new("UISizeConstraint")
@@ -180,31 +195,33 @@ end
 
 -- ---------------------------------------------------------------- alt çubuk ve ipucu
 
-local function hintFor(state: Types.PlayerState?): (string?, string?)
+-- Yeni oyuncuya sıradaki adım: (yazı, açılacak panel, panel argümanı)
+local function hintFor(state: Types.PlayerState?): (string?, string?, string?)
 	if not state then
-		return nil, nil
+		return nil, nil, nil
 	end
 	if #state.buses == 0 then
-		return Text.Hints.buyFirst, "gallery"
+		return Text.Hints.buyFirst, "gallery", nil
 	end
 	if #state.lines == 0 then
-		return Text.Hints.openLine, "lines"
+		return Text.Hints.openLine, "lines", "new"
 	end
 	for _, bus in state.buses do
 		if bus.line ~= nil and bus.line ~= "" then
-			return nil, nil
+			return nil, nil, nil
 		end
 	end
-	return Text.Hints.assignBus, "lines"
+	return Text.Hints.assignBus, "lines", nil
 end
 
 local function renderHint(state: Types.PlayerState?)
-	local hint = hintLabel
+	local hint = hintButton
 	if not hint then
 		return
 	end
-	local text, target = hintFor(state)
-	hint.Visible = text ~= nil and openId == nil
+	local text, target, arg = hintFor(state)
+	hintTarget, hintArg = target, arg
+	hint.Visible = text ~= nil and openId == nil and not LinePicker.isActive()
 	if text then
 		hint.Text = text
 	end
@@ -279,29 +296,99 @@ local function buildBar(parent: ScreenGui)
 		barButtons[id] = { button = button, scale = scale }
 	end
 
-	-- ipucu balonu: çubuğun hemen üstünde, çubukla birlikte kayar
-	local hint = Components.label("", Theme.Fonts.bold, 16, Theme.Colors.text)
+	-- ipucu balonu: çubuğun hemen üstünde, çubukla birlikte kayar; dokununca önerdiği yeri açar. Uzun yazı
+	-- ekrana sığmazsa alt satıra kayar (genişlik sınırı ekran genişliğine göre güncellenir)
+	local hint = Instance.new("TextButton")
 	hint.Name = "Ipucu"
-	hint.BackgroundTransparency = 0
+	hint.AutoButtonColor = false
+	hint.BorderSizePixel = 0
 	hint.BackgroundColor3 = Theme.Colors.paper
-	hint.TextXAlignment = Enum.TextXAlignment.Center
-	hint.TextTruncate = Enum.TextTruncate.None
+	hint.Text = ""
+	hint.Font = Theme.Fonts.bold
+	hint.TextSize = 16
+	hint.TextColor3 = Theme.Colors.text
+	hint.TextWrapped = true
 	hint.AnchorPoint = Vector2.new(0.5, 1)
 	hint.Position = UDim2.new(0.5, 0, 0, -8)
-	hint.Size = UDim2.fromOffset(0, 30)
-	hint.AutomaticSize = Enum.AutomaticSize.X
+	hint.Size = UDim2.fromOffset(0, 0)
+	hint.AutomaticSize = Enum.AutomaticSize.XY
 	hint.Visible = false
-	Components.corner(hint, UDim.new(1, 0))
+	Components.corner(hint, UDim.new(0, 16))
 	Components.stroke(hint)
 	local padding = Instance.new("UIPadding")
 	padding.PaddingLeft = UDim.new(0, 14)
 	padding.PaddingRight = UDim.new(0, 14)
+	padding.PaddingTop = UDim.new(0, 7)
+	padding.PaddingBottom = UDim.new(0, 7)
 	padding.Parent = hint
+	local hintLimit = Instance.new("UISizeConstraint")
+	hintLimit.MaxSize = Vector2.new(HINT_MAX_WIDTH, math.huge)
+	hintLimit.Parent = hint
+	hint.Activated:Connect(function()
+		local target = hintTarget
+		if target then
+			Router.open(target, hintArg)
+		end
+	end)
 	hint.Parent = frame
+
+	local function fitHint()
+		local width = math.clamp(parent.AbsoluteSize.X - 24, 200, HINT_MAX_WIDTH)
+		hintLimit.MaxSize = Vector2.new(width, math.huge)
+	end
+	table.insert(connections, parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitHint))
+	fitHint()
 
 	frame.Parent = parent
 	bar = frame
-	hintLabel = hint
+	hintButton = hint
+end
+
+-- ---------------------------------------------------------------- harita düğmeleri
+
+local function zoom(factor: number)
+	local x, z = Camera.focus()
+	Camera.focusOn(x, z, Camera.distance() * factor)
+end
+
+-- Sağ kenarda, ekranın ortası hizasında üç yuvarlak düğme: garaja dön, yakınlaş, uzaklaş
+local function buildMapButtons(parent: ScreenGui)
+	local stack = Instance.new("Frame")
+	stack.Name = "HaritaDugmeleri"
+	stack.BackgroundTransparency = 1
+	stack.AnchorPoint = Vector2.new(1, 0.5)
+	stack.Position = UDim2.new(1, -10, 0.5, 0)
+	stack.Size = UDim2.fromScale(0.07, 0.5)
+	local aspect = Components.aspect(stack, 0.31)
+	aspect.AspectType = Enum.AspectType.FitWithinMaxSize
+	local limit = Instance.new("UISizeConstraint")
+	limit.MinSize = Vector2.new(46, 150)
+	limit.MaxSize = Vector2.new(58, 188)
+	limit.Parent = stack
+	local layout = Components.listLayout(stack, Enum.FillDirection.Vertical, 0)
+	layout.Padding = UDim.new(0.04, 0)
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+
+	local function add(name: string, icon: string, order: number, onClick: () -> ())
+		local button = Components.roundButton(icon, onClick)
+		button.Name = name
+		button.Size = UDim2.fromScale(1, 0.3)
+		button.LayoutOrder = order
+		Components.aspect(button, 1)
+		button.Parent = stack
+	end
+	add("Garaj", Text.Icons.home, 1, function()
+		Camera.home()
+	end)
+	add("Yakinlas", Text.Icons.zoomIn, 2, function()
+		zoom(ZOOM_IN)
+	end)
+	add("Uzaklas", Text.Icons.zoomOut, 3, function()
+		zoom(ZOOM_OUT)
+	end)
+
+	stack.Parent = parent
 end
 
 -- ---------------------------------------------------------------- panel kabuğu
@@ -348,10 +435,11 @@ local function buildShell(parent: ScreenGui)
 	header.Size = UDim2.new(1, 0, 0, 52)
 	header.Parent = frame
 
-	local title = Components.label("", Theme.Fonts.title, 24, Theme.Colors.text)
+	-- başlık dar ekranda kesilmesin: kutuya sığacak kadar küçülür
+	local title = Components.scaledLabel("", Theme.Fonts.title, 13, 24)
 	title.Name = "Yazi"
-	title.Position = UDim2.fromOffset(16, 0)
-	title.Size = UDim2.new(1, -230, 1, 0)
+	title.Position = UDim2.fromOffset(16, 8)
+	title.Size = UDim2.new(1, -230, 1, -16)
 	title.Parent = header
 
 	local pill = Components.label("", Theme.Fonts.title, 17, Theme.Colors.money)
@@ -474,13 +562,22 @@ local function closePanel()
 end
 
 local function openPanel(id: string, arg: string?)
+	if id == "lines" and arg == "new" then
+		-- yeni hat panelde değil haritada seçilir: panel kapanır, seçim kartı açılır
+		closePanel()
+		LinePicker.start()
+		return
+	end
 	local entry = entries[id]
 	if not entry then
 		return
 	end
+	if LinePicker.isActive() then
+		LinePicker.cancel() -- bir panel açılırken haritadaki hat seçimi bırakılır
+	end
 	if openId == id then
 		if arg then
-			-- açık panelde yeni adım (ör. "new" → yeni hat)
+			-- açık panelde yeni adım
 			entry.panel.onOpen(arg)
 			entry.panel.refresh(Store.get())
 		else
@@ -528,7 +625,7 @@ local function openPanel(id: string, arg: string?)
 		Components.tween(dim, Theme.Tween.fade, { BackgroundTransparency = 0.55 })
 	end
 	slideBar(false)
-	local hint = hintLabel
+	local hint = hintButton
 	if hint then
 		hint.Visible = false
 	end
@@ -548,16 +645,29 @@ local function onState(state: Types.PlayerState)
 	end
 end
 
+-- Hat seçimi başladı ya da bitti: ipucu balonu seçim kartıyla aynı yerde durur, seçim sürerken gizlenir
+local function onPickerChanged(_picking: boolean)
+	renderHint(Store.get())
+end
+
 -- ---------------------------------------------------------------- yaşam döngüsü
 
 function Hud.isOpen(): boolean
 	return openId ~= nil
 end
 
+--- Haritada yeni hat için durak seçimi sürüyor mu?
+function Hud.isPicking(): boolean
+	return LinePicker.isActive()
+end
+
 function Hud.init()
-	try("Backpack kapatılamadı", function()
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false) -- alet yok
-	end)
+	-- karakter yok: çanta, can çubuğu ve hareket menüsü gereksiz (oyuncu listesi ile sohbet kalır)
+	for _, kind in { Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.EmotesMenu } do
+		try("çekirdek arayüz kapatılamadı", function()
+			StarterGui:SetCoreGuiEnabled(kind, false)
+		end)
+	end
 
 	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
 	local gui = Instance.new("ScreenGui")
@@ -568,7 +678,15 @@ function Hud.init()
 
 	buildMoneyCard(gui)
 	buildBar(gui)
+	buildMapButtons(gui)
 	buildShell(gui)
+
+	-- hat seçim kartı çubuğun üstüne oturur (çubukla birlikte kayar)
+	local barFrame = bar
+	if barFrame then
+		LinePicker.mount(barFrame, gui)
+	end
+	pickerConnection = LinePicker.changed.connect(onPickerChanged)
 
 	register(GalleryPanel)
 	register(LinesPanel)
@@ -617,7 +735,9 @@ function Hud.start()
 			end
 			local key = input.KeyCode
 			if key == Enum.KeyCode.Escape or key == Enum.KeyCode.ButtonB then
-				if openId then
+				if LinePicker.isActive() then
+					LinePicker.cancel()
+				elseif openId then
 					Router.close()
 				end
 				return
@@ -628,6 +748,16 @@ function Hud.start()
 			local target = SHORTCUTS[key]
 			if target then
 				Router.open(target)
+			end
+		end)
+	)
+
+	-- kendi aracın sefer geliri getirdi: para kartı küçük bir "pıt" yapar
+	table.insert(
+		connections,
+		Net.event("Earned").OnClientEvent:Connect(function(raw: any)
+			if typeof(raw) == "table" and typeof(raw.key) == "string" and Store.isOwnKey(raw.key) then
+				Hud.pop()
 			end
 		end)
 	)
@@ -643,11 +773,19 @@ function Hud.destroy()
 		subscription.disconnect()
 	end
 	storeConnection = nil
+	local pickerSubscription = pickerConnection
+	if pickerSubscription then
+		pickerSubscription.disconnect()
+	end
+	pickerConnection = nil
+	LinePicker.destroy()
 	local gui = screen
 	if gui then
 		gui:Destroy()
 	end
 	screen = nil
+	openId = nil
+	Router.setCurrent(nil)
 	table.clear(entries)
 	table.clear(barButtons)
 end

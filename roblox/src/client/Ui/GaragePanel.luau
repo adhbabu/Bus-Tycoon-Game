@@ -1,5 +1,6 @@
 --!strict
--- Garaj paneli: seviye, dolu/toplam park yeri, büyütme düğmesi (UpgradeGarage) ve filo/galeri kısayolları.
+-- Garaj paneli: seviye, dolu/toplam park yeri, büyütme düğmesi (UpgradeGarage), "Garaja git" (kamerayı garaja
+-- götürür) ve filo/galeri kısayolları.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,6 +14,7 @@ local Router = require(script.Parent.Router)
 local Text = require(script.Parent.Text)
 local Theme = require(script.Parent.Theme)
 
+local Camera = require(script.Parent.Parent.Controllers.Camera)
 local Store = require(script.Parent.Parent.Controllers.Store)
 
 type Widgets = {
@@ -65,12 +67,22 @@ local function build(content: Frame)
 	upgrade.instance.LayoutOrder = 6
 	upgrade.instance.Parent = card
 
+	-- kamerayı garaja götürür (panel kapanır: harita görünsün)
+	local home = Components.button(`{Text.Icons.home} {Text.GoToGarage}`, "secondary", function()
+		Router.close()
+		Camera.home()
+	end)
+	home.instance.Name = "GarajaGit"
+	home.instance.Size = UDim2.new(1, -8, 0, 46)
+	home.instance.LayoutOrder = 2
+	home.instance.Parent = scroll
+
 	-- kısayollar
 	local shortcuts = Instance.new("Frame")
 	shortcuts.Name = "Kisayollar"
 	shortcuts.BackgroundTransparency = 1
 	shortcuts.Size = UDim2.new(1, -8, 0, 46)
-	shortcuts.LayoutOrder = 2
+	shortcuts.LayoutOrder = 3
 	local layout = Components.listLayout(shortcuts, Enum.FillDirection.Horizontal, 10)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	shortcuts.Parent = scroll
@@ -92,7 +104,7 @@ local function build(content: Frame)
 	-- Büyük Garaj geçişi önerisi (sahip değilse)
 	local passHint = Components.card("GecisOnerisi", Theme.Colors.cream)
 	passHint.Size = UDim2.new(1, -8, 0, 60)
-	passHint.LayoutOrder = 3
+	passHint.LayoutOrder = 4
 	passHint.Visible = false
 	local bonus = Text.fill(Text.Garage.bigGarageHint, { n = Config.BIG_GARAGE_BONUS })
 	local hintText = Components.label(`🏗️ {bonus}`, Theme.Fonts.bold, 15, Theme.Colors.text)

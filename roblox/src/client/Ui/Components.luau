@@ -225,6 +225,43 @@ function Components.button(text: string, style: ButtonStyle, onClick: () -> ()):
 	}
 end
 
+--- Yuvarlak simge düğmesi (harita düğmeleri): basınca küçülür, art arda dokunulabilir. Boyutu çağıran verir.
+function Components.roundButton(icon: string, onClick: () -> ()): TextButton
+	local instance = Instance.new("TextButton")
+	instance.Name = "RoundButton"
+	instance.AutoButtonColor = false
+	instance.BorderSizePixel = 0
+	instance.BackgroundColor3 = Theme.Colors.cream
+	instance.Text = icon
+	instance.Font = Theme.Fonts.title
+	instance.TextColor3 = Theme.Colors.text
+	instance.TextScaled = true
+	instance.Size = UDim2.fromOffset(46, 46)
+	Components.corner(instance, UDim.new(1, 0))
+	Components.stroke(instance)
+	Components.textLimit(instance, 14, 30)
+	Components.padding(instance, 8)
+	local scale = Instance.new("UIScale")
+	scale.Parent = instance
+
+	instance.InputBegan:Connect(function(input: InputObject)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+			Components.tween(scale, Theme.Tween.fast, { Scale = 0.9 })
+		end
+	end)
+	instance.InputEnded:Connect(function(input: InputObject)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+			Components.tween(scale, Theme.Tween.popBack, { Scale = 1 })
+		end
+	end)
+	instance.Activated:Connect(function()
+		onClick()
+	end)
+	return instance
+end
+
 --- Dikey kaydırmalı liste (içerik boyu kendiliğinden). Satırlar LayoutOrder ile sıralanır.
 function Components.scroll(gap: number): (ScrollingFrame, UIListLayout)
 	local frame = Instance.new("ScrollingFrame")

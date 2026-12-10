@@ -1,0 +1,538 @@
+--!strict
+-- Kamera: kuş bakışı 3B harita kamerası (oyuncunun karakteri yok). Durum: yerdeki odak noktası (x, z), dönüş (yaw),
+-- eğim (pitch, 35°–80°) ve uzaklık (60–1600 stud); hepsi hedefe üstel yumuşatmayla yaklaşır (RenderStepped).
+-- Masaüstü: WASD/ok tuşları kaydırır, tekerlek imlecin altına yakınlaşır, sağ tuşla sürükleme döndürür ve eğer,
+-- sol tuşla sürükleme haritayı tutup çeker (imlecin altındaki yer imleçle gelir), Q/E döndürür, +/− yakınlaştırır.
+-- Dokunmatik: tek parmak haritayı sürükler; iki parmak yakınlaştırır, döndürür ve kaydırır.
+-- Oyun kolu: sol çubuk kaydırır, sağ çubuk döndürür/eğer, tetikler yakınlaştırır.
+-- Arayüzün yuttuğu girdi (gameProcessed) sayılmaz; yazı kutusu odaktayken tuşlar haritayı oynatmaz.
+-- İlk garajlı State'te kamera oyuncunun garajına atlar (süzülmeden); ondan önce şehir merkezine (Boğaz) bakar.
+-- Yakın çekimde hafif bir alan derinliği (minyatür/maket havası) eklenir; uzaklaşınca kapanır.
+
+local GuiService = game:GetService("GuiService")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local City = require(Shared:WaitForChild("City"))
+local Types = require(Shared:WaitForChild("Types"))
+
+local Signal = require(script.Parent.Parent.Ui.Signal)
+local Store = require(script.Parent.Store)
+
+local Camera = {}
+
+type View = { x: number, z: number, yaw: number, pitch: number, distance: number }
+type Touch = { x: number, y: number }
+
+local Key = Enum.KeyCode
+local InputType = Enum.UserInputType
+
+local FIELD_OF_VIEW = 50
+local MIN_PITCH = math.rad(35)
+local MAX_PITCH = math.rad(80)
+local DEFAULT_PITCH = math.rad(58)
+local MIN_DISTANCE = 60
+local MAX_DISTANCE = 1600
+local DEFAULT_DISTANCE = 420
+local HOME_DISTANCE = 300 -- garaja bakarken
+local EDGE_MARGIN = 40 -- odak, harita kenarına bundan çok yaklaşmaz
+local SMOOTHING = 10 -- üstel yumuşatma hızı (1/sn)
+local PAN_SPEED = 0.9 -- tuşla kaydırma: saniyede uzaklığın bu katı
+local TURN_SPEED = 1.6 -- Q/E ve sağ çubuk: radyan/sn
+local TILT_SPEED = 0.9 -- sağ çubuk: radyan/sn
+local KEY_ZOOM_SPEED = 1.3 -- +/− ve tetikler: saniyede üstel yakınlaşma
+local WHEEL_STEP = 0.86 -- tekerlek çentiği başına uzaklık çarpanı
+local ROTATE_SENSITIVITY = 0.006 -- sağ tuş: piksel başına radyan
+local TILT_SENSITIVITY = 0.004
+local DRAG_START = 6 -- sol tuş bu kadar piksel oynamadan harita çekilmez (tıklama haritayı kaydırmasın)
+local MAX_GRAB = 0.6 -- tek olayda en çok uzaklığın bu katı kadar çekilir (ufka yakın tutuş sıçratmasın)
+local PINCH_MIN = 8 -- iki parmak arası bundan kısaysa (piksel) açı ve oran güvenilmez
+local STICK_DEADZONE = 0.18
+
+-- Alan derinliği yalnız yakın çekimde: motor odak uzaklığını sınırlar, uzakta bütün harita bulanırdı
+local BLUR_NAME = "MapTiltShift"
+local BLUR_FULL = 140 -- bu uzaklığa kadar tam etki
+local BLUR_END = 260 -- buradan sonra kapalı
+local BLUR_FAR = 0.3
+local BLUR_NEAR = 0.18
+
+local MIN_X, MAX_X = City.MIN_X + EDGE_MARGIN, City.MAX_X - EDGE_MARGIN
+local MIN_Z, MAX_Z = City.MIN_Z + EDGE_MARGIN, City.MAX_Z - EDGE_MARGIN
+
+-- hedef (girdi bunu değiştirir) ve görünen (her kare hedefe yaklaşır) durum
+local goal: View = { x = 0, z = 0, yaw = 0, pitch = DEFAULT_PITCH, distance = DEFAULT_DISTANCE }
+local view: View = table.clone(goal)
+
+local connections: { RBXScriptConnection } = {}
+local storeConnection: Signal.Connection? = nil
+local homed = false -- garaja ilk atlayış yapıldı mı
+
+local held: { [Enum.KeyCode]: boolean } = {}
+local panning = false -- sol tuş harita üstünde basıldı
+local panMoved = false -- eşik aşıldı: harita çekiliyor
+local panStartX, panStartY = 0, 0
+local panLastX, panLastY = 0, 0
+local rotating = false -- sağ tuş basılı
+local mouseX, mouseY = 0, 0 -- son fare konumu (kilitli değilken fark buradan hesaplanır)
+
+local touches: { [InputObject]: Touch } = {}
+local touchCount = 0
+
+local stickX, stickY, stickTurn, stickTilt = 0, 0, 0, 0
+local triggerIn, triggerOut = 0, 0
+
+local blur: DepthOfFieldEffect? = nil
+local blurDistance = -1 -- son uygulanan uzaklık
+
+-- radyan farkını [-π, π) aralığına çeker
+local function wrapAngle(angle: number): number
+	return (angle + math.pi) % (2 * math.pi) - math.pi
+end
+
+local function clampFocus(x: number, z: number): (number, number)
+	return math.clamp(x, MIN_X, MAX_X), math.clamp(z, MIN_Z, MAX_Z)
+end
+
+-- Görüntü noktasından (inset dahil koordinat) geçen ışının zemine (Y = 0) değdiği yer
+local function groundAtViewport(viewportX: number, viewportY: number): Vector3?
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return nil
+	end
+	local ray = camera:ViewportPointToRay(viewportX, viewportY)
+	local origin, direction = ray.Origin, ray.Direction
+	if direction.Y > -0.02 then
+		return nil -- ufka ya da göğe bakıyor
+	end
+	local t = (City.GROUND_Y - origin.Y) / direction.Y
+	if t <= 0 then
+		return nil
+	end
+	return Vector3.new(origin.X + direction.X * t, City.GROUND_Y, origin.Z + direction.Z * t)
+end
+
+-- Girdi nesnesinin konumu (InputObject.Position: üst çubuk payı düşülmüş) → zemindeki nokta
+local function groundAtScreen(screenX: number, screenY: number): Vector3?
+	local inset = GuiService:GetGuiInset()
+	return groundAtViewport(screenX + inset.X, screenY + inset.Y)
+end
+
+-- Odağı (hedef ve görünen birlikte) kaydırır: sürükleme gecikmesiz olsun
+local function shift(dx: number, dz: number)
+	local x, z = clampFocus(goal.x + dx, goal.z + dz)
+	view.x += x - goal.x
+	view.z += z - goal.z
+	goal.x, goal.z = x, z
+end
+
+-- Haritayı tutup çeker: (fromX, fromY) ekran noktasının altındaki yer (toX, toY) noktasının altına gelir.
+-- İki ışın da aynı kamera karesinden hesaplanır; fark kameranın ötelenmesinden bağımsızdır.
+local function grab(fromX: number, fromY: number, toX: number, toY: number)
+	local from = groundAtScreen(fromX, fromY)
+	local to = groundAtScreen(toX, toY)
+	if not from or not to then
+		return
+	end
+	local dx, dz = from.X - to.X, from.Z - to.Z
+	local length = math.sqrt(dx * dx + dz * dz)
+	local limit = view.distance * MAX_GRAB
+	if length > limit then
+		dx, dz = dx / length * limit, dz / length * limit
+	end
+	shift(dx, dz)
+end
+
+-- Uzaklığı çarpar; anchor verilirse o yer noktası ekranda yerinde kalır (imlecin altına yakınlaşma)
+local function zoomAt(factor: number, anchor: Vector3?)
+	local before = goal.distance
+	local after = math.clamp(before * factor, MIN_DISTANCE, MAX_DISTANCE)
+	if after == before then
+		return
+	end
+	goal.distance = after
+	if anchor then
+		local ratio = after / before
+		local x = anchor.X + (goal.x - anchor.X) * ratio
+		local z = anchor.Z + (goal.z - anchor.Z) * ratio
+		goal.x, goal.z = clampFocus(x, z)
+	end
+end
+
+local function updateBlur()
+	local effect = blur
+	if not effect then
+		return
+	end
+	local distance = view.distance
+	if math.abs(distance - blurDistance) < blurDistance * 0.02 then
+		return
+	end
+	blurDistance = distance
+	local strength = math.clamp((BLUR_END - distance) / (BLUR_END - BLUR_FULL), 0, 1)
+	if strength <= 0.02 then
+		effect.Enabled = false
+		return
+	end
+	effect.FocusDistance = distance
+	effect.InFocusRadius = distance * 0.3
+	effect.FarIntensity = BLUR_FAR * strength
+	effect.NearIntensity = BLUR_NEAR * strength
+	effect.Enabled = true
+end
+
+-- Görünen durumu kameraya yazar. yaw = 0: kamera odağın güneyinde, kuzeye bakar (kuzey ekranın üstü).
+local function apply(camera: Camera)
+	if camera.CameraType ~= Enum.CameraType.Scriptable then
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
+	if camera.FieldOfView ~= FIELD_OF_VIEW then
+		camera.FieldOfView = FIELD_OF_VIEW
+	end
+	local flat = math.cos(view.pitch) * view.distance
+	local height = math.sin(view.pitch) * view.distance
+	local target = Vector3.new(view.x, City.GROUND_Y, view.z)
+	local eye = target + Vector3.new(math.sin(view.yaw) * flat, height, math.cos(view.yaw) * flat)
+	camera.CFrame = CFrame.lookAt(eye, target)
+	camera.Focus = CFrame.new(target)
+	updateBlur()
+end
+
+local function snap()
+	view.x, view.z = goal.x, goal.z
+	view.yaw, view.pitch, view.distance = goal.yaw, goal.pitch, goal.distance
+end
+
+-- Kamera örneği değişirse (ya da ilk kez) betikle yönetilen kameraya çevirir
+local function bindCamera()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.FieldOfView = FIELD_OF_VIEW
+	apply(camera)
+end
+
+local function pressed(first: Enum.KeyCode, second: Enum.KeyCode): number
+	return if held[first] or held[second] then 1 else 0
+end
+
+local function deadzone(value: number): number
+	return if math.abs(value) < STICK_DEADZONE then 0 else value
+end
+
+local function releaseAll()
+	table.clear(held)
+	table.clear(touches)
+	touchCount = 0
+	panning, panMoved = false, false
+	stickX, stickY, stickTurn, stickTilt = 0, 0, 0, 0
+	triggerIn, triggerOut = 0, 0
+	if rotating then
+		rotating = false
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	end
+end
+
+-- Bitişi kaçmış dokunuşları düşürür (ör. pencere arkaya alınınca): hayalet parmak sürüklemeyi bozmasın
+local function pruneTouches()
+	local stale: { InputObject } = {}
+	for object in touches do
+		local state = object.UserInputState
+		if state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+			table.insert(stale, object)
+		end
+	end
+	for _, object in stale do
+		touches[object] = nil
+		touchCount -= 1
+	end
+end
+
+local function otherTouch(input: InputObject): Touch?
+	for object, touch in touches do
+		if object ~= input then
+			return touch
+		end
+	end
+	return nil
+end
+
+local function onMouseMoved(input: InputObject)
+	local x, y = input.Position.X, input.Position.Y
+	if rotating then
+		-- fare kilitliyken konum değişmez, fark Delta'dan gelir; kilit tutmadıysa konum farkı kullanılır
+		local dx, dy = input.Delta.X, input.Delta.Y
+		if dx == 0 and dy == 0 then
+			dx, dy = x - mouseX, y - mouseY
+		end
+		goal.yaw -= dx * ROTATE_SENSITIVITY
+		goal.pitch = math.clamp(goal.pitch + dy * TILT_SENSITIVITY, MIN_PITCH, MAX_PITCH)
+	elseif panning then
+		if not panMoved then
+			local movedX, movedY = x - panStartX, y - panStartY
+			panMoved = movedX * movedX + movedY * movedY >= DRAG_START * DRAG_START
+		end
+		if panMoved then
+			grab(panLastX, panLastY, x, y)
+			panLastX, panLastY = x, y
+		end
+	end
+	mouseX, mouseY = x, y
+end
+
+local function onTouchMoved(input: InputObject)
+	local touch = touches[input]
+	if not touch then
+		return
+	end
+	local x, y = input.Position.X, input.Position.Y
+	local oldX, oldY = touch.x, touch.y
+	touch.x, touch.y = x, y
+	local other = if touchCount >= 2 then otherTouch(input) else nil
+	if not other then
+		grab(oldX, oldY, x, y)
+		return
+	end
+	-- iki parmak: orta nokta haritayı çeker, açıklık yakınlaştırır, burulma döndürür
+	local beforeX, beforeY = oldX - other.x, oldY - other.y
+	local afterX, afterY = x - other.x, y - other.y
+	local beforeLength = math.sqrt(beforeX * beforeX + beforeY * beforeY)
+	local afterLength = math.sqrt(afterX * afterX + afterY * afterY)
+	local centreX, centreY = (x + other.x) / 2, (y + other.y) / 2
+	if beforeLength > PINCH_MIN and afterLength > PINCH_MIN then
+		zoomAt(beforeLength / afterLength, groundAtScreen(centreX, centreY))
+		goal.yaw += wrapAngle(math.atan2(afterY, afterX) - math.atan2(beforeY, beforeX))
+	end
+	grab((oldX + other.x) / 2, (oldY + other.y) / 2, centreX, centreY)
+end
+
+local function onGamepad(input: InputObject, active: boolean)
+	local code = input.KeyCode
+	local position = input.Position
+	if code == Key.Thumbstick1 then
+		stickX = if active then deadzone(position.X) else 0
+		stickY = if active then deadzone(position.Y) else 0
+	elseif code == Key.Thumbstick2 then
+		stickTurn = if active then deadzone(position.X) else 0
+		stickTilt = if active then deadzone(position.Y) else 0
+	elseif code == Key.ButtonR2 then
+		triggerIn = if active then position.Z else 0
+	elseif code == Key.ButtonL2 then
+		triggerOut = if active then position.Z else 0
+	end
+end
+
+local function onInputBegan(input: InputObject, processed: boolean)
+	local kind = input.UserInputType
+	if kind == InputType.Keyboard then
+		if not processed and not UserInputService:GetFocusedTextBox() then
+			held[input.KeyCode] = true
+		end
+	elseif kind == InputType.MouseButton1 then
+		if not processed then
+			panning, panMoved = true, false
+			panStartX, panStartY = input.Position.X, input.Position.Y
+			panLastX, panLastY = panStartX, panStartY
+		end
+	elseif kind == InputType.MouseButton2 then
+		if not processed then
+			rotating = true
+			mouseX, mouseY = input.Position.X, input.Position.Y
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+		end
+	elseif kind == InputType.Touch then
+		pruneTouches()
+		if not processed and not touches[input] then
+			touches[input] = { x = input.Position.X, y = input.Position.Y }
+			touchCount += 1
+		end
+	end
+end
+
+local function onInputChanged(input: InputObject, processed: boolean)
+	local kind = input.UserInputType
+	if kind == InputType.MouseWheel then
+		if not processed then
+			local mouse = UserInputService:GetMouseLocation()
+			zoomAt(WHEEL_STEP ^ input.Position.Z, groundAtViewport(mouse.X, mouse.Y))
+		end
+	elseif kind == InputType.MouseMovement then
+		onMouseMoved(input)
+	elseif kind == InputType.Touch then
+		onTouchMoved(input)
+	elseif kind == InputType.Gamepad1 then
+		onGamepad(input, true)
+	end
+end
+
+-- Bırakma olayları arayüz yutsa da işlenir (tuş ya da parmak takılı kalmasın)
+local function onInputEnded(input: InputObject, _processed: boolean)
+	local kind = input.UserInputType
+	if kind == InputType.Keyboard then
+		held[input.KeyCode] = nil
+	elseif kind == InputType.MouseButton1 then
+		panning, panMoved = false, false
+	elseif kind == InputType.MouseButton2 then
+		if rotating then
+			rotating = false
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		end
+	elseif kind == InputType.Touch then
+		if touches[input] then
+			touches[input] = nil
+			touchCount -= 1
+		end
+	elseif kind == InputType.Gamepad1 then
+		onGamepad(input, false)
+	end
+end
+
+local function onRender(dt: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local step = math.min(dt, 0.1)
+	if UserInputService:GetFocusedTextBox() then
+		table.clear(held) -- yazı yazılırken harita oynamaz
+	end
+
+	-- ileri (−sin yaw, −cos yaw), sağ (cos yaw, −sin yaw)
+	local forward = pressed(Key.W, Key.Up) - pressed(Key.S, Key.Down) + stickY
+	local strafe = pressed(Key.D, Key.Right) - pressed(Key.A, Key.Left) + stickX
+	if forward ~= 0 or strafe ~= 0 then
+		local speed = goal.distance * PAN_SPEED * step
+		local sinYaw, cosYaw = math.sin(view.yaw), math.cos(view.yaw)
+		local dx = (cosYaw * strafe - sinYaw * forward) * speed
+		local dz = (-sinYaw * strafe - cosYaw * forward) * speed
+		goal.x, goal.z = clampFocus(goal.x + dx, goal.z + dz)
+	end
+	local turn = pressed(Key.E, Key.E) - pressed(Key.Q, Key.Q) + stickTurn
+	if turn ~= 0 then
+		goal.yaw -= turn * TURN_SPEED * step
+	end
+	if stickTilt ~= 0 then
+		goal.pitch = math.clamp(goal.pitch + stickTilt * TILT_SPEED * step, MIN_PITCH, MAX_PITCH)
+	end
+	local zoom = pressed(Key.Equals, Key.KeypadPlus) - pressed(Key.Minus, Key.KeypadMinus) + triggerIn - triggerOut
+	if zoom ~= 0 then
+		zoomAt(math.exp(-zoom * KEY_ZOOM_SPEED * step), nil)
+	end
+
+	local alpha = 1 - math.exp(-SMOOTHING * step)
+	view.x += (goal.x - view.x) * alpha
+	view.z += (goal.z - view.z) * alpha
+	view.yaw += (goal.yaw - view.yaw) * alpha
+	view.pitch += (goal.pitch - view.pitch) * alpha
+	view.distance += (goal.distance - view.distance) * alpha
+	apply(camera)
+end
+
+-- İlk garajlı durumda oyuncunun garajına atlar (bir kez)
+local function onState(state: Types.PlayerState)
+	if homed or state.garageIndex <= 0 then
+		return
+	end
+	local depot = City.depot(state.garageIndex)
+	if not depot then
+		return
+	end
+	homed = true
+	goal.x, goal.z = clampFocus(depot.plotX, depot.plotZ)
+	goal.distance = HOME_DISTANCE
+	snap()
+	bindCamera()
+end
+
+--- Görünümü yerdeki bir noktaya süzdürür; distance verilirse uzaklık da ona gider.
+function Camera.focusOn(x: number, z: number, distance: number?)
+	if x ~= x or z ~= z then
+		return
+	end
+	goal.x, goal.z = clampFocus(x, z)
+	if distance and distance == distance then
+		goal.distance = math.clamp(distance, MIN_DISTANCE, MAX_DISTANCE)
+	end
+end
+
+--- Eve dön: garaj atandıysa garaja, yoksa şehir merkezine; kuzey yukarı, varsayılan eğim.
+function Camera.home()
+	local state = Store.get()
+	local depot = if state and state.garageIndex > 0 then City.depot(state.garageIndex) else nil
+	if depot then
+		Camera.focusOn(depot.plotX, depot.plotZ, HOME_DISTANCE)
+	else
+		Camera.focusOn(0, 0, DEFAULT_DISTANCE)
+	end
+	goal.yaw = view.yaw - wrapAngle(view.yaw) -- en yakın tam tura: kısa yoldan kuzeye döner
+	goal.pitch = DEFAULT_PITCH
+end
+
+--- Şu anki yakınlaşma uzaklığı (stud): kameradan odak noktasına.
+function Camera.distance(): number
+	return view.distance
+end
+
+--- Kameranın baktığı yer noktası (x, z).
+function Camera.focus(): (number, number)
+	return view.x, view.z
+end
+
+--- Ekran noktasının (InputObject.Position koordinatı) altındaki yer noktası; ufka bakıyorsa nil.
+function Camera.groundAt(screenX: number, screenY: number): Vector3?
+	return groundAtScreen(screenX, screenY)
+end
+
+function Camera.init()
+	local existing = Lighting:FindFirstChild(BLUR_NAME)
+	if existing then
+		existing:Destroy()
+	end
+	local effect = Instance.new("DepthOfFieldEffect")
+	effect.Name = BLUR_NAME
+	effect.Enabled = false
+	effect.FarIntensity = 0
+	effect.NearIntensity = 0
+	effect.Parent = Lighting
+	blur = effect
+	blurDistance = -1
+	bindCamera()
+end
+
+function Camera.start()
+	local current = Store.get()
+	if current then
+		onState(current)
+	end
+	storeConnection = Store.changed.connect(onState)
+	table.insert(connections, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCamera))
+	table.insert(connections, UserInputService.InputBegan:Connect(onInputBegan))
+	table.insert(connections, UserInputService.InputChanged:Connect(onInputChanged))
+	table.insert(connections, UserInputService.InputEnded:Connect(onInputEnded))
+	table.insert(connections, UserInputService.WindowFocusReleased:Connect(releaseAll))
+	table.insert(connections, RunService.RenderStepped:Connect(onRender))
+end
+
+function Camera.destroy()
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	table.clear(connections)
+	local store = storeConnection
+	if store then
+		store.disconnect()
+	end
+	storeConnection = nil
+	releaseAll()
+	local effect = blur
+	if effect then
+		effect:Destroy()
+	end
+	blur = nil
+end
+
+return Camera
