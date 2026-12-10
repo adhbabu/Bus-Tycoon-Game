@@ -6,7 +6,8 @@
 --     dönüş: "0" (yok) · "y<derece>" (yalnız dikey eksen) · dokuz sayı (tam matris, satır satır)
 --     bayraklar: A sabit (Anchored) · C çarpışır · Q sorgulanır · T dokunur · S gölge düşürür
 --   TG|minX|minZ|sütun|satır|hücre        TM|no|malzeme|renk|enAlçak|enYüksek|hücre sayısı
---   TR|satır|no*adet,no*adet,…            (0 = boş)
+--   TR|satır|no*adet,no*adet,…            (0 = boş)        TW|su rengi|su saydamlığı
+--   CS|durak no|ad|x|z|ağırlık   CD|garaj|x|z|arsaX|arsaZ|yönX|yönZ   CL|simge yapı|tür|x|z|ün
 
 local Dump = {}
 
@@ -159,6 +160,10 @@ function Dump.terrain(Sim, emit)
 	end
 	local cols, rows = terrain.cols, terrain.rows
 	emit(string.format("TG|%d|%d|%d|%d|%d", terrain.minX, terrain.minZ, cols, rows, terrain.cell))
+	local instance = Sim.game:GetService("Workspace"):FindFirstChildOfClass("Terrain")
+	if instance then
+		emit(string.format("TW|%s|%.2f", hex(instance.WaterColor), instance.WaterTransparency))
+	end
 	local lowest, highest = {}, {}
 	for row = 0, rows - 1 do
 		local runs = {}
@@ -207,6 +212,39 @@ function Dump.terrain(Sim, emit)
 		)
 	end
 	return counts
+end
+
+--- Şehir verisini yazar (resimde bakış noktaları için): duraklar, garajlar, simge yapılar.
+function Dump.city(City, emit)
+	for _, stop in City.STOPS do
+		emit(string.format("CS|%s|%s|%.1f|%.1f|%s", stop.id, stop.name, stop.x, stop.z, tostring(stop.weight)))
+	end
+	for _, depot in City.DEPOTS do
+		emit(
+			string.format(
+				"CD|%d|%.1f|%.1f|%.1f|%.1f|%.3f|%.3f",
+				depot.index,
+				depot.x,
+				depot.z,
+				depot.plotX,
+				depot.plotZ,
+				depot.dirX,
+				depot.dirZ
+			)
+		)
+	end
+	for _, landmark in City.LANDMARKS do
+		emit(
+			string.format(
+				"CL|%s|%d|%.1f|%.1f|%s",
+				landmark.name,
+				landmark.kind,
+				landmark.x,
+				landmark.z,
+				tostring(landmark.fame)
+			)
+		)
+	end
 end
 
 return Dump

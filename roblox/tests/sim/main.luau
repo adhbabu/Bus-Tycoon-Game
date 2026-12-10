@@ -653,6 +653,7 @@ end
 section("Dünya dökümü")
 local stats = Dump.parts(Sim, workspace, print)
 local terrainCounts = Dump.terrain(Sim, print)
+Dump.city(City, print)
 print(`  {stats.parts} parça, {stats.lights} ışık, {stats.labels} yazı`)
 local groupNames = {}
 for name in stats.groups do
@@ -720,10 +721,9 @@ for _, name in remoteNames do
 	print(`    {name}: {Sim.remoteCounts[name]}`)
 end
 print(`  uyarı: {#Sim.warnings}, hata: {#Sim.errors}, süre: {string.format("%.1f", os.clock() - startedAt)} sn`)
-print(`SONUÇ: {passed} denetim geçti, {failed} düştü`)
+print(`{passed} denetim geçti, {failed} düştü`)
 for _, text in failures do
 	print("  ✗ " .. text)
 end
-if failed > 0 or #Sim.errors > 0 then
-	error(`canlandırma denemesi başarısız: {failed} denetim, {#Sim.errors} hata`, 0)
-end
+-- Son satır sonucu söyler (CI bu satıra bakar). Hata fırlatılmaz: luau CLI hatayla çıkarken çıktının sonunu yutabiliyor.
+print(if failed > 0 or #Sim.errors > 0 then "SONUÇ: BAŞARISIZ" else "SONUÇ: BAŞARILI")

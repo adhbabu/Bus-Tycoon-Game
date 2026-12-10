@@ -97,8 +97,9 @@ jobs:
           luau tests/sim/main.luau > ../sim.out 2>&1
           code=$?
           set -e
-          grep -v -E '^(P|TR|TG|TM)\|' ../sim.out > ../sim.log || true
-          grep -E '^(P|TR|TG|TM)\|' ../sim.out | gzip -9 > ../sim-world.txt.gz || true
+          grep -v -E '^(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out > ../sim.log || true
+          grep -E '^(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | gzip -9 > ../sim-world.txt.gz || true
+          if ! grep -q '^SONUÇ: BAŞARILI' ../sim.log; then code=1; fi
           echo "çıkış kodu: $code" >> ../sim.log
           tail -n 80 ../sim.log
           exit $code
