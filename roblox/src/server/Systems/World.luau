@@ -1,31 +1,71 @@
 --!strict
--- Dünya: şehri (ışık, zemin, yollar, adalar, simgeler, duraklar, garajlar, sahil) açılışta bir kez, eşzamanlı
--- kurar ve diğer sistemlere konum bilgisi verir. Her şey workspace.City altında. Konum işlevleri (doğuş, park
--- yerleri) yalnız şehir planından hesaplanır; dünya kurulmadan da çağrılabilir.
+-- Dünya: şehri açılışta bir kez kurar (ışık, arazi, yollar, köprüler, garajlar, duraklar, ünlü mekânlar, binalar,
+-- ağaçlar) ve diğer sistemlere garaj / durak bilgisini verir. Parçalar workspace.City altında, arazi
+-- workspace.Terrain'de. Her aşama kendi pcall'ında: biri bozulursa ötekiler yine kurulur. Klasör kurulum
+-- bitince dünyaya girer (boşta kurmak hızlıdır); kurulum birkaç kare beklediği için init() bekleyebilir.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
-local WorldParts = script.Parent.Parent.World
-local Atmosphere = require(WorldParts.Atmosphere)
-local Buildings = require(WorldParts.Buildings)
-local Coast = require(WorldParts.Coast)
-local Garages = require(WorldParts.Garages)
-local Ground = require(WorldParts.Ground)
-local Landmarks = require(WorldParts.Landmarks)
-local Roads = require(WorldParts.Roads)
-local Stops = require(WorldParts.Stops)
+local City = require(ReplicatedStorage.Shared.City)
+
+local WorldFolder = script.Parent.Parent.World
+local Atmosphere = require(WorldFolder.Atmosphere)
+local Bridges = require(WorldFolder.Bridges)
+local Roads = require(WorldFolder.Roads)
+local Terrain = require(WorldFolder.Terrain)
+
+-- Süs kurucularının sözleşmesi (World/Depots, Stops, Landmarks, Buildings, Trees): aşamasında ada göre yüklenir.
+type Builder = { build: (parent: Instance) -> () }
+type StopsModule = { build: (parent: Instance) -> (), model: (stopId: string) -> Model? }
+type DepotsModule = {
+	build: (parent: Instance) -> (),
+	parkingSlots: (index: number) -> { CFrame },
+	setOwner: (index: number, ownerName: string?, color: Color3?) -> (),
+}
+
+local SLOT_COUNT = 25
 
 local World = {}
 
-local built = false
-local stopModels: { [string]: Model } = {}
+local state = 0 -- 0 kurulmadı, 1 kuruluyor, 2 hazır
+local cityFolder: Folder? = nil
+local depots: DepotsModule? = nil
+local stops: StopsModule? = nil
+local timings: { string } = {}
 
---- Bütün şehri workspace.City altında kurar (ikinci çağrı bir şey yapmaz).
+local function load(name: string): any
+	local module = WorldFolder:FindFirstChild(name)
+	assert(module and module:IsA("ModuleScript"), `kurucu modül yok: World/{name}`)
+	return (require :: any)(module)
+end
+
+-- Bir kurulum aşaması: hata aşamada kalır (uyarı yazılır), süresi özet satırına eklenir.
+local function stage(name: string, run: () -> ())
+	local started = os.clock()
+	local ok, err = pcall(function(): boolean
+		run()
+		return true
+	end)
+	if not ok then
+		warn(`[World] {name} aşaması başarısız: {tostring(err)}`)
+	end
+	table.insert(timings, `{name} {string.format("%.2f", os.clock() - started)}`)
+end
+
+--- Bütün şehri kurar; bitene kadar bekleyebilir. İkinci çağrı bir şey yapmaz (kurulum sürüyorsa bitmesini bekler).
 function World.init()
-	if built then
+	if state == 2 then
 		return
 	end
-	built = true
+	if state == 1 then
+		while state ~= 2 do
+			task.wait()
+		end
+		return
+	end
+	state = 1
+	local started = os.clock()
 
 	local old = Workspace:FindFirstChild("City")
 	if old then
@@ -34,47 +74,113 @@ function World.init()
 	local city = Instance.new("Folder")
 	city.Name = "City"
 
-	Atmosphere.apply()
-	Ground.build(city)
-	Roads.build(city)
-	Buildings.build(city)
-	Landmarks.build(city)
-	stopModels = Stops.build(city)
-	Garages.build(city)
-	Coast.build(city)
+	stage("Atmosphere", Atmosphere.apply)
+	stage("Terrain", function()
+		Terrain.build(city)
+	end)
+	stage("Roads", function()
+		Roads.build(city)
+	end)
+	stage("Bridges", function()
+		Bridges.build(city)
+	end)
+	stage("Depots", function()
+		local module = load("Depots") :: DepotsModule
+		depots = module
+		module.build(city)
+	end)
+	stage("Stops", function()
+		local module = load("Stops") :: StopsModule
+		stops = module
+		module.build(city)
+	end)
+	for _, name in { "Landmarks", "Buildings", "Trees" } do
+		stage(name, function()
+			local module = load(name) :: Builder
+			module.build(city)
+		end)
+	end
 
-	-- hazır klasör tek seferde dünyaya girer
 	city.Parent = Workspace
+	cityFolder = city
+	state = 2
+
+	local parts = 0
+	for _, descendant in city:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			parts += 1
+		end
+	end
+	local seconds = string.format("%.2f", os.clock() - started)
+	print(`[World] şehir kuruldu: {seconds} sn, {parts} parça ({table.concat(timings, ", ")})`)
 end
 
---- Merkez meydandaki doğuş noktası (ayakta durma yüksekliği, galeriye bakar).
-function World.spawnCFrame(): CFrame
-	return Landmarks.spawnCFrame()
+-- Yedek park yerleri (Depots yoksa ya da bozuksa): arsada 5 × 5, burunlar yola dönük, ön sıra yola en yakın.
+local function fallbackSlots(index: number): { CFrame }
+	local depot = City.depot(index) or City.DEPOTS[1]
+	local sideX, sideZ = -depot.dirZ, depot.dirX
+	local facing = Vector3.new(depot.dirX, 0, depot.dirZ)
+	local slots: { CFrame } = table.create(SLOT_COUNT)
+	for k = 0, SLOT_COUNT - 1 do
+		local along = 14 - (k // 5) * 8
+		local across = (k % 5 - 2) * 5.6
+		local x = depot.plotX + depot.dirX * along + sideX * across
+		local z = depot.plotZ + depot.dirZ * along + sideZ * across
+		local position = Vector3.new(x, City.ROAD_Y, z)
+		slots[k + 1] = CFrame.lookAt(position, position + facing)
+	end
+	return slots
 end
 
---- Garaj ofisinin önü, avluya bakar.
-function World.garageSpawnCFrame(index: number): CFrame
-	return Garages.spawnCFrame(index)
-end
-
---- Garajdaki 25 park yeri (ön sıradan, ortadan başlayarak). Konum otobüsün taban ortası (Y = ROAD_Y),
---- LookVector otobüsün önü: arsanın çıkışına (şehre) bakar.
+--- Garajdaki 25 park yeri (ön sıralar önce). Konum otobüsün taban ortası (Y = City.ROAD_Y), LookVector yola bakar.
 function World.parkingSlots(index: number): { CFrame }
-	return Garages.parkingSlots(index)
+	World.init()
+	local module = depots
+	if module then
+		local ok, slots = pcall(module.parkingSlots, index)
+		if ok and typeof(slots) == "table" and #slots > 0 then
+			return slots
+		end
+		warn(`[World] Depots.parkingSlots({index}) okunamadı, yedek park yerleri kullanılıyor`)
+	end
+	return fallbackSlots(index)
 end
 
---- Garaj tabelası (ownerName yoksa "BOŞ GARAJ") ve ofis çatısı / tabela çerçevesi vurgu rengi.
+--- Garaj tabelası (ownerName yoksa "BOŞ GARAJ · FREE GARAGE") ve vurgu rengi.
 function World.setGarageOwner(index: number, ownerName: string?, color: Color3?)
 	World.init()
-	Garages.setOwner(index, ownerName, color)
+	local module = depots
+	if not module then
+		return
+	end
+	local setOwner = module.setOwner
+	local ok, err = pcall(function(): boolean
+		setOwner(index, ownerName, color)
+		return true
+	end)
+	if not ok then
+		warn(`[World] Depots.setOwner({index}) başarısız: {tostring(err)}`)
+	end
 end
 
---- Durağın modeli (sunucu "Waiting" niteliğini bunun üstüne yazar).
-function World.stopModel(stopId: string): Model
+--- Durağın modeli (sunucu "Waiting" niteliğini bunun üstüne yazar); bilinmeyen durakta nil.
+function World.stopModel(stopId: string): Model?
 	World.init()
-	local model = stopModels[stopId]
-	assert(model, `World.stopModel: bilinmeyen durak "{stopId}"`)
-	return model
+	local module = stops
+	if module then
+		local ok, model = pcall(module.model, stopId)
+		if ok then
+			return model
+		end
+	end
+	-- yedek: kurulmuş klasörden ada göre
+	local city = cityFolder
+	local folder = if city then city:FindFirstChild("Stops") else nil
+	local found = if folder then folder:FindFirstChild(stopId) else nil
+	if found and found:IsA("Model") then
+		return found :: Model
+	end
+	return nil
 end
 
 return World
