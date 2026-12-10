@@ -97,8 +97,9 @@ jobs:
           luau tests/sim/main.luau > ../sim.out 2>&1
           code=$?
           set -e
-          grep -v -E '^(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out > ../sim.log || true
+          grep -v -E '^V?(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out > ../sim.log || true
           grep -E '^(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | gzip -9 > ../sim-world.txt.gz || true
+          grep -E '^V(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | sed 's/^V//' | gzip -9 > ../sim-showcase.txt.gz || true
           if ! grep -q '^SONUÇ: BAŞARILI' ../sim.log; then code=1; fi
           echo "çıkış kodu: $code" >> ../sim.log
           tail -n 80 ../sim.log
@@ -140,7 +141,7 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         run: |
           out=$(mktemp -d)
-          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log sim.log sim-world.txt.gz; do
+          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log sim.log sim-world.txt.gz sim-showcase.txt.gz; do
             if [ -f "$file" ]; then cp "$file" "$out/"; fi
           done
           if [ -s stylua.patch ]; then cp stylua.patch "$out/"; fi

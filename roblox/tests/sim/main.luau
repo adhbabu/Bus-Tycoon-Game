@@ -566,6 +566,86 @@ if remotes then
 	check("girdi olaylarında hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 	check("kamera hâlâ yukarıda", camera.CFrame.Y > 20, tostring(camera.CFrame.Position))
 	print(`  kamera: {tostring(focusBefore)} → {tostring(camera.CFrame.Position)}`)
+
+	-- ---------------------------------------------------------------- vitrin (kapak resmi için dünya dökümü)
+	-- En işlek durağın çevresinde birbirini kesen birkaç hat açılır, araçlar hatlara verilir, kamera oraya alınır.
+	-- O anki dünya "V" önekiyle dökülür; CI bunu sim-showcase.txt.gz olarak ayırır (tools/make_thumbnail.py).
+	section("Vitrin")
+	errorsBefore = #Sim.errors
+	local playerData = Systems and Systems:FindFirstChild("PlayerData")
+	if playerData then
+		runIn("server", "vitrin parası", function()
+			Sim.require("server", playerData).addMoney(player, 1e7)
+		end)
+	end
+	for _ = 1, 4 do
+		send("UpgradeGarage")
+	end
+	local hub = City.STOPS[1]
+	for _, stop in City.STOPS do
+		if stop.weight > hub.weight then
+			hub = stop
+		end
+	end
+	-- sekiz yön diliminde merkeze 300–900 birim uzaklıktaki en uzak durak; karşılıklı dilimler hat olur
+	local sectors = {}
+	for _, stop in City.STOPS do
+		local dx, dz = stop.x - hub.x, stop.z - hub.z
+		local gap = math.sqrt(dx * dx + dz * dz)
+		if gap > 300 and gap < 900 then
+			local sector = math.floor(((math.atan2(dz, dx) + math.pi) / (2 * math.pi)) * 8) % 8 + 1
+			local best = sectors[sector]
+			if not best or gap > best.gap then
+				sectors[sector] = { stop = stop, gap = gap }
+			end
+		end
+	end
+	local before = lastState()
+	local linesBefore = before and #before.lines or 0
+	for sector = 1, 4 do
+		local a, b = sectors[sector], sectors[sector + 4]
+		if a and b then
+			send("CreateLine", a.stop.id, b.stop.id)
+		end
+	end
+	local showState = lastState()
+	local cheapest = nil
+	for _, bus in Config.BUSES do
+		if not bus.pass and (not cheapest or bus.price < cheapest.price) then
+			cheapest = bus
+		end
+	end
+	if showState and cheapest then
+		for _ = 1, math.max(showState.slots - #showState.buses, 0) do
+			send("BuyBus", cheapest.id)
+		end
+		showState = lastState()
+		for index, bus in showState.buses do
+			local line = showState.lines[(index - 1) % #showState.lines + 1]
+			if line then
+				send("AssignBus", bus.id, line.id)
+			end
+		end
+	end
+	local scripts = player:FindFirstChild("PlayerScripts")
+	local cameraModule = scripts and scripts:FindFirstChild("Camera", true)
+	if cameraModule and cameraModule.ClassName == "ModuleScript" then
+		runIn("client", "vitrin kamerası", function()
+			Sim.require("client", cameraModule).focusOn(hub.x, hub.z, 1500)
+		end)
+	end
+	Sim.advance(120)
+	showState = lastState()
+	local opened = showState and #showState.lines - linesBefore or 0
+	print(`  vitrin: {hub.name} çevresinde {opened} yeni hat, {showState and #showState.buses or 0} araç`)
+	check("vitrin hatları açıldı", opened >= 2, `{opened} hat`)
+	check("vitrinde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+	local function showcase(line)
+		print("V" .. line)
+	end
+	Dump.parts(Sim, workspace, showcase)
+	Dump.terrain(Sim, showcase)
+	Dump.city(City, showcase)
 end
 
 -- ---------------------------------------------------------------- kalabalık sunucu

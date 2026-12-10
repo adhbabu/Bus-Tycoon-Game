@@ -32,16 +32,21 @@ local MUTED = { "Bridges", "Depots", "Stops", "Landmarks", "Buildings", "Trees" 
 local KEEP_COLOR = { Ring = true, Plaza = true } -- durak simgesi (Style renkleriyle kurulur)
 
 -- Maket boyası: renkleri soluklaştırır, parlayan / cam malzemeyi düz yapar, ışıkları söndürür (gece yok)
+-- Sıradan yapılar kâğıt tonuna çekilir (0..1: ne kadar); hat şeritleri haritada öne çıksın.
+local PAPER: { [string]: number } = { Buildings = 0.8 }
+
 local function maquette(city: Instance)
 	for _, name in MUTED do
 		local folder = city:FindFirstChild(name)
 		if not folder then
 			continue
 		end
+		local paper = PAPER[name]
 		for _, descendant in folder:GetDescendants() do
 			if descendant:IsA("BasePart") then
 				if not KEEP_COLOR[descendant.Name] then
-					descendant.Color = Style.mute(descendant.Color)
+					local color = Style.mute(descendant.Color)
+					descendant.Color = if paper then color:Lerp(Style.map.building, paper) else color
 				end
 				local material = descendant.Material
 				if material == Enum.Material.Neon or material == Enum.Material.Glass then
