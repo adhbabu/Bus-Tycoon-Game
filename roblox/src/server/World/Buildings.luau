@@ -1,12 +1,12 @@
 --!strict
 -- Yapılar: bina ızgarasından (CityStore.buildings) kurulan düşük poligon evler ve kuleler. Hepsi
 -- workspace.City.Buildings altında düz parçalardır: "Body" (gövde), "Roof" (çatı), "Window" (gece yanan şerit).
--- Harita 12 studluk karolara bölünür; yapılaşmış her karo bir adaydır. Aday en yakın yola hizalanır, sığıyorsa
+-- Harita 16 studluk karolara bölünür; yapılaşmış her karo bir adaydır. Aday en yakın yola hizalanır, sığıyorsa
 -- yolun kenarına çekilir ve yola, suya, durağa, garaja, simgeye ya da başka bir yapıya taşmayan en büyük tabanı
 -- alır. Alçak yapılar krem ve pastel duvarlı, kiremit çatılıdır; yüksekler soluk gövdeli, düz koyu çatılı ve
 -- pencere şeritlidir.
 --
--- Bütçe kesindir: en çok 12 000 parça (çatı ve pencereler dahil), en çok 1 150 "Window". Önce bütün adaylar
+-- Bütçe kesindir: en çok 19 000 parça (çatı ve pencereler dahil), en çok 1 150 "Window". Önce bütün adaylar
 -- sayılır, sonra her biri yoğunluğuyla orantılı olasılıkla kurulur: yapılar tarama sırasıyla haritanın bir
 -- ucunda yığılmaz, bütün mahallelere dağılır. Zarlar tohumludur: her sunucuda aynı şehir çıkar.
 
@@ -24,21 +24,21 @@ local Stops = require(script.Parent.Stops)
 
 local Buildings = {}
 
-local BUDGET = 12000 -- en çok parça (çatı ve pencereler dahil)
+local BUDGET = 19000 -- en çok parça (çatı ve pencereler dahil)
 local WINDOW_BUDGET = 1150 -- en çok "Window" parçası (garaj ve simge pencereleriyle birlikte 1 200'ü aşmaz)
-local SHELL_TARGET = 10400 -- beklenen penceresiz parça sayısı (bütçenin altında pay bırakır)
+local SHELL_TARGET = 16800 -- beklenen penceresiz parça sayısı (bütçenin altında pay bırakır)
 local WINDOW_TARGET = 1000 -- beklenen pencere sayısı
-local TILE = 3 -- karo kenarı (hücre): 12 stud
+local TILE = 4 -- karo kenarı (hücre): 16 stud
 local MIN_DENSITY = 0.9 -- karonun ortalama yoğunluğu (0..3) bundan azsa yapı konmaz
-local JITTER = 1.4 -- aday karo ortasından en çok bu kadar kayar (stud)
-local HALVES = { 5.4, 4.6, 3.8, 3, 2.2 } -- taban yarı kenarı adayları (büyükten küçüğe)
+local JITTER = 2 -- aday karo ortasından en çok bu kadar kayar (stud)
+local HALVES = { 7.2, 6.2, 5.2, 4.2, 3.2, 2.2 } -- taban yarı kenarı adayları (büyükten küçüğe)
 local ROAD_GAP = 1 -- yoklama noktalarının çevresinde yola bırakılan pay
 local ROAD_HALVES = { 3, 2.25, 1.6 } -- yol sınıfı + 1 → yolun yarı eni (ana, ara, mahalle)
 local FRONT = 3 -- yola cephe veren yapının yol kenarına uzaklığı (yol ızgarasının payı dahil)
-local MAX_SHIFT = 7 -- aday, yola cephe vermek için en çok bu kadar kayar
+local MAX_SHIFT = 9 -- aday, yola cephe vermek için en çok bu kadar kayar
 local SPREAD = 1.15 -- iki yapının ortaları arasında yarı kenarlar toplamının en az bu katı kalır
 local HASH = 24 -- yol kenarı ızgarasının gözü (stud)
-local LOT = 16 -- yerleşmiş tasarıların ızgara gözü (stud)
+local LOT = 20 -- yerleşmiş tasarıların ızgara gözü (stud)
 local SINK = 0.3 -- gövdenin zemine gömülen kısmı
 local BAND = 0.45 -- pencere şeridinin yüksekliği
 local HEIGHTS = { 1.5, 3, 6, 9 } -- yükseklik sınıfı + 1 → en az yükseklik
