@@ -44,8 +44,8 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
    (şehir en çok 56 000 parça). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`
-(biçim farkı varsa), `selene.log`, `types.log`, `tests.log`, `rojo.log`, `sim.log` ve `sim-world.txt.gz`
-(dünyanın parça dökümü). Ağı kısıtlı bir ortamdan şöyle alınır:
+(biçim farkı varsa), `selene.log`, `types.log`, `tests.log`, `rojo.log`, `sim.log`, `sim-world.txt.gz`
+(dünyanın parça dökümü) ve `sim-showcase.txt.gz` (birkaç hat ve aracın çalıştığı vitrin anının dökümü). Ağı kısıtlı bir ortamdan şöyle alınır:
 
 ```sh
 git fetch origin roblox-build
@@ -55,7 +55,14 @@ git show origin/roblox-build:stylua.patch | git apply     # biçim farkını uyg
 
 **Harita resmi:** `python3 tools/render_sim.py sim-world.txt.gz out/` dökümden kuşbakışı genel resim ve oyun
 kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). Bu resimler Roblox ekran görüntüsü değildir;
-Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir.
+Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir. `--size 1920x1080` ile boyut seçilir.
+
+**Kapak görseli:** vitrin dökümünden çizilen bir görünümün üstüne başlık kartı konur:
+
+```sh
+python3 tools/render_sim.py sim-showcase.txt.gz out/ --views merkez --size 1920x1080
+python3 tools/make_thumbnail.py out/view-merkez.png store/thumbnail-1920x1080.jpg
+```
 
 ## Studio'da açmak
 
