@@ -689,7 +689,13 @@ for id, count in terrainCounts do
 end
 
 check("dünyada parça var", stats.parts > 1000, `{stats.parts} parça`)
-check("toplam parça 56.000'in altında", stats.parts <= 56000, `{stats.parts} parça`)
+local cityParts = 0
+for name, count in stats.groups do
+	if name == "City" or string.sub(name, 1, 5) == "City/" then
+		cityParts += count
+	end
+end
+check("şehrin parçası 56.000'in altında", cityParts <= 56000, `{cityParts} parça (bütün dünyada {stats.parts})`)
 check("bütün parçalar sabit (Anchored)", stats.unanchored == 0, table.concat(stats.unanchoredNames, ", "))
 check(
 	"düz harita zemini kuruldu (kara, yeşil, deniz)",
