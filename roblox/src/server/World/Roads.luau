@@ -5,12 +5,13 @@
 -- taşan köşe de kalmaz. Kavşakta en geniş iki yol düz devam eden çift olarak gönyelenir, öbür yollar düğümde
 -- biter (uçları geniş yolun altında kalır); düz devam eden çift yoksa (çıkmaz sokak, sınıf değişimi, çok keskin
 -- kavşak) düğüme yuvarlak bir disk konur. Üst yüz City.ROAD_Y'de; alt sınıflar birer kat aşağıda durur, böylece
--- üst üste binen yüzeyler titreşmez ve ana yollar (sıcak sarı) kavşaklarda üstte kalır.
+-- üst üste binen yüzeyler titreşmez ve ana yollar kavşaklarda üstte kalır. Renkler Shared.Style'dan (beyaz).
 -- Ayrıca yol doluluk ızgarası (2 studluk hücre): süs kurucuları Roads.isRoad ile yola taşmadıklarını denetler.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
+local Style = require(ReplicatedStorage.Shared.Style)
 local CityStore = require(script.Parent.Parent.Lib.CityStore)
 local Parts = require(script.Parent.Parts)
 
@@ -26,8 +27,7 @@ local ROUND_STEP = math.rad(30) -- yuvarlanan köşe, dönüşün her bu kadarı
 local MITER_MAX = math.rad(100) -- bundan keskin birleşim gönyelenmez (sivri uç çıkar): disk konur
 local MIN_PIECE = 0.05 -- bundan kısa parça kurulmaz
 local NAMES = { "Main", "Secondary", "Minor" } -- yol sınıfı + 1 → klasör
-local MAIN_COLOR = Parts.hex("#F4CB72")
-local OTHER_COLOR = Parts.hex("#FAF2DA")
+local COLORS = { Style.map.road, Style.map.roadSecondary, Style.map.roadMinor } -- yol sınıfı + 1 → renk
 local LAYER = 0.06 -- sınıflar arası yükseklik farkı
 local CELL = 2 -- doluluk ızgarasının hücresi (stud)
 local SAMPLE = 1.4 -- ızgaraya işlerken örnek aralığı (hücre kenarı / √2: yol içinde boş hücre kalmaz)
@@ -62,7 +62,7 @@ end
 
 --- Yol sınıfının rengi.
 function Roads.color(kind: number): Color3
-	return if kind == 0 then MAIN_COLOR else OTHER_COLOR
+	return COLORS[kind + 1] or COLORS[3]
 end
 
 -- Bütün kenarları (köprüler dahil) genişlikleriyle ızgaraya işler: dikdörtgenin içi SAMPLE aralıkla örneklenir.

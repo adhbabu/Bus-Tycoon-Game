@@ -76,3 +76,4 @@ _site/
 node_modules/
 /store-screenshots/
 Tools/.cache/
+roblox/tools/__pycache__/

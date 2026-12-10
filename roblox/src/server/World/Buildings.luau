@@ -6,7 +6,7 @@
 -- alır. Alçak yapılar krem ve pastel duvarlı, kiremit çatılıdır; yüksekler soluk gövdeli, düz koyu çatılı ve
 -- pencere şeritlidir.
 --
--- Bütçe kesindir: en çok 19 000 parça (çatı ve pencereler dahil), en çok 1 150 "Window". Önce bütün adaylar
+-- Bütçe kesindir: en çok 14 000 parça (çatılar dahil; sade görünümde pencere şeridi yok). Önce bütün adaylar
 -- sayılır, sonra her biri yoğunluğuyla orantılı olasılıkla kurulur: yapılar tarama sırasıyla haritanın bir
 -- ucunda yığılmaz, bütün mahallelere dağılır. Zarlar tohumludur: her sunucuda aynı şehir çıkar.
 
@@ -24,10 +24,10 @@ local Stops = require(script.Parent.Stops)
 
 local Buildings = {}
 
-local BUDGET = 19000 -- en çok parça (çatı ve pencereler dahil)
-local WINDOW_BUDGET = 1150 -- en çok "Window" parçası (garaj ve simge pencereleriyle birlikte 1 200'ü aşmaz)
-local SHELL_TARGET = 16800 -- beklenen penceresiz parça sayısı (bütçenin altında pay bırakır)
-local WINDOW_TARGET = 1000 -- beklenen pencere sayısı
+local BUDGET = 14000 -- en çok parça (çatılar dahil; düz harita zemini de parça olduğu için pay küçüldü)
+local WINDOW_BUDGET = 0 -- en çok "Window" parçası (sade harita görünümünde pencere şeridi yok)
+local SHELL_TARGET = 12600 -- beklenen parça sayısı (bütçenin altında pay bırakır)
+local WINDOW_TARGET = 0 -- beklenen pencere sayısı
 local TILE = 4 -- karo kenarı (hücre): 16 stud
 local MIN_DENSITY = 0.9 -- karonun ortalama yoğunluğu (0..3) bundan azsa yapı konmaz
 local JITTER = 2 -- aday karo ortasından en çok bu kadar kayar (stud)

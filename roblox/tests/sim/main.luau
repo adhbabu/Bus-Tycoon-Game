@@ -692,10 +692,11 @@ check("dünyada parça var", stats.parts > 1000, `{stats.parts} parça`)
 check("toplam parça 56.000'in altında", stats.parts <= 56000, `{stats.parts} parça`)
 check("bütün parçalar sabit (Anchored)", stats.unanchored == 0, table.concat(stats.unanchoredNames, ", "))
 check(
-	"arazi haritanın tamamını kaplıyor",
-	filled >= City.COLS * City.ROWS * 0.98,
-	`{filled}/{City.COLS * City.ROWS} hücre dolu`
+	"düz harita zemini kuruldu (kara, yeşil, deniz)",
+	(stats.groups["City/Ground"] or 0) > 1500 and (stats.groups["City/Sea"] or 0) > 10,
+	`zemin {stats.groups["City/Ground"] or 0}, deniz {stats.groups["City/Sea"] or 0}`
 )
+check("Roblox arazisi boş (düz harita)", filled == 0, `{filled} hücre dolu`)
 check(
 	"parçalar harita sınırında",
 	stats.minX >= City.MIN_X - 400
@@ -703,7 +704,13 @@ check(
 		and stats.minZ >= City.MIN_Z - 400
 		and stats.maxZ <= City.MAX_Z + 400
 )
-local budgets = { ["City/Roads"] = 28000, ["City/Bridges"] = 500, ["City/Buildings"] = 19000, ["City/Trees"] = 3000 }
+local budgets = {
+	["City/Roads"] = 28000,
+	["City/Bridges"] = 500,
+	["City/Buildings"] = 19000,
+	["City/Trees"] = 3000,
+	["City/Ground"] = 14000,
+}
 for name, limit in budgets do
 	local count = stats.groups[name] or 0
 	check(`{name} bütçesi (≤ {limit})`, count <= limit, `{count} parça`)

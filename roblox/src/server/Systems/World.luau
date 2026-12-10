@@ -1,13 +1,16 @@
 --!strict
--- Dünya: şehri açılışta bir kez kurar (ışık, arazi, yollar, köprüler, garajlar, duraklar, ünlü mekânlar, binalar,
--- ağaçlar) ve diğer sistemlere garaj / durak bilgisini verir. Parçalar workspace.City altında, arazi
--- workspace.Terrain'de. Her aşama kendi pcall'ında: biri bozulursa ötekiler yine kurulur. Klasör kurulum
--- bitince dünyaya girer (boşta kurmak hızlıdır); kurulum birkaç kare beklediği için init() bekleyebilir.
+-- Dünya: şehri açılışta bir kez kurar (ışık, düz harita zemini ve deniz, yollar, köprüler, garajlar, duraklar,
+-- ünlü mekânlar, binalar, ağaçlar) ve diğer sistemlere garaj / durak bilgisini verir. Bütün parçalar
+-- workspace.City altında (Roblox arazisi kullanılmaz). Her aşama kendi pcall'ında: biri bozulursa ötekiler yine
+-- kurulur. Son aşama "maket" boyamasıdır: yapılar, simgeler, ağaçlar ve garajlar soluk tonlara çekilir (Style.mute),
+-- sahnede canlı renk hatlara ve otobüslere kalır. Klasör kurulum bitince dünyaya girer (boşta kurmak hızlıdır);
+-- kurulum birkaç kare beklediği için init() bekleyebilir.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local City = require(ReplicatedStorage.Shared.City)
+local Style = require(ReplicatedStorage.Shared.Style)
 
 local WorldFolder = script.Parent.Parent.World
 local Atmosphere = require(WorldFolder.Atmosphere)
@@ -25,6 +28,31 @@ type DepotsModule = {
 }
 
 local SLOT_COUNT = 25
+local MUTED = { "Bridges", "Depots", "Stops", "Landmarks", "Buildings", "Trees" } -- maket boyası alan klasörler
+local KEEP_COLOR = { Ring = true, Plaza = true } -- durak simgesi (Style renkleriyle kurulur)
+
+-- Maket boyası: renkleri soluklaştırır, parlayan / cam malzemeyi düz yapar, ışıkları söndürür (gece yok)
+local function maquette(city: Instance)
+	for _, name in MUTED do
+		local folder = city:FindFirstChild(name)
+		if not folder then
+			continue
+		end
+		for _, descendant in folder:GetDescendants() do
+			if descendant:IsA("BasePart") then
+				if not KEEP_COLOR[descendant.Name] then
+					descendant.Color = Style.mute(descendant.Color)
+				end
+				local material = descendant.Material
+				if material == Enum.Material.Neon or material == Enum.Material.Glass then
+					descendant.Material = Enum.Material.SmoothPlastic
+				end
+			elseif descendant:IsA("Light") then
+				descendant.Enabled = false
+			end
+		end
+	end
+end
 
 local World = {}
 
@@ -104,6 +132,9 @@ function World.init()
 			module.build(city)
 		end)
 	end
+	stage("Style", function()
+		maquette(city)
+	end)
 
 	city.Parent = Workspace
 	cityFolder = city

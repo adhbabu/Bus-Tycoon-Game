@@ -2,14 +2,15 @@
 -- Duraklar: City.STOPS'taki 110 durak; her biri bir yol düğümünün üstünde. workspace.City.Stops altında durak
 -- kimliğiyle adlandırılmış Model ("BusStop" etiketi; StopId, StopName, Waiting nitelikleri). PrimaryPart =
 -- "Platform": yolun kenarında, yolcuların beklediği yassı döşeme (Size.X yol boyunca, LookVector yola bakar).
--- Arkasında küçük sundurma, ucunda yuvarlak altın levhalı direk; yerde, yol yüzeyinin altında altın halka ve taş
--- döşeme: duraklar çok yukarıdan da seçilir. Platformun yanı: yola ve suya taşmayan, arkası en boş taraf.
+-- Arkasında küçük sundurma, ucunda yuvarlak levhalı direk; yerde, yol yüzeyinin altında koyu halkalı beyaz daire
+-- (harita durak simgesi): duraklar çok yukarıdan da seçilir. Platformun yanı: yola ve suya taşmayan, arkası en boş taraf.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
 local Palette = require(ReplicatedStorage.Shared.Models.Palette)
+local Style = require(ReplicatedStorage.Shared.Style)
 local CityStore = require(script.Parent.Parent.Lib.CityStore)
 local Depots = require(script.Parent.Depots)
 local Parts = require(script.Parent.Parts)
@@ -19,7 +20,7 @@ local Stops = {}
 
 local LENGTH, DEPTH, THICK = 5, 2.4, 0.4 -- platform: yol boyunca × yoldan dışarı × kalınlık
 local TOP = 0.45 -- platformun üst yüzü (zeminden)
-local RING = 14 -- yerdeki altın halkanın çapı
+local RING = 14 -- yerdeki durak simgesinin çapı
 local RING_PAD = RING / 2 - 4 -- Stops.near: durak düğümünün çevresinde halka için eklenen pay
 local OFFSETS = { 4.5, 5.5, 6.5, 7.5 } -- platform ortasının yol ortasına uzaklığı (sığan ilki)
 local RADIAL_OFFSETS = { 5.5, 6.5, 7.5, 8.5 } -- kavşakta yedek: düğümün çevresindeki 16 yön
@@ -167,12 +168,12 @@ local function buildStop(folder: Folder, stop: City.Stop, spot: Spot): Model
 	local model = Instance.new("Model")
 	model.Name = stop.id
 
-	-- yerde altın halka ve içinde taş döşeme: yol yüzeylerinin altında kalır, yol üstünden geçer
+	-- yerde durak simgesi (beyaz daire, koyu halka): parkın üstünde, yol yüzeylerinin altında kalır
 	local base = CFrame.new(stop.x, City.GROUND_Y, stop.z)
 	local ring = Vector3.new(0.1, RING, RING)
-	Parts.shaped(model, "Ring", ring, base * CFrame.new(0, 0.04, 0) * UPRIGHT, Palette.gold, CYLINDER)
+	Parts.shaped(model, "Ring", ring, base * CFrame.new(0, 0.08, 0) * UPRIGHT, Style.map.ink, CYLINDER)
 	local inner = Vector3.new(0.1, RING - 4, RING - 4)
-	Parts.shaped(model, "Plaza", inner, base * CFrame.new(0, 0.085, 0) * UPRIGHT, Palette.paving, CYLINDER)
+	Parts.shaped(model, "Plaza", inner, base * CFrame.new(0, 0.11, 0) * UPRIGHT, Style.map.stop, CYLINDER)
 
 	-- bekleme platformu
 	local centre = Vector3.new(spot.x, City.GROUND_Y + TOP - THICK / 2, spot.z)

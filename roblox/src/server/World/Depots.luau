@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
 local Palette = require(ReplicatedStorage.Shared.Models.Palette)
+local Style = require(ReplicatedStorage.Shared.Style)
 local Parts = require(script.Parent.Parts)
 
 local Depots = {}
@@ -134,7 +135,7 @@ local function applyOwner(index: number)
 	local owner = owners[index]
 	local name = if owner then owner.name else nil
 	local color = if owner then owner.color else nil
-	local accent = Palette.vacant
+	local accent = Style.mute(Palette.vacant) -- boş garaj maket renginde; sahibinin rengi canlı kalır
 	if name and name ~= "" then
 		sign.label.Text = name
 		accent = color or Palette.gold
