@@ -8,6 +8,9 @@ local Net = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):
 local ORDER = {
 	"Store",
 	"Notifications",
+	"Camera",
+	"MapPicker",
+	"LineRenderer",
 	"Hud",
 	"BusRenderer",
 	"StopVisuals",

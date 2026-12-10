@@ -5,7 +5,29 @@
 local RoadGraph = require("../src/shared/Util/RoadGraph")
 local Economy = require("../src/shared/Util/Economy")
 local Format = require("../src/shared/Util/Format")
-local CityLayout = require("../src/shared/CityLayout")
+local CityCodec = require("../src/shared/Util/CityCodec")
+local PathFinder = require("../src/shared/Util/PathFinder")
+local City = require("../src/shared/Data/Istanbul")
+
+-- Sunucudaki veri parçaları (base64 dizgeleri): Graph1…, Land1…, Build1…
+local CHUNKS: { [string]: { string } } = {
+	Graph = { require("../src/server/Data/Istanbul/Graph1"), require("../src/server/Data/Istanbul/Graph2") },
+	Land = {
+		require("../src/server/Data/Istanbul/Land1"),
+		require("../src/server/Data/Istanbul/Land2"),
+		require("../src/server/Data/Istanbul/Land3"),
+	},
+	Build = {
+		require("../src/server/Data/Istanbul/Build1"),
+		require("../src/server/Data/Istanbul/Build2"),
+		require("../src/server/Data/Istanbul/Build3"),
+		require("../src/server/Data/Istanbul/Build4"),
+	},
+}
+
+local function requireChunk(kind: string, index: number): string
+	return assert(CHUNKS[kind][index], `veri parçası yok: {kind}{index}`)
+end
 local Config = require("../src/shared/Config")
 local Strings = require("../src/shared/Strings")
 
@@ -75,11 +97,11 @@ end
 -- ---------------------------------------------------------------- Economy
 local rules = Config :: any
 check("fare grows with distance", Economy.fare(rules, 400) > Economy.fare(rules, 100))
-check("fare at 400 studs ≈ 10 TL", near(Economy.fare(rules, 400), 10))
-check("trip income", Economy.tripIncome(rules, 400, 12, 1) == 120)
-check("trip income doubled", Economy.tripIncome(rules, 400, 12, 2) == 240)
+check("fare at 400 studs = 16 TL", near(Economy.fare(rules, 400), 16))
+check("trip income", Economy.tripIncome(rules, 400, 12, 1) == 192)
+check("trip income doubled", Economy.tripIncome(rules, 400, 12, 2) == 384)
 check("trip income never negative", Economy.tripIncome(rules, 400, -5, 1) == 0)
-check("line fee", Economy.lineFee(rules, 400) == 700)
+check("line fee", Economy.lineFee(rules, 400) == 500)
 
 do
 	local boarded, taken = Economy.board(rules, 12, 0)
@@ -182,86 +204,95 @@ do
 	check("unflatten", #back == 3 and near(back[3].z, 100))
 end
 
--- ---------------------------------------------------------------- CityLayout
+-- ---------------------------------------------------------------- Şehir verisi (gerçek İstanbul haritası)
 do
-	local net = CityLayout.buildNetwork(RoadGraph)
-	local graph = net.graph
-	check(
-		"all stops in network",
-		(function()
-			for _, stop in CityLayout.STOPS do
-				if not net.stops[stop.id] then
-					return false
-				end
-			end
-			return true
-		end)()
-	)
-	-- Durak ve garaj kapıları farklı yol parçalarında
-	local used: { [string]: boolean } = {}
-	local function key(a: { number }, b: { number }): string
-		local k1, k2 = `{a[1]},{a[2]}`, `{b[1]},{b[2]}`
-		return if k1 < k2 then k1 .. "|" .. k2 else k2 .. "|" .. k1
+	local meta = City
+	local graphChunks: { string } = {}
+	for i = 1, meta.graphChunks do
+		graphChunks[i] = requireChunk("Graph", i)
 	end
-	for _, stop in CityLayout.STOPS do
-		local k = key(stop.a, stop.b)
-		check(`stop {stop.id} unique edge`, not used[k])
-		used[k] = true
-		check(`stop {stop.id} adjacent`, math.abs(stop.a[1] - stop.b[1]) + math.abs(stop.a[2] - stop.b[2]) == 1)
-	end
-	for _, garage in CityLayout.GARAGES do
-		local k = key(garage.a, garage.b)
-		check(`garage {garage.index} unique edge`, not used[k])
-		used[k] = true
-	end
-	-- Her garajdan her durağa yol var
-	for _, garage in CityLayout.GARAGES do
-		for _, stop in CityLayout.STOPS do
-			local path = RoadGraph.shortestPath(graph, net.garages[garage.index], net.stops[stop.id])
-			check(`garage {garage.index} → {stop.id}`, path ~= nil)
+	local graph = CityCodec.graph(CityCodec.decode(graphChunks))
+	check("graph node count", graph.nodeCount == meta.nodeCount, `{graph.nodeCount}`)
+	check("graph edge count", graph.edgeCount == meta.edgeCount, `{graph.edgeCount}`)
+	local inside = true
+	for i = 1, graph.nodeCount do
+		if graph.x[i] < meta.minX or graph.x[i] > meta.maxX or graph.z[i] < meta.minZ or graph.z[i] > meta.maxZ then
+			inside = false
 		end
 	end
-	-- Garaj arsaları şehrin dışında ve birbirinden ayrı
-	for _, garage in CityLayout.GARAGES do
-		local x, z = CityLayout.garagePlot(garage)
-		check(
-			`garage {garage.index} outside city`,
-			math.max(math.abs(x), math.abs(z)) > CityLayout.HALF + CityLayout.ROAD / 2
-		)
-		check(`garage {garage.index} not in sea`, z < CityLayout.SHORE_Z)
-		for _, other in CityLayout.GARAGES do
-			if other.index > garage.index then
-				local ox, oz = CityLayout.garagePlot(other)
-				local apart = math.max(math.abs(ox - x), math.abs(oz - z))
-				check(`garages {garage.index}/{other.index} apart`, apart >= CityLayout.GARAGE_SIZE)
-			end
+	check("graph nodes inside bounds", inside)
+	local validEdges = true
+	for i = 1, graph.edgeCount do
+		local a, b = graph.a[i], graph.b[i]
+		if a < 1 or a > graph.nodeCount or b < 1 or b > graph.nodeCount or a == b or graph.flags[i] % 4 > 2 then
+			validEdges = false
 		end
 	end
-	-- Yönlü seferler (sunucu Lib/Network ile aynı kural): her durak çiftinde, duraktan ileri (b ucu) çıkıp
-	-- hedefe a ucundan, iki durağın içinden geçmeden ulaşılabilir; garajlardan da her durağın a ucuna yol var.
-	for _, from in CityLayout.STOPS do
-		local s1, e1 = net.stops[from.id], net.stopEnds[from.id]
-		check(`stop {from.id} ends`, e1 ~= nil and e1.a ~= e1.b)
-		for _, to in CityLayout.STOPS do
-			if to.id ~= from.id then
-				local s2, e2 = net.stops[to.id], net.stopEnds[to.id]
-				local ok = e1.b == e2.a
-					or RoadGraph.shortestPath(graph, e1.b, e2.a, { [s1] = true, [s2] = true }) ~= nil
-				check(`directed {from.id} → {to.id}`, ok)
-			end
-		end
-		for _, garage in CityLayout.GARAGES do
-			local gate = net.gates[garage.index]
-			local ok = gate == e1.a or RoadGraph.shortestPath(graph, gate, e1.a, { [s1] = true }) ~= nil
-			check(`garage {garage.index} → {from.id} a-end`, ok)
+	check("graph edges valid", validEdges)
+
+	local landChunks: { string } = {}
+	for i = 1, meta.landChunks do
+		landChunks[i] = requireChunk("Land", i)
+	end
+	local land = CityCodec.cells(CityCodec.decode(landChunks), 3, meta.cols, meta.rows)
+	check("land size", buffer.len(land) == meta.cols * meta.rows)
+	local water = 0
+	for i = 0, buffer.len(land) - 1 do
+		if buffer.readu8(land, i) == 6 then
+			water += 1
 		end
 	end
-	-- Tipik hat uzunluğu dengede varsayılan aralıkta
-	local a = net.stops["kadikoy"]
-	local b = net.stops["taksim"]
-	local path = assert(RoadGraph.shortestPath(graph, a, b))
-	local len = RoadGraph.length(RoadGraph.polyline(graph, path))
-	check("typical line length 200–900", len > 200 and len < 900, tostring(len))
+	local share = water / buffer.len(land)
+	check("land has sea (5–40%)", share > 0.05 and share < 0.4, `{share}`)
+
+	local buildChunks: { string } = {}
+	for i = 1, meta.buildChunks do
+		buildChunks[i] = requireChunk("Build", i)
+	end
+	local buildings = CityCodec.cells(CityCodec.decode(buildChunks), 4, meta.cols, meta.rows)
+	check("buildings size", buffer.len(buildings) == meta.cols * meta.rows)
+
+	-- Duraklar ve garajlar: düğümler geçerli, konum düğümle aynı, kimlikler tekil
+	local seen: { [string]: boolean } = {}
+	for _, stop in meta.stops do
+		check(`stop {stop.id} unique`, not seen[stop.id])
+		seen[stop.id] = true
+		local node = stop.node
+		local ok = node >= 1 and node <= graph.nodeCount
+		check(`stop {stop.id} node`, ok and near(graph.x[node], stop.x, 0.3) and near(graph.z[node], stop.z, 0.3))
+		check(`stop {stop.id} weight`, stop.weight > 0 and stop.weight <= 1)
+	end
+	check("110 stops", #meta.stops == 110, `{#meta.stops}`)
+	check("16 depots", #meta.depots == 16, `{#meta.depots}`)
+
+	-- Yol bulma: her durak ve her garaj ilk duraktan ulaşılır; uzunluk kuş uçuşundan kısa olamaz
+	local finder = PathFinder.new(graph, { 1, 1.15, 1.4 })
+	local first = meta.stops[1]
+	for _, stop in meta.stops do
+		if stop.id ~= first.id then
+			local path, length = PathFinder.path(finder, first.node, stop.node)
+			local straight = math.sqrt((stop.x - first.x) ^ 2 + (stop.z - first.z) ^ 2)
+			check(`route {first.id} → {stop.id}`, path ~= nil and length >= straight - 1 and length < straight * 4 + 200, `{length}`)
+		end
+	end
+	for _, depot in meta.depots do
+		check(`depot {depot.index} index`, meta.depots[depot.index] == depot)
+		local path = PathFinder.path(finder, depot.node, first.node)
+		check(`depot {depot.index} reachable`, path ~= nil)
+		local dir = math.sqrt(depot.dirX ^ 2 + depot.dirZ ^ 2)
+		check(`depot {depot.index} direction`, near(dir, 1, 0.02))
+	end
+	do
+		local a, b = meta.stops[1], meta.stops[2]
+		local path, length = PathFinder.path(finder, a.node, b.node)
+		local back, backLength = PathFinder.path(finder, b.node, a.node)
+		check("route symmetric length", path ~= nil and back ~= nil and near(length, backLength, 0.01))
+		local points = PathFinder.polyline(finder, assert(path, "yol yok"))
+		check("polyline matches path", #points == #assert(path, "yol yok") and near(RoadGraph.length(points), length, 0.01))
+		check("path to self", select(2, PathFinder.path(finder, a.node, a.node)) == 0)
+		check("invalid node → nil", PathFinder.path(finder, 0, a.node) == nil and PathFinder.path(finder, a.node, 0 / 0) == nil)
+		check("nearest finds stop node", PathFinder.nearest(finder, a.x, a.z) == a.node or near(finder.x[PathFinder.nearest(finder, a.x, a.z)], a.x, 0.3))
+	end
 end
 
 print(`{count - failures}/{count} test geçti`)

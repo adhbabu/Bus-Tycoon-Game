@@ -11,7 +11,7 @@ export type BusModel = {
 	descriptionEn: string,
 	price: number, -- TL
 	capacity: number, -- yolcu
-	speed: number, -- stud/sn
+	speed: number, -- stud/sn (harita ölçeği: 1 stud = 8 m)
 	length: number, -- görsel boy (stud)
 	color: string, -- gövde rengi (#RRGGBB)
 	pass: string?, -- yalnız bu oyun geçişiyle satın alınır
@@ -44,7 +44,7 @@ Config.BUSES = table.freeze({
 		descriptionEn = "The yellow dolmuş: cheap, nimble, few seats.",
 		price = 2500,
 		capacity = 12,
-		speed = 42,
+		speed = 26,
 		length = 12,
 		color = "#F2C230",
 	},
@@ -56,7 +56,7 @@ Config.BUSES = table.freeze({
 		descriptionEn = "The favourite of narrow neighbourhood streets.",
 		price = 9000,
 		capacity = 25,
-		speed = 40,
+		speed = 25,
 		length = 15,
 		color = "#4FA3D9",
 	},
@@ -68,7 +68,7 @@ Config.BUSES = table.freeze({
 		descriptionEn = "The workhorse of busy lines.",
 		price = 30000,
 		capacity = 50,
-		speed = 38,
+		speed = 24,
 		length = 20,
 		color = "#E0533D",
 	},
@@ -80,7 +80,7 @@ Config.BUSES = table.freeze({
 		descriptionEn = "Two bodies, huge capacity.",
 		price = 90000,
 		capacity = 90,
-		speed = 36,
+		speed = 22,
 		length = 30,
 		color = "#3FA66B",
 	},
@@ -92,7 +92,7 @@ Config.BUSES = table.freeze({
 		descriptionEn = "Quiet, fast and clean.",
 		price = 220000,
 		capacity = 70,
-		speed = 48,
+		speed = 30,
 		length = 20,
 		color = "#7FD3C8",
 	},
@@ -104,7 +104,7 @@ Config.BUSES = table.freeze({
 		descriptionEn = "VIP pass only: the most seats and a dazzling gold body.",
 		price = 50000,
 		capacity = 110,
-		speed = 44,
+		speed = 28,
 		length = 22,
 		color = "#F4B63E",
 		pass = "vipBus",
@@ -125,15 +125,15 @@ Config.BIG_GARAGE_BONUS = 5 -- "Büyük Garaj" geçişinin eklediği park yeri
 -- Hatlar
 Config.MAX_LINES = 12
 Config.LINE_BASE_FEE = 300 -- ruhsat: sabit + uzunluk başına
-Config.LINE_FEE_PER_STUD = 1
+Config.LINE_FEE_PER_STUD = 0.5
 Config.DWELL_SECONDS = 3 -- durakta bekleme (yolcu iniş-biniş)
 
 -- Bilet: yolcu başına sabit + mesafe başına
 Config.FARE_BASE = 4
-Config.FARE_PER_STUD = 0.015
+Config.FARE_PER_STUD = 0.03
 
 -- Duraktaki yolcular (tüm oyuncular aynı duraktan alır)
-Config.PASSENGER_RATE = 1.5 -- saniyede gelen yolcu
+Config.PASSENGER_RATE = 1.5 -- saniyede gelen yolcu (durağın ağırlığıyla çarpılır)
 Config.PASSENGER_CAP = 60 -- durakta en çok bekleyen
 Config.WALK_UP_SHARE = 0.25 -- kalabalık olmasa da araç kapasitesinin bu kadarı mutlaka biner
 

@@ -9,7 +9,8 @@
 --   DeleteLine(lineId: string)
 --   AssignBus(busId: string, lineId: string)       -- lineId "" → garaja çek
 --   UpgradeGarage()
---   RequestSync()                                    -- açılışta tam durum + bütün araçların ayakları
+--   PreviewLine(stopA: string, stopB: string)        -- hat açmadan önce güzergâh, uzunluk ve ruhsat (LinePreview döner)
+--   RequestSync()                                    -- açılışta tam durum + bütün araçların ayakları + kendi hat güzergâhları
 --   Cheat(command: string, value: number?)          -- yalnız Studio / izinli UserId (QA)
 --
 -- Sunucu → istemci:
@@ -18,6 +19,9 @@
 --   BusRemoved(key: string)                          -- herkese: araç dünyadan kalktı
 --   Earned(Earned)                                   -- herkese: sefer geliri (+TL yazısı)
 --   Notify(text: string, kind: NotifyKind)           -- yalnız o oyuncuya: bildirim
+--   LinePreview(LinePreview)                         -- yalnız o oyuncuya: PreviewLine'ın yanıtı
+--   LineRoute(lineId: string, points: {number}?)     -- yalnız o oyuncuya: kendi hattının güzergâhı (düz XZ dizisi);
+--                                                       hat açılınca ve RequestSync'te gelir, hat kapanınca nil
 
 export type Name =
 	"BuyBus"
@@ -26,6 +30,7 @@ export type Name =
 	| "DeleteLine"
 	| "AssignBus"
 	| "UpgradeGarage"
+	| "PreviewLine"
 	| "RequestSync"
 	| "Cheat"
 	| "State"
@@ -33,6 +38,8 @@ export type Name =
 	| "BusRemoved"
 	| "Earned"
 	| "Notify"
+	| "LinePreview"
+	| "LineRoute"
 
 local NAMES: { Name } = {
 	"BuyBus",
@@ -41,6 +48,7 @@ local NAMES: { Name } = {
 	"DeleteLine",
 	"AssignBus",
 	"UpgradeGarage",
+	"PreviewLine",
 	"RequestSync",
 	"Cheat",
 	"State",
@@ -48,6 +56,8 @@ local NAMES: { Name } = {
 	"BusRemoved",
 	"Earned",
 	"Notify",
+	"LinePreview",
+	"LineRoute",
 }
 
 return table.freeze(NAMES)

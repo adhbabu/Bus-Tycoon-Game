@@ -11,7 +11,7 @@ export type SavedBus = {
 
 export type SavedLine = {
 	id: string, -- oyuncu içinde benzersiz ("h3")
-	a: string, -- durak kimliği (CityLayout.STOPS[].id)
+	a: string, -- durak kimliği (City.STOPS[].id)
 	b: string,
 }
 
@@ -49,7 +49,7 @@ export type LineInfo = {
 export type PlayerState = {
 	money: number,
 	totalEarned: number,
-	garageIndex: number, -- 1..8 (CityLayout.GARAGES), 0 = henüz yok
+	garageIndex: number, -- 1..#City.DEPOTS, 0 = henüz yok
 	garageLevel: number,
 	slots: number, -- park yeri (geçiş dahil)
 	nextUpgradeCost: number?, -- nil: en üst seviye
@@ -81,6 +81,17 @@ export type Earned = {
 	amount: number,
 	x: number,
 	z: number,
+}
+
+-- Hat önizlemesi: istemci iki durak seçince sunucudan ister (PreviewLine → LinePreview)
+export type LinePreview = {
+	a: string,
+	b: string,
+	ok: boolean, -- false: yol yok ya da durak geçersiz
+	length: number, -- stud
+	fee: number, -- ruhsat (TL)
+	fare: number, -- yolcu başına bilet (TL)
+	points: { number }, -- güzergâh, düz XZ dizisi (yol ortası)
 }
 
 export type NotifyKind = "info" | "success" | "error"

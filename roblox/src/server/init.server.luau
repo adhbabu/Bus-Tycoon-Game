@@ -19,7 +19,6 @@ local ORDER = {
 	"Lines",
 	"Leaderstats",
 	"DayCycle",
-	"Spawning",
 	"Cheats",
 }
 

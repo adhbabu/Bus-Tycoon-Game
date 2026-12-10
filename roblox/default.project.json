@@ -17,6 +17,10 @@
         "Client": {
           "$path": "src/client"
         }
+      },
+      "$properties": {
+        "DevComputerMovementMode": "Scriptable",
+        "DevTouchMovementMode": "Scriptable"
       }
     },
     "Players": {
@@ -31,7 +35,7 @@
     },
     "Lighting": {
       "$properties": {
-        "Technology": "ShadowMap",
+        "Technology": "Future",
         "GlobalShadows": true,
         "ClockTime": 14
       }

@@ -35,6 +35,9 @@ jobs:
   check:
     name: Roblox ▸ denetim ve derleme
     runs-on: ubuntu-latest
+    # Derleme çıktısı roblox-build dalına konur (aşağıdaki son adım): yazma izni yalnız bu iş için
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: roblox
@@ -68,19 +71,25 @@ jobs:
           path: stylua.patch
           retention-days: 7
 
+      # Denetim çıktıları dosyaya da yazılır: son adım bunları roblox-build dalına koyar
       - name: Lint (Selene)
         if: success() || failure()
-        run: selene src
+        run: |
+          set -o pipefail
+          selene src 2>&1 | tee ../selene.log
 
       - name: Saf testler (Luau)
         if: success() || failure()
-        run: luau tests/run.luau
+        run: |
+          set -o pipefail
+          luau tests/run.luau 2>&1 | tee ../tests.log
 
       - name: Yer dosyasını derle (Rojo)
         if: success() || failure()
         run: |
           mkdir -p build
-          rojo build default.project.json --output build/OtobusImparatoru.rbxl
+          set -o pipefail
+          rojo build default.project.json --output build/OtobusImparatoru.rbxl 2>&1 | tee ../rojo.log
           ls -la build
 
       - name: Tür denetimi (luau-lsp, katı)
@@ -88,7 +97,8 @@ jobs:
         run: |
           curl -sSfL -o globalTypes.d.luau "https://luau-lsp.pages.dev/type-definitions/globalTypes.None.d.luau"
           rojo sourcemap default.project.json --output sourcemap.json
-          luau-lsp analyze --definitions:@roblox=globalTypes.d.luau --sourcemap=sourcemap.json --base-luaurc=.luaurc src
+          set -o pipefail
+          luau-lsp analyze --definitions:@roblox=globalTypes.d.luau --sourcemap=sourcemap.json --base-luaurc=.luaurc src 2>&1 | tee ../types.log
 
       - uses: actions/upload-artifact@v4
         if: (success() || failure()) && hashFiles('roblox/build/OtobusImparatoru.rbxl') != ''
@@ -97,6 +107,31 @@ jobs:
           path: roblox/build/OtobusImparatoru.rbxl
           retention-days: 14
           if-no-files-found: error
+
+      # Derlenen yer dosyası ve (varsa) biçim yaması tek commit'lik roblox-build dalına konur: indirme sayfasına
+      # erişemeyen ortamlardan (ör. kısıtlı ağlı bulut oturumu) "git fetch origin roblox-build" ile alınabilir.
+      # STATUS dosyası her adımın sonucunu yazar; yayınlamadan önce hepsinin "success" olduğuna bakılır.
+      - name: Derlemeyi roblox-build dalına koy
+        if: (success() || failure()) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          out=$(mktemp -d)
+          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log; do
+            if [ -f "$file" ]; then cp "$file" "$out/"; fi
+          done
+          if [ -s stylua.patch ]; then cp stylua.patch "$out/"; fi
+          printf 'commit=%s\nstatus=%s\n' "$HEAD_SHA" "$JOB_STATUS" > "$out/STATUS"
+          cd "$out"
+          git init -q
+          git checkout -q --orphan roblox-build
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Roblox derlemesi: ${HEAD_SHA} (${JOB_STATUS})"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/roblox-build
 
   publish:
     name: Roblox'a yayınla (Open Cloud)
