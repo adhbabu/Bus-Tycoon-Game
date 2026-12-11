@@ -3,7 +3,7 @@
 -- küçük bir kart durur (haritanın ortasını kapatmaz): 1) kalkış durağı, 2) varış durağı, sonra sunucunun
 -- önizlemesi (uzunluk, ruhsat, bilet, en ucuz araçla tahmini sefer geliri) ve "Hattı aç". Seçim sürerken
 -- MapPicker açıktır, güzergâh şeridini LineRenderer çizer. Kartı Hud kurar (mount) ve yönetir (start / cancel).
--- Kart koyu lacivert cam (Components.card); solunda küçük bir güzergâh simgesi (iki durak noktası, haritadaki A/B renkleri)
+-- Kart sade: beyaz, ince çizgili; solunda küçük bir güzergâh simgesi (iki durak noktası, haritadaki A/B renkleri)
 -- seçilen durakları doldurarak adımı gösterir. Dünya haritasında duraklar şehirlerdir; kilitli bölgenin şehrine
 -- hat açılamaz: düğme "<şehir> kilitli: rebirth ile açılır" yazar.
 
@@ -14,7 +14,6 @@ local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
-local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Components = require(script.Parent.Components)
@@ -46,8 +45,8 @@ local ROUTE_WIDTH = 44 -- soldaki güzergâh simgesi
 local TITLE_LEFT = ROUTE_WIDTH + 12
 local TITLE_ALONE = UDim2.new(0.8, -(TITLE_LEFT + 8), 1, 0)
 local TITLE_WITH_OPEN = UDim2.new(0.48, -(TITLE_LEFT + 14), 1, 0)
-local COLOR_A = Style.lines[2] -- kalkış (MapPicker'ın A halkasıyla aynı)
-local COLOR_B = Style.lines[1] -- varış (MapPicker'ın B halkasıyla aynı)
+local COLOR_A = Theme.Colors.info -- kalkış (MapPicker'ın A halkasıyla aynı: Style.lines[2])
+local COLOR_B = Theme.Colors.accent -- varış (MapPicker'ın B halkasıyla aynı: Style.lines[1])
 
 local LinePicker = {}
 
@@ -344,7 +343,6 @@ function LinePicker.mount(anchor: GuiObject, screen: ScreenGui)
 	limit.Parent = card
 	local scale = Instance.new("UIScale")
 	scale.Parent = card
-	Components.accentBar(card, Theme.Colors.buy) -- üst kenarda yeşil neon şerit (yeni hat)
 
 	local top = Instance.new("Frame")
 	top.Name = "Ust"

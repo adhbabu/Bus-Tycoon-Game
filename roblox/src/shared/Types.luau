@@ -44,7 +44,6 @@ export type LifetimeStats = {
 export type Settings = {
 	music: boolean, -- arka plan müziği açık mı
 	sfx: boolean, -- ses efektleri açık mı
-	effects: ("full" | "low" | "off")?, -- görsel efektler; nil: oyuncu seçmedi (istemci cihaza göre seçer)
 }
 
 -- Şehir seçimi (Util/Rebirth.Pick ile aynı): "none" şehrinde oynuyor

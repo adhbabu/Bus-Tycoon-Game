@@ -78,6 +78,7 @@ local levels: { [number]: number } = {} -- istenen seviye (kurulmadan önce de s
 local shown: { [number]: number } = {} -- kurulu binanın seviyesi
 local depotModels: { [number]: Model } = {}
 local buildings: { [number]: Model } = {}
+local painted = false -- dünyanın maket boyası (World) uygulandı mı: sonra kurulan bina kendi rengini soluklaştırır
 
 for _, depot in City.DEPOTS do
 	local length = math.sqrt(depot.dirX * depot.dirX + depot.dirZ * depot.dirZ)
@@ -133,17 +134,16 @@ local function block(
 	return Parts.part(model, name, Vector3.new(width, height, depth), cframe, color)
 end
 
--- Sahibi olan garajda neon yanan vurgu parçaları (tabela çerçevesi, saçak ve tente kenarı, bayrak); büyük vurgular
--- (çatı, kubbe, tonoz) sahibinin renginde ama düz malzemede kalır: garaj parlamaya boğulmaz
-local NEON_ACCENTS: { [string]: boolean } = { Accent = true, CanopyEdge = true, AwningTrim = true, Flag = true }
+local function tint(color: Color3): Color3
+	return if painted then Style.mute(color) else color
+end
 
--- Avlu lambası: kısa direk, tepesinde neon küre; ışığı gece istemci yakar ("StreetLight")
+-- Avlu lambası: kısa direk, tepesinde küre; ışığı gece istemci yakar ("StreetLight")
 local function lamp(model: Model, base: CFrame)
 	local pole = base * CFrame.new(0, 1.7, 0) * UPRIGHT
-	Parts.shaped(model, "LampPole", Vector3.new(3.4, 0.3, 0.3), pole, Palette.ink, CYLINDER)
+	Parts.shaped(model, "LampPole", Vector3.new(3.4, 0.3, 0.3), pole, tint(Palette.ink), CYLINDER)
 	local size = Vector3.new(0.9, 0.9, 0.9)
-	local head = Parts.shaped(model, "LampHead", size, base * CFrame.new(0, 3.7, 0), Style.neon.lamp, BALL)
-	head.Material = Enum.Material.Neon
+	local head = Parts.shaped(model, "LampHead", size, base * CFrame.new(0, 3.7, 0), tint(Palette.lampGlow), BALL)
 	local light = Instance.new("PointLight")
 	light.Name = "Light"
 	light.Enabled = false
@@ -164,19 +164,15 @@ local function applyOwner(index: number)
 	local owner = owners[index]
 	local name = if owner then owner.name else nil
 	local color = if owner then owner.color else nil
-	local accent = Palette.vacant -- boş garaj: sönük "satılık" rengi; sahibinin rengi neon tabelada parlar
-	local owned = name ~= nil and name ~= ""
-	if owned then
-		sign.label.Text = name :: string
+	local accent = Style.mute(Palette.vacant) -- boş garaj maket renginde; sahibinin rengi canlı kalır
+	if name and name ~= "" then
+		sign.label.Text = name
 		accent = color or Palette.gold
 	else
 		sign.label.Text = EMPTY_SIGN
 	end
 	for _, part in sign.accents do
 		part.Color = accent
-		if NEON_ACCENTS[part.Name] then
-			part.Material = if owned then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		end
 	end
 end
 
@@ -195,7 +191,7 @@ local function box(
 	base: number?
 ): Part
 	local cframe = at(b.frame, u, YARD_TOP + (base or 0) + height / 2, v)
-	return Parts.part(b.model, name, Vector3.new(width, height, depth), cframe, color)
+	return Parts.part(b.model, name, Vector3.new(width, height, depth), cframe, tint(color))
 end
 
 -- Sahibin rengini alacak parça (rengi applyOwner verir)
@@ -238,19 +234,19 @@ end
 local function column(b: Build, name: string, u: number, v: number, diameter: number, height: number, base: number)
 	local cframe = at(b.frame, u, YARD_TOP + base + height / 2, v) * UPRIGHT
 	local size = Vector3.new(height, diameter, diameter)
-	return Parts.shaped(b.model, name, size, cframe, Palette.trim, CYLINDER)
+	return Parts.shaped(b.model, name, size, cframe, tint(Palette.trim), CYLINDER)
 end
 
 local function ball(b: Build, name: string, u: number, v: number, diameter: number, y: number, color: Color3): Part
 	local size = Vector3.new(diameter, diameter, diameter)
-	return Parts.shaped(b.model, name, size, at(b.frame, u, YARD_TOP + y, v), color, BALL)
+	return Parts.shaped(b.model, name, size, at(b.frame, u, YARD_TOP + y, v), tint(color), BALL)
 end
 
 -- Gece yanan pencere: duvar yüzünde ince cam. alongU true: yüz yana (±v) bakar, pencere u boyunca uzanır
 local function window(b: Build, u: number, v: number, width: number, height: number, base: number, alongU: boolean)
 	local size = if alongU then Vector3.new(0.2, height, width) else Vector3.new(width, height, 0.2)
 	local cframe = at(b.frame, u, YARD_TOP + base + height / 2, v)
-	CollectionService:AddTag(Parts.part(b.model, "Window", size, cframe, WINDOW), "Window")
+	CollectionService:AddTag(Parts.part(b.model, "Window", size, cframe, tint(WINDOW)), "Window")
 end
 
 -- Saat: kadran ve iki ibre (saat üç). facesU true: yola (+u) bakar; değilse park bölmelerine (−v) bakar
@@ -260,15 +256,15 @@ local function clock(b: Build, u: number, v: number, y: number, diameter: number
 		disc *= CFrame.Angles(0, math.pi / 2, 0) -- silindirin ekseni u boyunca
 	end
 	local discSize = Vector3.new(0.2, diameter, diameter)
-	Parts.shaped(b.model, "ClockFace", discSize, disc, Palette.cream, CYLINDER)
+	Parts.shaped(b.model, "ClockFace", discSize, disc, tint(Palette.cream), CYLINDER)
 	local hu, hv = if facesU then u + 0.14 else u, if facesU then v else v - 0.14
 	local long, thin = diameter * 0.4, 0.14
 	local minute = if facesU then Vector3.new(thin, long, 0.06) else Vector3.new(0.06, long, thin)
-	Parts.part(b.model, "ClockHand", minute, at(b.frame, hu, YARD_TOP + y + long / 2, hv), Palette.ink)
+	Parts.part(b.model, "ClockHand", minute, at(b.frame, hu, YARD_TOP + y + long / 2, hv), tint(Palette.ink))
 	local short = long * 0.75
 	local hour = if facesU then Vector3.new(short, thin, 0.06) else Vector3.new(0.06, thin, short)
 	local au, av = if facesU then hu else hu + short / 2, if facesU then hv + short / 2 else hv
-	Parts.part(b.model, "ClockHand", hour, at(b.frame, au, YARD_TOP + y, av), Palette.ink)
+	Parts.part(b.model, "ClockHand", hour, at(b.frame, au, YARD_TOP + y, av), tint(Palette.ink))
 end
 
 -- Sahibin adını yazan eğik tabela (ortası avludan `height` yukarıda), arkasında vurgu çerçeve, kuzey yanında destek.
@@ -276,12 +272,12 @@ end
 local function ownerSign(b: Build, u: number, v: number, height: number, width: number): TextLabel
 	local centre = at(b.frame, u, YARD_TOP + height, v).Position
 	local signFrame = CFrame.lookAt(centre, centre + SIGN_NORMAL, SIGN_UP)
-	local board = Parts.part(b.model, "OwnerSign", Vector3.new(width, 3, 0.3), signFrame, Palette.ink)
+	local board = Parts.part(b.model, "OwnerSign", Vector3.new(width, 3, 0.3), signFrame, tint(Palette.ink))
 	local label = Parts.sign(board, Enum.NormalId.Front, EMPTY_SIGN, Palette.cream, "OwnerLabel")
 	local borderSize = Vector3.new(width + 0.8, 3.8, 0.3)
 	accent(b, Parts.part(b.model, "Accent", borderSize, signFrame * CFrame.new(0, 0, 0.2), Palette.vacant))
 	local stand = CFrame.new(centre + Vector3.new(0, -0.45, -0.8))
-	Parts.part(b.model, "SignStand", Vector3.new(width - 2, 1.3, 0.4), stand, Palette.ink)
+	Parts.part(b.model, "SignStand", Vector3.new(width - 2, 1.3, 0.4), stand, tint(Palette.ink))
 	return label
 end
 
@@ -475,7 +471,7 @@ local function buildTerminal(b: Build): TextLabel
 	for _, dv in { -3.25, 0, 3.25 } do
 		local rib = at(b.frame, HALL_U, YARD_TOP + crown - radius, vaultV + dv)
 		local ribSize = Vector3.new(0.35, radius * 2 + 0.3, radius * 2 + 0.3)
-		Parts.shaped(b.model, "VaultRib", ribSize, rib, Palette.trim, CYLINDER)
+		Parts.shaped(b.model, "VaultRib", ribSize, rib, tint(Palette.trim), CYLINDER)
 	end
 	local front = FRONT_U + 0.07
 	box(b, "GlassFront", front, HALL_V, 9.4, 3.6, 0.18, Palette.glassBright, 0.9)
@@ -668,6 +664,11 @@ end
 
 --- Bina seviyesi sayısı (Config.GARAGE_LEVELS ile aynı olmalı; testler denetler).
 Depots.LEVELS = #BUILDERS
+
+--- Dünyanın maket boyası (World) uygulandı: bundan sonra kurulan binalar renklerini kendileri soluklaştırır.
+function Depots.markPainted()
+	painted = true
+end
 
 --- Garajları `parent` altındaki Depots klasörüne kurar.
 function Depots.build(parent: Instance)

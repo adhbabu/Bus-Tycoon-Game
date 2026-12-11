@@ -1775,19 +1775,6 @@ Methods.Workspace = {
 	GetPartsInPart = function()
 		return {}
 	end,
-	-- toplu taşıma: her parçaya kendi CFrame'i (istemcinin yaşayan şehri kare başına kullanır)
-	BulkMoveTo = function(_, parts, cframes)
-		if type(parts) ~= "table" or type(cframes) ~= "table" then
-			error("BulkMoveTo: parça ve CFrame listesi bekleniyordu", 2)
-		end
-		for index, part in parts do
-			local frame = cframes[index]
-			if frame == nil then
-				error("BulkMoveTo: CFrame listesi parça listesinden kısa", 2)
-			end
-			part.CFrame = frame
-		end
-	end,
 	FindPartOnRayWithIgnoreList = function()
 		return nil
 	end,

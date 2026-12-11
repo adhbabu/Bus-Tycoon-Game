@@ -91,11 +91,11 @@ local function fill(step: number)
 	w.stepLabel.Text = Text.fill(Text.Tutorial.step, { n = step, total = TutorialFlow.STEPS })
 	w.message.Text = Text.Tutorial.steps[step] or ""
 	for index, segment in w.segments do
-		local color = Theme.Colors.disabled
+		local color = Theme.Colors.strokeStrong
 		if index < step then
-			color = Theme.Colors.buy
-		elseif index == step then
 			color = Theme.Colors.money
+		elseif index == step then
+			color = Theme.Colors.text
 		end
 		segment.BackgroundColor3 = color
 	end
@@ -182,7 +182,6 @@ function TutorialCard.mount(anchor: GuiObject, screen: ScreenGui)
 	card.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = card
-	Components.accentBar(card, Theme.Colors.info) -- üst kenarda camgöbeği neon şerit
 
 	-- üst satır: "Adım n/4" ve dört ilerleme çizgisi
 	local head = Instance.new("Frame")
@@ -194,7 +193,7 @@ function TutorialCard.mount(anchor: GuiObject, screen: ScreenGui)
 	headLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	head.Parent = card
 
-	local stepLabel = Components.inlineLabel("", Theme.Fonts.title, 13, Theme.Colors.info)
+	local stepLabel = Components.inlineLabel("", Theme.Fonts.title, 12, Theme.Colors.textSoft)
 	stepLabel.Name = "Adim"
 	stepLabel.LayoutOrder = 1
 	stepLabel.Parent = head
@@ -211,7 +210,7 @@ function TutorialCard.mount(anchor: GuiObject, screen: ScreenGui)
 	for index = 1, TutorialFlow.STEPS do
 		local segment = Instance.new("Frame")
 		segment.Name = `Cizgi{index}`
-		segment.BackgroundColor3 = Theme.Colors.disabled
+		segment.BackgroundColor3 = Theme.Colors.strokeStrong
 		segment.BorderSizePixel = 0
 		segment.Size = UDim2.fromOffset(SEGMENT_WIDTH, SEGMENT_HEIGHT)
 		segment.LayoutOrder = index

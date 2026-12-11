@@ -1,6 +1,6 @@
 --!strict
--- Bildirimler: ekranın üst ortasında koyu lacivert haplar; kenarı ve soldaki nokta türünün renginde parlar (bilgi
--- camgöbeği, başarı yeşil, hata kırmızı). En çok 4 tane görünür, 3,5 sn sonra yavaşça solar, dokununca kapanır.
+-- Bildirimler: ekranın üst ortasında küçük beyaz haplar (ince çizgi, türünü gösteren renkli nokta: bilgi koyu,
+-- başarı yeşil, hata kırmızı). En çok 4 tane görünür, 3,5 sn sonra yavaşça solar, dokununca kapanır.
 -- Sunucunun Notify olayını dinler; diğer denetleyiciler Notifications.show ile yerel bildirim de gösterebilir.
 -- Düğmeli bildirim (Notifications.action): yazının sağında küçük bir düğme (ör. yeni hatta "Otobüsleri ayarla");
 -- düğmeye dokununca iş yapılır ve bildirim kapanır, yazıya dokunmak yalnız kapatır. Normalinden uzun kalır.
@@ -22,7 +22,7 @@ local Notifications = {}
 local MAX_VISIBLE = 4
 local LIFETIME = 3.5
 local MAX_WIDTH = 440
-local DOT_SIZE = 10
+local DOT_SIZE = 8
 local TEXT_LEFT = 30 -- yazının soldan boşluğu (noktaya yer)
 local ENTER_SCALE = 0.96
 local ACTION_LIFETIME = 9 -- düğmeli bildirim daha uzun kalır (okuyup karar verilsin)
@@ -41,8 +41,8 @@ type Toast = {
 }
 
 local DOT_COLORS: { [string]: Color3 } = {
-	info = Theme.Colors.info,
-	success = Theme.Colors.buy,
+	info = Theme.Colors.text,
+	success = Theme.Colors.money,
 	error = Theme.Colors.danger,
 }
 
@@ -112,7 +112,7 @@ local function create(holder: Frame, message: string, kind: Types.NotifyKind?, r
 	local right = TEXT_RIGHT + reserve
 	Components.fitText(button, MAX_WIDTH, TEXT_LEFT + right, 18, if reserve > 0 then ACTION_HEIGHT + 12 else 38)
 	Components.corner(button, UDim.new(0, 18))
-	local stroke = Components.stroke(button, Theme.STROKE, dotColor) -- kenar türün renginde parlar
+	local stroke = Components.stroke(button)
 	stroke.Transparency = 1
 	local padding = Instance.new("UIPadding")
 	padding.PaddingLeft = UDim.new(0, TEXT_LEFT)
@@ -141,8 +141,8 @@ local function create(holder: Frame, message: string, kind: Types.NotifyKind?, r
 	-- giriş: yavaşça belirip yerine oturur
 	local info = Theme.Tween.fade
 	TweenService:Create(scale, Theme.Tween.open, { Scale = 1 }):Play()
-	TweenService:Create(button, info, { BackgroundTransparency = Theme.GLASS, TextTransparency = 0 }):Play()
-	TweenService:Create(stroke, info, { Transparency = 0.2 }):Play()
+	TweenService:Create(button, info, { BackgroundTransparency = 0, TextTransparency = 0 }):Play()
+	TweenService:Create(stroke, info, { Transparency = 0 }):Play()
 	TweenService:Create(dot, info, { BackgroundTransparency = 0 }):Play()
 	return toast
 end

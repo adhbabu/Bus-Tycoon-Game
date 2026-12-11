@@ -1,10 +1,9 @@
 --!strict
--- Işık saati: kalıcı neon gece. Lighting.ClockTime bu istemcide Style.light.clockTime'da tutulur (sunucudan başka bir
--- saat gelirse geri alınır); sokak lambaları ("StreetLight") yanar, pencereler ("Window") neon parlar: zaten neon olan
--- pencere kendi rengini korur, ötekiler sıcak sarıya döner. Pus (Atmosphere) yoğunluğu kamera uzaklığıyla ters
--- orantılı (Style.light.hazeDepth): her yakınlıkta aynı pus, varsayılan görünümler sisli değil. QA (yönetici paneli):
--- setOverride(false) daha aydınlık bir alacakaranlık gösterir (aynı neon palet, Style.lightDay; lambalar söner,
--- pencereler gündüz rengine döner); true ya da nil kalıcı geceye döndürür. Çok pencere varsa değişiklik birkaç kareye
+-- Işık saati: gün döngüsü yok; harita hep aynı düz, aydınlık öğle ışığında görünür. Lighting.ClockTime bu
+-- istemcide Style.light.clockTime'da tutulur (sunucudan başka bir saat gelirse geri alınır); sokak lambaları
+-- ("StreetLight") sönük, pencereler ("Window") gündüz renginde kalır. Pus, parlama, güneş huzmesi ya da alan
+-- derinliği eklenmez. QA: setOverride(true) geçici bir akşam saati gösterir (lambalar yanar, pencereler sıcak
+-- renge döner; parlama yok); false ya da nil sabit öğleye döndürür. Çok pencere varsa değişiklik birkaç kareye
 -- bölünür; sonradan etiketlenen parçalar da izlenir.
 
 local CollectionService = game:GetService("CollectionService")
@@ -12,10 +11,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Style = require(Shared:WaitForChild("Style"))
-
-local Camera = require(script.Parent.Camera)
+local Style = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Style"))
 
 local DayNight = {}
 
@@ -23,65 +19,29 @@ type Original = { color: Color3, material: Enum.Material }
 
 local LIGHT_TAG = "StreetLight"
 local WINDOW_TAG = "Window"
-local NIGHT = Style.light
-local DAY = Style.lightDay -- QA: aydınlık alacakaranlık
+local DAY_CLOCK = Style.light.clockTime
+local EVENING_CLOCK = 20 -- QA: zorla akşam
 local CHECK_INTERVAL = 1
 local BATCH_SIZE = 250 -- kare başına en çok bu kadar örnek değişir
-local WINDOW_COLOR = Style.neon.warm
-local HAZE_STEP = 0.02 -- pus yoğunluğu bundan az oranla değişirse yazılmaz
+local WINDOW_COLOR = Color3.fromHex("FFD98A")
 
 -- Pencerelerin gündüz hâli. Örnek anahtarlı zayıf tablo Roblox'ta canlı örneği de düşürebileceği için güçlü
 -- tablo + kesin temizlik (etiket kalkınca / örnek silinince) kullanılır.
 local originals: { [BasePart]: Original } = {}
 local connections: { RBXScriptConnection } = {}
 local applied: boolean? = nil -- son uygulanan durum (nil: henüz uygulanmadı)
-local override: boolean? = nil -- QA: false = aydınlık alacakaranlık (nil, true: gece)
+local override: boolean? = nil -- QA: true = zorla akşam
 local generation = 0
-local hazeApplied = -1
 
 local function isNight(): boolean
-	return override ~= false
+	return override == true
 end
 
--- Saati sabit tutar (QA alacakaranlığında onun saati)
+-- Saati sabit tutar (QA akşamında akşam saati)
 local function holdClock()
-	local clock = if isNight() then NIGHT.clockTime else DAY.clockTime
+	local clock = if isNight() then EVENING_CLOCK else DAY_CLOCK
 	if Lighting.ClockTime ~= clock then
 		Lighting.ClockTime = clock
-	end
-end
-
--- Ortam ışığı ve parlama: gece ya da QA alacakaranlığı (yalnız bu istemcide)
-local function applyProfile(ambient: Color3, outdoor: Color3, brightness: number, bloomIntensity: number)
-	Lighting.Ambient = ambient
-	Lighting.OutdoorAmbient = outdoor
-	Lighting.Brightness = brightness
-	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
-	if bloom then
-		bloom.Intensity = bloomIntensity
-	end
-end
-
-local function applyLighting(night: boolean)
-	if night then
-		applyProfile(NIGHT.ambient, NIGHT.outdoorAmbient, NIGHT.brightness, NIGHT.bloomIntensity)
-	else
-		applyProfile(DAY.ambient, DAY.outdoorAmbient, DAY.brightness, DAY.bloomIntensity)
-	end
-end
-
--- Pus: yoğunluk × kamera uzaklığı sabit (pus kamerayla yere arasındaki yolda birikir; her yakınlıkta aynı görünür).
--- Density 32 bit saklanır: geri okunan değer yazılanla tam eşit olmaz, karşılaştırma pay ile yapılır (her kare yazılmasın).
-local function updateHaze()
-	local haze = Lighting:FindFirstChildOfClass("Atmosphere")
-	if not haze then
-		return
-	end
-	local density = math.clamp(NIGHT.hazeDepth / math.max(Camera.distance(), 1), NIGHT.hazeMin, NIGHT.hazeMax)
-	local drift = HAZE_STEP * density
-	if math.abs(density - hazeApplied) >= drift or math.abs(haze.Density - hazeApplied) > drift then
-		hazeApplied = density
-		haze.Density = density
 	end
 end
 
@@ -107,11 +67,8 @@ local function setWindow(instance: Instance, on: boolean)
 		if not originals[part] then
 			originals[part] = { color = part.Color, material = part.Material }
 		end
-		-- zaten neon olan pencere kendi rengiyle yanar; ötekiler sıcak sarı neon
-		if originals[part].material ~= Enum.Material.Neon then
-			part.Color = WINDOW_COLOR
-		end
-		part.Material = Enum.Material.Neon
+		part.Color = WINDOW_COLOR
+		part.Material = Enum.Material.SmoothPlastic
 	else
 		local original = originals[part]
 		if original then
@@ -157,12 +114,11 @@ local function check()
 	local night = isNight()
 	if night ~= applied then
 		applied = night
-		applyLighting(night)
 		applyAll(night)
 	end
 end
 
---- QA: false = aydınlık alacakaranlık (lambalar söner), true ya da nil = kalıcı neon gece.
+--- QA: true = zorla akşam (geçici saat, yanan lambalar), false ya da nil = sabit öğle.
 function DayNight.setOverride(value: boolean?)
 	override = value
 	check()
@@ -205,7 +161,7 @@ function DayNight.start()
 			end
 		end)
 	)
-	-- sunucu saati değiştirirse bu istemcide hemen geri alınır
+	-- sunucu saati değiştirirse (ör. eski gün döngüsü) bu istemcide hemen geri alınır
 	table.insert(connections, Lighting:GetPropertyChangedSignal("ClockTime"):Connect(holdClock))
 
 	check()
@@ -213,7 +169,6 @@ function DayNight.start()
 	table.insert(
 		connections,
 		RunService.Heartbeat:Connect(function(dt: number)
-			updateHaze()
 			elapsed += dt
 			if elapsed >= CHECK_INTERVAL then
 				elapsed = 0
@@ -236,7 +191,6 @@ function DayNight.destroy()
 	end
 	table.clear(originals)
 	applied = nil
-	hazeApplied = -1
 end
 
 return DayNight

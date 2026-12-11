@@ -11,7 +11,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
-local Style = require(ReplicatedStorage.Shared.Style)
+local Palette = require(ReplicatedStorage.Shared.Models.Palette)
 local CityStore = require(script.Parent.Parent.Lib.CityStore)
 local Depots = require(script.Parent.Depots)
 local Landmarks = require(script.Parent.Landmarks)
@@ -32,15 +32,14 @@ local BALL = Enum.PartType.Ball
 local CYLINDER = Enum.PartType.Cylinder
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekseni yerel X)
 
--- Gece yeşilleri: park ve çimen, sonbahar dokunuşu (koyu kehribar), koru ve çam. Çift taçlı park ağaçlarının bir
--- kısmında küçük taç yerine neon bir park lambası yanar (parça sayısı aynı).
-local GREENS = { Style.map.tree, Style.map.treeDark, Parts.hex("#2A6B45"), Parts.hex("#1B4F3A") }
-local AUTUMN = Parts.hex("#8C5A2B")
-local WOODS = { Parts.hex("#1A4A33"), Parts.hex("#1F553A"), Parts.hex("#174230"), Parts.hex("#225C40") }
-local PINES = { Parts.hex("#143D2E"), Parts.hex("#18452F"), Parts.hex("#1C4C36") }
-local LAMP_SHARE = 0.35 -- çift taçlı park ağaçlarının bu kadarında ikinci taç yerine lamba
-local LAMP_SIZE = 1.1
-local LAMP_HEIGHT = 2.6
+-- Park ve çimen yeşilleri (paletin son rengi sonbahar dokunuşu: ayrı tutulur), koru ve çam yeşilleri
+local GREENS: { Color3 } = {}
+for index = 1, #Palette.leaves - 1 do
+	table.insert(GREENS, Palette.leaves[index])
+end
+local AUTUMN = Palette.leaves[#Palette.leaves]
+local WOODS = { Parts.hex("#5E9E48"), Parts.hex("#4F8F45"), Parts.hex("#6FAE4F"), Parts.hex("#5A9650") }
+local PINES = { Parts.hex("#4C8A4E"), Parts.hex("#417E48"), Parts.hex("#568F58") }
 
 type Spot = {
 	x: number,
@@ -164,15 +163,7 @@ local function plant(folder: Folder, spot: Spot, rng: () -> number)
 		local angle = rng() * 2 * math.pi
 		local small = size * (0.6 + rng() * 0.2)
 		local reach = size * 0.5
-		local x, z = spot.x + math.cos(angle) * reach, spot.z + math.sin(angle) * reach
-		if spot.kind ~= WOOD and rng() < LAMP_SHARE then
-			-- park lambası: ağacın yanında havada sıcak neon küre (gece parlaması parka ışık saçar)
-			local lamp = CFrame.new(x, City.GROUND_Y + LAMP_HEIGHT, z)
-			local size3 = Vector3.new(LAMP_SIZE, LAMP_SIZE, LAMP_SIZE)
-			Parts.shaped(folder, "Lamp", size3, lamp, Style.neon.lamp, BALL, Enum.Material.Neon)
-			return
-		end
-		crown(folder, x, z, small, colour(greens, rng))
+		crown(folder, spot.x + math.cos(angle) * reach, spot.z + math.sin(angle) * reach, small, colour(greens, rng))
 	end
 end
 

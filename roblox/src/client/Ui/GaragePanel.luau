@@ -61,7 +61,7 @@ local function build(content: Frame)
 	local level = line("", Theme.Fonts.body, 17, Theme.Colors.textSoft, 2, card)
 	local slots = line("", Theme.Fonts.bold, 17, Theme.Colors.text, 3, card)
 
-	local bar = Components.progress(Theme.Colors.gold)
+	local bar = Components.progress(Theme.Colors.primary)
 	bar.instance.Size = UDim2.new(1, -8, 0, 10)
 	bar.instance.LayoutOrder = 4
 	bar.instance.Parent = card
@@ -129,7 +129,7 @@ local function build(content: Frame)
 	hintText.Position = UDim2.fromOffset(32, 0)
 	hintText.Size = UDim2.new(1, -170, 1, 0)
 	hintText.Parent = passHint
-	local storeButton = Components.button(Text.Garage.store, "pass", function()
+	local storeButton = Components.button(Text.Garage.store, "primary", function()
 		Router.open("passes")
 	end)
 	storeButton.instance.AnchorPoint = Vector2.new(1, 0.5)

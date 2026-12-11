@@ -392,8 +392,8 @@ function MapPicker.init()
 	root = created
 	markerA = makeMarker("SecimA", COLOR_A, "A", 1)
 	markerB = makeMarker("SecimB", COLOR_B, "B", 1)
-	hoverMarker = makeMarker("Imlec", Style.map.glow, nil, HOVER_SCALE) -- gece zemininde açık halka
-	focusMarker = makeMarker("Odak", Style.map.glow, nil, HOVER_SCALE)
+	hoverMarker = makeMarker("Imlec", Style.map.ink, nil, HOVER_SCALE)
+	focusMarker = makeMarker("Odak", Style.map.ink, nil, HOVER_SCALE)
 	focusId = nil
 	ringSize = 0
 end

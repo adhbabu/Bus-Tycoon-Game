@@ -19,8 +19,7 @@
 --   SkipTutorial()                                   -- ilk dakika rehberini atla (argümansız; süren rehber kapanır)
 --   ClaimDaily()                                     -- bugünün günlük ödülünü al (argümansız; günde bir kez)
 --   ClaimGoal(goalId: string)                        -- tamamlanmış hedefin ödülünü al (her hedef bir kez)
---   SetSetting(key: string, value: boolean | string) -- oyuncu ayarı (Util/Settings: "music" | "sfx" boolean,
---                                                    -- "effects": "full" | "low" | "off"), kayda yazılır
+--   SetSetting(key: string, value: boolean)          -- oyuncu ayarı (Util/Settings: "music" | "sfx"), kayda yazılır
 --   ChooseCity(cityId: string)                       -- şehir seçimi: başlangıç şehri, rebirth sonrası sıradaki durak,
 --                                                       yolculuk olmadıysa yeniden dene (aynı hedef) ya da burada kal
 --   Rebirth()                                        -- eşik aşıldıysa rebirth (argümansız; sunucu denetler)

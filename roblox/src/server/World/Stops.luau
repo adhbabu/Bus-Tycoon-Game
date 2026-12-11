@@ -168,13 +168,12 @@ local function buildStop(folder: Folder, stop: City.Stop, spot: Spot): Model
 	local model = Instance.new("Model")
 	model.Name = stop.id
 
-	-- yerde durak simgesi (koyu daire, açık halka; halkayı World'ün neon aşaması parlatır): parkın üstünde, yol
-	-- yüzeylerinin altında kalır
+	-- yerde durak simgesi (beyaz daire, koyu halka): parkın üstünde, yol yüzeylerinin altında kalır
 	local base = CFrame.new(stop.x, City.GROUND_Y, stop.z)
 	local ring = Vector3.new(0.1, RING, RING)
-	Parts.shaped(model, "Ring", ring, base * CFrame.new(0, 0.08, 0) * UPRIGHT, Style.map.glow, CYLINDER)
+	Parts.shaped(model, "Ring", ring, base * CFrame.new(0, 0.08, 0) * UPRIGHT, Style.map.ink, CYLINDER)
 	local inner = Vector3.new(0.1, RING - 4, RING - 4)
-	Parts.shaped(model, "Plaza", inner, base * CFrame.new(0, 0.11, 0) * UPRIGHT, Style.map.stopCore, CYLINDER)
+	Parts.shaped(model, "Plaza", inner, base * CFrame.new(0, 0.11, 0) * UPRIGHT, Style.map.stop, CYLINDER)
 
 	-- bekleme platformu
 	local centre = Vector3.new(spot.x, City.GROUND_Y + TOP - THICK / 2, spot.z)

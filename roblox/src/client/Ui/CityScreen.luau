@@ -227,14 +227,14 @@ end
 local function paintRows()
 	for id, entry in rows do
 		local chosen = selected == id
-		entry.stroke.Color = if chosen then Theme.Colors.info else Theme.Colors.stroke
-		entry.stroke.Thickness = if chosen then 3 else 1.5
+		entry.stroke.Color = if chosen then Theme.Colors.accent else Theme.Colors.stroke
+		entry.stroke.Thickness = if chosen then 2 else 1
 		if entry.selectable then
 			entry.sub.Text = Text.fill(
 				if chosen then Text.City.regionPicked else Text.City.regionLocked,
 				{ n = RegionMap.cities(id) }
 			)
-			entry.sub.TextColor3 = if chosen then Theme.Colors.info else Theme.Colors.textSoft
+			entry.sub.TextColor3 = if chosen then Theme.Colors.accent else Theme.Colors.textSoft
 		end
 	end
 	local w = widgets
@@ -263,7 +263,7 @@ local function fillRegions(state: Types.PlayerState)
 			row.Name = `Bolge_{id}`
 			row.AutoButtonColor = false
 			row.Text = ""
-			row.BackgroundColor3 = if selectable then Theme.Colors.paper else Theme.Colors.creamDark
+			row.BackgroundColor3 = if selectable then Theme.Colors.cream else Theme.Colors.creamDark
 			row.BorderSizePixel = 0
 			row.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
 			row:SetAttribute("Secilebilir", selectable)
@@ -441,7 +441,6 @@ function CityScreen.mount(screen: ScreenGui)
 	card.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = card
-	Components.accentBar(card, Theme.Colors.info) -- üst kenarda camgöbeği neon şerit
 
 	local glyphHolder = Instance.new("Frame")
 	glyphHolder.Name = "Simge"

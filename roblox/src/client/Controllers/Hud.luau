@@ -1,13 +1,7 @@
 --!strict
--- Ana arayüz (kuş bakışı haritanın üstünde; karakter yok), neon gece görünümünde: sol üstte büyük altın para hapı
--- (madeni para simgesi, sayarak artan tutar, yeşil "dakikalık gelir" çipi), altında koyu cam şirket ve şehir hapları;
--- altta her biri kendi renginde yuvarlak simgeli düğme çubuğu (yeşil galeri, camgöbeği hatlar, mavi filo, turuncu garaj,
--- altın hedefler, gökkuşağı kenarlı mağaza, mor rebirth) ve altın ipucu balonu; sağ kenarda parlayan kenarlı yuvarlak
--- harita düğmeleri (garaj, yakınlaş, uzaklaş, ses), tek seferde tek açık panel (renkli başlık şeridi, kırmızı kapat) ve
--- haritada yeni hat seçimi (Ui/LinePicker). Kazanç gelince para hapı yaylanarak "vurulur" (Components.moneyLanded da
--- vurur: uçan paralar için). Hedefler rozeti esneyerek belirir ve arada zıplar; rebirth hazırsa Rebirth düğmesi nefes
--- alır ve üstünden parıltı geçer. Dar ekranda (dikey telefon) düğme çubuğu ekrana sığacak kadar küçülür (düğmeler
--- yine ≥ 44 px).
+-- Ana arayüz (kuş bakışı haritanın üstünde; karakter yok), sade ve açık: sol üstte ince bilgi hapı (para, son bir
+-- dakikanın geliri, şirket), altta yuvarlak simgeli kısa düğme çubuğu ve ipucu balonu, sağ kenarda yuvarlak harita
+-- düğmeleri (garaj, yakınlaş, uzaklaş, ses), tek seferde tek açık panel ve haritada yeni hat seçimi (Ui/LinePicker).
 -- Hoparlör düğmesi küçük ses menüsünü açar (Ui/SoundMenu: müzik ve efektler). Panel açılış ve kapanışında yumuşak
 -- bir ses çalar (Ui/Sfx → Controllers/SoundController).
 -- Yeni oyuncuda ipucu balonunun yerinde ilk dakika rehberi kartı durur (Ui/TutorialCard; ikisi aynı anda görünmez):
@@ -74,12 +68,9 @@ type Entry = {
 }
 
 type BarButton = {
-	id: string,
 	button: TextButton,
 	scale: UIScale,
 	circle: Frame,
-	breath: UIScale, -- dairenin nefes alması (hazır rebirth); basma ölçeğinden ayrı
-	shine: Components.Shine, -- dairenin üstünden geçen parıltı (hazır rebirth)
 	stroke: UIStroke,
 	glyph: Frame,
 	caption: TextLabel,
@@ -94,7 +85,7 @@ type Earning = { at: number, amount: number }
 local BAR_ORDER = { "gallery", "lines", "fleet", "garage", "goals", "passes", "rebirth" }
 local BADGE_BUTTON = "goals" -- rozeti yanan düğme (alınacak ödül)
 local REBIRTH_BUTTON = "rebirth" -- eşik aşılınca rozeti yanar
-local BADGE_SIZE = 14
+local BADGE_SIZE = 12
 local BAR_ITEM_WIDTH = 62 -- bir düğmenin alanı: daire ve altındaki küçük yazı
 local BAR_ITEM_HEIGHT = 56
 local BAR_CIRCLE = 40
@@ -111,28 +102,23 @@ local HINT_MIN_HEIGHT = 40 -- dokunmaya rahat yükseklik
 local MAP_BUTTON = 44 -- sağ kenardaki yuvarlak düğmelerin çapı (piksel)
 local MAP_GAP = 8
 local MAP_MARGIN = 12 -- harita düğmelerinin sağ kenardan uzaklığı
-local HEADER_HEIGHT = 58 -- panel başlığı (renkli şerit)
-local HOVER_TINT = 0.12
+local HEADER_HEIGHT = 58 -- panel başlığı
+local HOVER_SHADE = 0.05
 local ZOOM_IN = 0.7 -- yakınlaş: kamera uzaklığı bu oranla çarpılır
 local ZOOM_OUT = 1.4
 local POP_GAP = 0.15 -- bilgi hapı "pıt"ları arasında en az bu kadar saniye
 local INCOME_WINDOW = 60 -- dakikalık gelir: son bu kadar saniyede kazanılanların toplamı
 local INCOME_REFRESH = 1 -- gelir yazısı en çok bu kadar saniyede bir yenilenir (eski kazançlar düşsün)
-local SHELL_SMALL = 0.9 -- panel bu ölçekten yaylanarak açılır, bu ölçeğe kapanır
+local SHELL_SMALL = 0.96 -- panel bu ölçekten açılır, bu ölçeğe kapanır
 local PULSE_PERIOD = 1.4 -- rehber halkasının bir atışı (sn)
 local PULSE_GROW = 14 -- halka daireden bu kadar piksel büyüyerek söner
 local PULSE_START = 0.15 -- halkanın başlangıç saydamlığı
-local VEIL = Theme.VEIL -- panel açıkken haritanın üstündeki örtünün saydamlığı
-local MONEY_HEIGHT = 46 -- para hapı
-local COIN_SIZE = 36 -- para hapındaki madeni para
-local MONEY_PUNCH = 1.1 -- kazançta para hapı bu ölçeğe vurulur
-local BAR_SIDE = 8 -- dar ekranda çubuğun iki yanındaki boşluk
+local VEIL = 0.8 -- panel açıkken haritanın üstündeki örtünün saydamlığı
 
 local LocalPlayer = Players.LocalPlayer
 
 local connections: { RBXScriptConnection } = {}
 local storeConnection: { disconnect: () -> () }? = nil
-local landedConnection: { disconnect: () -> () }? = nil
 local pickerConnection: { disconnect: () -> () }? = nil
 local tutorialConnection: { disconnect: () -> () }? = nil
 local rewardsConnection: { disconnect: () -> () }? = nil
@@ -142,8 +128,6 @@ local earnings: { Earning } = {} -- kendi araçlarının son kazançları (en es
 
 local screen: ScreenGui? = nil
 local moneyScale: UIScale? = nil
-local coinScale: UIScale? = nil
-local moneyEdge: UIStroke? = nil
 local moneyLabel: TextLabel? = nil
 local incomeLabel: TextLabel? = nil
 local companyLabel: TextLabel? = nil
@@ -152,15 +136,12 @@ local lastRebirths = -1 -- rebirth sayısı arttı mı (kutlama sesi)
 local moneyValue: NumberValue? = nil
 local bar: Frame? = nil
 local hintButton: TextButton? = nil
-local hintShine: Components.Shine? = nil
 local hintWidth = HINT_MAX_WIDTH -- ipucu balonunun en geniş eni (ekran daralınca küçülür)
 local backdrop: TextButton? = nil
 local shell: Frame? = nil
 local shellScale: UIScale? = nil
 local titleLabel: TextLabel? = nil
 local titleIcon: Frame? = nil
-local headerBar: Frame? = nil
-local headerFill: Frame? = nil
 local pillLabel: TextLabel? = nil
 local body: Frame? = nil
 
@@ -220,7 +201,6 @@ local function renderMoney(state: Types.PlayerState?)
 	end
 	if not state then
 		label.Text = Text.Loading
-		label.Font = Theme.numberFont(label.Text)
 		return
 	end
 	if not hasMoney then
@@ -228,14 +208,12 @@ local function renderMoney(state: Types.PlayerState?)
 		hasMoney = true
 		value.Value = state.money
 		label.Text = Format.money(state.money)
-		label.Font = Theme.numberFont(label.Text)
 	elseif math.abs(value.Value - state.money) >= 0.5 then
 		Components.tween(value, Theme.Tween.count, { Value = state.money })
 	end
 	local pill = pillLabel
 	if pill then
 		pill.Text = Format.money(state.money)
-		pill.Font = Theme.numberFont(pill.Text)
 	end
 end
 
@@ -254,31 +232,19 @@ local function renderIncome()
 		total += earning.amount
 	end
 	label.Text = Text.fill(Text.PerMinute, { amount = Format.compact(total) })
-	label.Font = Theme.numberFont(label.Text)
 end
 
---- Para hapına "vuruş" (kendi aracın kazanç getirdiğinde ya da uçan paralar hapa varınca): hap yaylanarak büyür,
---- madeni para zıplar, kenar bir an beyaz parlar. Art arda gelen çağrılar tek vuruş olur.
+--- Bilgi hapına küçük bir "pıt" (kendi aracın kazanç getirdiğinde). Art arda gelen çağrılar tek "pıt" olur.
 function Hud.pop()
 	local scale = moneyScale
 	local now = os.clock()
 	if scale and now - lastPop >= POP_GAP then
 		lastPop = now
-		Components.punch(scale, MONEY_PUNCH)
-		local coin = coinScale
-		if coin then
-			Components.punch(coin, 1.3)
-		end
-		local edge = moneyEdge
-		if edge then
-			edge.Color = Theme.Colors.white
-			Components.tween(edge, Theme.Tween.count, { Color = Theme.Colors.goldDark })
-		end
+		Components.pop(scale, 1.05)
 	end
 end
 
--- Sol üstte haplar: üstte büyük altın para hapı (madeni para, tutar, dakikalık gelir çipi), altında şirket adı
--- (garaj, 2x gelir) ve şehir
+-- Sol üstte iki hap: üstte para ve dakikalık gelir, altında şirket adı (garaj, 2x gelir)
 local function buildInfo(parent: ScreenGui): Frame
 	local holder = Instance.new("Frame")
 	holder.Name = "ParaKarti"
@@ -288,93 +254,42 @@ local function buildInfo(parent: ScreenGui): Frame
 	holder.AutomaticSize = Enum.AutomaticSize.XY
 	local layout = Components.listLayout(holder, Enum.FillDirection.Vertical, 6)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	local scale = Instance.new("UIScale")
+	scale.Parent = holder
 
-	-- büyük altın para hapı: madeni para, tutar, yeşil dakikalık gelir çipi
-	local main = Instance.new("Frame")
-	main.Name = "Bilgi"
+	local main = Components.pill("Bilgi", 40, 8)
 	main.Active = true -- hapa dokunmak arkadaki haritaya geçmesin
-	main.BackgroundColor3 = Theme.Colors.gold
-	main.BorderSizePixel = 0
-	main.Size = UDim2.fromOffset(0, MONEY_HEIGHT)
-	main.AutomaticSize = Enum.AutomaticSize.X
 	main.LayoutOrder = 1
-	Components.corner(main, UDim.new(1, 0))
-	local edge = Components.stroke(main, Theme.STROKE_BOLD, Theme.Colors.goldDark)
-	Components.gloss(main)
-	local scale = Instance.new("UIScale") -- kazanç vuruşu
-	scale.Parent = main
-	local mainLayout = Components.listLayout(main, Enum.FillDirection.Horizontal, 8)
-	mainLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	local mainPad = Instance.new("UIPadding")
-	mainPad.PaddingLeft = UDim.new(0, 5)
-	mainPad.PaddingRight = UDim.new(0, 7)
-	mainPad.Parent = main
 	main.Parent = holder
 
-	-- madeni para: açık altın daire, koyu altın halka, ortada "$" (yalnız arayüz şekilleri; yeni görsel yok)
-	local coin = Instance.new("Frame")
-	coin.Name = "MadeniPara"
-	coin.BackgroundColor3 = Color3.fromHex("#FFE58A")
-	coin.BorderSizePixel = 0
-	coin.Size = UDim2.fromOffset(COIN_SIZE, COIN_SIZE)
-	coin.LayoutOrder = 1
-	Components.corner(coin, UDim.new(1, 0))
-	Components.stroke(coin, 3, Color3.fromHex("#C98400"))
-	Components.gloss(coin)
-	local coinPunch = Instance.new("UIScale")
-	coinPunch.Parent = coin
-	local inner = Instance.new("Frame")
-	inner.Name = "Ic"
-	inner.AnchorPoint = Vector2.new(0.5, 0.5)
-	inner.Position = UDim2.fromScale(0.5, 0.5)
-	inner.Size = UDim2.fromScale(0.68, 0.68)
-	inner.BackgroundTransparency = 1
-	Components.corner(inner, UDim.new(1, 0))
-	local innerRing = Components.stroke(inner, 1.5, Color3.fromHex("#E0A100"))
-	innerRing.Transparency = 0.2
-	inner.Parent = coin
-	local symbol = Components.label("$", Theme.Fonts.number, 20, Color3.fromHex("#B36B00"))
-	symbol.Name = "Simge"
-	symbol.TextXAlignment = Enum.TextXAlignment.Center
-	symbol.Size = UDim2.fromScale(1, 1)
-	symbol.Parent = coin
-	coin.Parent = main
-	Components.setMoneyTarget(coin)
+	local dot = Components.dot(Theme.Colors.money, 10)
+	dot.LayoutOrder = 1
+	dot.Parent = main
 
-	local money = Components.inlineLabel(Text.Loading, Theme.numberFont(Text.Loading), 24, Theme.Colors.white)
+	local money = Components.inlineLabel(Text.Loading, Theme.Fonts.title, 19, Theme.Colors.text)
 	money.Name = "Para"
 	money.LayoutOrder = 2
-	Components.textStroke(money, 2, Color3.fromHex("#6A3F00"))
 	money.Parent = main
 
-	local chip = Instance.new("Frame")
-	chip.Name = "GelirCipi"
-	chip.BackgroundColor3 = Theme.Colors.buy
-	chip.BorderSizePixel = 0
-	chip.Size = UDim2.fromOffset(0, 28)
-	chip.AutomaticSize = Enum.AutomaticSize.X
-	chip.LayoutOrder = 3
-	Components.corner(chip, UDim.new(1, 0))
-	Components.stroke(chip, 2, Theme.Colors.primaryDark)
-	Components.gloss(chip)
-	local chipPad = Instance.new("UIPadding")
-	chipPad.PaddingLeft = UDim.new(0, 9)
-	chipPad.PaddingRight = UDim.new(0, 9)
-	chipPad.Parent = chip
-	chip.Parent = main
+	local divider = Instance.new("Frame")
+	divider.Name = "Ayrac"
+	divider.BackgroundColor3 = Theme.Colors.stroke
+	divider.BorderSizePixel = 0
+	divider.Size = UDim2.fromOffset(1, 18)
+	divider.LayoutOrder = 3
+	divider.Parent = main
 
-	local income = Components.inlineLabel("", Theme.Fonts.number, 15, Theme.Colors.white)
+	local income = Components.inlineLabel("", Theme.Fonts.bold, 14, Theme.Colors.money)
 	income.Name = "Gelir"
-	income.Size = UDim2.fromOffset(0, 28)
-	Components.textStroke(income, 1.5, Color3.fromHex("#064A22"))
-	income.Parent = chip
+	income.LayoutOrder = 4
+	income.Parent = main
 
-	local sub = Components.pill("Sirket", 28, 0)
+	local sub = Components.pill("Sirket", 26, 0)
 	sub.Active = true
 	sub.LayoutOrder = 2
 	sub.Parent = holder
 
-	local company = Components.inlineLabel("", Theme.Fonts.bold, 14, Theme.Colors.text)
+	local company = Components.inlineLabel("", Theme.Fonts.bold, 13, Theme.Colors.textSoft)
 	company.Name = "Sirket"
 	company.Parent = sub
 
@@ -384,15 +299,12 @@ local function buildInfo(parent: ScreenGui): Frame
 	cityPill.AutoButtonColor = false
 	cityPill.Text = ""
 	cityPill.BackgroundColor3 = Theme.Colors.cream
-	cityPill.BackgroundTransparency = Theme.GLASS
 	cityPill.BorderSizePixel = 0
-	cityPill.Size = UDim2.fromOffset(0, 28)
+	cityPill.Size = UDim2.fromOffset(0, 26)
 	cityPill.AutomaticSize = Enum.AutomaticSize.X
 	cityPill.LayoutOrder = 3
 	Components.corner(cityPill, UDim.new(1, 0))
-	local cityEdge = Components.stroke(cityPill, Theme.STROKE, Theme.Colors.rebirth)
-	cityEdge.Transparency = 0.15
-	Components.gloss(cityPill)
+	Components.stroke(cityPill)
 	local cityLayout = Components.listLayout(cityPill, Enum.FillDirection.Horizontal, 5)
 	cityLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	local cityPad = Instance.new("UIPadding")
@@ -402,11 +314,11 @@ local function buildInfo(parent: ScreenGui): Frame
 	local pin = Instance.new("Frame")
 	pin.Name = "Igne"
 	pin.BackgroundTransparency = 1
-	pin.Size = UDim2.fromOffset(15, 15)
+	pin.Size = UDim2.fromOffset(13, 13)
 	pin.LayoutOrder = 1
 	Components.glyph("city", Theme.Colors.accent, Theme.Colors.cream).Parent = pin
 	pin.Parent = cityPill
-	local cityText = Components.inlineLabel("", Theme.Fonts.bold, 14, Theme.Colors.text)
+	local cityText = Components.inlineLabel("", Theme.Fonts.bold, 13, Theme.Colors.textSoft)
 	cityText.Name = "SehirAdi"
 	cityText.LayoutOrder = 2
 	cityText.Parent = cityPill
@@ -430,15 +342,12 @@ local function buildInfo(parent: ScreenGui): Frame
 		value:GetPropertyChangedSignal("Value"):Connect(function()
 			if hasMoney then
 				money.Text = Format.money(math.floor(value.Value + 0.5))
-				money.Font = Theme.numberFont(money.Text)
 			end
 		end)
 	)
 
 	holder.Parent = parent
 	moneyScale = scale
-	coinScale = coinPunch
-	moneyEdge = edge
 	moneyLabel = money
 	incomeLabel = income
 	companyLabel = company
@@ -467,18 +376,19 @@ local function hintFor(state: Types.PlayerState?): (string?, string?, string?)
 	return Text.Hints.assignBus, "lines", nil
 end
 
--- Çubuk düğmesinin rengi: her düğme kendi renginde dolu daire, beyaz simge; ipucunun önerdiği düğmenin kenarı beyaz
--- ve kalın, yazısı altın; üstüne gelinen biraz açılır
+-- Çubuk düğmesinin rengi: ipucunun önerdiği düğme dolu koyu daire, üstüne gelinen hafif koyu, öteki beyaz
 local function paintBarButton(entry: BarButton, highlighted: boolean)
-	local color = Theme.Accents[entry.id] or Theme.Colors.info
-	local background = if entry.hovered then Components.tint(color, HOVER_TINT) else color
-	entry.circle.BackgroundColor3 = background
-	if entry.id ~= "passes" then -- mağazanın kenarı gökkuşağı (renk geçişi beyazı boyar)
-		entry.stroke.Color = if highlighted then Theme.Colors.white else Components.shade(color, 0.5)
+	local background = Theme.Colors.cream
+	local ink = Theme.Colors.text
+	if highlighted then
+		background, ink = Theme.Colors.primary, Theme.Colors.white
+	elseif entry.hovered then
+		background = Components.shade(Theme.Colors.cream, HOVER_SHADE)
 	end
-	entry.stroke.Thickness = if highlighted then 3.5 else 2.5
-	Components.paintGlyph(entry.glyph, Theme.Colors.white, background)
-	entry.caption.TextColor3 = if highlighted then Theme.Colors.money else Theme.Colors.text
+	entry.circle.BackgroundColor3 = background
+	entry.stroke.Transparency = if highlighted then 1 else 0
+	Components.paintGlyph(entry.glyph, ink, background)
+	entry.caption.TextColor3 = if highlighted then Theme.Colors.text else Theme.Colors.textSoft
 end
 
 local function renderHint(state: Types.PlayerState?)
@@ -501,10 +411,6 @@ local function renderHint(state: Types.PlayerState?)
 	hintTarget, hintArg = target, arg
 	pulseTarget = if step > 0 and free then target else nil
 	hint.Visible = text ~= nil and free and not rewardShown
-	local sweep = hintShine
-	if sweep then
-		sweep.set(hint.Visible)
-	end
 	if text then
 		hint.Text = text
 		Components.fitText(hint, hintWidth, HINT_PAD_X, HINT_PAD_Y, HINT_MIN_HEIGHT)
@@ -514,14 +420,11 @@ local function renderHint(state: Types.PlayerState?)
 	end
 	local badged = barButtons[BADGE_BUTTON]
 	if badged then
-		Components.badge(badged.badge, Rewards.pending(state) > 0) -- esneyerek belirir, açıkken arada zıplar
+		badged.badge.Visible = Rewards.pending(state) > 0
 	end
 	local rebirthButton = barButtons[REBIRTH_BUTTON]
 	if rebirthButton then
-		local ready = state ~= nil and state.rebirth.ready and Store.playing(state)
-		Components.badge(rebirthButton.badge, ready)
-		rebirthButton.shine.set(ready) -- hazırken daire nefes alır, üstünden parıltı geçer
-		Components.pulse(rebirthButton.breath, ready, 0.08)
+		rebirthButton.badge.Visible = state ~= nil and state.rebirth.ready and Store.playing(state)
 	end
 end
 
@@ -566,7 +469,7 @@ local function buildBarButton(id: string, order: number, parent: Frame)
 	ring.BorderSizePixel = 0
 	ring.Visible = false
 	Components.corner(ring, UDim.new(1, 0))
-	local ringStroke = Components.stroke(ring, 3, Theme.Colors.money)
+	local ringStroke = Components.stroke(ring, 2, Theme.Colors.accent)
 	ring.Parent = button
 
 	local circle = Instance.new("Frame")
@@ -574,33 +477,24 @@ local function buildBarButton(id: string, order: number, parent: Frame)
 	circle.AnchorPoint = Vector2.new(0.5, 0)
 	circle.Position = UDim2.fromScale(0.5, 0)
 	circle.Size = UDim2.fromOffset(BAR_CIRCLE, BAR_CIRCLE)
-	circle.BackgroundColor3 = Theme.Accents[id] or Theme.Colors.info
+	circle.BackgroundColor3 = Theme.Colors.cream
 	circle.BorderSizePixel = 0
 	Components.corner(circle, UDim.new(1, 0))
-	local stroke = Components.stroke(circle, 2.5)
-	if id == "passes" then
-		stroke.Color = Theme.Colors.white
-		Components.rainbow(stroke) -- mağaza: dönen gökkuşağı kenar
-	end
-	Components.gloss(circle)
-	Components.padding(circle, 8)
-	local breath = Instance.new("UIScale")
-	breath.Parent = circle
+	local stroke = Components.stroke(circle)
+	Components.padding(circle, 9)
 	local glyph = Components.glyph(id)
 	glyph.Parent = circle
-	local shine = Components.shine(circle, UDim.new(1, 0), 1.8)
 	circle.Parent = button
 
-	local caption = Components.scaledLabel((Text.Bar :: any)[id] or id, Theme.Fonts.title, 9, 12)
+	local caption = Components.scaledLabel((Text.Bar :: any)[id] or id, Theme.Fonts.bold, 9, 12)
 	caption.TextXAlignment = Enum.TextXAlignment.Center
-	caption.TextColor3 = Theme.Colors.text
-	Components.textStroke(caption, 1)
+	caption.TextColor3 = Theme.Colors.textSoft
 	caption.Position = UDim2.fromOffset(0, BAR_CIRCLE + 2)
 	caption.Size = UDim2.new(1, 0, 0, BAR_ITEM_HEIGHT - BAR_CIRCLE - 2)
 	caption.Parent = button
 
-	-- rozet: dairenin sağ üst köşesinde kırmızı nokta (beyaz çizgi daireden ayırır); renderHint yakar, esneyerek belirir
-	local badge = Components.dot(Theme.Colors.danger, BADGE_SIZE)
+	-- rozet: dairenin sağ üst köşesinde vurgu renginde nokta (beyaz çizgi daireden ayırır); renderHint yakar
+	local badge = Components.dot(Theme.Colors.accent, BADGE_SIZE)
 	badge.Name = "Rozet"
 	badge.AnchorPoint = Vector2.new(0.5, 0.5)
 	badge.Position = UDim2.new(0.5, BAR_CIRCLE / 2 - 4, 0, 4)
@@ -610,12 +504,9 @@ local function buildBarButton(id: string, order: number, parent: Frame)
 	badge.Parent = button
 
 	local entry: BarButton = {
-		id = id,
 		button = button,
 		scale = scale,
 		circle = circle,
-		breath = breath,
-		shine = shine,
 		stroke = stroke,
 		glyph = glyph,
 		caption = caption,
@@ -635,7 +526,7 @@ local function buildBarButton(id: string, order: number, parent: Frame)
 	button.InputBegan:Connect(function(input: InputObject)
 		local kind = input.UserInputType
 		if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
-			Components.tween(scale, Theme.Tween.fast, { Scale = 0.88 })
+			Components.tween(scale, Theme.Tween.fast, { Scale = 0.94 })
 		end
 	end)
 	button.InputEnded:Connect(function(input: InputObject)
@@ -665,19 +556,12 @@ local function buildBar(parent: ScreenGui)
 	local tray = Instance.new("Frame")
 	tray.Name = "Dugmeler"
 	tray.BackgroundColor3 = Theme.Colors.cream
-	tray.BackgroundTransparency = Theme.GLASS
 	tray.BorderSizePixel = 0
-	tray.AnchorPoint = Vector2.new(0.5, 1) -- dar ekranda alt ortaya doğru küçülür
-	tray.Position = UDim2.fromScale(0.5, 1)
 	tray.Size = UDim2.fromScale(1, 1)
 	tray.Active = true -- düğmelerin arasına dokunmak arkadaki haritaya geçmesin
-	Components.corner(tray, UDim.new(0, 24))
-	local trayEdge = Components.stroke(tray, Theme.STROKE, Theme.Colors.glow)
-	trayEdge.Transparency = 0.4
-	Components.gloss(tray)
+	Components.corner(tray, UDim.new(0, 22))
+	Components.stroke(tray)
 	Components.padding(tray, BAR_PAD)
-	local fit = Instance.new("UIScale") -- dar ekranda çubuk sığsın (yalnız düğmeler; üstteki kartlar küçülmez)
-	fit.Parent = tray
 	local layout = Components.listLayout(tray, Enum.FillDirection.Horizontal, BAR_GAP)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -693,19 +577,17 @@ local function buildBar(parent: ScreenGui)
 	hint.Name = "Ipucu"
 	hint.AutoButtonColor = false
 	hint.BorderSizePixel = 0
-	hint.BackgroundColor3 = Theme.Colors.gold
+	hint.BackgroundColor3 = Theme.Colors.primary
 	hint.Text = ""
-	hint.Font = Theme.Fonts.title
+	hint.Font = Theme.Fonts.bold
 	hint.TextSize = 15
-	hint.TextColor3 = Theme.Colors.inkDark
+	hint.TextColor3 = Theme.Colors.white
 	hint.TextWrapped = true
 	hint.AnchorPoint = Vector2.new(0.5, 1)
 	hint.Position = UDim2.new(0.5, 0, 0, -10)
 	hint.Size = UDim2.fromOffset(0, HINT_MIN_HEIGHT) -- yazı gelince Components.fitText boyutlar
 	hint.Visible = false
 	Components.corner(hint, UDim.new(0, 18))
-	Components.stroke(hint, Theme.STROKE_BOLD, Theme.Colors.goldDark)
-	Components.gloss(hint)
 	local padding = Instance.new("UIPadding")
 	padding.PaddingLeft = UDim.new(0, HINT_PAD_X / 2)
 	padding.PaddingRight = UDim.new(0, HINT_PAD_X / 2)
@@ -713,10 +595,10 @@ local function buildBar(parent: ScreenGui)
 	padding.PaddingBottom = UDim.new(0, HINT_PAD_Y / 2)
 	padding.Parent = hint
 	hint.MouseEnter:Connect(function()
-		hint.BackgroundColor3 = Components.tint(Theme.Colors.gold, HOVER_TINT)
+		hint.BackgroundColor3 = Theme.Colors.goldDark
 	end)
 	hint.MouseLeave:Connect(function()
-		hint.BackgroundColor3 = Theme.Colors.gold
+		hint.BackgroundColor3 = Theme.Colors.primary
 	end)
 	hint.Activated:Connect(function()
 		local target = hintTarget
@@ -727,11 +609,8 @@ local function buildBar(parent: ScreenGui)
 	hint.Parent = frame
 
 	local function fitHint()
-		local width = parent.AbsoluteSize.X
-		hintWidth = math.clamp(width - 24, 200, HINT_MAX_WIDTH)
+		hintWidth = math.clamp(parent.AbsoluteSize.X - 24, 200, HINT_MAX_WIDTH)
 		Components.fitText(hint, hintWidth, HINT_PAD_X, HINT_PAD_Y, HINT_MIN_HEIGHT)
-		-- 390 px genişlikte ≈ 0.81: düğme alanı 50×45 px (dokunma hedefi ≥ 44 px kalır)
-		fit.Scale = math.clamp((width - BAR_SIDE * 2) / BAR_WIDTH, 0.6, 1)
 	end
 	table.insert(connections, parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitHint))
 	fitHint()
@@ -739,7 +618,6 @@ local function buildBar(parent: ScreenGui)
 	frame.Parent = parent
 	bar = frame
 	hintButton = hint
-	hintShine = Components.shine(hint, UDim.new(0, 18))
 end
 
 -- ---------------------------------------------------------------- harita düğmeleri
@@ -798,26 +676,18 @@ local function setTitle(title: string)
 	end
 end
 
--- Başlığın solundaki dairede açık panelin simgesi; başlık şeridi panelin renginde (galeri yeşil, hatlar camgöbeği…)
+-- Başlığın solundaki dairede açık panelin simgesi
 local function setPanelIcon(id: string)
-	local color = Theme.Accents[id] or Theme.Colors.info
-	local strip, fill = headerBar, headerFill
-	if strip and fill then
-		strip.BackgroundColor3 = color
-		fill.BackgroundColor3 = Components.shade(color, 0.2)
-	end
 	local holder = titleIcon
 	if not holder then
 		return
 	end
-	local disc = Components.shade(color, 0.35)
-	holder.BackgroundColor3 = disc
 	for _, child in holder:GetChildren() do
 		if child:IsA("Frame") then
 			child:Destroy()
 		end
 	end
-	local glyph = Components.glyph(id, Theme.Colors.white, disc)
+	local glyph = Components.glyph(id, Theme.Colors.text, Theme.Colors.creamDark)
 	glyph.Parent = holder
 end
 
@@ -850,98 +720,60 @@ local function buildShell(parent: ScreenGui)
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
 
-	-- renkli başlık şeridi (panelin renginde, üstten aydınlık; alt köşeleri düz: aynı renkte dolgu şerit)
 	local header = Instance.new("Frame")
 	header.Name = "Baslik"
-	header.BackgroundColor3 = Theme.Colors.info
-	header.BorderSizePixel = 0
+	header.BackgroundTransparency = 1
 	header.Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)
-	Components.corner(header)
-	Components.gradient(
-		header,
-		ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Theme.Colors.white),
-			ColorSequenceKeypoint.new(1, Color3.new(0.8, 0.8, 0.8)),
-		})
-	)
 	header.Parent = frame
-	local fill = Instance.new("Frame")
-	fill.Name = "Dolgu"
-	fill.BackgroundColor3 = Components.shade(Theme.Colors.info, 0.2)
-	fill.BorderSizePixel = 0
-	fill.AnchorPoint = Vector2.new(0, 1)
-	fill.Position = UDim2.fromScale(0, 1)
-	fill.Size = UDim2.new(1, 0, 0, 14)
-	fill.Parent = header
 
 	local icon = Instance.new("Frame")
 	icon.Name = "PanelSimgesi"
 	icon.AnchorPoint = Vector2.new(0, 0.5)
-	icon.Position = UDim2.new(0, 12, 0.5, 0)
-	icon.Size = UDim2.fromOffset(40, 40)
+	icon.Position = UDim2.new(0, 16, 0.5, 0)
+	icon.Size = UDim2.fromOffset(34, 34)
 	icon.BackgroundColor3 = Theme.Colors.creamDark
 	icon.BorderSizePixel = 0
-	icon.ZIndex = 2
 	Components.corner(icon, UDim.new(1, 0))
-	local iconEdge = Components.stroke(icon, 2, Theme.Colors.white)
-	iconEdge.Transparency = 0.35
 	Components.padding(icon, 8)
 	icon.Parent = header
 
-	-- başlık dar ekranda kesilmesin: kutuya sığacak kadar küçülür; renkli şeritte koyu yazı çizgisiyle okunur
-	local title = Components.scaledLabel("", Theme.Fonts.title, 13, 24)
+	-- başlık dar ekranda kesilmesin: kutuya sığacak kadar küçülür
+	local title = Components.scaledLabel("", Theme.Fonts.title, 13, 22)
 	title.Name = "Yazi"
-	title.TextColor3 = Theme.Colors.white
-	title.Position = UDim2.fromOffset(60, 11)
-	title.Size = UDim2.new(1, -296, 1, -22)
-	title.ZIndex = 2
-	Components.textStroke(title, 2)
+	title.Position = UDim2.fromOffset(60, 12)
+	title.Size = UDim2.new(1, -290, 1, -24)
 	title.Parent = header
 
-	-- açık panelde de para görünsün: küçük altın hap (madeni para noktası ve tutar)
-	local pill = Components.pill("Para", 34, 6)
-	pill.BackgroundColor3 = Theme.Colors.gold
-	pill.BackgroundTransparency = 0
+	-- açık panelde de para görünsün: küçük hap (yeşil nokta ve tutar)
+	local pill = Components.pill("Para", 32, 6)
 	pill.AnchorPoint = Vector2.new(1, 0.5)
-	pill.Position = UDim2.new(1, -64, 0.5, 0)
-	pill.ZIndex = 2
-	local pillEdge = pill:FindFirstChildOfClass("UIStroke")
-	if pillEdge then
-		local edge = pillEdge :: UIStroke
-		edge.Color = Theme.Colors.goldDark
-		edge.Transparency = 0
-	end
+	pill.Position = UDim2.new(1, -62, 0.5, 0)
 	pill.Parent = header
-	local dot = Components.dot(Color3.fromHex("#FFE58A"), 14)
+	local dot = Components.dot(Theme.Colors.money, 8)
 	dot.LayoutOrder = 1
-	Components.stroke(dot, 2, Color3.fromHex("#C98400"))
 	dot.Parent = pill
-	local amount = Components.inlineLabel("", Theme.Fonts.number, 18, Theme.Colors.white)
+	local amount = Components.inlineLabel("", Theme.Fonts.title, 16, Theme.Colors.text)
 	amount.Name = "Tutar"
 	amount.LayoutOrder = 2
-	Components.textStroke(amount, 1.5, Color3.fromHex("#6A3F00"))
 	amount.Parent = pill
 
-	-- kapat: kırmızı yuvarlak düğme (44 px dokunma hedefi)
 	local close = Components.roundButton("", function()
 		Router.close()
-	end, Theme.Colors.danger)
+	end)
 	close.Name = "Kapat"
 	close.AnchorPoint = Vector2.new(1, 0.5)
-	close.Position = UDim2.new(1, -10, 0.5, 0)
-	close.Size = UDim2.fromOffset(44, 44)
-	close.ZIndex = 2
+	close.Position = UDim2.new(1, -14, 0.5, 0)
+	close.Size = UDim2.fromOffset(36, 36)
 	local cross = Components.glyph("close")
 	cross.Parent = close
 	close.Parent = header
 
 	local divider = Instance.new("Frame")
 	divider.Name = "Cizgi"
-	divider.BackgroundColor3 = Theme.Colors.glow
-	divider.BackgroundTransparency = 0.5
+	divider.BackgroundColor3 = Theme.Colors.stroke
 	divider.BorderSizePixel = 0
 	divider.Position = UDim2.fromOffset(0, HEADER_HEIGHT)
-	divider.Size = UDim2.new(1, 0, 0, 2)
+	divider.Size = UDim2.new(1, 0, 0, 1)
 	divider.Parent = frame
 
 	local content = Instance.new("Frame")
@@ -958,8 +790,6 @@ local function buildShell(parent: ScreenGui)
 	shellScale = scale
 	titleLabel = title
 	titleIcon = icon
-	headerBar = header
-	headerFill = fill
 	pillLabel = amount
 	body = content
 end
@@ -1237,10 +1067,6 @@ local SHORTCUTS: { [Enum.KeyCode]: string } = {
 
 function Hud.start()
 	storeConnection = Store.changed.connect(onState)
-	-- uçan paralar (kazanç efekti) hapa varınca: hap vurulur
-	landedConnection = Components.moneyLanded.connect(function(_amount: number)
-		Hud.pop()
-	end)
 	local state = Store.get()
 	if state then
 		onState(state)
@@ -1318,12 +1144,6 @@ function Hud.destroy()
 		subscription.disconnect()
 	end
 	storeConnection = nil
-	local landedSubscription = landedConnection
-	if landedSubscription then
-		landedSubscription.disconnect()
-	end
-	landedConnection = nil
-	Components.setMoneyTarget(nil)
 	local pickerSubscription = pickerConnection
 	if pickerSubscription then
 		pickerSubscription.disconnect()
@@ -1358,11 +1178,6 @@ function Hud.destroy()
 	table.clear(barButtons)
 	table.clear(earnings)
 	cityLabel = nil
-	coinScale = nil
-	moneyEdge = nil
-	headerBar = nil
-	headerFill = nil
-	hintShine = nil
 	lastRebirths = -1
 end
 

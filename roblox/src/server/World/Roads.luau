@@ -5,7 +5,7 @@
 -- taşan köşe de kalmaz. Kavşakta en geniş iki yol düz devam eden çift olarak gönyelenir, öbür yollar düğümde
 -- biter (uçları geniş yolun altında kalır); düz devam eden çift yoksa (çıkmaz sokak, sınıf değişimi, çok keskin
 -- kavşak) düğüme yuvarlak bir disk konur. Üst yüz City.ROAD_Y'de; alt sınıflar birer kat aşağıda durur, böylece
--- üst üste binen yüzeyler titreşmez ve ana yollar kavşaklarda üstte kalır. Renkler Shared.Style'dan (gece: koyu mor asfalt).
+-- üst üste binen yüzeyler titreşmez ve ana yollar kavşaklarda üstte kalır. Renkler Shared.Style'dan (beyaz).
 -- Ayrıca yol doluluk ızgarası (2 studluk hücre): süs kurucuları Roads.isRoad ile yola taşmadıklarını denetler.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

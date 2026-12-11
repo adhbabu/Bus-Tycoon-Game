@@ -1,7 +1,6 @@
 --!strict
--- Hat çizici: oyuncunun kendi hatlarını haritada kalın, parlayan neon şerit olarak çizer (workspace.ClientLines; yalnız
--- bu istemcide). Kendi şeridinin altında hattın renginin koyu tonunda biraz daha geniş bir kılıf ("Kilif",
--- "KilifDirsek") durur: neon şerit yapıların ve yolların ışıkları arasında da keskin okunur. Güzergâh sunucudan LineRoute(lineId, points | nil) ile gelir: düz XZ dizisi, yol ortası. Aynı hat
+-- Hat çizici: oyuncunun kendi hatlarını haritada kalın, düz renkli şerit olarak çizer (workspace.ClientLines; yalnız
+-- bu istemcide). Güzergâh sunucudan LineRoute(lineId, points | nil) ile gelir: düz XZ dizisi, yol ortası. Aynı hat
 -- yeniden gelirse (RequestSync) şerit yerinde kalır; nil gelirse ya da hat State'ten düşerse silinir.
 -- Şerit: çizgi boyunca yassı ince parçalar. Çizgi önce sadeleştirilir, sonra ~10°'den keskin her köşe kısa bir
 -- daire yayıyla yuvarlanır (yarıçap ≈ 1,5 × en, komşu parçaların yarısını aşmaz): hatlar ulaşım haritasındaki gibi
@@ -21,14 +20,13 @@
 -- Genişlik kamera uzaklığıyla orantılıdır (Style.LINE_WIDTH_*; ekranda hep aşağı yukarı aynı kalınlık).
 -- Yakınlaşma ~%15 değişince kare başına bir şerit yeniden kurulur (yay yarıçapı da enle değişir; demetteki şeridin
 -- aralığı da değiştiğinden noktaları yeniden kaydırılıp sadeleştirilir, demette olmayanınki olduğu gibi kalır).
--- Renk: Style.lineColorFor(hat kimliği) (harita, otobüs ve arayüz aynı rengi gösterir), malzeme Neon (gece parlar). Hatlar kavşaklarda kesişir
+-- Renk: Style.lineColorFor(hat kimliği) (harita, otobüs ve arayüz aynı rengi gösterir). Hatlar kavşaklarda kesişir
 -- (demet değişirken de bir iki kare üst üste binebilir): titremesin diye her şerit ayrı kalınlıktadır (hepsi yola
 -- oturur, üst yüzleri farklı yüksekliktedir); sıradan yükseklikten başka bir şey türetilmez.
--- setPreview: hat açılırken açık lavanta (Style.map.glow), yarı saydam ve biraz daha ince önizleme şeridi (demete
--- girmez; parlamaz, kılıfı yok).
+-- setPreview: hat açılırken koyu, yarı saydam ve biraz daha ince önizleme şeridi (demete girmez).
 -- setOther: başka oyuncuların hatları (Controllers/OtherLines verir; anahtar "<UserId>:<hat>", kendi hat kimlikleriyle
 -- çakışmaz). Bunlar açıkça ikincildir: kendi şeridin Style.LINE_OTHER_SCALE'i kadar ince, rengi Style.mute ile
--- soluk ve koyu, düz malzeme (parlamaz), kılıfsız; hepsi kendi en alçak şeridinden incedir, üst yüzleri hep kendi hatlarının altında kalır
+-- soluk; hepsi kendi en alçak şeridinden incedir, üst yüzleri hep kendi hatlarının altında kalır
 -- (workspace.ClientLines.Diger). Kendi hatlarıyla demetlenmez, yalnız kendi aralarında demet olur. Hat başına parça
 -- sınırı daha düşüktür; yeni gelenler kare başına birkaç tane kurulur.
 -- snap: araç çizici otobüsleri hatlarının şeridine oturtmak için en yakın şerit noktasını sorar (başka oyuncunun
@@ -55,11 +53,6 @@ type Ribbon = {
 	folder: Folder,
 	segments: { Part }, -- i. parça: i. noktadan (i + 1). noktaya
 	joints: { Part }, -- diskler: k. disk discs[k]. noktada
-	casings: { Part }, -- kılıf parçaları (yalnız kendi hatlarında; segments ile aynı sırada)
-	casingJoints: { Part }, -- kılıf diskleri (joints ile aynı sırada)
-	cased: boolean, -- kendi hattı: neon şerit + koyu kılıf
-	casingColor: Color3,
-	casingThickness: number,
 	baseXs: { number }, -- sadeleştirilmiş çizgi (köşeler yuvarlanmadan önce)
 	baseZs: { number },
 	xs: { number }, -- şerit noktaları (köşeler yuvarlanmış)
@@ -113,11 +106,10 @@ local SLOT_COUNT = #Style.lines -- bir oyuncunun en çok hat sayısı kadar sır
 local PREVIEW_SLOT = SLOT_COUNT + 2 -- önizleme bütün hatlardan yüksek (hep üstte görünür)
 local PREVIEW_SCALE = 0.8 -- önizleme gerçek hattan biraz ince
 local PREVIEW_TRANSPARENCY = 0.35
--- Başka oyuncuların şeritleri: kalınlık 0,02 … 0,055 (OTHER_LAYERS katman; diskleri +0,004, en çok 0,059); kendi
--- hatlarının en ince kılıfı 0,064: üst yüzleri hep kendi kılıflarının ve şeritlerinin altında kalır, hiçbir yüz kendi
--- hattınınkiyle aynı yükseklikte değildir (kesişmede titreme olmaz)
-local OTHER_THICKNESS = 0.02
-local OTHER_LAYER_STEP = 0.005
+-- Başka oyuncuların şeritleri: kalınlık 0,06 … 0,116 (OTHER_LAYERS katman); kendi en alçak şeridi 0,145 kalınlıkta,
+-- yani üst yüzleri hep kendi hatlarının altında kalır (diskler de)
+local OTHER_THICKNESS = 0.06
+local OTHER_LAYER_STEP = 0.008
 local OTHER_LAYERS = 8
 local OTHER_MAX_PARTS = 90 -- ince şeritte daha az parça yeter
 local OTHER_BUILDS = 3 -- yeni gelen başka oyuncu şeridi: kare başına en çok bu kadar kurulur
@@ -126,14 +118,7 @@ local ZOOM_CHANGE = 0.15
 local LANE_SPACING = 1.08 -- demette yan yana bantların aralığı = şerit eni × bu (arada kıl payı boşluk)
 local SNAP_WINDOW = 24 -- araç izdüşümü: önce önceki parçanın iki yanında bu kadar parçaya bakılır
 local SNAP_MARGIN = 6 -- erişim payı: sunucu aracı yol ortasının sağından ve köşeleri yuvarlatarak sürer
-local MATERIAL = Enum.Material.SmoothPlastic -- başka oyuncuların şeritleri ve önizleme
-local NEON = Enum.Material.Neon -- kendi hatları
-local CASING_SCALE = 1.45 -- kılıfın eni = şerit eni × bu
-local CASING_SHADE = 0.72 -- kılıf rengi: hattın rengi gece zeminine doğru bu kadar
--- Kılıf kalınlığı: 0,064 + sıra × 0,004 (en çok 0,112): bütün kendi şeritlerinin (en alçağı 0,12) altında kalır.
--- Kılıf diskleri yarım JOINT_LIFT yukarıda: bir sonraki sıranın kılıf parçasıyla aynı yüksekliğe düşmez
-local CASING_THICKNESS = 0.064
-local CASING_STEP = 0.004
+local MATERIAL = Enum.Material.SmoothPlastic
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekseni yerel X)
 
 local root: Folder? = nil
@@ -410,38 +395,22 @@ local function makePart(ribbon: Ribbon, name: string, disc: boolean): Part
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
-	part.Material = if ribbon.cased then NEON else MATERIAL
+	part.Material = MATERIAL
 	part.Color = ribbon.color
 	part.Transparency = ribbon.transparency
 	return part
 end
 
--- Kılıf parçası: koyu, düz, şeridin altında
-local function makeCasing(ribbon: Ribbon, name: string, disc: boolean): Part
-	local part = makePart(ribbon, name, disc)
-	part.Material = MATERIAL
-	part.Color = ribbon.casingColor
-	return part
-end
-
 -- Listeyi istenen sayıya getirir: fazlası silinir, eksiği kurulur (yeniler henüz ebeveynsiz)
-local function fit(
-	ribbon: Ribbon,
-	list: { Part },
-	wanted: number,
-	name: string,
-	disc: boolean,
-	maker: ((Ribbon, string, boolean) -> Part)?
-)
+local function fit(ribbon: Ribbon, list: { Part }, wanted: number, name: string, disc: boolean)
 	while #list > wanted do
 		local extra = table.remove(list)
 		if extra then
 			extra:Destroy()
 		end
 	end
-	local make: (Ribbon, string, boolean) -> Part = if maker then maker else makePart
 	while #list < wanted do
-		table.insert(list, make(ribbon, name, disc))
+		table.insert(list, makePart(ribbon, name, disc))
 	end
 end
 
@@ -468,29 +437,6 @@ local function layout(ribbon: Ribbon)
 		part.Size = Vector3.new(thickness, width, width)
 		part.CFrame = CFrame.new(xs[i], y + JOINT_LIFT, zs[i]) * UPRIGHT
 	end
-	if not ribbon.cased then
-		return
-	end
-	-- kılıf: aynı çizgi, daha geniş (gönye payı da enle büyür), daha ince ve en altta
-	local casingWidth = width * CASING_SCALE
-	local casingThickness = ribbon.casingThickness
-	local casingY = BOTTOM_Y + casingThickness / 2
-	for i, part in ribbon.casings do
-		local ax, az, bx, bz = xs[i], zs[i], xs[i + 1], zs[i + 1]
-		local dx, dz = bx - ax, bz - az
-		local length = math.max(math.sqrt(dx * dx + dz * dz), 1e-3)
-		local ux, uz = dx / length, dz / length
-		local before, after = miters[i] * casingWidth, miters[i + 1] * casingWidth
-		local slide = (after - before) / 2
-		local mx, mz = (ax + bx) / 2 + ux * slide, (az + bz) / 2 + uz * slide
-		part.Size = Vector3.new(casingWidth, casingThickness, length + before + after)
-		part.CFrame = CFrame.new(mx, casingY, mz, -uz, 0, -ux, 0, 1, 0, ux, 0, -uz)
-	end
-	for k, part in ribbon.casingJoints do
-		local i = discs[k]
-		part.Size = Vector3.new(casingThickness, casingWidth, casingWidth)
-		part.CFrame = CFrame.new(xs[i], casingY + JOINT_LIFT / 2, zs[i]) * UPRIGHT
-	end
 end
 
 -- Şeridi ana noktalarından ve geçerli genişlikten kurar (var olan parçalar yeniden kullanılır)
@@ -511,17 +457,16 @@ local function build(ribbon: Ribbon)
 	local segments, joints = ribbon.segments, ribbon.joints
 	fit(ribbon, segments, math.max(count - 1, 0), "Serit", false)
 	fit(ribbon, joints, #discs, "Dirsek", true)
-	if ribbon.cased then
-		fit(ribbon, ribbon.casings, math.max(count - 1, 0), "Kilif", false, makeCasing)
-		fit(ribbon, ribbon.casingJoints, #discs, "KilifDirsek", true, makeCasing)
-	end
 	layout(ribbon)
 	local folder = ribbon.folder
-	for _, list in { segments, joints, ribbon.casings, ribbon.casingJoints } do
-		for _, part in list do
-			if part.Parent ~= folder then
-				part.Parent = folder
-			end
+	for _, part in segments do
+		if part.Parent ~= folder then
+			part.Parent = folder
+		end
+	end
+	for _, part in joints do
+		if part.Parent ~= folder then
+			part.Parent = folder
 		end
 	end
 end
@@ -571,16 +516,10 @@ local function newRibbon(
 	if other then
 		thickness = OTHER_THICKNESS + (layer or 0) * OTHER_LAYER_STEP
 	end
-	local cased = not other and slot <= SLOT_COUNT -- kendi hattı (önizleme ve başka oyuncular kılıfsız)
 	return {
 		folder = folder,
 		segments = {},
 		joints = {},
-		casings = {},
-		casingJoints = {},
-		cased = cased,
-		casingColor = color:Lerp(Style.map.land, CASING_SHADE),
-		casingThickness = CASING_THICKNESS + math.max(slot, 0) * CASING_STEP,
 		baseXs = {},
 		baseZs = {},
 		xs = {},
@@ -864,7 +803,7 @@ function LineRenderer.setPreview(points: { number }?)
 		end
 		return
 	end
-	local ribbon = current or newRibbon("Onizleme", Style.map.glow, PREVIEW_TRANSPARENCY, PREVIEW_SLOT, PREVIEW_SCALE)
+	local ribbon = current or newRibbon("Onizleme", Style.map.ink, PREVIEW_TRANSPARENCY, PREVIEW_SLOT, PREVIEW_SCALE)
 	preview = ribbon
 	ribbon.width = baseWidth * ribbon.scale
 	ribbon.baseXs, ribbon.baseZs = xs, zs

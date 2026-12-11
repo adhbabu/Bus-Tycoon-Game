@@ -1,9 +1,7 @@
 --!strict
--- Işık: kalıcı neon gece (Shared.Style.light). Koyu mavi ortam ışığı (harita kararmaz, okunur kalır), soluk ay ışığı,
--- yıldızlı gökyüzü (Roblox'un yerleşik gökyüzü dokuları; yeni varlık yok), açık mor pus. Parlama (BloomEffect) eşiği
--- yüksek: yalnız Neon parçalar (hatlar, pencere şeritleri, tabelalar) parlar. Renk düzeltmesi doygunluğu ve
--- karşıtlığı artırır, hafif soğuk ton verir. İstemci (Controllers/DayNight) saati tutar ve pusu kamera uzaklığına göre
--- inceltir. Tekrar çağrılırsa eski efektleri kaldırıp yeniden kurar.
+-- Işık: sade harita görünümü için düz, aydınlık ve tarafsız ışık. Renkler Shared.Style'daki gibi görünsün diye
+-- ortam ışığı yüksek, gölgeler yumuşak ve soluk; pus, parlama, güneş huzmesi ve renk oyunu yok (sahnenin asıl
+-- renkleri hatlardır). Saat sabit öğle (gün döngüsü yok). Tekrar çağrılırsa eski efektleri kaldırır.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,25 +10,20 @@ local Style = require(ReplicatedStorage.Shared.Style)
 
 local Atmosphere = {}
 
-Atmosphere.BLOOM = "NeonBloom"
-Atmosphere.COLOR = "NeonColor"
-Atmosphere.HAZE = "NeonHaze"
-Atmosphere.SKY = "NightSky"
-
 local OLD_EFFECTS = { "CozyAtmosphere", "CozyColor", "CozyBloom", "CozySunRays", "MapColor" }
 
 function Atmosphere.apply()
 	local light = Style.light
 	Lighting.ClockTime = light.clockTime
-	Lighting.GeographicLatitude = light.latitude
+	Lighting.GeographicLatitude = 30
 	Lighting.Ambient = light.ambient
 	Lighting.OutdoorAmbient = light.outdoorAmbient
 	Lighting.Brightness = light.brightness
 	Lighting.ColorShift_Top = Color3.new(0, 0, 0)
 	Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
-	Lighting.EnvironmentDiffuseScale = 0.2
-	Lighting.EnvironmentSpecularScale = 0.2
-	Lighting.ExposureCompensation = light.exposure
+	Lighting.EnvironmentDiffuseScale = 0
+	Lighting.EnvironmentSpecularScale = 0
+	Lighting.ExposureCompensation = 0
 	Lighting.GlobalShadows = true
 	Lighting.ShadowSoftness = light.shadowSoftness
 	Lighting.FogStart = 100000
@@ -47,40 +40,11 @@ function Atmosphere.apply()
 		end
 	end
 
-	-- yıldızlı gece gökyüzü: dokular yerleşik varsayılan (yalnız yıldız sayısı ve ay)
-	local sky = Instance.new("Sky")
-	sky.Name = Atmosphere.SKY
-	sky.StarCount = light.stars
-	sky.CelestialBodiesShown = true
-	sky.MoonAngularSize = 14
-	sky.Parent = Lighting
-
-	-- açık mor gece pusu (yoğunluğu istemci kamera uzaklığına göre değiştirir)
-	local haze = Instance.new("Atmosphere")
-	haze.Name = Atmosphere.HAZE
-	haze.Density = light.hazeStart
-	haze.Offset = 0
-	haze.Color = light.hazeColor
-	haze.Decay = light.hazeDecay
-	haze.Glare = 0
-	haze.Haze = light.hazeHaze
-	haze.Parent = Lighting
-
-	-- neon parlaması: eşik yüksek, yalnız Neon malzeme parlar
-	local bloom = Instance.new("BloomEffect")
-	bloom.Name = Atmosphere.BLOOM
-	bloom.Intensity = light.bloomIntensity
-	bloom.Size = light.bloomSize
-	bloom.Threshold = light.bloomThreshold
-	bloom.Parent = Lighting
-
-	-- canlı renk: doygunluk, karşıtlık, hafif soğuk ton
+	-- hafif kontrast: düz renkler soluk görünmesin
 	local color = Instance.new("ColorCorrectionEffect")
-	color.Name = Atmosphere.COLOR
-	color.Saturation = light.saturation
-	color.Contrast = light.contrast
-	color.Brightness = 0.05 -- karşıtlık koyu lacivert zemini siyaha ezmesin
-	color.TintColor = light.tint
+	color.Name = "MapColor"
+	color.Contrast = 0.04
+	color.Saturation = 0.05
 	color.Parent = Lighting
 end
 

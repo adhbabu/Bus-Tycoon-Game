@@ -1,9 +1,9 @@
 --!strict
 -- Oyuncu ayarları (sunucu): SetSetting(anahtar, değer) isteği kayıttaki ayarı değiştirir (Profile.settings; kurallar
--- Util/Settings). İki ses anahtarı ("music", "sfx": boolean) ve görsel efekt düzeyi ("effects": "full" | "low" |
--- "off"). İstek hız sınırlıdır; bilinmeyen anahtar, anahtarın türünde olmayan değer ya da fazladan argüman düşer.
--- Ayar kayıtla birlikte saklanır (oyuncu başka cihazdan girince de geçerli) ve State ile istemciye döner; istemci
--- sesi ve efektleri buna göre açar/kapatır. Ayarlar ömür boyudur (rebirth'te korunur). Bu modül State'i require etmez: PlayerData.changed durumu kirli işaretler.
+-- Util/Settings). Şimdilik iki ses anahtarı: "music" ve "sfx". İstek hız sınırlıdır; bilinmeyen anahtar, boolean
+-- olmayan değer ya da fazladan argüman düşer. Ayar kayıtla birlikte saklanır (oyuncu başka cihazdan girince de
+-- geçerli) ve State ile istemciye döner; istemci sesi buna göre açar/kapatır. Ayarlar ömür boyudur (rebirth'te
+-- korunur). Bu modül State'i require etmez: PlayerData.changed durumu kirli işaretler.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

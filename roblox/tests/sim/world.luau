@@ -207,7 +207,6 @@ return function()
 	end
 	local stats = Dump.parts(Sim, workspace, emit)
 	Dump.city(City, emit)
-	Dump.lighting(Sim.game, emit)
 	local worldParts = 0
 	for group, count in stats.groups do
 		if group == "City" or string.sub(group, 1, 5) == "City/" then
@@ -221,28 +220,6 @@ return function()
 		`{worldParts}`
 	)
 	check("bütün parçalar sabit (Anchored)", stats.unanchored == 0)
-	-- neon gece: şehir lekeleri parlar; ülke sınırları ve bölge kenarları çizilir ama parlamaz (oyuncunun hatlarına
-	-- benzemesin: haritada yalnız hatlar parlar)
-	local borders, neonBorders, neonUrban = 0, 0, 0
-	local cityRoot = workspace:FindFirstChild("City")
-	for _, part in (if cityRoot then cityRoot:GetDescendants() else {}) do
-		if Sim.isA(part.ClassName, "BasePart") then
-			local neon = part.Material == Sim.Types.Enum.Material.Neon
-			if part.Name == "Border" or part.Name == "RegionEdge" then
-				borders += 1
-				if neon then
-					neonBorders += 1
-				end
-			elseif part.Name == "Urban" and neon then
-				neonUrban += 1
-			end
-		end
-	end
-	check(
-		"dünya haritası neon: şehir ışıkları parlar, sınırlar çizili ama parlamaz",
-		borders > 50 and neonBorders == 0 and neonUrban >= #City.STOPS,
-		`{borders} sınır ({neonBorders} neon), {neonUrban} şehir`
-	)
 	check(
 		"parçalar ±25 000 stud içinde",
 		stats.minX >= -25000 and stats.maxX <= 25000 and stats.minZ >= -25000 and stats.maxZ <= 25000,
@@ -363,26 +340,6 @@ return function()
 		end
 		return result
 	end
-
-	-- yaşayan dünya: büyük şehirler arasında uçaklar, otoyollarda kayan araba ışıkları (az sayıda), yolcu figürü yok
-	do
-		local Life = clientModule("CityLife")
-		if Life then
-			Sim.advance(2)
-			local cars, planes, people, pieces = 0, 0, 0, 0
-			runIn("client", "dünya yaşamı sayıldı", function()
-				local a, b, c, _, e = Life.stats()
-				cars, planes, people, pieces = a, b, c, e
-			end)
-			check(
-				"dünya haritası: uçaklar ve otoyol ışıkları (en çok 4 + 12), yolcu yok",
-				pieces > 0 and planes >= 1 and planes <= 4 and cars <= 12 and people == 0,
-				`{planes} uçak, {cars} ışık, {people} yolcu, {pieces} yol parçası`
-			)
-		else
-			check("yaşayan şehir modülü bulundu", false)
-		end
-	end
 	local clickInput = {
 		UserInputType = Types.Enum.UserInputType.MouseButton1,
 		UserInputState = Types.Enum.UserInputState.End,
@@ -497,15 +454,6 @@ return function()
 				and lockedModel:GetAttribute("Kilitli") == true
 				and parisModel ~= nil
 				and parisModel:GetAttribute("Kilitli") == false
-		)
-		local lockedUrban = lockedModel and lockedModel:FindFirstChild("Urban")
-		local parisUrban = parisModel and parisModel:FindFirstChild("Urban")
-		check(
-			"kilitli bölgenin şehir ışığı sönük, açık bölgeninki neon",
-			lockedUrban ~= nil
-				and lockedUrban.Material ~= Sim.Types.Enum.Material.Neon
-				and parisUrban ~= nil
-				and parisUrban.Material == Sim.Types.Enum.Material.Neon
 		)
 		local lockedWaiting, parisWaiting = waitingAt(lockedModel), waitingAt(parisModel)
 		local lockedDots, parisDots = dotsOf(lockedCity.id), dotsOf("paris")
@@ -641,9 +589,6 @@ return function()
 			print("V" .. line)
 		end)
 		Dump.city(City, function(line)
-			print("V" .. line)
-		end)
-		Dump.lighting(Sim.game, function(line)
 			print("V" .. line)
 		end)
 

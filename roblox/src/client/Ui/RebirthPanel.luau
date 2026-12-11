@@ -89,7 +89,7 @@ local function resetConfirm()
 	local w = widgets
 	if w then
 		w.button.setText(Text.Rebirth.button)
-		w.button.setStyle("rebirth")
+		w.button.setStyle("primary")
 	end
 end
 
@@ -140,7 +140,7 @@ local function build(content: Frame)
 	progressLabel.Position = UDim2.fromOffset(PAD, 10)
 	progressLabel.Size = UDim2.new(1, -PAD * 2, 0, 22)
 	progressLabel.Parent = progress
-	local bar = Components.progress(Theme.Colors.rebirth)
+	local bar = Components.progress(Theme.Colors.money)
 	bar.instance.Position = UDim2.fromOffset(PAD, 40)
 	bar.instance.Size = UDim2.new(1, -PAD * 2, 0, 10)
 	bar.instance.Parent = progress
@@ -173,7 +173,7 @@ local function build(content: Frame)
 	infoBox("Sifirlananlar", 4, Text.Rebirth.resetsTitle, Text.Rebirth.resets).Parent = scroll
 	infoBox("Kalanlar", 5, Text.Rebirth.keepsTitle, Text.Rebirth.keeps).Parent = scroll
 
-	local button = Components.button(Text.Rebirth.button, "rebirth", onRebirth)
+	local button = Components.button(Text.Rebirth.button, "primary", onRebirth)
 	button.instance.Name = "RebirthYap"
 	button.instance.Size = UDim2.new(1, -8, 0, BUTTON_HEIGHT)
 	button.instance.LayoutOrder = 6
@@ -238,7 +238,7 @@ local function refresh(state: Types.PlayerState?)
 	w.button.setEnabled(enabled)
 	if not enabled then
 		confirmUntil = 0
-		w.button.setStyle("rebirth")
+		w.button.setStyle("primary")
 		w.button.setText(if info.ready then Text.Rebirth.button else Text.Rebirth.locked)
 	elseif confirmUntil == 0 then
 		w.button.setText(Text.Rebirth.button)

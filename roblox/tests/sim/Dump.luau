@@ -8,8 +8,6 @@
 --   TG|minX|minZ|sütun|satır|hücre        TM|no|malzeme|renk|enAlçak|enYüksek|hücre sayısı
 --   TR|satır|no*adet,no*adet,…            (0 = boş)        TW|su rengi|su saydamlığı
 --   CS|durak no|ad|x|z|ağırlık   CD|garaj|x|z|arsaX|arsaZ|yönX|yönZ   CL|simge yapı|tür|x|z|ün
---   LI|ortam|dış ortam|parlaklık|saat   LB|parlama şiddeti|boyu|eşiği   LC|doygunluk|karşıtlık|ton
---   LA|pus yoğunluğu|rengi       (ışık: render_sim.py gece çizimi bunlardan)
 
 local Dump = {}
 
@@ -256,32 +254,6 @@ function Dump.city(City, emit)
 				tostring(landmark.fame)
 			)
 		)
-	end
-end
-
---- Işık ayarlarını yazar (resimde gece / gündüz ışığı için): Lighting ve efektleri.
-function Dump.lighting(game, emit)
-	local lighting = game:GetService("Lighting")
-	emit(
-		string.format(
-			"LI|%s|%s|%.2f|%.2f",
-			hex(lighting.Ambient),
-			hex(lighting.OutdoorAmbient),
-			lighting.Brightness,
-			lighting.ClockTime
-		)
-	)
-	local bloom = lighting:FindFirstChildOfClass("BloomEffect")
-	if bloom then
-		emit(string.format("LB|%.2f|%.1f|%.2f", bloom.Intensity, bloom.Size, bloom.Threshold))
-	end
-	local grade = lighting:FindFirstChildOfClass("ColorCorrectionEffect")
-	if grade then
-		emit(string.format("LC|%.2f|%.2f|%s", grade.Saturation, grade.Contrast, hex(grade.TintColor)))
-	end
-	local haze = lighting:FindFirstChildOfClass("Atmosphere")
-	if haze then
-		emit(string.format("LA|%.3f|%s", haze.Density, hex(haze.Color)))
 	end
 end
 

@@ -3,17 +3,15 @@
 -- ünlü mekânlar, binalar, ağaçlar) ve diğer sistemlere garaj / durak bilgisini verir. Bütün parçalar
 -- workspace.City altında (Roblox arazisi kullanılmaz). Klasörün "Outskirts" niteliği haritanın kenar profilidir
 -- (Shared.Util.Outskirts): istemci haritanın çevresine kenar halkasını bundan kurar. Her aşama kendi pcall'ında:
--- biri bozulursa ötekiler yine kurulur. Renkler soluklaştırılmaz (neon gece şehri: kurucular gece renkleriyle kurar).
--- Son aşama "Neon"dur: simge yapıların altın süsleri ve pencereleri, durakların halkası ve tabelası neon parlar
--- (parça eklenmez, yalnız malzeme ve renk). Şehir klasörünün "NeonCount" niteliği şehirdeki neon parça sayısıdır.
--- Klasör kurulum bitince dünyaya girer (boşta kurmak hızlıdır); kurulum birkaç kare beklediği için init() bekleyebilir.
+-- biri bozulursa ötekiler yine kurulur. Son aşama "maket" boyamasıdır: yapılar, simgeler, ağaçlar ve garajlar soluk
+-- tonlara çekilir (Style.mute), sahnede canlı renk hatlara ve otobüslere kalır. Klasör kurulum bitince dünyaya
+-- girer (boşta kurmak hızlıdır); kurulum birkaç kare beklediği için init() bekleyebilir.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local City = require(ReplicatedStorage.Shared.City)
 local Outskirts = require(ReplicatedStorage.Shared.Util.Outskirts)
-local Palette = require(ReplicatedStorage.Shared.Models.Palette)
 local Style = require(ReplicatedStorage.Shared.Style)
 local CityStore = require(script.Parent.Parent.Lib.CityStore)
 
@@ -31,56 +29,39 @@ type DepotsModule = {
 	parkingSlots: (index: number) -> { CFrame },
 	setOwner: (index: number, ownerName: string?, color: Color3?) -> (),
 	setLevel: (index: number, level: number) -> (),
+	markPainted: () -> (),
 }
 
 local SLOT_COUNT = 25
-local NEON = Enum.Material.Neon
+local MUTED = { "Bridges", "Depots", "Stops", "Landmarks", "Buildings", "Trees" } -- maket boyası alan klasörler
+local KEEP_COLOR = { Ring = true, Plaza = true } -- durak simgesi (Style renkleriyle kurulur)
 
-local function sameColor(a: Color3, b: Color3): boolean
-	return math.abs(a.R - b.R) < 0.004 and math.abs(a.G - b.G) < 0.004 and math.abs(a.B - b.B) < 0.004
-end
+-- Maket boyası: renkleri soluklaştırır, parlayan / cam malzemeyi düz yapar, ışıkları söndürür (gece yok)
+-- Sıradan yapılar kâğıt tonuna çekilir (0..1: ne kadar); hat şeritleri haritada öne çıksın.
+local PAPER: { [string]: number } = { Buildings = 0.8 }
 
--- Neon aşaması: simge yapıların altın süsleri ve pencereleri, durak halkası ve tabelası parlar; şehirdeki bütün neon
--- parçalar sayılır (kurucuların kendi neonları dahil: yapı çatı kenarları, pencere şeritleri, köprü halatları, lambalar)
-local function glow(city: Folder)
-	local landmarks = city:FindFirstChild("Landmarks")
-	if landmarks then
-		for _, descendant in landmarks:GetDescendants() do
+local function maquette(city: Instance)
+	for _, name in MUTED do
+		local folder = city:FindFirstChild(name)
+		if not folder then
+			continue
+		end
+		local paper = PAPER[name]
+		for _, descendant in folder:GetDescendants() do
 			if descendant:IsA("BasePart") then
-				if sameColor(descendant.Color, Palette.gold) then
-					descendant.Color = Style.neon.gold
-					descendant.Material = NEON
-				elseif descendant.Name == "Window" then
-					descendant.Color = Style.neon.warm
-					descendant.Material = NEON
+				if not KEEP_COLOR[descendant.Name] then
+					local color = Style.mute(descendant.Color)
+					descendant.Color = if paper then color:Lerp(Style.map.building, paper) else color
 				end
+				local material = descendant.Material
+				if material == Enum.Material.Neon or material == Enum.Material.Glass then
+					descendant.Material = Enum.Material.SmoothPlastic
+				end
+			elseif descendant:IsA("Light") then
+				descendant.Enabled = false
 			end
 		end
 	end
-	local stopsFolder = city:FindFirstChild("Stops")
-	if stopsFolder then
-		for _, descendant in stopsFolder:GetDescendants() do
-			if descendant:IsA("BasePart") then
-				local name = descendant.Name
-				if name == "Ring" then
-					descendant.Color = Style.map.glow
-					descendant.Material = NEON
-				elseif name == "Plaza" then
-					descendant.Color = Style.map.stopCore
-				elseif name == "StopSign" then
-					descendant.Color = Style.neon.gold
-					descendant.Material = NEON
-				end
-			end
-		end
-	end
-	local count = 0
-	for _, descendant in city:GetDescendants() do
-		if descendant:IsA("BasePart") and descendant.Material == NEON then
-			count += 1
-		end
-	end
-	city:SetAttribute("NeonCount", count)
 end
 
 local World = {}
@@ -198,8 +179,12 @@ function World.init()
 			module.build(city)
 		end)
 	end
-	stage("Neon", function()
-		glow(city)
+	stage("Style", function()
+		maquette(city)
+		local module = depots
+		if module then
+			module.markPainted() -- sonradan büyüyen garaj binaları renklerini kendileri soluklaştırır
+		end
 	end)
 
 	finish(city, started)

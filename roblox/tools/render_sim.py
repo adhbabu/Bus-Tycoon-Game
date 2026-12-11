@@ -4,12 +4,7 @@
 Roblox'un kendi görüntüsü değildir: parçaların konumu, boyutu, rengi ve arazi ızgarası basit bir ışıkla çizilir.
 Amaç, oyunu açmadan şehrin nasıl göründüğünü ve bir şeyin yanlış yerde olup olmadığını görmek.
 
-    python3 tools/render_sim.py sim-world.txt.gz cikti_klasoru [--views genel,merkez,…] [--day]
-
-Varsayılan gece çizimidir (oyunun neon gece görünümü): dökümdeki ışık satırlarından (LI/LB/LC/LA; yoksa oyunun
-Style.light değerleri) koyu mavi ortam ışığı ve soluk ay ışığı; Neon malzemeli parçalar ışıktan bağımsız kendi
-renginde yanar ve parlama eşiğini aşan kısmı bulanıklaştırılıp resme eklenir (BloomEffect taklidi); en sonda renk
-düzeltmesi (doygunluk, karşıtlık, ton). --day eski gündüz ışığıyla çizer.
+    python3 tools/render_sim.py sim-world.txt.gz cikti_klasoru [--views genel,merkez,…]
 
 Çıktılar: overview.png (tam harita, tepeden) ve view-<ad>.png (oyun kamerasına benzer eğik bakışlar).
 """
@@ -35,44 +30,6 @@ SUN = SUN / np.linalg.norm(SUN)
 AMBIENT = 0.58
 DIFFUSE = 0.50
 
-# Gece ışığı (dökümde ışık satırı yoksa: Shared/Style.light ile aynı değerler)
-NIGHT_DEFAULTS = {
-    "ambient": (64, 70, 112), "outdoor": (104, 112, 170), "brightness": 1.2, "clock": 21.5,
-    "bloom": (1.0, 24.0, 0.9), "grade": (0.25, 0.12, (232, 236, 255)), "haze": (0.3, (110, 92, 170)),
-}
-MOON = np.array([-0.35, 0.8, 0.45])
-MOON = MOON / np.linalg.norm(MOON)
-MOON_COLOR = np.array([0.62, 0.70, 1.0])
-NEON_GAIN = 1.6  # neon yüzeyin parlaklığı rengin bu katı (HDR; parlama eşiği bununla karşılaştırılır)
-NIGHT_SKY = (9, 12, 30)
-
-
-class Light:
-    """Çizimin ışığı: gündüz (eski, sabit) ya da gece (dökümdeki LI/LB/LC/LA satırlarından)."""
-
-    def __init__(self, world, day=False):
-        self.day = day
-        info = dict(NIGHT_DEFAULTS)
-        info.update(getattr(world, "lighting", {}) or {})
-        ambient = np.array(info["ambient"], dtype=float) / 255
-        outdoor = np.array(info["outdoor"], dtype=float) / 255
-        self.base = (ambient + outdoor) * 0.8  # yatay ve dik yüzlerin hepsine gelen ortam ışığı
-        self.moon = MOON_COLOR * info["brightness"] * 0.28
-        self.bloom = info["bloom"]
-        self.grade = info["grade"]
-        self.haze = info["haze"]
-
-    def flat(self, color):
-        """Yere yatık yüzeyin (zemin dokusu) gece rengi, 0..255 kayan."""
-        light = self.base + self.moon * MOON[1]
-        return np.asarray(color, dtype=np.float32) * light.astype(np.float32)
-
-    def sky(self):
-        return np.array(NIGHT_SKY, dtype=np.float32)
-
-    def haze_color(self):
-        return np.array(self.haze[1], dtype=np.float32) * 0.32
-
 
 def hex_rgb(text):
     return (int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16))
@@ -86,7 +43,6 @@ class World:
         self.materials = {}  # no → (ad, renk, enAlçak, enYüksek)
         self.water = None  # (renk, saydamlık)
         self.stops, self.depots, self.landmarks = [], [], []
-        self.lighting = {}  # LI/LB/LC/LA satırları
 
     def material_color(self, ident):
         name, color, _low, _high = self.materials.get(ident, ("Air", None, 0, 0))
@@ -155,19 +111,6 @@ def load(path):
                 f = line.split("|")
                 world.landmarks.append({"name": f[1], "kind": int(f[2]), "x": float(f[3]), "z": float(f[4]),
                                         "fame": float(f[5])})
-            elif line.startswith("LI|"):
-                f = line.split("|")
-                world.lighting.update({"ambient": hex_rgb(f[1]), "outdoor": hex_rgb(f[2]),
-                                       "brightness": float(f[3]), "clock": float(f[4])})
-            elif line.startswith("LB|"):
-                f = line.split("|")
-                world.lighting["bloom"] = (float(f[1]), float(f[2]), float(f[3]))
-            elif line.startswith("LC|"):
-                f = line.split("|")
-                world.lighting["grade"] = (float(f[1]), float(f[2]), hex_rgb(f[3]))
-            elif line.startswith("LA|"):
-                f = line.split("|")
-                world.lighting["haze"] = (float(f[1]), hex_rgb(f[2]))
     return world
 
 
@@ -242,44 +185,11 @@ def faces_of(part):
     return out
 
 
-def shade(color, normal, material, light=None):
-    if light is not None and not light.day:
-        if material == "Neon":
-            return tuple(min(255, int(c)) for c in color)
-        k = light.base + light.moon * max(0.0, float(normal @ MOON))
-        return tuple(max(0, min(255, int(c * f))) for c, f in zip(color, k))
+def shade(color, normal, material):
     if material == "Neon":
         return tuple(min(255, int(c * 1.08 + 12)) for c in color)
-    light_value = AMBIENT + DIFFUSE * max(0.0, float(normal @ SUN))
-    return tuple(max(0, min(255, int(c * light_value))) for c in color)
-
-
-def glow_of(color, material, light):
-    """Parlama katmanına giden renk: neonun eşiği aşan kısmı (öteki yüzler siyah: arkadaki parlamayı örter)."""
-    if light is None or light.day or material != "Neon":
-        return (0, 0, 0)
-    rgb = np.array(color, dtype=float) / 255 * NEON_GAIN
-    luma = float(rgb @ np.array([0.3, 0.59, 0.11]))
-    threshold = light.bloom[2]
-    share = max(0.0, min(1.0, (luma - threshold) / max(1e-3, 1.4 - threshold)))
-    share = max(share, 0.35)  # eşiğin altındaki neon da çevresine biraz ışır
-    return tuple(int(min(255, c * share)) for c in color)
-
-
-def finish_night(image, glow, light, blur_px):
-    """Parlamayı ekler, renk düzeltmesini uygular (gece)."""
-    base = np.asarray(image, dtype=np.float32) / 255
-    if glow is not None:
-        intensity = light.bloom[0]
-        wide = np.asarray(glow.filter(ImageFilter.GaussianBlur(radius=blur_px)), dtype=np.float32) / 255
-        tight = np.asarray(glow.filter(ImageFilter.GaussianBlur(radius=max(1.0, blur_px * 0.25))), dtype=np.float32) / 255
-        base = base + (wide * 1.6 + tight * 0.6) * intensity
-    saturation, contrast, tint = light.grade
-    luma = (base @ np.array([0.3, 0.59, 0.11], dtype=np.float32))[..., None]
-    base = luma + (base - luma) * (1 + saturation)
-    base = (base - 0.5) * (1 + contrast) + 0.5 + 0.05
-    base = base * (np.array(tint, dtype=np.float32) / 255)
-    return Image.fromarray((np.clip(base, 0, 1) * 255).astype(np.uint8), "RGB")
+    light = AMBIENT + DIFFUSE * max(0.0, float(normal @ SUN))
+    return tuple(max(0, min(255, int(c * light))) for c in color)
 
 
 def face_normal(points):
@@ -324,26 +234,18 @@ def ground_texture(world):
     return texture
 
 
-RIM_BEHIND = 12.0  # ince neon levhalar bu kadar uzaktaymış gibi sıralanır
-
 # ---------------------------------------------------------------- tepeden genel görünüm
-def render_overview(world, path, scale, pad=0.0, light=None):
+def render_overview(world, path, scale, pad=0.0):
     """Tepeden genel görünüm. pad > 0 ise harita sınırının dışında her yönde bu kadar stud daha çizilir (harita
     dışındaki parçalar, ör. deniz ve istemcinin kenar halkası, görünsün)."""
-    night = light is not None and not light.day
     min_x, min_z, cols, rows, cell = world.grid if world.grid else (-2520, -1256, 1260, 627, 4)
     inner = (int(cols * cell * scale), int(rows * cell * scale))
     offset = int(round(pad * scale))
     width, height = inner[0] + 2 * offset, inner[1] + 2 * offset
-    image = Image.new("RGB", (width, height), tuple(int(v) for v in light.sky()) if night else EMPTY)
+    image = Image.new("RGB", (width, height), EMPTY)
     if world.grid:
-        texture = ground_texture(world)
-        if night:
-            texture = np.clip(light.flat(texture), 0, 255).astype(np.uint8)
-        image.paste(Image.fromarray(texture, "RGB").resize(inner, Image.LANCZOS), (offset, offset))
+        image.paste(Image.fromarray(ground_texture(world), "RGB").resize(inner, Image.LANCZOS), (offset, offset))
     draw = ImageDraw.Draw(image, "RGBA")
-    glow = Image.new("RGB", (width, height), (0, 0, 0)) if night else None
-    glow_draw = ImageDraw.Draw(glow) if glow is not None else None
     min_x, min_z = min_x - offset / scale, min_z - offset / scale
 
     def to_px(x, z):
@@ -359,7 +261,7 @@ def render_overview(world, path, scale, pad=0.0, light=None):
             continue
         faces = faces_of(part)
         shadow = faces[0] - np.outer(faces[0][:, 1] / SUN[1], SUN)
-        draw.polygon([to_px(p[0], p[2]) for p in shadow], fill=(30, 26, 40, 25 if night else 60))
+        draw.polygon([to_px(p[0], p[2]) for p in shadow], fill=(30, 26, 40, 60))
     for part in order:
         if part["alpha"] < 0.05:
             continue
@@ -368,13 +270,8 @@ def render_overview(world, path, scale, pad=0.0, light=None):
             normal = face_normal(face)
             if normal[1] <= 0.05:
                 continue
-            color = shade(part["color"], normal, part["material"], light)
-            polygon = [to_px(p[0], p[2]) for p in face]
-            draw.polygon(polygon, fill=color + (alpha,))
-            if glow_draw is not None and alpha > 128:
-                glow_draw.polygon(polygon, fill=glow_of(part["color"], part["material"], light))
-    if night:
-        image = finish_night(image, glow, light, blur_px=max(2.0, 6 * scale))
+            color = shade(part["color"], normal, part["material"])
+            draw.polygon([to_px(p[0], p[2]) for p in face], fill=color + (alpha,))
     image.save(path)
     return image.size
 
@@ -413,12 +310,10 @@ class Camera:
         return self.position + direction * t
 
 
-def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(1600, 900), supersample=2, light=None):
-    night = light is not None and not light.day
+def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(1600, 900), supersample=2):
     width, height = size[0] * supersample, size[1] * supersample
     camera = Camera(focus, distance, pitch, yaw, fov, (width, height))
-    sky_color = tuple(int(v) for v in light.sky()) if night else (188, 214, 232)
-    image = Image.new("RGB", (width, height), sky_color)
+    image = Image.new("RGB", (width, height), (188, 214, 232))
     draw = ImageDraw.Draw(image, "RGBA")
 
     # görünen zemin alanı (ekranın köşelerinden yere inen ışınlar)
@@ -438,10 +333,6 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
         texture = ground_texture(world)
         sea = np.array(world.water[0] if world.water else (94, 166, 196), dtype=np.float32)
         sky = np.array((188, 214, 232), dtype=np.float32)
-        if night:
-            texture = np.clip(light.flat(texture), 0, 255).astype(np.uint8)
-            sea = light.flat(sea)
-            sky = light.haze_color()
         pixels = np.asarray(image, dtype=np.uint8).copy()
         per_stud = TEXTURE_SCALE / cell
         columns = (np.arange(width, dtype=np.float32) + 0.5) / width * 2 - 1
@@ -462,7 +353,7 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
             colors[:] = sea
             colors[inside] = texture[v[inside], u[inside]]
             reach_to = np.sqrt(dx * dx + dy * dy + dz * dz) * t
-            haze = np.clip((reach_to - distance * 2.5) / (distance * 9), 0, 0.35 if night else 0.55)[..., None]
+            haze = np.clip((reach_to - distance * 2.5) / (distance * 9), 0, 0.55)[..., None]
             colors = colors * (1 - haze) + sky * haze
             block = pixels[y0:y1]
             block[down] = colors[down].astype(np.uint8)
@@ -494,7 +385,7 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
             if depth.min() < 1:
                 continue
             shadow_draw.polygon([tuple(p) for p in points], fill=(38, 32, 52, 255))
-    alpha = shadow_layer.split()[3].point(lambda v: (28 if night else 70) if v else 0)
+    alpha = shadow_layer.split()[3].point(lambda v: 70 if v else 0)
     shadow_layer.putalpha(alpha)
     image.paste(shadow_layer, (0, 0), shadow_layer)
     draw = ImageDraw.Draw(image, "RGBA")
@@ -520,24 +411,13 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
                     or points[:, 1].min() > height:
                 continue
             distance_to = float(np.linalg.norm(camera.position - centre))
-            if part["material"] == "Neon" and part["size"][1] < 0.5 and not flat:
-                # ince neon levha (çatı kenarı) gövdenin içinden taşar: gövdeden önce çizilir, gövde ortasını örter
-                # (gerçek motorda derinlik tamponu; burada ressam sırası)
-                distance_to += RIM_BEHIND
             key = (0, top, -distance_to) if flat else (1, -distance_to, 0.0)
-            faces.append((key, points, shade(part["color"], normal, part["material"], light),
-                          int(255 * part["alpha"]), glow_of(part["color"], part["material"], light)))
+            faces.append((key, points, shade(part["color"], normal, part["material"]),
+                          int(255 * part["alpha"])))
     faces.sort(key=lambda item: item[0])
-    glow = Image.new("RGB", (width, height), (0, 0, 0)) if night else None
-    glow_draw = ImageDraw.Draw(glow) if glow is not None else None
-    for _key, points, color, alpha_value, glow_color in faces:
-        polygon = [tuple(p) for p in points]
-        draw.polygon(polygon, fill=color + (alpha_value,))
-        if glow_draw is not None and alpha_value > 128:
-            glow_draw.polygon(polygon, fill=glow_color)
+    for _key, points, color, alpha_value in faces:
+        draw.polygon([tuple(p) for p in points], fill=color + (alpha_value,))
 
-    if night:
-        image = finish_night(image, glow, light, blur_px=6 * supersample)
     if supersample > 1:
         image = image.resize(size, Image.LANCZOS)
     image.save(path)
@@ -546,7 +426,7 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
 
 # Oyun kamerası (Shared/Style): dar görüş açısı, dik bakış. Uzaklıklar bu açıya göre.
 GAME_FOV = 24
-GAME_PITCH = 66
+GAME_PITCH = 72
 
 
 def default_views(world):
@@ -577,16 +457,14 @@ def main():
     parser.add_argument("--views", default="", help="yalnız bu görünümler (virgülle)")
     parser.add_argument("--at", default="", help="ek görünüm: ad:x:z:uzaklık[:eğim[:yön]]")
     parser.add_argument("--size", default="1600x900", help="görünüm resmi boyutu (GENxYÜK)")
-    parser.add_argument("--day", action="store_true", help="eski gündüz ışığıyla çiz (varsayılan: neon gece)")
     args = parser.parse_args()
     view_size = tuple(int(v) for v in args.size.lower().split("x"))
     world = load(args.dump)
-    light = Light(world, day=args.day)
     os.makedirs(args.out, exist_ok=True)
     print("parça: %d, arazi satırı: %d, durak: %d" % (len(world.parts), len(world.rows), len(world.stops)))
     wanted = set(filter(None, args.views.split(",")))
     if not wanted or "overview" in wanted:
-        size = render_overview(world, os.path.join(args.out, "overview.png"), args.scale, args.pad, light)
+        size = render_overview(world, os.path.join(args.out, "overview.png"), args.scale, args.pad)
         print("overview.png %dx%d" % size)
     views = default_views(world)
     for item in filter(None, args.at.split(",")):
@@ -597,7 +475,7 @@ def main():
         if wanted and name not in wanted:
             continue
         count, faces = render_view(world, os.path.join(args.out, "view-%s.png" % name), focus, distance, pitch, yaw,
-                                   fov=GAME_FOV, size=view_size, light=light)
+                                   fov=GAME_FOV, size=view_size)
         print("view-%s.png: %d parça, %d yüz" % (name, count, faces))
 
 

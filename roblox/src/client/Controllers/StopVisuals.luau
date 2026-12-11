@@ -1,23 +1,21 @@
 --!strict
 -- Durak simgeleri ve harita yazıları (yalnız bu istemcide). "BusStop" etiketli her durağın yol düğümünde
--- (StopId → City.STOPS) şeritlerin hemen üstünde yassı bir harita simgesi: koyu dairenin çevresinde parlayan neon
--- halka (iki yassı silindir, halka dairenin ~1,35 katı; hatsız durakta açık lavanta). Oyuncunun hatlarından biri
--- durağa uğruyorsa halka o hattın rengini alır;
+-- (StopId → City.STOPS) şeritlerin hemen üstünde yassı bir harita simgesi: koyu halkalı beyaz daire (iki yassı
+-- silindir, halka dairenin ~1,35 katı). Oyuncunun hatlarından biri durağa uğruyorsa halka o hattın rengini alır;
 -- iki ya da daha çok hattın uğradığı aktarma durağının simgesi biraz büyüktür. Bekleyen yolcular simgenin yanında
--- kısa bir sıra küçük sıcak sarı nokta (sayı = min(6, ⌈bekleyen / 8⌉); 0'da yok). Simge ve noktalar kamera uzaklığıyla
+-- kısa bir sıra küçük koyu nokta (sayı = min(6, ⌈bekleyen / 8⌉); 0'da yok). Simge ve noktalar kamera uzaklığıyla
 -- büyür (ekranda aşağı yukarı aynı boyda kalır; boy belirgin değişince kare başına birkaç durak yeniden
 -- yerleşir); nokta sırası hep ekranın sağına doğru dizilir. Durak seçilirken (MapPicker açıkken) bütün simgeler,
 -- imlecin altındaki durak biraz daha büyür.
 -- Oyuncunun yükselttiği duraklar (PlayerState.stopLevels; yalnız kendi yükseltmeleri, yalnız bu ekranda) seviye
--- başına %12 büyür ve halkanın dışında ince altın neon bir kenar alır: ek yolcu da yalnız yükseltenin araçlarına gider.
--- Simgenin hemen üstünde ekranda hep aynı boyda duran sakin bir tabela (açık yazı, koyu kontur): adı ve bekleyen
--- sayısı (sunucunun
+-- başına %12 büyür ve halkanın dışında ince altın bir kenar alır: ek yolcu da yalnız yükseltenin araçlarına gider.
+-- Simgenin hemen üstünde ekranda hep aynı boyda duran sakin bir tabela: adı ve bekleyen sayısı (sunucunun
 -- yazdığı StopName / Waiting nitelikleri). Sonradan eklenen ve kaldırılan duraklar da izlenir.
 -- Kalabalık olmasın diye kamera uzaklığına göre (bant değişince, her kare değil): ~1650'den uzakta yalnız
 -- kalabalık durakların (ağırlık ≥ 0,8) yazısı, ~1980'den yakında ünlü mekânların adları görünür.
 -- Dünya haritasında duraklar şehirlerdir: simge kıta ölçeğinde büyür (Style.stopSize), yazılar bölgesindeki sırasına
 -- göre (nüfus ağırlığı) bantlanır: ~1 700'den yakında hepsi, ~3 800'e dek her bölgenin ilk 12'si, ~7 000'e dek ilk
--- 6'sı, daha uzakta ilk 3'ü. Kilitli bölgenin şehri (rebirth ile açılır) sönük: gri halka (parlamaz), koyu daire, soluk yazı,
+-- 6'sı, daha uzakta ilk 3'ü. Kilitli bölgenin şehri (rebirth ile açılır) soluk: gri halka, gri daire, soluk yazı,
 -- bekleyen noktası ve sayısı yok.
 
 local CollectionService = game:GetService("CollectionService")
@@ -28,6 +26,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
+local Palette = require(Shared:WaitForChild("Models"):WaitForChild("Palette"))
 
 local Camera = require(script.Parent.Camera)
 local MapPicker = require(script.Parent.MapPicker)
@@ -79,8 +78,8 @@ local STOPS_FOLDER = "ClientStops"
 local LABELS_FOLDER = "ClientLabels"
 local SYMBOL_Y = City.ROAD_Y + 0.9 -- simgenin yüksekliği: hat şeritlerinin hemen üstü
 local SYMBOL_THICK = 0.08 -- yassı silindirlerin kalınlığı
-local DISC_LIFT = 0.05 -- koyu daire halkanın kıl payı üstünde
-local RING_RATIO = 1.35 -- halka çapı / koyu daire çapı
+local DISC_LIFT = 0.05 -- beyaz daire halkanın kıl payı üstünde
+local RING_RATIO = 1.35 -- halka çapı / beyaz daire çapı
 local INTERCHANGE = 1.25 -- aktarma durağının simgesi bu kat
 local PICK_GROW = 1.15 -- durak seçilirken bütün simgeler bu kat
 local HOVER_GROW = 1.2 -- seçerken imlecin altındaki durak ayrıca bu kat
@@ -106,20 +105,14 @@ local NAME_HEIGHT = 16
 local COUNT_HEIGHT = 13
 local LABEL_GAP = 3 -- yazının simgeden boşluğu (piksel)
 local SIGN_SIZE = UDim2.fromOffset(200, NAME_HEIGHT + COUNT_HEIGHT + LABEL_GAP)
-local HALO = 1.5 -- yazının koyu konturu (piksel)
+local HALO = 1.5 -- yazının beyaz konturu (piksel)
 local LANDMARK_HEIGHT = 8 -- model bulunamazsa mekân yazısının yüksekliği
 local SETTLE_RETRY = 5
 local SETTLE_TRIES = 12 -- dünya geç kurulursa (ör. Studio'da sunucuyla aynı anda açılış) bir dakika boyunca denenir
 local FONT = Enum.Font.BuilderSansMedium
 local FONT_BOLD = Enum.Font.BuilderSansBold
-local INK = Color3.fromHex("#F2F4FF") -- harita yazısı (gece zemininde açık)
-local SOFT_INK = Color3.fromHex("#B7C0E6") -- ikincil yazı
-local HALO_COLOR = Color3.fromHex("#0B1022") -- yazının koyu konturu
--- Hatsız durağın halkası: sönük ve parlamaz (hatlardan, özellikle buz beyazı 9. hattan açıkça ayrı); hat geçince
--- durak o hattın renginde neon yanar
-local RING_IDLE = Color3.fromHex("#5A64A8")
-local DOT_COLOR = Style.neon.warm -- bekleyen yolcu noktası
-local NEON = Enum.Material.Neon
+local INK = Style.map.ink
+local SOFT_INK = Style.map.ink:Lerp(Style.map.stop, 0.3) -- ikincil yazı
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekseni yerel X)
 local WORLD = City.IS_WORLD
 -- Dünya haritasında yazı bantları: kamera bu uzaklıktan yakınsa bölgesinde ilk `rank` şehrin yazısı görünür
@@ -234,7 +227,7 @@ local function cameraAngle(): number
 	return math.atan2(right.Z, right.X)
 end
 
--- Harita yazısı: çerçevesiz, açık renk, ince koyu konturlu (her zeminde okunur)
+-- Harita yazısı: çerçevesiz, koyu, ince beyaz konturlu (her zeminde okunur)
 local function makeLabel(name: string, font: Enum.Font, size: number, color: Color3): TextLabel
 	local label = Instance.new("TextLabel")
 	label.Name = name
@@ -246,7 +239,7 @@ local function makeLabel(name: string, font: Enum.Font, size: number, color: Col
 	label.TextStrokeTransparency = 1
 	label.Text = ""
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = HALO_COLOR
+	stroke.Color = Style.map.stop
 	stroke.Thickness = HALO
 	stroke.Transparency = 0.1
 	stroke.Parent = label
@@ -266,7 +259,7 @@ local function makeBillboard(name: string, adornee: BasePart, size: UDim2): Bill
 	return billboard
 end
 
--- Yassı yuvarlak parça (dik çevrilmiş silindir): simge halkası, koyu daire, bekleyen noktası
+-- Yassı yuvarlak parça (dik çevrilmiş silindir): simge halkası, beyaz daire, bekleyen noktası
 local function flatPart(name: string, color: Color3): Part
 	local part = Instance.new("Part")
 	part.Name = name
@@ -341,7 +334,7 @@ local function syncDots(entry: StopEntry)
 		end
 	end
 	while #dots < wanted do
-		local dot = flatPart("Bekleyen", DOT_COLOR)
+		local dot = flatPart("Bekleyen", INK)
 		dot:SetAttribute("Durak", entry.stopId) -- denemeler okur
 		table.insert(dots, dot)
 	end
@@ -361,8 +354,7 @@ local function syncHalo(entry: StopEntry)
 	end
 	local halo = entry.halo
 	if entry.level > 0 and not halo then
-		local part = flatPart("Seviye", Style.neon.gold)
-		part.Material = NEON
+		local part = flatPart("Seviye", Palette.gold)
 		entry.halo = part
 		layout(entry)
 		part.Parent = folder
@@ -392,20 +384,14 @@ local function labelShown(entry: StopEntry): boolean
 	return showAll or entry.big
 end
 
--- Halka yalnız hat geçen ve kilitsiz durakta parlar
-local function ringMaterial(entry: StopEntry): Enum.Material
-	return if entry.locked or entry.color == RING_IDLE then Enum.Material.SmoothPlastic else NEON
-end
-
 -- Kilitli bölgenin şehri soluk (dünya haritası); açılınca olağan renklerine döner
 local function paintLock(entry: StopEntry)
 	local ring, disc, name = entry.ring, entry.disc, entry.nameLabel
 	if ring then
 		ring.Color = if entry.locked then LOCKED_RING else entry.color
-		ring.Material = ringMaterial(entry)
 	end
 	if disc then
-		disc.Color = if entry.locked then LOCKED_DISC else Style.map.stopCore
+		disc.Color = if entry.locked then LOCKED_DISC else Style.map.stop
 	end
 	if name then
 		name.TextColor3 = if entry.locked then LOCKED_INK else INK
@@ -418,7 +404,7 @@ end
 -- Simgenin iki yassı parçası ve üstündeki tabela
 local function buildSymbol(entry: StopEntry, folder: Folder)
 	local ring = flatPart("Halka", if entry.locked then LOCKED_RING else entry.color)
-	local disc = flatPart("Durak", if entry.locked then LOCKED_DISC else Style.map.stopCore)
+	local disc = flatPart("Durak", if entry.locked then LOCKED_DISC else Style.map.stop)
 
 	local billboard = makeBillboard("DurakYazisi", disc, SIGN_SIZE)
 	billboard.Enabled = labelShown(entry)
@@ -456,7 +442,7 @@ local function setup(entry: StopEntry, x: number, z: number)
 	end
 	entry.x, entry.z = x, z
 	local info = served[entry.stopId]
-	entry.color = if info then info.color else RING_IDLE
+	entry.color = if info then info.color else INK
 	entry.interchange = info ~= nil and info.count >= 2
 	entry.level = levels[entry.stopId] or 0
 	buildSymbol(entry, folder)
@@ -509,7 +495,7 @@ local function attach(instance: Instance)
 		countLabel = nil,
 		connections = {},
 		big = if def then def.weight >= BIG_WEIGHT else false,
-		color = RING_IDLE,
+		color = INK,
 		interchange = false,
 		hovered = false,
 		region = if def and def.region then def.region else "",
@@ -559,7 +545,7 @@ local function detach(instance: Instance)
 		part:Destroy()
 	end
 	table.clear(entry.dots)
-	-- tabela koyu dairenin içinde: onunla gider
+	-- tabela beyaz dairenin içinde: onunla gider
 	local ring, disc = entry.ring, entry.disc
 	if ring then
 		ring:Destroy()
@@ -606,7 +592,7 @@ local function onState(state: Types.PlayerState)
 			paintLock(entry)
 		end
 		local info = fresh[entry.stopId]
-		local ringColor = if info then info.color else RING_IDLE
+		local ringColor = if info then info.color else INK
 		local interchange = info ~= nil and info.count >= 2
 		local level = levels[entry.stopId] or 0
 		if ringColor ~= entry.color or interchange ~= entry.interchange or level ~= entry.level then
@@ -614,7 +600,6 @@ local function onState(state: Types.PlayerState)
 			local ring = entry.ring
 			if ring then
 				ring.Color = if entry.locked then LOCKED_RING else ringColor
-				ring.Material = ringMaterial(entry)
 				syncHalo(entry)
 				layout(entry)
 			end
