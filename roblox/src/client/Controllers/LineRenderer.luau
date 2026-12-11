@@ -24,6 +24,7 @@
 -- (demet değişirken de bir iki kare üst üste binebilir): titremesin diye her şerit ayrı kalınlıktadır (hepsi yola
 -- oturur, üst yüzleri farklı yüksekliktedir); sıradan yükseklikten başka bir şey türetilmez.
 -- setPreview: hat açılırken koyu, yarı saydam ve biraz daha ince önizleme şeridi (demete girmez).
+-- snap: araç çizici otobüsleri kendi hatlarının şeridine oturtmak için en yakın şerit noktasını sorar.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -58,6 +59,7 @@ type Ribbon = {
 	spacing: number, -- baseXs kaydırılırken kullanılan bant aralığı (0: kaydırılmadı)
 	pending: boolean, -- güzergâh yeni geldi: demet hesaplanınca hemen kurulur
 	restacked: boolean, -- demetteki yeri değişti: sırası gelince yeniden kurulur
+	reach: number, -- araç izdüşümü: şeritten bu kadar yakın araç hattın üstünde sayılır (LineRenderer.snap)
 	color: Color3,
 	transparency: number,
 	thickness: number,
@@ -98,6 +100,8 @@ local PREVIEW_SCALE = 0.8 -- önizleme gerçek hattan biraz ince
 local PREVIEW_TRANSPARENCY = 0.35
 local ZOOM_CHANGE = 0.15
 local LANE_SPACING = 1.08 -- demette yan yana bantların aralığı = şerit eni × bu (arada kıl payı boşluk)
+local SNAP_WINDOW = 24 -- araç izdüşümü: önce önceki parçanın iki yanında bu kadar parçaya bakılır
+local SNAP_MARGIN = 6 -- erişim payı: sunucu aracı yol ortasının sağından ve köşeleri yuvarlatarak sürer
 local MATERIAL = Enum.Material.SmoothPlastic
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekseni yerel X)
 
@@ -110,6 +114,7 @@ local storeConnection: Signal.Connection? = nil
 local zoomApplied = 0 -- genişliğin hesaplandığı kamera uzaklığı
 local baseWidth = Style.LINE_WIDTH_MIN
 local stacked = true -- demet güncel mi (güzergâh gelince ya da gidince false)
+local geometryVersion = 0 -- her şerit kuruluşunda artar (araç çizici şeride oturtmayı yeniler)
 
 local function finite(value: any): boolean
 	return typeof(value) == "number" and value == value and math.abs(value) ~= math.huge
@@ -421,6 +426,7 @@ local function build(ribbon: Ribbon)
 		end
 	end
 	ribbon.xs, ribbon.zs, ribbon.miters, ribbon.discs = xs, zs, miters, discs
+	geometryVersion += 1
 	local segments, joints = ribbon.segments, ribbon.joints
 	fit(ribbon, segments, math.max(count - 1, 0), "Serit", false)
 	fit(ribbon, joints, #discs, "Dirsek", true)
@@ -436,6 +442,34 @@ local function build(ribbon: Ribbon)
 			part.Parent = folder
 		end
 	end
+end
+
+-- (x, z)'ye en yakın şerit parçası first..last arasında: parça sırası, izdüşüm noktası, uzaklık karesi
+local function nearestOn(
+	xs: { number },
+	zs: { number },
+	x: number,
+	z: number,
+	first: number,
+	last: number
+): (number, number, number, number)
+	local best, bestX, bestZ, bestSquared = 0, x, z, math.huge
+	for i = first, last do
+		local x0, z0 = xs[i], zs[i]
+		local dx, dz = xs[i + 1] - x0, zs[i + 1] - z0
+		local lengthSquared = dx * dx + dz * dz
+		local t = 0
+		if lengthSquared > 1e-9 then
+			t = math.clamp(((x - x0) * dx + (z - z0) * dz) / lengthSquared, 0, 1)
+		end
+		local px, pz = x0 + dx * t, z0 + dz * t
+		local ex, ez = x - px, z - pz
+		local squared = ex * ex + ez * ez
+		if squared < bestSquared then
+			best, bestX, bestZ, bestSquared = i, px, pz, squared
+		end
+	end
+	return best, bestX, bestZ, bestSquared
 end
 
 local function newRibbon(name: string, color: Color3, transparency: number, slot: number, scale: number): Ribbon
@@ -458,6 +492,7 @@ local function newRibbon(name: string, color: Color3, transparency: number, slot
 		spacing = 0,
 		pending = false,
 		restacked = false,
+		reach = 0,
 		color = color,
 		transparency = transparency,
 		thickness = thickness,
@@ -561,6 +596,13 @@ local function refresh(ribbon: Ribbon)
 	end
 	ribbon.pending, ribbon.restacked = false, false
 	ribbon.width = width
+	local widest = 0
+	if spacing > 0 then
+		for _, lane in ribbon.lanes do
+			widest = math.max(widest, math.abs(lane))
+		end
+	end
+	ribbon.reach = widest * spacing + width / 2 + SNAP_MARGIN
 	build(ribbon)
 	local parent = root
 	if parent and ribbon.folder.Parent ~= parent then
@@ -680,6 +722,53 @@ function LineRenderer.setPreview(points: { number }?)
 end
 
 --- Hattın haritadaki rengi (Style.lineColorFor ile aynı); arayüz aynı rengi kullanabilsin diye.
+--- Hattın çizilen şeridinde (x, z)'ye en yakın nokta (araçlar kendi şeritlerinin üstünden gitsin diye). Dönüş:
+--- bulundu mu, şeritteki nokta (x, z), o parçanın birim yönü (x, z), parça sırası (bir sonraki aramaya ipucu),
+--- uzaklık ve erişim (demet kaydırması + yarım en + pay: bundan yakın araç hattın üstünde sayılır). Şerit yoksa
+--- (başka oyuncunun hattı, henüz kurulmamış güzergâh) bulunamadı döner. hint: önceki aramanın parçası (0: yok);
+--- önce onun çevresine bakılır, orada erişimden uzak kalırsa bütün şeride.
+function LineRenderer.snap(
+	lineId: string,
+	x: number,
+	z: number,
+	hint: number
+): (boolean, number, number, number, number, number, number, number)
+	local ribbon = ribbons[lineId]
+	if not ribbon or ribbon.pending then
+		return false, x, z, 0, 0, 0, math.huge, 0
+	end
+	local xs, zs = ribbon.xs, ribbon.zs
+	local last = math.min(#xs, #zs) - 1
+	if last < 1 then
+		return false, x, z, 0, 0, 0, math.huge, 0
+	end
+	local reach = ribbon.reach
+	local seg, px, pz, squared = 0, x, z, math.huge
+	if hint >= 1 and hint <= last then
+		local first, final = math.max(hint - SNAP_WINDOW, 1), math.min(hint + SNAP_WINDOW, last)
+		seg, px, pz, squared = nearestOn(xs, zs, x, z, first, final)
+	end
+	if squared > reach * reach then
+		seg, px, pz, squared = nearestOn(xs, zs, x, z, 1, last)
+	end
+	if seg < 1 then
+		return false, x, z, 0, 0, 0, math.huge, 0
+	end
+	local dx, dz = xs[seg + 1] - xs[seg], zs[seg + 1] - zs[seg]
+	local length = math.sqrt(dx * dx + dz * dz)
+	if length > 1e-6 then
+		dx, dz = dx / length, dz / length
+	else
+		dx, dz = 0, 0
+	end
+	return true, px, pz, dx, dz, seg, math.sqrt(squared), reach
+end
+
+--- Şerit geometrisinin sürümü: herhangi bir şerit yeniden kurulunca değişir.
+function LineRenderer.version(): number
+	return geometryVersion
+end
+
 function LineRenderer.colorOf(lineId: string): Color3?
 	local ribbon: Ribbon? = ribbons[lineId]
 	return if ribbon then ribbon.color else Style.lineColorFor(lineId)

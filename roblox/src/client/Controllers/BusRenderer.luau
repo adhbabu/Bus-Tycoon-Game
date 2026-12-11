@@ -5,6 +5,7 @@
 -- Görünüm: sade harita jetonu. Gövde hattın renginde (Style.lineColorFor; kendi araçlarının hattı durumdan okunur,
 -- hatsız ya da hattı bilinmeyen araç arduvaz gri), çatı aynı rengin açık tonu, camlar koyu; tekerlek, ayna ve lambalar gizli.
 -- Hepsi düz malzeme, parlamasız ve gölgesiz. Hat değişince araç yeniden boyanır.
+-- Kendi hattının şeridi çiziliyse araç şeridin üstünden gider (LineRenderer.snap; demette kendi bandında).
 -- Harita ölçeği: model City.BUS_SCALE × yakınlık çarpanı kadar küçültülür; çarpan kamera uzaklığıyla büyür
 -- (uzaklık / Style.CAMERA_DISTANCE_DEFAULT, 0,75–4 arası, 0,25'lik basamaklarla): araçlar uzaktan da seçilir
 -- ama en uzakta da durak simgesinden küçük kalır. Yeniden ölçekleme yalnız basamak değişince ve kare başına
@@ -22,6 +23,7 @@ local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Camera = require(script.Parent.Camera)
+local LineRenderer = require(script.Parent.LineRenderer)
 local Store = require(script.Parent.Store)
 
 local Ui = script.Parent.Parent.Ui
@@ -56,7 +58,13 @@ type Entry = {
 	startTime: number,
 	speed: number,
 	-- çizim durumu
-	x: number,
+	rawX: number, -- sunucu ayağından hesaplanan konum (yol ortasının sağı)
+	rawZ: number,
+	dirX: number, -- gidiş yönü (birim; bilinmiyorsa 0, 0)
+	dirZ: number,
+	snapSeg: number, -- son bulunan şerit parçası (LineRenderer.snap ipucu; 0: yok)
+	geometry: number, -- oturtulduğu şerit geometrisi sürümü (-1: yeniden oturt)
+	x: number, -- çizilen konum (kendi hattının şeridi varsa onun üstünde)
 	z: number,
 	yaw: number,
 	targetYaw: number,
@@ -81,6 +89,8 @@ local GLASS_COLOR = Style.map.ink
 local ROOF_LIFT = 0.3 -- tavan: gövde rengi beyaza doğru bu kadar
 local UNASSIGNED = Style.map.ink:Lerp(Style.map.stop, 0.3) -- hatsız araç: arduvaz gri
 local SHADE = 0.3 -- körük: gövde rengi koyuya doğru bu kadar
+local ALIGN_MIN = 0.5 -- şeride oturtma: gidiş yönü ile şerit arasındaki kosinüs bundan küçükse çekme yok
+local ALIGN_FULL = 0.8 -- bundan büyükse tam çekme (arada yumuşak geçiş)
 
 -- Model parçalarının jeton görünümündeki rolü (BusModels parça adları; geri kalan her şey gövde rengi)
 local GLASS: { [string]: boolean } = {
@@ -214,6 +224,7 @@ end
 -- Gövdeyi hattın rengine boyar (nil: hatsız, arduvaz gri)
 local function applyColor(entry: Entry, lineId: string?)
 	entry.lineId = lineId
+	entry.geometry = -1 -- hat değişti: başka şeride oturur
 	local color = if lineId then Style.lineColorFor(lineId) else UNASSIGNED
 	local dark = color:Lerp(Style.map.ink, SHADE)
 	for _, part in entry.body do
@@ -295,10 +306,13 @@ local function applyLeg(entry: Entry, leg: Types.BusLeg)
 
 	-- durakta/parkta: ilk noktada, ikinciye bakarak
 	if not entry.drive and count >= 1 then
-		entry.x, entry.z = xs[1], zs[1]
+		entry.rawX, entry.rawZ = xs[1], zs[1]
+		entry.dirX, entry.dirZ = 0, 0
 		if count >= 2 then
 			local dx, dz = xs[2] - xs[1], zs[2] - zs[1]
-			if dx * dx + dz * dz > 1e-6 then
+			local length = math.sqrt(dx * dx + dz * dz)
+			if length > 1e-3 then
+				entry.dirX, entry.dirZ = dx / length, dz / length
 				entry.targetYaw = yawOf(dx, dz)
 			end
 		end
@@ -327,10 +341,48 @@ local function sampleDrive(entry: Entry, now: number)
 	local t = if length > 1e-6 then (distance - cum[seg]) / length else 1
 	local x0, z0 = xs[seg], zs[seg]
 	local dx, dz = xs[seg + 1] - x0, zs[seg + 1] - z0
-	entry.x = x0 + dx * t
-	entry.z = z0 + dz * t
+	entry.rawX = x0 + dx * t
+	entry.rawZ = z0 + dz * t
 	if length > 1e-6 then
+		entry.dirX, entry.dirZ = dx / length, dz / length
 		entry.targetYaw = yawOf(dx, dz)
+	end
+end
+
+-- Aracı kendi hattının şeridine oturtur: sunucunun verdiği konum şeritteki en yakın noktaya çekilir, yönü şeride
+-- döner. Çekme yumuşaktır: araç şeridin erişiminden uzaklaştıkça (garajdan çıkış, hattan ayrılış) ve gidiş yönü
+-- şeritten saptıkça (şeridi çapraz kesen yol) azalır, erişimin iki katında biter. Hattın şeridi bu istemcide yoksa
+-- (başka oyuncunun aracı, hatsız araç) araç sunucunun yolunda kalır.
+local function follow(entry: Entry, geometry: number)
+	entry.geometry = geometry
+	local x, z = entry.rawX, entry.rawZ
+	local ux, uz = entry.dirX, entry.dirZ
+	entry.x, entry.z = x, z
+	local lineId = entry.lineId
+	if not lineId then
+		return
+	end
+	local found, sx, sz, dx, dz, seg, distance, reach = LineRenderer.snap(lineId, x, z, entry.snapSeg)
+	if not found then
+		return
+	end
+	entry.snapSeg = seg
+	local pull = math.clamp(2 - distance / math.max(reach, 1e-3), 0, 1)
+	local moving = ux * ux + uz * uz > 0.25
+	local along = ux * dx + uz * dz
+	if moving then
+		pull *= math.clamp((math.abs(along) - ALIGN_MIN) / (ALIGN_FULL - ALIGN_MIN), 0, 1)
+	end
+	if pull <= 0 then
+		return
+	end
+	entry.x, entry.z = x + (sx - x) * pull, z + (sz - z) * pull
+	if moving and dx * dx + dz * dz > 0.25 then
+		local sign = if along < 0 then -1 else 1
+		local hx, hz = ux + (dx * sign - ux) * pull, uz + (dz * sign - uz) * pull
+		if hx * hx + hz * hz > 1e-6 then
+			entry.targetYaw = yawOf(hx, hz)
+		end
 	end
 end
 
@@ -401,6 +453,12 @@ local function onLeg(raw: any)
 			seg = 1,
 			startTime = 0,
 			speed = 0,
+			rawX = 0,
+			rawZ = 0,
+			dirX = 0,
+			dirZ = 0,
+			snapSeg = 0,
+			geometry = -1,
 			x = 0,
 			z = 0,
 			yaw = 0,
@@ -418,6 +476,7 @@ local function onLeg(raw: any)
 		if created.drive then
 			sampleDrive(created, workspace:GetServerTimeNow())
 		end
+		follow(created, LineRenderer.version())
 		place(created, 0, false)
 		model.Parent = parent
 		entries[leg.key] = created
@@ -455,6 +514,7 @@ local function onRender(dt: number)
 	local now = workspace:GetServerTimeNow()
 	local clock = os.clock()
 	local nearSquared = NEAR_DISTANCE * NEAR_DISTANCE
+	local geometry = LineRenderer.version()
 	for _, entry in entries do
 		if entry.step ~= step and budget > 0 then
 			budget -= 1
@@ -468,6 +528,10 @@ local function onRender(dt: number)
 			end
 			if entry.drive then
 				sampleDrive(entry, now)
+				follow(entry, geometry)
+			elseif entry.stale or entry.geometry ~= geometry then
+				follow(entry, geometry) -- duran araç: yeni ayak, hat ya da şerit değişti
+				entry.stale = true
 			end
 			-- duran araç yerine konmuş ve yönü oturmuşsa dokunma
 			if
