@@ -4,6 +4,8 @@
 -- düğmeleri (garaj, yakınlaş, uzaklaş), tek seferde tek açık panel ve haritada yeni hat seçimi (Ui/LinePicker).
 -- Yeni oyuncuda ipucu balonunun yerinde ilk dakika rehberi kartı durur (Ui/TutorialCard; ikisi aynı anda görünmez):
 -- rehberin adımının istediği çubuk düğmesi vurgulanır ve çevresinde bir halka atar. Rehber bitince balon eskisi gibi.
+-- Günlük ödül alınabiliyorsa günde bir kez ortada ödül kartı açılır (Ui/Rewards; açıkken ipucu balonu gizli). Alınacak
+-- bir ödül varsa (günlük ödül ya da tamamlanan hedef) çubuktaki Hedefler düğmesinin köşesinde küçük bir rozet yanar.
 -- Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
 -- Esc / gamepad B / örtüye dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
 
@@ -25,9 +27,11 @@ local Components = require(Ui.Components)
 local FleetPanel = require(Ui.FleetPanel)
 local GalleryPanel = require(Ui.GalleryPanel)
 local GaragePanel = require(Ui.GaragePanel)
+local GoalsPanel = require(Ui.GoalsPanel)
 local LinePicker = require(Ui.LinePicker)
 local LinesPanel = require(Ui.LinesPanel)
 local PassesPanel = require(Ui.PassesPanel)
+local Rewards = require(Ui.Rewards)
 local Router = require(Ui.Router)
 local Text = require(Ui.Text)
 local Theme = require(Ui.Theme)
@@ -53,12 +57,15 @@ type BarButton = {
 	caption: TextLabel,
 	ring: Frame, -- rehberin istediği düğmenin çevresinde atan halka
 	ringStroke: UIStroke,
+	badge: Frame, -- alınacak ödül varken dairenin köşesindeki rozet
 	hovered: boolean,
 }
 
 type Earning = { at: number, amount: number }
 
-local BAR_ORDER = { "gallery", "lines", "fleet", "garage", "passes" }
+local BAR_ORDER = { "gallery", "lines", "fleet", "garage", "goals", "passes" }
+local BADGE_BUTTON = "goals" -- rozeti yanan düğme (alınacak ödül)
+local BADGE_SIZE = 12
 local BAR_ITEM_WIDTH = 62 -- bir düğmenin alanı: daire ve altındaki küçük yazı
 local BAR_ITEM_HEIGHT = 56
 local BAR_CIRCLE = 40
@@ -311,6 +318,7 @@ local function renderHint(state: Types.PlayerState?)
 	-- ilk dakika rehberi sürüyorsa balon yerine rehber kartı: panel ya da hat seçimi açıkken o da gizlenir
 	local free = openId == nil and not LinePicker.isActive()
 	local step = TutorialCard.update(state, free)
+	local rewardShown = Rewards.update(state, free) -- günlük ödül kartı (rehber sürerken açılmaz)
 	local text: string?, target: string?, arg: string? = nil, nil, nil
 	if step > 0 then
 		target, arg = TutorialFlow.target(step)
@@ -319,13 +327,17 @@ local function renderHint(state: Types.PlayerState?)
 	end
 	hintTarget, hintArg = target, arg
 	pulseTarget = if step > 0 and free then target else nil
-	hint.Visible = text ~= nil and free
+	hint.Visible = text ~= nil and free and not rewardShown
 	if text then
 		hint.Text = text
 		Components.fitText(hint, hintWidth, HINT_PAD_X, HINT_PAD_Y, HINT_MIN_HEIGHT)
 	end
 	for id, entry in barButtons do
 		paintBarButton(entry, id == target)
+	end
+	local badged = barButtons[BADGE_BUTTON]
+	if badged then
+		badged.badge.Visible = Rewards.pending(state) > 0
 	end
 end
 
@@ -394,6 +406,16 @@ local function buildBarButton(id: string, order: number, parent: Frame)
 	caption.Size = UDim2.new(1, 0, 0, BAR_ITEM_HEIGHT - BAR_CIRCLE - 2)
 	caption.Parent = button
 
+	-- rozet: dairenin sağ üst köşesinde vurgu renginde nokta (beyaz çizgi daireden ayırır); renderHint yakar
+	local badge = Components.dot(Theme.Colors.accent, BADGE_SIZE)
+	badge.Name = "Rozet"
+	badge.AnchorPoint = Vector2.new(0.5, 0.5)
+	badge.Position = UDim2.new(0.5, BAR_CIRCLE / 2 - 4, 0, 4)
+	badge.ZIndex = 2
+	badge.Visible = false
+	Components.stroke(badge, 2, Theme.Colors.white)
+	badge.Parent = button
+
 	local entry: BarButton = {
 		button = button,
 		scale = scale,
@@ -403,6 +425,7 @@ local function buildBarButton(id: string, order: number, parent: Frame)
 		caption = caption,
 		ring = ring,
 		ringStroke = ringStroke,
+		badge = badge,
 		hovered = false,
 	}
 	button.MouseEnter:Connect(function()
@@ -870,6 +893,7 @@ function Hud.init()
 		LinePicker.mount(barFrame, gui)
 		TutorialCard.mount(barFrame, gui) -- ilk dakika rehberi: ipucu balonunun yerinde
 	end
+	Rewards.mount(gui) -- günlük ödül kartı: ekranın ortasında
 	pickerConnection = LinePicker.changed.connect(onPickerChanged)
 	tutorialConnection = TutorialCard.changed.connect(function()
 		renderHint(Store.get()) -- "Atla": kart kapandı, balon ve çubuk eski hâline döner
@@ -879,6 +903,7 @@ function Hud.init()
 	register(LinesPanel)
 	register(FleetPanel)
 	register(GaragePanel)
+	register(GoalsPanel)
 	register(PassesPanel)
 	if RunService:IsStudio() then
 		register(CheatPanel)
@@ -905,7 +930,8 @@ local SHORTCUTS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.Two] = "lines",
 	[Enum.KeyCode.Three] = "fleet",
 	[Enum.KeyCode.Four] = "garage",
-	[Enum.KeyCode.Five] = "passes",
+	[Enum.KeyCode.Five] = "goals",
+	[Enum.KeyCode.Six] = "passes",
 }
 
 function Hud.start()
@@ -993,6 +1019,7 @@ function Hud.destroy()
 	tutorialConnection = nil
 	LinePicker.destroy()
 	TutorialCard.destroy()
+	Rewards.destroy()
 	pulseTarget = nil
 	pulseShown = nil
 	local gui = screen

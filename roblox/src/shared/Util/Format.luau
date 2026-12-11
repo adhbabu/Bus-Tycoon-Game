@@ -55,21 +55,27 @@ local function oneDecimal(value: number, lang: Lang): string
 	return (string.gsub(text, "%.", ","))
 end
 
---- Kısa biçim: 950 → "950 TL", 12500 → "12,5 B TL", 3400000 → "3,4 Mn TL", 2e9 → "2 Mr TL"
---- (en: "12.5K TL", "3.4M TL", "2B TL").
-function Format.compact(value: number, lang: Lang?): string
+--- Para birimsiz kısa sayı (dar kutular için): 950 → "950", 1500 → "1.500", 12500 → "12,5 B", 3400000 → "3,4 Mn",
+--- 2e9 → "2 Mr" (en: "1,500", "12.5K", "3.4M", "2B").
+function Format.short(value: number, lang: Lang?): string
 	local l: Lang = pick(lang) :: Lang
 	local abs = math.abs(value)
 	local sign = if value < 0 then "-" else ""
 	local en = l == "en"
 	if abs >= 1e9 then
-		return sign .. oneDecimal(abs / 1e9, l) .. (if en then "B TL" else " Mr TL")
+		return sign .. oneDecimal(abs / 1e9, l) .. (if en then "B" else " Mr")
 	elseif abs >= 1e6 then
-		return sign .. oneDecimal(abs / 1e6, l) .. (if en then "M TL" else " Mn TL")
+		return sign .. oneDecimal(abs / 1e6, l) .. (if en then "M" else " Mn")
 	elseif abs >= 1e4 then
-		return sign .. oneDecimal(abs / 1e3, l) .. (if en then "K TL" else " B TL")
+		return sign .. oneDecimal(abs / 1e3, l) .. (if en then "K" else " B")
 	end
-	return Format.money(value, l)
+	return Format.thousands(value, l)
+end
+
+--- Kısa biçim: 950 → "950 TL", 12500 → "12,5 B TL", 3400000 → "3,4 Mn TL", 2e9 → "2 Mr TL"
+--- (en: "12.5K TL", "3.4M TL", "2B TL").
+function Format.compact(value: number, lang: Lang?): string
+	return Format.short(value, lang) .. " TL"
 end
 
 --- Süre: 75 → "1 dk 15 sn", 40 → "40 sn" (en: "1 min 15 s", "40 s").

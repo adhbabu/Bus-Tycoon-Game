@@ -287,6 +287,20 @@ local GLYPHS: { [string]: (canvas: Frame) -> () } = {
 		local bag = piece(canvas, GLYPH_INK, 0.16, 0.32, 0.68, 0.56, SOFT)
 		bag.ZIndex = 2
 	end,
+	-- hedefler: kupa (iki kulp, gövde, parıltı, sap ve taban)
+	goals = function(canvas: Frame)
+		for _, x in { 0.1, 0.62 } do
+			local handle = piece(canvas, GLYPH_INK, x, 0.16, 0.28, 0.28, CIRCLE)
+			handle.BackgroundTransparency = 1
+			ring(handle, GLYPH_INK, 2)
+		end
+		local cup = piece(canvas, GLYPH_INK, 0.24, 0.1, 0.52, 0.44, SOFT)
+		cup.ZIndex = 2 -- kulpların iç yarısı gövdenin altında kalsın
+		local shine = piece(canvas, GLYPH_CUT, 0.36, 0.2, 0.1, 0.16, TINY)
+		shine.ZIndex = 3
+		piece(canvas, GLYPH_INK, 0.44, 0.52, 0.12, 0.2, TINY)
+		piece(canvas, GLYPH_INK, 0.28, 0.72, 0.44, 0.14, TINY)
+	end,
 	-- garaja dön: ev (çatı, gövde, kapı)
 	home = function(canvas: Frame)
 		local roof = piece(canvas, GLYPH_INK, 0.3, 0.24, 0.4, 0.4, TINY)
@@ -331,7 +345,7 @@ function Components.paintGlyph(glyph: Frame, ink: Color3?, cutout: Color3?)
 end
 
 --- Düz şekillerden küçük simge: ebeveynini doldurur, kare kalır ve ortalanır. Türler: gallery, lines, fleet,
---- garage, passes, home, zoomIn, zoomOut, close (bilinmeyen tür: nokta). Renkler: simge ve oyuk (zemin).
+--- garage, passes, goals, home, zoomIn, zoomOut, close (bilinmeyen tür: nokta). Renkler: simge ve oyuk (zemin).
 function Components.glyph(kind: string, ink: Color3?, cutout: Color3?): Frame
 	local canvas = Instance.new("Frame")
 	canvas.Name = GLYPH_NAME

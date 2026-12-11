@@ -17,6 +17,14 @@ export type BusModel = {
 	pass: string?, -- yalnız bu oyun geçişiyle satın alınır
 }
 
+-- Hedef (Util/Goals): bir sayaç (stat) hedefe (target) varınca kendiliğinden tamamlanır; ödül (reward) bir kez alınır
+export type Goal = {
+	id: string, -- kayıttaki anahtar (Guard.id biçiminde: harf, rakam, alt çizgi)
+	stat: string, -- "buses" | "lines" | "garage" | "lineBuses" | "passengers" | "earned" (Util/Goals)
+	target: number,
+	reward: number, -- TL
+}
+
 export type GamePass = {
 	key: string,
 	id: number, -- Roblox Creator Hub'daki oyun geçişi numarası; 0 = henüz oluşturulmadı ("Yakında")
@@ -142,6 +150,31 @@ Config.WALK_UP_SHARE = 0.25 -- kalabalık olmasa da araç kapasitesinin bu kadar
 
 -- Gün döngüsü: bir tam gün (gerçek saniye)
 Config.DAY_SECONDS = 600
+
+-- Günlük ödül (Util/DailyReward): yedi günlük seri, 7. gün en büyüğü; bir gün kaçarsa seri 1. günden başlar.
+-- Tutar = taban × (1 + gelir payı). Gelir payı, son oynanan günün sefer gelirinin DAILY_INCOME_STEP'te birine
+-- eşittir, en çok DAILY_MAX_BONUS. Yeni oyuncu tabanı alır (1. gün ilk dolmuşun beşte biri); büyük filo en çok
+-- tabanın 10 katını alır (7. gün 60.000 TL): erken oyunda işe yarar, geç oyunda ekonomiyi bozmaz (tests/run.luau).
+Config.DAILY_REWARDS = table.freeze({ 500, 750, 1000, 1500, 2000, 3000, 6000 })
+Config.DAILY_INCOME_STEP = 20000
+Config.DAILY_MAX_BONUS = 9
+
+-- Hedefler (Util/Goals): sırayla ilerleyen on iki hedef. Ödüller erken hedeflerde küçük (ilk otobüs, ilk hat),
+-- kazanç hedeflerinde hedefin onda biri kadar. Metinleri istemcide (Ui/Text ▸ Goals.names, kimliğe göre).
+Config.GOALS = table.freeze({
+	{ id = "bus1", stat = "buses", target = 1, reward = 500 },
+	{ id = "line1", stat = "lines", target = 1, reward = 500 },
+	{ id = "pax100", stat = "passengers", target = 100, reward = 1000 },
+	{ id = "garage2", stat = "garage", target = 2, reward = 1500 },
+	{ id = "lines3", stat = "lines", target = 3, reward = 2500 },
+	{ id = "line3buses", stat = "lineBuses", target = 3, reward = 3000 },
+	{ id = "earn10k", stat = "earned", target = 10000, reward = 2000 },
+	{ id = "buses5", stat = "buses", target = 5, reward = 4000 },
+	{ id = "pax1k", stat = "passengers", target = 1000, reward = 5000 },
+	{ id = "earn100k", stat = "earned", target = 100000, reward = 15000 },
+	{ id = "pax10k", stat = "passengers", target = 10000, reward = 30000 },
+	{ id = "earn1m", stat = "earned", target = 1000000, reward = 100000 },
+} :: { Goal })
 
 -- Oyun geçişleri (Robux): "Bus Empire Tycoon" deneyiminde (universe 10783787394) Open Cloud ile oluşturuldu
 -- (tools/roblox-cloud.sh pass). Başka bir deneyime taşınırsa geçişler orada yeniden oluşturulup id'ler güncellenir.

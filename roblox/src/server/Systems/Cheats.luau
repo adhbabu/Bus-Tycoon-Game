@@ -5,6 +5,7 @@
 --   level [seviye]  : garaj seviyesini ayarla (varsayılan en üst)
 --   pass <1|2|3>    : Config.GAME_PASSES sırasındaki geçişi bu oturum için aç/kapat
 --   reset           : profili varsayılana döndür, araçları kaldır
+--   day             : günlük ödül için bir gün geçmiş say (seri ve gelir sayacı bir gün geri alınır)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -71,6 +72,15 @@ local function onCheat(player: Player, rawCommand: unknown, rawValue: unknown)
 		local enabled = GamePasses.toggleOverride(player, pass.key)
 		local word = if enabled then "açık" else "kapalı"
 		State.notify(player, `QA: “{pass.name}” {word}`, "info")
+		State.markDirty(player)
+	elseif command == "day" then
+		local profile = PlayerData.get(player)
+		if not profile then
+			return
+		end
+		profile.daily.lastDay = math.max(profile.daily.lastDay - 1, 0)
+		profile.income.day = math.max(profile.income.day - 1, 0)
+		State.notify(player, "QA: günlük ödülde ertesi gün", "info")
 		State.markDirty(player)
 	elseif command == "reset" then
 		BusSim.clearPlayer(player)

@@ -9,6 +9,8 @@ local Format = require("../src/shared/Util/Format")
 local CityCodec = require("../src/shared/Util/CityCodec")
 local PathFinder = require("../src/shared/Util/PathFinder")
 local TutorialFlow = require("../src/shared/Util/TutorialFlow")
+local DailyReward = require("../src/shared/Util/DailyReward")
+local Goals = require("../src/shared/Util/Goals")
 local LineMapCodec = require("../src/shared/Util/LineMapCodec")
 local City = require("../src/shared/Data/Istanbul")
 
@@ -72,6 +74,15 @@ check("compact en", Format.compact(12500, "en") == "12.5K TL" and Format.compact
 check("compact en billion", Format.compact(2e9, "en") == "2B TL")
 check("duration en", Format.duration(75, "en") == "1 min 15 s" and Format.duration(40, "en") == "40 s")
 check("default stays tr", Format.money(1000) == "1.000 TL")
+
+-- Para birimsiz kısa sayı (dar kutular: seri şeridi, hedef satırları)
+check("short small", Format.short(950) == "950" and Format.short(1500) == "1.500", Format.short(1500))
+check("short thousands", Format.short(12500) == "12,5 B" and Format.short(10000) == "10 B", Format.short(10000))
+check("short million", Format.short(3400000) == "3,4 Mn", Format.short(3400000))
+check("short billion", Format.short(2e9) == "2 Mr", Format.short(2e9))
+check("short en", Format.short(1500, "en") == "1,500" and Format.short(12500, "en") == "12.5K")
+check("short en big", Format.short(3400000, "en") == "3.4M" and Format.short(2e9, "en") == "2B")
+check("compact = short + TL", Format.compact(12500) == Format.short(12500) .. " TL")
 
 -- ---------------------------------------------------------------- Strings (iki dil)
 do
@@ -224,6 +235,258 @@ do
 		Config.START_MONEY - cheapest - Economy.lineFee(rules, 400) + starterReward >= cheapest,
 		tostring(starterReward)
 	)
+end
+
+-- ---------------------------------------------------------------- Günlük ödül (DailyReward)
+do
+	local function state(lastDay: number, streak: number, claims: number): DailyReward.State
+		return { lastDay = lastDay, streak = streak, claims = claims }
+	end
+	local function status(s: DailyReward.State, today: number): string
+		local claimable, day = DailyReward.status(s, today)
+		return `{claimable}/{day}`
+	end
+
+	check("daily dayOf", DailyReward.dayOf(0) == 0 and DailyReward.dayOf(86399) == 0 and DailyReward.dayOf(86400) == 1)
+	check("daily dayOf real time", DailyReward.dayOf(1700000000) == 19675)
+	check("daily dayOf bad", DailyReward.dayOf(0 / 0) == 0 and DailyReward.dayOf(-5) == 0)
+	check("daily dayOf inf", DailyReward.dayOf(math.huge) == 0)
+
+	check("daily never claimed → day 1", status(state(0, 0, 0), 100) == "true/1")
+	check("daily same day → not claimable", status(state(100, 1, 1), 100) == "false/1")
+	check("daily next day → day 2", status(state(100, 1, 1), 101) == "true/2")
+	check("daily day 6 → day 7", status(state(100, 6, 6), 101) == "true/7")
+	check("daily after day 7 → day 1", status(state(100, 7, 7), 101) == "true/1")
+	check("daily missed a day → day 1", status(state(100, 3, 3), 102) == "true/1")
+	check("daily missed many days → day 1", status(state(100, 5, 5), 400) == "true/1")
+	check("daily clock went back → not claimable", status(state(100, 3, 3), 99) == "false/3")
+	check("daily broken streak 0 → day 1", status(state(100, 0, 0), 101) == "true/1")
+
+	-- alım: yeni durum döner, verilen durum değişmez; aynı gün ikinci alım yok
+	local fresh = state(0, 0, 0)
+	local first, firstDay = DailyReward.claim(fresh, 500)
+	check(
+		"daily claim day 1",
+		first ~= nil and firstDay == 1 and first.lastDay == 500 and first.streak == 1 and first.claims == 1
+	)
+	check("daily claim keeps input", fresh.lastDay == 0 and fresh.streak == 0 and fresh.claims == 0)
+	local again, againDay = DailyReward.claim(first :: DailyReward.State, 500)
+	check("daily claim twice same day", again == nil and againDay == 1)
+
+	-- sekiz gün art arda: 1..7, sonra yeniden 1; bir gün atlanınca 1
+	local current = fresh
+	local days = {}
+	for offset = 0, 7 do
+		local claimed, day = DailyReward.claim(current, 1000 + offset)
+		if claimed then
+			current = claimed
+		end
+		table.insert(days, day)
+	end
+	check("daily 8-day cycle", table.concat(days, ",") == "1,2,3,4,5,6,7,1", table.concat(days, ","))
+	check("daily claims counted", current.claims == 8, tostring(current.claims))
+	local skipped, skippedDay = DailyReward.claim(current, 1009)
+	check("daily skip resets", skipped ~= nil and skippedDay == 1 and skipped.streak == 1)
+
+	-- tutar: taban × (1 + gelir/adım), en çok (1 + MAX_BONUS), 10 TL'ye aşağı yuvarlı
+	local rewardRules = Config :: any
+	local base = Config.DAILY_REWARDS
+	check("daily rewards 7 days", #base == 7)
+	local increasing = true
+	for day = 2, #base do
+		increasing = increasing and base[day] > base[day - 1]
+	end
+	check("daily rewards increase, day 7 biggest", increasing)
+	check("daily amount no income", DailyReward.amount(rewardRules, 1, 0) == base[1])
+	check("daily amount day 7", DailyReward.amount(rewardRules, 7, 0) == base[7])
+	local half = Config.DAILY_INCOME_STEP / 2
+	check(
+		"daily amount with income",
+		DailyReward.amount(rewardRules, 1, half) == math.floor(base[1] * 1.5 / 10) * 10,
+		tostring(DailyReward.amount(rewardRules, 1, half))
+	)
+	local capped = DailyReward.amount(rewardRules, 7, 1e12)
+	check("daily amount capped", capped == base[7] * (1 + Config.DAILY_MAX_BONUS), tostring(capped))
+	check("daily amount rounded to 10", DailyReward.amount(rewardRules, 2, 13333) % 10 == 0)
+	check(
+		"daily amount day clamps",
+		DailyReward.amount(rewardRules, 0, 0) == base[1]
+			and DailyReward.amount(rewardRules, 99, 0) == base[7]
+			and DailyReward.amount(rewardRules, 0 / 0, 0) == base[1]
+	)
+	check(
+		"daily amount bad income",
+		DailyReward.amount(rewardRules, 3, 0 / 0) == base[3] and DailyReward.amount(rewardRules, 3, -500) == base[3]
+	)
+	for _, income in { 0, 5000, 40000, 1e9 } do
+		local list = DailyReward.amounts(rewardRules, income)
+		local ok = #list == 7
+		for day = 2, #list do
+			ok = ok and list[day] > list[day - 1]
+		end
+		check(`daily amounts increase (income {income})`, ok)
+	end
+	check(
+		"daily more income → more reward",
+		DailyReward.amount(rewardRules, 4, 60000) > DailyReward.amount(rewardRules, 4, 20000)
+	)
+
+	-- ekonomi: 1. gün küçük ama işe yarar, en büyük ödül bile en pahalı aracın yarısını geçmez
+	local cheapest, priciest = math.huge, 0
+	for _, bus in Config.BUSES do
+		priciest = math.max(priciest, bus.price)
+		if not bus.pass then
+			cheapest = math.min(cheapest, bus.price)
+		end
+	end
+	check("daily day 1 below first bus", base[1] <= cheapest and base[1] >= cheapest * 0.1, tostring(base[1]))
+	check("daily max reward bounded", capped <= priciest / 2, `{capped} / {priciest}`)
+
+	-- gelir sayacı: bugünkü kazanç ertesi gün "önceki" olur; ölçü bugünden önceki son oynanan gün
+	local income: DailyReward.Income = { day = 0, today = 0, previous = 0 }
+	DailyReward.record(income, 10, 100)
+	DailyReward.record(income, 10, 50)
+	check("daily record same day", income.day == 10 and income.today == 150 and income.previous == 0)
+	check("daily reference today → previous", DailyReward.reference(income, 10) == 0)
+	check("daily reference next day → open counter", DailyReward.reference(income, 11) == 150)
+	DailyReward.record(income, 11, 30)
+	check("daily record rolls over", income.day == 11 and income.today == 30 and income.previous == 150)
+	check("daily reference stable during day", DailyReward.reference(income, 11) == 150)
+	DailyReward.record(income, 14, 5)
+	check("daily record after gap", income.previous == 30 and income.today == 5 and income.day == 14)
+	DailyReward.record(income, 14, 0 / 0)
+	DailyReward.record(income, 14, -40)
+	check("daily record ignores bad amounts", income.today == 5)
+	DailyReward.record(income, 12, 7)
+	check("daily record clock back → open counter", income.day == 14 and income.today == 12)
+	local quiet: DailyReward.Income = { day = 5, today = 0, previous = 40 }
+	DailyReward.record(quiet, 6, 10)
+	check("daily record keeps last played day", quiet.previous == 40 and quiet.today == 10)
+
+	-- eski ya da bozuk kayıt
+	local empty = DailyReward.sanitizeState(nil)
+	check("daily sanitize nil", empty.lastDay == 0 and empty.streak == 0 and empty.claims == 0)
+	local bad = DailyReward.sanitizeState({ lastDay = -3, streak = 99, claims = "x" })
+	check("daily sanitize bad", bad.lastDay == 0 and bad.streak == 7 and bad.claims == 0)
+	local fractional = DailyReward.sanitizeState({ lastDay = 19675.7, streak = 3.2, claims = 4 })
+	check("daily sanitize floors", fractional.lastDay == 19675 and fractional.streak == 3 and fractional.claims == 4)
+	local log = DailyReward.sanitizeIncome({ day = 0 / 0, today = math.huge, previous = 12.9 })
+	check("daily sanitize income", log.day == 0 and log.today == 0 and log.previous == 12)
+	local noLog = DailyReward.sanitizeIncome("bozuk")
+	check("daily sanitize income nil", noLog.day == 0 and noLog.today == 0 and noLog.previous == 0)
+end
+
+-- ---------------------------------------------------------------- Hedefler (Goals)
+do
+	local function stats(values: { [string]: number }): Goals.Stats
+		return {
+			buses = values.buses or 0,
+			lines = values.lines or 0,
+			garage = values.garage or 0,
+			lineBuses = values.lineBuses or 0,
+			passengers = values.passengers or 0,
+			earned = values.earned or 0,
+		}
+	end
+	local defs: { Goals.Def } = {
+		{ id = "a", stat = "buses", target = 1, reward = 10 },
+		{ id = "b", stat = "passengers", target = 100, reward = 20 },
+		{ id = "c", stat = "nope", target = 1, reward = 30 },
+		{ id = "d", stat = "lineBuses", target = 3, reward = 40 },
+	}
+
+	check("goals busiest empty", Goals.busiest({}) == 0)
+	check("goals busiest", Goals.busiest({ "h1", "h2", "h1" }) == 2 and Goals.busiest({ "h1", "h1", "h1", "h2" }) == 3)
+	check("goals value", Goals.value(defs[2], stats({ passengers = 42 })) == 42)
+	check("goals value unknown stat", Goals.value(defs[3], stats({ buses = 5 })) == 0)
+	check(
+		"goals value bad numbers",
+		Goals.value(defs[2], stats({ passengers = 0 / 0 })) == 0
+			and Goals.value(defs[2], stats({ passengers = math.huge })) == 0
+			and Goals.value(defs[2], stats({ passengers = -5 })) == 0
+	)
+	check("goals find", Goals.find(defs, "b") == defs[2] and Goals.find(defs, "zz") == nil)
+
+	local reached = Goals.evaluate(defs, stats({ buses = 1, passengers = 50 }), {})
+	check("goals evaluate", table.concat(reached, ",") == "a", table.concat(reached, ","))
+	reached = Goals.evaluate(defs, stats({ buses = 2, passengers = 100, lineBuses = 3 }), { a = "claimed" })
+	check("goals evaluate skips saved", table.concat(reached, ",") == "b,d", table.concat(reached, ","))
+	reached = Goals.evaluate(defs, stats({ buses = 9, passengers = 9e9, lineBuses = 9 }), {})
+	check("goals unknown stat never done", table.find(reached, "c") == nil)
+
+	local view = Goals.view(defs, stats({ passengers = 250, lineBuses = 1.7 }), { b = "done", a = "claimed" })
+	check("goals view count", #view == #defs)
+	check("goals view claimed", view[1].status == "claimed" and view[1].progress == 1)
+	check("goals view done", view[2].status == "done" and view[2].progress == 100)
+	check("goals view active", view[3].status == "active" and view[3].progress == 0)
+	check("goals view floors progress", view[4].status == "active" and view[4].progress == 1)
+	local clamped = Goals.view(defs, stats({ passengers = 250 }), {})
+	check("goals view clamps progress", clamped[2].progress == 100 and clamped[2].status == "active")
+
+	check("goals claimable done", Goals.claimable(defs, { a = "done" }, "a") == defs[1])
+	check("goals claimable claimed", Goals.claimable(defs, { a = "claimed" }, "a") == nil)
+	check("goals claimable active", Goals.claimable(defs, {}, "a") == nil)
+	check("goals claimable unknown", Goals.claimable(defs, { x = "done" } :: any, "x") == nil)
+
+	local saved = Goals.sanitize(defs, { a = "done", b = "claimed", c = "weird", zz = "done", [1] = "done" })
+	local keys = {}
+	for id, value in saved do
+		table.insert(keys, `{id}={value}`)
+	end
+	table.sort(keys)
+	check("goals sanitize", table.concat(keys, ",") == "a=done,b=claimed", table.concat(keys, ","))
+	check("goals sanitize non-table", next(Goals.sanitize(defs, "x")) == nil and next(Goals.sanitize(defs, nil)) == nil)
+
+	local function info(id: string, status: Goals.Status): Goals.Info
+		return { id = id, progress = 0, status = status }
+	end
+	local list = { info("a", "active"), info("b", "claimed"), info("c", "done"), info("d", "done") }
+	check("goals pending", Goals.pending(list) == 2)
+	check("goals newlyDone first state", #Goals.newlyDone(nil, list) == 0)
+	local newly = Goals.newlyDone(
+		{ info("a", "active"), info("b", "active"), info("c", "done"), info("d", "active") },
+		list
+	)
+	check("goals newlyDone", table.concat(newly, ",") == "d", table.concat(newly, ","))
+	local order = {}
+	for _, goal in Goals.sorted(list) do
+		table.insert(order, goal.id)
+	end
+	check("goals sorted", table.concat(order, ",") == "c,d,a,b", table.concat(order, ","))
+	check("goals sorted keeps input", list[1].id == "a" and list[3].id == "c")
+
+	-- Config.GOALS: 10–12 hedef, kimlikler benzersiz ve uzak istekte geçerli (Guard.id), sayaçlar bilinen
+	check("config goals count", #Config.GOALS >= 10 and #Config.GOALS <= 12, tostring(#Config.GOALS))
+	local seen: { [string]: boolean } = {}
+	local lastByStat: { [string]: { target: number, reward: number } } = {}
+	for _, goal in Config.GOALS do
+		check(`goal {goal.id} unique`, not seen[goal.id])
+		seen[goal.id] = true
+		check(`goal {goal.id} id valid`, #goal.id <= 24 and string.match(goal.id, "^[%w_]+$") ~= nil)
+		check(
+			`goal {goal.id} sane`,
+			goal.target > 0 and goal.reward > 0 and goal.reward == math.floor(goal.reward)
+		)
+		local probe = stats({ [goal.stat] = goal.target })
+		check(`goal {goal.id} stat known`, Goals.value(goal, probe) == goal.target, goal.stat)
+		local previous = lastByStat[goal.stat]
+		if previous then
+			check(
+				`goal {goal.id} harder pays more`,
+				goal.target > previous.target and goal.reward > previous.reward
+			)
+		end
+		lastByStat[goal.stat] = { target = goal.target, reward = goal.reward }
+	end
+	-- ilk hedefler rehberle aynı anda tamamlanır: ilk otobüs ve ilk hat
+	check("config first goals", Config.GOALS[1].id == "bus1" and Config.GOALS[2].id == "line1")
+	local tooBig = 0
+	for _, goal in Config.GOALS do
+		if goal.reward > 100000 then
+			tooBig += 1
+		end
+	end
+	check("config goal rewards bounded", tooBig == 0)
 end
 
 -- ---------------------------------------------------------------- RoadGraph

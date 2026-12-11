@@ -9,6 +9,10 @@
 -- yüklemede düşer, araçları garaja alınır; oyuncuya bildirilir ve hat başına ruhsatın sabit bedeli iade edilir.
 -- Sürüm 2: ilk dakika rehberinin durumu (Profile.tutorial). Otobüsü ya da hattı olan eski oyuncu rehberi bitirmiş
 -- sayılır (başlangıç ödülü verilmez); hiçbir şeyi olmayan eski kayıt rehbere baştan başlar.
+-- Sürüm 3: günlük ödül ve hedefler. Yeni alanlar boş başlar: seri hiç alınmamış (bugün 1. gün alınabilir), gelir
+-- sayacı ve taşınan yolcu sıfır, hiçbir hedef yazılı değil (eski oyuncunun ulaştığı hedefler ilk durumda tamamlanır).
+-- Ömür boyu alanlar (tutorial, daily, stats, goals) ileride rebirth'te korunur; tur başına alanlar (money, buses,
+-- lines, garageLevel, income) sıfırlanır.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -19,13 +23,15 @@ local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
+local DailyReward = require(ReplicatedStorage.Shared.Util.DailyReward)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
+local Goals = require(ReplicatedStorage.Shared.Util.Goals)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 
 local STORE_NAME = "OtobusImparatoru_v1"
-local CURRENT_VERSION = 2
+local CURRENT_VERSION = 3
 local LOCK_EXPIRE = Config.AUTOSAVE_SECONDS * 3 -- bu kadar yenilenmeyen kilit bayattır (çöken sunucu)
 local LOAD_ATTEMPTS = 5
 local LOCK_ATTEMPTS = 6 -- kilit doluysa bekleme turu (her biri LOCK_WAIT sn)
@@ -35,6 +41,7 @@ local CLOSE_TIMEOUT = 25
 local MAX_MONEY = 1e15
 local MAX_BUSES = 64
 local MAX_LINES_STORED = 64
+local MAX_PASSENGERS = 1e12
 
 type Session = {
 	profile: Types.Profile,
@@ -76,6 +83,10 @@ local function defaultProfile(): Types.Profile
 		buses = {},
 		lines = {},
 		tutorial = "active", -- yeni oyuncu ilk dakika rehberine başlar
+		daily = { lastDay = 0, streak = 0, claims = 0 }, -- hiç alınmadı: bugün 1. gün
+		income = { day = 0, today = 0, previous = 0 },
+		stats = { passengers = 0 },
+		goals = {},
 	}
 end
 
@@ -97,6 +108,10 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 		buses = buses,
 		lines = lines,
 		tutorial = profile.tutorial,
+		daily = table.clone(profile.daily),
+		income = table.clone(profile.income),
+		stats = table.clone(profile.stats),
+		goals = table.clone(profile.goals),
 	}
 end
 
@@ -107,6 +122,14 @@ local MIGRATIONS: { [number]: (any) -> any } = {
 		local hasBuses = typeof(data.buses) == "table" and next(data.buses) ~= nil
 		local hasLines = typeof(data.lines) == "table" and next(data.lines) ~= nil
 		data.tutorial = TutorialFlow.status(nil, hasBuses or hasLines)
+		return data
+	end,
+	-- v2 → v3: günlük ödül ve hedefler. Alanlar boş başlar (bozuk ya da eksik alanı sanitize de sıfırlar).
+	[2] = function(data: any): any
+		data.daily = { lastDay = 0, streak = 0, claims = 0 }
+		data.income = { day = 0, today = 0, previous = 0 }
+		data.stats = { passengers = 0 }
+		data.goals = {}
 		return data
 	end,
 }
@@ -199,6 +222,11 @@ local function sanitize(raw: any): (Types.Profile, number)
 	end
 	-- bozuk ya da eksik alan: ilerlemesi olan oyuncu bitirmiş sayılır (geçişle aynı kural)
 	profile.tutorial = TutorialFlow.status(data.tutorial, #profile.buses > 0 or #profile.lines > 0)
+	profile.daily = DailyReward.sanitizeState(data.daily)
+	profile.income = DailyReward.sanitizeIncome(data.income)
+	local stats = if typeof(data.stats) == "table" then data.stats else {}
+	profile.stats = { passengers = math.floor(finiteNumber(stats.passengers, 0, 0, MAX_PASSENGERS)) }
+	profile.goals = Goals.sanitize(Config.GOALS, data.goals)
 	return profile, dropped
 end
 
@@ -512,6 +540,17 @@ function PlayerData.addMoney(player: Player, amount: number, earned: boolean?): 
 	return true
 end
 
+--- Seferde inen yolcuyu ömür boyu sayaca ekler (BusSim, sefer gelirinin hemen ardından çağırır).
+function PlayerData.addPassengers(player: Player, count: number): boolean
+	local profile = PlayerData.get(player)
+	if not profile or count ~= count or count <= 0 or count == math.huge then
+		return false
+	end
+	profile.stats.passengers = math.min(profile.stats.passengers + math.floor(count), MAX_PASSENGERS)
+	PlayerData.changed.fire(player)
+	return true
+end
+
 --- Para harcar; yetmezse false (hiçbir şey değişmez).
 function PlayerData.spend(player: Player, amount: number): boolean
 	local profile = PlayerData.get(player)
@@ -542,6 +581,11 @@ function PlayerData.reset(player: Player): boolean
 	profile.buses = fresh.buses
 	profile.lines = fresh.lines
 	profile.tutorial = fresh.tutorial -- QA: rehber yeniden denenebilsin (rebirth bunu yapmamalı: rehber ömür boyu)
+	-- QA: günlük seri, sayaçlar ve hedefler de baştan (rebirth bunları korumalı: ömür boyu; gelir sayacı tur başına)
+	profile.daily = fresh.daily
+	profile.income = fresh.income
+	profile.stats = fresh.stats
+	profile.goals = fresh.goals
 	PlayerData.changed.fire(player)
 	return true
 end

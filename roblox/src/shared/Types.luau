@@ -18,6 +18,28 @@ export type SavedLine = {
 	b: string,
 }
 
+-- Hedefin durumu (Util/Goals): kayıtta yalnız "done" (tamamlandı, ödül bekliyor) ve "claimed" (ödül alındı) yazılır
+export type GoalStatus = "active" | "done" | "claimed"
+
+-- Günlük ödül serisi (Util/DailyReward). Ömür boyu: rebirth'te korunur (seri bozulmasın, aynı gün iki kez alınmasın).
+export type DailyState = {
+	lastDay: number, -- son alınan günün UTC gün numarası (os.time() // 86400); 0 = hiç alınmadı
+	streak: number, -- son alınan ödülün serideki günü (1..7); 0 = hiç
+	claims: number, -- alınan günlük ödül sayısı
+}
+
+-- Sefer gelirinin gün sayacı (Util/DailyReward): günlük ödülün gelir payı buradan. Tur başına: rebirth'te sıfırlanabilir.
+export type IncomeLog = {
+	day: number, -- "today" sayacının UTC gün numarası
+	today: number, -- o gün seferlerden kazanılan
+	previous: number, -- ondan önceki oynanan günün kazancı
+}
+
+-- Ömür boyu sayaçlar: rebirth'te korunur (hedefler bunlara bakar). Toplam kazanç Profile.totalEarned'dadır.
+export type LifetimeStats = {
+	passengers: number, -- taşınan (inen) yolcu
+}
+
 export type Profile = {
 	version: number,
 	money: number,
@@ -27,6 +49,11 @@ export type Profile = {
 	buses: { SavedBus },
 	lines: { SavedLine },
 	tutorial: TutorialStatus, -- ömür boyu (ileride rebirth'te de korunur); v2'de eklendi
+	-- v3: günlük ödül ve hedefler
+	daily: DailyState, -- ömür boyu
+	income: IncomeLog, -- tur başına
+	stats: LifetimeStats, -- ömür boyu
+	goals: { [string]: GoalStatus }, -- ömür boyu: hedef kimliği → "done" | "claimed" (sürenler yazılmaz)
 }
 
 -- ---------------------------------------------------------------- istemciye giden durum (State)
@@ -50,6 +77,21 @@ export type LineInfo = {
 	earned: number, -- bu oturumda kazandırdığı (TL)
 }
 
+-- Günlük ödül kartı (Util/DailyReward)
+export type DailyInfo = {
+	today: number, -- sunucunun UTC gün numarası (istemci kartı günde bir kez açar)
+	day: number, -- serinin günü (1..7): bugün alınabilecek ya da bugün alınmış olan
+	claimable: boolean,
+	amounts: { number }, -- yedi günün ödülü (TL, bugünkü gelir ölçüsüyle)
+}
+
+-- Hedef satırı (Util/Goals); hedefin tanımı (sayaç, hedef değer, ödül) Config.GOALS'ta
+export type GoalInfo = {
+	id: string,
+	progress: number, -- sayacın değeri, hedefe kırpılmış
+	status: GoalStatus,
+}
+
 export type PlayerState = {
 	money: number,
 	totalEarned: number,
@@ -63,6 +105,8 @@ export type PlayerState = {
 	lines: { LineInfo },
 	tutorial: TutorialStatus, -- ilk dakika rehberinin durumu
 	tutorialStep: number, -- rehber sürüyorsa sıradaki adım (1..4, gerçek durumdan), sürmüyorsa 0
+	daily: DailyInfo, -- günlük ödül
+	goals: { GoalInfo }, -- hedefler (Config.GOALS sırasıyla)
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)

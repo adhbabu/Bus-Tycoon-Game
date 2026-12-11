@@ -23,6 +23,16 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
   İlk sefer geliriyle rehber biter ve bir kez başlangıç ödülü verilir (`Config.TUTORIAL_REWARD`). "Atla" rehberi
   ödülsüz kapatır. Durum kayıttadır (`Profile.tutorial`, kayıt sürümü 2); otobüsü ya da hattı olan eski oyuncular
   rehberi bitirmiş sayılır.
+* **Günlük ödül:** her UTC gününün ilk girişinde (sunucu saati) ortada yedi günlük seri şeridiyle bir ödül kartı
+  açılır; 7. gün en büyüğüdür, sonra seri 1. günden başlar, bir gün kaçarsa seri 1. güne döner. Tutar taban
+  (`Config.DAILY_REWARDS`) × (1 + önceki oynanan günün sefer geliri / `DAILY_INCOME_STEP`, en çok
+  `DAILY_MAX_BONUS`) olarak ekonomiyle büyür (`src/shared/Util/DailyReward.luau`). Alım `ClaimDaily` isteğiyle,
+  sunucuda ve günde bir kez olur.
+* **Hedefler:** alt çubuktaki **Hedefler** paneli 12 aşamalı hedefi (ilk otobüs, ilk hat, 3 hat, 5 otobüs, bir
+  hatta 3 otobüs, garaj büyütme, 100/1.000/10.000 yolcu, toplam 10 B/100 B/1 Mn TL kazanç; `Config.GOALS`)
+  ilerleme çubuklarıyla gösterir. Hedef kendiliğinden tamamlanır (kısa bildirim), ödülü oyuncu "Al" ile ister
+  (`ClaimGoal`, bir kez). Alınacak bir ödül varken düğmede rozet yanar. Kayıt sürümü 3: günlük seri, yolcu sayacı
+  ve hedefler ömür boyu, gelir sayacı tur başınadır (ileride rebirth'te sıfırlanabilir).
 * **Robux:** üç oyun geçişi vardır: **2x Gelir**, **Altın VIP Otobüs** ve **Büyük Garaj** (`Config.GAME_PASSES`).
 
 Kod bir [Rojo](https://rojo.space) projesidir. Harita, yollar, binalar, duraklar, garajlar ve otobüsler açılışta
@@ -34,9 +44,9 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 |---|---|---|
 | `src/shared` | ReplicatedStorage/Shared | Türler, ayarlar (`Config`), görünüm (`Style`), şehir sabitleri (`City`), İstanbul verisi (`Data/`), yol bulma, ekonomi, otobüs modelleri |
 | `src/server/World` | ServerScriptService/Server/World | Şehri kuranlar: düz harita zemini ve deniz (`Terrain`), yollar, köprüler, garajlar, duraklar, ünlü yapılar, binalar, ağaçlar, ışık |
-| `src/server/Systems` | ServerScriptService/Server/Systems | Kayıt (DataStore oturum kilidi), garajlar, hatlar, filo, yolcular, otobüs simülasyonu, geçişler, ilk dakika rehberi |
+| `src/server/Systems` | ServerScriptService/Server/Systems | Kayıt (DataStore oturum kilidi), garajlar, hatlar, filo, yolcular, otobüs simülasyonu, geçişler, ilk dakika rehberi, günlük ödül ve hedefler |
 | `src/client/Controllers` | StarterPlayerScripts/Client | Kamera, haritada durak seçimi, hat şeritleri, otobüs ve durak çizimi, kazanç efektleri, ana arayüz |
-| `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, geçişler), hat kurma akışı, rehber kartı, tema, metinler |
+| `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, hedefler, geçişler), hat kurma akışı, rehber kartı, günlük ödül kartı, tema, metinler |
 | `tests/run.luau` | — | Saf testler (Roblox'suz): ekonomi, yol ağı, şehir verisi |
 | `tests/sim` | — | Sahte Roblox (`Roblox.luau`) üstünde sunucu ve istemcinin baştan sona denemesi (`main.luau`) |
 | `tools/` | — | Şehir verisi üretici, sahte Roblox paketleyici, harita resmi çizici, Open Cloud yardımcısı |

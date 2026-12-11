@@ -25,6 +25,7 @@ Sim.game = nil :: any
 
 -- ---------------------------------------------------------------- zamanlayıcı
 local now = 0
+local clockOffset = 0 -- duvar saatinin (os.time, tick) sanal zamana eklenen kayması: Sim.shiftClock
 local frame = 0
 local sequence = 0
 local timers = {}
@@ -2453,7 +2454,7 @@ function Sim.env()
 		typeof = typeof,
 		warn = warn,
 		tick = function()
-			return 1700000000 + now
+			return 1700000000 + clockOffset + now
 		end,
 		time = function()
 			return now
@@ -2480,7 +2481,7 @@ function Sim.env()
 				if value then
 					return os.time(value)
 				end
-				return 1700000000 + math.floor(now)
+				return 1700000000 + clockOffset + math.floor(now)
 			end,
 			date = os.date,
 			difftime = os.difftime,
@@ -2804,6 +2805,12 @@ end
 
 function Sim.now()
 	return now
+end
+
+--- Duvar saatini (os.time, tick) ileri alır; sanal zaman (os.clock, time, zamanlayıcılar) değişmez. Gerçekte de
+--- sunucunun duvar saati oyun döngüsünden bağımsızdır: günlük ödül gibi takvim günü denemeleri için.
+function Sim.shiftClock(seconds)
+	clockOffset += math.floor(seconds)
 end
 
 Sim.flush = flushDeferred

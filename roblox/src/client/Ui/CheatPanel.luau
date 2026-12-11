@@ -1,6 +1,6 @@
 --!strict
 -- Gizli QA paneli (yalnız Studio'da görünür; yetkiyi yine sunucu denetler). Sunucu komutları: money, level,
--- pass, reset. Gece/gündüz düğmeleri yalnız bu istemcinin ışık görünümünü zorlar (DayNight.setOverride).
+-- pass, day, reset. Gece/gündüz düğmeleri yalnız bu istemcinin ışık görünümünü zorlar (DayNight.setOverride).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -69,6 +69,9 @@ local function build(content: Frame)
 			Store.send("Cheat", "pass", index)
 		end)
 	end
+	add(scroll, nextOrder(), Text.Qa.nextDay, "secondary", function()
+		Store.send("Cheat", "day")
+	end)
 	add(scroll, nextOrder(), Text.Qa.night, "secondary", function()
 		setNight(true)
 	end)

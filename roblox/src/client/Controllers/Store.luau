@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
+local DailyReward = require(Shared:WaitForChild("Util"):WaitForChild("DailyReward"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local Net = require(Shared:WaitForChild("Net"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -112,6 +113,42 @@ local function num(value: any, default: number): number
 	return if typeof(value) == "number" and value == value then value else default
 end
 
+-- Günlük ödül kartı: bozuksa alınamaz ve 1. gün (kart açılmaz); tutarlar yedi tane, sayı
+local function normalizeDaily(raw: any): Types.DailyInfo
+	local data = if typeof(raw) == "table" then raw else {}
+	local amounts: { number } = {}
+	local list = if typeof(data.amounts) == "table" then data.amounts else {}
+	for day = 1, DailyReward.CYCLE do
+		table.insert(amounts, math.max(num(list[day], 0), 0))
+	end
+	return {
+		today = num(data.today, 0),
+		day = math.clamp(math.floor(num(data.day, 1)), 1, DailyReward.CYCLE),
+		claimable = data.claimable == true,
+		amounts = amounts,
+	}
+end
+
+-- Hedefler: yalnız kimliği metin, ilerlemesi sayı olan satırlar; bilinmeyen durum "sürüyor" sayılır
+local function normalizeGoals(raw: any): { Types.GoalInfo }
+	local goals: { Types.GoalInfo } = {}
+	if typeof(raw) ~= "table" then
+		return goals
+	end
+	for _, goal in raw do
+		if typeof(goal) == "table" and typeof(goal.id) == "string" then
+			local status: Types.GoalStatus = "active"
+			if goal.status == "done" then
+				status = "done"
+			elseif goal.status == "claimed" then
+				status = "claimed"
+			end
+			table.insert(goals, { id = goal.id, progress = math.max(num(goal.progress, 0), 0), status = status })
+		end
+	end
+	return goals
+end
+
 -- Gelen durumu sağlamlaştır: eksik alanlar boş/varsayılan olsun (arayüz hiç patlamasın)
 local function normalize(raw: any): Types.PlayerState?
 	if typeof(raw) ~= "table" then
@@ -167,6 +204,8 @@ local function normalize(raw: any): Types.PlayerState?
 		lines = lines,
 		tutorial = tutorial,
 		tutorialStep = tutorialStep,
+		daily = normalizeDaily(raw.daily),
+		goals = normalizeGoals(raw.goals),
 	}
 end
 

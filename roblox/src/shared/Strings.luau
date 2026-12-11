@@ -31,6 +31,9 @@ local TR = table.freeze({
 
 	PassThanks = "Teşekkürler! “{pass}” etkin.",
 
+	DailyClaimed = "Günlük ödül alındı: +{amount} ({day}. gün)",
+	GoalClaimed = "Hedef ödülü alındı: +{amount}",
+
 	Company = "{name} Turizm",
 	GarageLabel = "No. {index} ({side})",
 	North = "kuzey",
@@ -66,6 +69,9 @@ local EN: Table = table.freeze({
 	GarageMaxed = "Your garage is at the top level.",
 
 	PassThanks = "Thank you! “{pass}” is active.",
+
+	DailyClaimed = "Daily reward claimed: +{amount} (day {day})",
+	GoalClaimed = "Goal reward claimed: +{amount}",
 
 	Company = "{name} Tours",
 	GarageLabel = "No. {index} ({side})",

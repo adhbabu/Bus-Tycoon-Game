@@ -1,7 +1,9 @@
 --!strict
--- Oyuncuya giden tam durum (Types.PlayerState): profil + garaj + geçişler + araç durumları. Değişiklikler
--- yalnız "kirli" işareti koyar; durum saniyede en çok 5 kez toplanıp yollanır. RequestSync de burada: tam durum
--- ve bütün araçların ayakları buradan gider, sonra syncRequested ateşlenir (Lines hat güzergâhlarını yollar).
+-- Oyuncuya giden tam durum (Types.PlayerState): profil + garaj + geçişler + araç durumları + günlük ödül ve
+-- hedefler. Değişiklikler yalnız "kirli" işareti koyar; durum saniyede en çok 5 kez toplanıp yollanır. Toplamadan
+-- hemen önce hedefe varan hedefler tamamlanır (Rewards.evaluate): durum hep güncel hedefleri taşır. RequestSync de
+-- burada: tam durum ve bütün araçların ayakları buradan gider, sonra syncRequested ateşlenir (Lines hat
+-- güzergâhlarını yollar).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +20,7 @@ local BusSim = require(script.Parent.BusSim)
 local GamePasses = require(script.Parent.GamePasses)
 local Garages = require(script.Parent.Garages)
 local PlayerData = require(script.Parent.PlayerData)
+local Rewards = require(script.Parent.Rewards)
 
 local RULES: Economy.Rules = Config :: any
 local FLUSH_INTERVAL = 0.2
@@ -85,6 +88,8 @@ function State.build(player: Player): Types.PlayerState?
 		lines = lines,
 		tutorial = profile.tutorial,
 		tutorialStep = TutorialFlow.visibleStep(profile.tutorial, #profile.buses, #profile.lines, assigned),
+		daily = Rewards.daily(profile),
+		goals = Rewards.goals(profile),
 	}
 	return state
 end
@@ -94,6 +99,7 @@ local function flush(player: Player)
 	if player.Parent ~= Players then
 		return
 	end
+	Rewards.evaluate(player) -- hedefe varan hedefler bu durumda tamamlanmış görünsün
 	local state = State.build(player)
 	if not state then
 		return

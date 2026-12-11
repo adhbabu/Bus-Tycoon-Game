@@ -413,6 +413,53 @@ local function cardShows(step)
 	return card.Visible == true and label.Text == expected, `görünür={card.Visible} "{label.Text}"`
 end
 
+-- Hedef satırı (State.goals), Hedefler rozeti ve bildirimler
+local function goalOf(state, id)
+	for _, goal in (if state then state.goals else {}) do
+		if goal.id == id then
+			return goal
+		end
+	end
+	return nil
+end
+local function pendingOf(state)
+	local n = if state and state.daily.claimable then 1 else 0
+	for _, goal in (if state then state.goals else {}) do
+		if goal.status == "done" then
+			n += 1
+		end
+	end
+	return n
+end
+local function badgeShown()
+	local button = barButton("goals")
+	local badge = button and button:FindFirstChild("Rozet")
+	return badge ~= nil and badge.Visible == true
+end
+local function toastShown(text)
+	local toasts = guiNamed("Bildirimler")
+	for _, item in (if toasts then toasts:GetDescendants() else {}) do
+		if item.Name == "Toast" and item.Text == text then
+			return true
+		end
+	end
+	return false
+end
+
+-- Kesin ödül hesabı (sunucu kaydı): para farkından sefer gelirleri (toplam kazanç farkı) düşülür; kalan, verilen
+-- ödüldür (ödüller toplam kazanca yazılmaz)
+local function wallet(who)
+	local profile = serverProfile(who)
+	return if profile then { money = profile.money, earned = profile.totalEarned } else nil
+end
+local function rewardSince(before, who)
+	local after = wallet(who)
+	if not before or not after then
+		return nil
+	end
+	return (after.money - before.money) - (after.earned - before.earned)
+end
+
 if remotes then
 	section("Oyun akışı")
 	local errorsBefore = #Sim.errors
@@ -480,6 +527,21 @@ if remotes then
 		check("rehber: otobüs alınınca 2. adım", state.tutorialStep == 2, `adım {state.tutorialStep}`)
 		check("rehber kartı 2. adımı gösteriyor", cardShows(2))
 		check("rehber: hatlar düğmesi halka atıyor", pulsing("lines") and not pulsing("gallery"))
+
+		-- hedefler: ilk otobüs hedefi kendiliğinden tamamlandı; kısa bildirim, Hedefler düğmesinde rozet
+		local firstGoal = goalOf(state, "bus1")
+		check(
+			"hedef: ilk otobüs tamamlandı",
+			firstGoal ~= nil and firstGoal.status == "done",
+			firstGoal and firstGoal.status
+		)
+		if clientText then
+			local expected = clientText.fill(clientText.Goals.completed, { name = clientText.Goals.names.bus1 })
+			check("hedef tamamlanınca bildirim", toastShown(expected), expected)
+		end
+		check("Hedefler rozeti yandı (günlük ödül ve hedef)", badgeShown() and pendingOf(state) >= 2)
+		local dailyCard = guiNamed("GunlukOdul")
+		check("rehber sürerken günlük ödül kartı açılmadı", dailyCard ~= nil and dailyCard.Visible == false)
 
 		-- karttaki cümle haritada yeni hat seçimini açar; seçim sürerken kart gizli, bitince geri gelir
 		local picker = guiNamed("HatSecici")
@@ -611,6 +673,278 @@ if remotes then
 		Sim.advance(1)
 	end
 	check("oyun akışında hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+
+	-- ---------------------------------------------------------------- günlük ödül ve hedefler
+	-- Ödüller kesin hesapla denetlenir (wallet/rewardSince). Takvim günü sahte duvar saatiyle ilerletilir
+	-- (Sim.shiftClock: os.time); oyunun sanal zamanı ve zamanlayıcılar değişmez.
+	section("Günlük ödül ve hedefler")
+	errorsBefore = #Sim.errors
+	local ServerStrings = nil
+	runIn("server", "sunucu metinleri", function()
+		ServerStrings = Sim.require("server", Shared.Strings)
+	end)
+	local function sync()
+		Sim.advance(2) -- RequestSync hız sınırı (0,5/sn)
+		send("RequestSync")
+		return lastState()
+	end
+	local function nextDay(days)
+		Sim.shiftClock(days * 86400)
+		return sync()
+	end
+	local function goalDef(id)
+		for _, goal in Config.GOALS do
+			if goal.id == id then
+				return goal
+			end
+		end
+		return nil
+	end
+	state = sync()
+
+	-- ömür boyu yolcu sayacı: her gelirli seferde (Earned) en az 1, en çok araç kapasitesi kadar yolcu
+	local profile = serverProfile(player)
+	local ownTrips = 0
+	for _, packed in inbox.Earned do
+		local raw = packed[1]
+		if type(raw) == "table" and type(raw.key) == "string" and string.sub(raw.key, 1, 5) == "1001:" then
+			ownTrips += 1
+		end
+	end
+	local capacity = 0
+	for _, bus in Config.BUSES do
+		capacity = math.max(capacity, bus.capacity)
+	end
+	local carried = if profile then profile.stats.passengers else 0
+	check(
+		"yolcu sayacı seferlerle arttı",
+		ownTrips > 0 and carried >= ownTrips and carried <= ownTrips * capacity,
+		`{carried} yolcu, {ownTrips} sefer`
+	)
+	local paxGoal, earnGoal = goalOf(state, "pax100"), goalOf(state, "earn10k")
+	check(
+		"hedef ilerlemesi: taşınan yolcu",
+		paxGoal ~= nil and paxGoal.progress == math.min(carried, 100),
+		paxGoal and `{paxGoal.progress} / {carried}`
+	)
+	local earnedTotal = if profile then math.floor(profile.totalEarned) else -1
+	check(
+		"hedef ilerlemesi: toplam kazanç",
+		earnGoal ~= nil and earnGoal.progress == math.min(earnedTotal, 10000),
+		earnGoal and `{earnGoal.progress} / {earnedTotal}`
+	)
+	for _, id in { "bus1", "line1" } do
+		local goal = goalOf(state, id)
+		check(`hedef tamamlandı, ödül bekliyor: {id}`, goal ~= nil and goal.status == "done", goal and goal.status)
+	end
+	check("State'te bütün hedefler", #state.goals == #Config.GOALS, `{#state.goals}`)
+	if clientText then
+		local missing = {}
+		for _, goal in Config.GOALS do
+			if type(clientText.Goals.names[goal.id]) ~= "string" then
+				table.insert(missing, goal.id)
+			end
+		end
+		check("her hedefin adı var (Ui/Text)", #missing == 0, table.concat(missing, ", "))
+	end
+
+	-- ilk gün: kart rehber bitince kendiliğinden açıldı; yedi gün, artan tutarlar
+	local daily = state.daily
+	check(
+		"günlük ödül: ilk gün alınabilir",
+		daily.claimable == true and daily.day == 1,
+		`{daily.claimable} gün {daily.day}`
+	)
+	local rising = #daily.amounts == 7
+	for day = 2, #daily.amounts do
+		rising = rising and daily.amounts[day] > daily.amounts[day - 1]
+	end
+	check("günlük ödül: yedi gün, artan tutarlar", rising, table.concat(daily.amounts, ","))
+	local popup = guiNamed("GunlukOdul")
+	check("rehber bitince günlük ödül kartı açıldı", popup ~= nil and popup.Visible == true)
+	local hint = guiNamed("Ipucu")
+	check("ödül kartı açıkken ipucu balonu gizli", hint ~= nil and hint.Visible == false)
+	local strip = popup and popup:FindFirstChild("Seri")
+	check(
+		"kartta yedi günlük seri şeridi",
+		strip ~= nil and strip:FindFirstChild("Gun7") ~= nil and strip:FindFirstChild("Gun8") == nil
+	)
+	local claimButton = popup and popup:FindFirstChild("Al")
+	if clientText and clientFormat then
+		local expected = clientText.fill(clientText.Daily.claim, { amount = clientFormat.money(daily.amounts[1]) })
+		check(
+			"kart düğmesi bugünün ödülünü gösteriyor",
+			claimButton ~= nil and claimButton.Text == expected,
+			claimButton and claimButton.Text
+		)
+	end
+
+	-- karttan al: tutar kesin, kart kapanır, sunucu bildirimi gelir
+	local before = wallet(player)
+	local notifyCount = #inbox.Notify
+	click(claimButton)
+	local gained = rewardSince(before, player)
+	check("günlük ödül verildi (kesin tutar)", gained == daily.amounts[1], `{gained} (beklenen {daily.amounts[1]})`)
+	state = lastState()
+	check("alınınca kart kapandı", popup ~= nil and popup.Visible == false)
+	check(
+		"bugün yeniden alınamaz",
+		state.daily.claimable == false and state.daily.day == 1,
+		`{state.daily.claimable} gün {state.daily.day}`
+	)
+	if ServerStrings and clientFormat then
+		local expected = ServerStrings.fill(
+			ServerStrings.tr.DailyClaimed,
+			{ amount = clientFormat.money(daily.amounts[1]), day = 1 }
+		)
+		local found = false
+		for index = notifyCount + 1, #inbox.Notify do
+			found = found or inbox.Notify[index][1] == expected
+		end
+		check("alım bildirimi geldi", found, expected)
+	end
+	before = wallet(player)
+	send("ClaimDaily")
+	click(claimButton) -- kapalı kartın düğmesi de bir şey vermez
+	local repeatGain = rewardSince(before, player)
+	check("aynı gün ikinci alım para vermedi", repeatGain == 0, tostring(repeatGain))
+
+	-- ertesi gün: kart yeniden açılır, seri 2. gün
+	state = nextDay(1)
+	check("ertesi gün kart yeniden açıldı", popup ~= nil and popup.Visible == true)
+	check(
+		"ertesi gün: seri 2. gün",
+		state.daily.claimable == true and state.daily.day == 2,
+		`{state.daily.claimable} gün {state.daily.day}`
+	)
+	before = wallet(player)
+	local expectedAmount = state.daily.amounts[2]
+	click(claimButton)
+	gained = rewardSince(before, player)
+	check("2. gün ödülü (kesin tutar)", gained == expectedAmount, `{gained} (beklenen {expectedAmount})`)
+
+	-- bir gün kaçtı: seri 1. güne döner; sonra yedi gün art arda (7. gün en büyük), ardından yeniden 1. gün
+	state = nextDay(2)
+	check(
+		"bir gün kaçınca seri 1. güne döndü",
+		state.daily.claimable == true and state.daily.day == 1,
+		`{state.daily.claimable} gün {state.daily.day}`
+	)
+	local streakDays, mismatch = {}, nil
+	for step = 1, 7 do
+		if step > 1 then
+			state = nextDay(1)
+		end
+		local info = state.daily
+		table.insert(streakDays, if info.claimable then tostring(info.day) else "x")
+		before = wallet(player)
+		send("ClaimDaily")
+		gained = rewardSince(before, player)
+		if gained ~= info.amounts[info.day] and not mismatch then
+			mismatch = `{info.day}. gün: {gained} (beklenen {info.amounts[info.day]})`
+		end
+		if step == 7 then
+			check("7. gün ödülü en büyük", info.amounts[7] == math.max(table.unpack(info.amounts)))
+		end
+	end
+	check("seri 1..7 art arda", table.concat(streakDays, ",") == "1,2,3,4,5,6,7", table.concat(streakDays, ","))
+	check("her gün kesin tutar verildi", mismatch == nil, mismatch)
+	state = nextDay(1)
+	check(
+		"7. günden sonra seri 1. günden başladı",
+		state.daily.claimable == true and state.daily.day == 1,
+		`{state.daily.claimable} gün {state.daily.day}`
+	)
+	before = wallet(player)
+	expectedAmount = state.daily.amounts[1]
+	send("ClaimDaily")
+	gained = rewardSince(before, player)
+	check("yeni serinin 1. günü (kesin tutar)", gained == expectedAmount, `{gained} (beklenen {expectedAmount})`)
+	profile = serverProfile(player)
+	check(
+		"alınan günlük ödül sayısı kayıtta (10)",
+		profile ~= nil and profile.daily.claims == 10,
+		profile and tostring(profile.daily.claims)
+	)
+
+	-- Hedefler paneli: alt çubuktaki düğmeyle açılır; ödülü bekleyen hedef üstte, "Al" ile alınır (bir kez)
+	click(barButton("goals"))
+	local body = guiNamed("Govde")
+	local goalsContent = body and body:FindFirstChild("goals")
+	check("Hedefler paneli açıldı", goalsContent ~= nil and goalsContent.Visible == true)
+	check("panel açıkken ödül kartı gizli", popup ~= nil and popup.Visible == false)
+	local row = goalsContent and goalsContent:FindFirstChild("Hedef_bus1", true)
+	local laterRow = goalsContent and goalsContent:FindFirstChild("Hedef_pax10k", true)
+	local rowButton = row and row:FindFirstChild("Al")
+	check(
+		"ödülü bekleyen hedef sürenin üstünde",
+		row ~= nil and laterRow ~= nil and row.LayoutOrder < laterRow.LayoutOrder
+	)
+	local bus1Def = goalDef("bus1")
+	local bus1Reward = if bus1Def then bus1Def.reward else -1
+	local dailyCard = goalsContent and goalsContent:FindFirstChild("GunlukKart", true)
+	local dailyButton = dailyCard and dailyCard:FindFirstChild("Al")
+	local dailyStrip = dailyCard and dailyCard:FindFirstChild("Seri")
+	check("paneldeki günlük kartta seri şeridi", dailyStrip ~= nil and dailyStrip:FindFirstChild("Gun1") ~= nil)
+	if clientText and clientFormat then
+		local expected = clientText.fill(clientText.Goals.claim, { amount = clientFormat.short(bus1Reward) })
+		check(
+			"hedef satırı ödülü gösteriyor",
+			rowButton ~= nil and rowButton.Text == expected,
+			rowButton and rowButton.Text
+		)
+		expected = clientText.fill(clientText.Daily.claimed, { n = 2 })
+		check(
+			"paneldeki günlük kart: bugün alındı",
+			dailyButton ~= nil and dailyButton.Text == expected,
+			dailyButton and dailyButton.Text
+		)
+	end
+	before = wallet(player)
+	click(rowButton)
+	gained = rewardSince(before, player)
+	check("hedef ödülü verildi (kesin tutar)", gained == bus1Reward, `{gained} (beklenen {bus1Reward})`)
+	state = lastState()
+	local claimedGoal = goalOf(state, "bus1")
+	check(
+		"hedef: ödül alındı",
+		claimedGoal ~= nil and claimedGoal.status == "claimed",
+		claimedGoal and claimedGoal.status
+	)
+	if clientText then
+		check(
+			"satır düğmesi: alındı",
+			rowButton ~= nil and rowButton.Text == clientText.Goals.claimed,
+			rowButton and rowButton.Text
+		)
+	end
+	before = wallet(player)
+	click(rowButton)
+	send("ClaimGoal", "bus1")
+	local secondGain = rewardSince(before, player)
+	check("hedef ödülü ikinci kez verilmedi", secondGain == 0, tostring(secondGain))
+	check(
+		"Hedefler rozeti alınacak ödülü gösteriyor",
+		badgeShown() == (pendingOf(state) > 0),
+		`rozet {badgeShown()}, bekleyen {pendingOf(state)}`
+	)
+	click(guiNamed("Kapat"))
+	check("panel kapanınca ödül kartı kapalı (bugün alındı)", popup ~= nil and popup.Visible == false)
+
+	-- geçersiz ödül istekleri: hiçbiri para vermez, hata üretmez
+	local unfinished = goalOf(lastState(), "pax10k")
+	check("pax10k sürüyor (deneme için)", unfinished ~= nil and unfinished.status == "active")
+	before = wallet(player)
+	send("ClaimGoal", "yok_boyle_hedef")
+	send("ClaimGoal", { "tablo" })
+	send("ClaimGoal", 0 / 0)
+	send("ClaimGoal", string.rep("a", 500))
+	send("ClaimGoal", "pax10k")
+	send("ClaimGoal")
+	send("ClaimDaily", "fazla", { 1 }, 0 / 0)
+	local invalidGain = rewardSince(before, player)
+	check("geçersiz ödül istekleri para vermedi", invalidGain == 0, tostring(invalidGain))
+	check("günlük ödül ve hedeflerde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 
 	-- ---------------------------------------------------------------- kötü istekler
 	section("Geçersiz istekler")
@@ -794,6 +1128,15 @@ if remotes then
 	local opened = showState and #showState.lines - linesBefore or 0
 	print(`  vitrin: {hub.name} çevresinde {opened} yeni hat, {showState and #showState.buses or 0} araç`)
 	check("vitrin hatları açıldı", opened >= 2, `{opened} hat`)
+	-- vitrin oynanışı hedefleri tamamladı (düğme taraması bazılarının ödülünü almış olabilir: "done" ya da "claimed")
+	for _, id in { "garage2", "lines3", "buses5", "line3buses" } do
+		local goal = goalOf(showState, id)
+		check(
+			`vitrinde hedef tamamlandı: {id}`,
+			goal ~= nil and goal.status ~= "active",
+			goal and `{goal.status} {goal.progress}`
+		)
+	end
 
 	-- Sayı olmayan konum (NaN / sonsuz) aracı görünmez yapar: önce sunucunun ayaklarına, sonra çizilen araçlara bak
 	local function broken(value)
@@ -1138,6 +1481,9 @@ section("Kayıt ve yeniden giriş")
 do
 	local errorsBefore = #Sim.errors
 	local before = lastState()
+	local savedProfile = serverProfile(player)
+	local carriedBefore = if savedProfile then savedProfile.stats.passengers else -1
+	local claimsBefore = if savedProfile then savedProfile.daily.claims else -1
 	Sim.removePlayer(player)
 	Sim.advance(5)
 	local saved = 0
@@ -1162,6 +1508,18 @@ do
 			"rehber bitmiş olarak kaldı",
 			state.tutorial == "done" and state.tutorialStep == 0,
 			`{state.tutorial} adım {state.tutorialStep}`
+		)
+		check("günlük ödül: yeniden girişte bugün alınmış", state.daily.claimable == false)
+		local bus1 = goalOf(state, "bus1")
+		check("alınan hedef ödülü kayıtta kaldı", bus1 ~= nil and bus1.status == "claimed", bus1 and bus1.status)
+		local againProfile = serverProfile(again)
+		check(
+			"yolcu sayacı ve günlük seri korundu",
+			againProfile ~= nil
+				and againProfile.stats.passengers >= carriedBefore
+				and carriedBefore > 0
+				and againProfile.daily.claims == claimsBefore,
+			againProfile and `{carriedBefore} → {againProfile.stats.passengers} yolcu, seri {againProfile.daily.claims}`
 		)
 	end
 	Sim.removePlayer(again)
@@ -1252,6 +1610,52 @@ do
 			"eski kayıt yeni sürümle yazıldı",
 			record ~= nil and record.data.version >= 2 and record.data.tutorial == "done",
 			record and `v{record.data.version} {tostring(record.data.tutorial)}`
+		)
+
+		-- v2 kaydı (günlük ödül, gelir sayacı, yolcu sayacı ve hedefler yok): varsayılanlarla yüklenir, hedefleri
+		-- o anki duruma göre tamamlanır (ödül vermeden), v3 olarak yazılır
+		legacyStore["u_1006"] = {
+			data = {
+				version = 2,
+				money = 9000,
+				totalEarned = 50000,
+				garageLevel = 2,
+				nextId = 3,
+				tutorial = "done",
+				buses = { { id = "b1", model = "dolmus" }, { id = "b2", model = "dolmus" } },
+				lines = {},
+			},
+		}
+		local legacy = Sim.addPlayer("Eski1006", 1006, "tr-tr")
+		Sim.advance(2)
+		local profile = serverProfile(legacy)
+		check(
+			"eski kayıt (v2) varsayılanlarla yüklendi",
+			profile ~= nil
+				and profile.money == 9000
+				and profile.daily.lastDay == 0
+				and profile.daily.streak == 0
+				and profile.income.today == 0
+				and profile.stats.passengers == 0,
+			profile and `para {profile.money}, yolcu {profile.stats.passengers}`
+		)
+		local goals = if profile then profile.goals else {}
+		check(
+			"eski kayıtta hedefler o anki duruma göre tamamlandı",
+			goals.bus1 == "done" and goals.earn10k == "done" and goals.garage2 == "done" and goals.line1 == nil,
+			`bus1={tostring(goals.bus1)} earn10k={tostring(goals.earn10k)} line1={tostring(goals.line1)}`
+		)
+		Sim.removePlayer(legacy)
+		Sim.advance(2)
+		record = legacyStore["u_1006"]
+		check(
+			"v2 kaydı v3 olarak yazıldı",
+			record ~= nil
+				and record.data.version == 3
+				and type(record.data.daily) == "table"
+				and type(record.data.stats) == "table"
+				and record.data.goals.bus1 == "done",
+			record and `v{record.data.version}`
 		)
 	end
 

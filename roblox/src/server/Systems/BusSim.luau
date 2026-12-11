@@ -400,7 +400,7 @@ local function returnHome(bus: Bus, start: number)
 	driveAlong(bus, "returning", waypoints, start)
 end
 
--- Durakta: inen yolcudan gelir, sonra (hatta kalıyorsa) biniş; ardından bekleme ayağı.
+-- Durakta: inen yolcudan gelir (ve taşınan yolcu sayacı), sonra (hatta kalıyorsa) biniş; ardından bekleme ayağı.
 local function beginDwell(bus: Bus, start: number)
 	local owner = bus.owner
 	local stopA, stopB = bus.stopA, bus.stopB
@@ -408,6 +408,7 @@ local function beginDwell(bus: Bus, start: number)
 		local multiplier = if GamePasses.has(owner, "doubleIncome") then 2 else 1
 		local income = Economy.tripIncome(RULES, Network.lineLength(stopA, stopB), bus.passengers, multiplier)
 		if income > 0 and PlayerData.addMoney(owner, income, true) then
+			PlayerData.addPassengers(owner, bus.passengers) -- ömür boyu yolcu sayacı (hedefler)
 			local fleet = fleets[owner]
 			local lineId = bus.line
 			if fleet and lineId and findLine(owner, lineId) then
