@@ -7,7 +7,7 @@ on:
     paths: [".github/workflows/pr-preview-shots.yml"]
 
 env:
-  RUN_ID: "48839728284"
+  RUN_ID: "48847056882"
   ONLY: "google-play/telefon"
 
 permissions:
