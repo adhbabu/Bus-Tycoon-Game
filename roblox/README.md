@@ -34,6 +34,17 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   ilerleme çubuklarıyla gösterir. Hedef kendiliğinden tamamlanır (kısa bildirim), ödülü oyuncu "Al" ile ister
   (`ClaimGoal`, bir kez). Alınacak bir ödül varken düğmede rozet yanar. Kayıt sürümü 3: günlük seri, yolcu sayacı
   ve hedefler ömür boyu, gelir sayacı tur başınadır (ileride rebirth'te sıfırlanabilir).
+* **Otobüsleri ayarla:** hatlar panelinde her hattın altında bir öneri ("Önerilen: 4 otobüs (+2, $18.000)") ve
+  **Otobüsleri ayarla** düğmesi vardır. Öneri hattın yolcu talebinden ve bir otobüsün o hattaki taşımasından
+  hesaplanır (`src/shared/Util/FleetPlanner.luau`): durağa dakikada 60 × `PASSENGER_RATE` × ağırlık yolcu gelir, oyuncunun
+  o duraktan geçen hatlarına bölünür, kalabalık uç belirler; bir otobüs bir duraktan dakikada kapasite × 60 / tur
+  süresi yolcu alır (tur = 2 × uzunluk / hız + 2 × `DWELL_SECONDS`). İlk dokunuş planı gösterir, ikincisi onaylar:
+  önce garajdaki boş otobüsler hatta çıkar, sonra para ve park yeri içinde en iyi değerli modeller alınır (fiyat +
+  park yerinin değeri: erken oyunda dolmuş, büyük garajda körüklü), fazlası garaja döner (satılmaz). Hat başına en çok
+  `AUTO_FLEET_MAX_PER_LINE` (8) otobüs; talebin `AUTO_FLEET_SLACK` (%10) kadarı açıkta kalabilir. Plan sunucuda
+  kayıttan yeniden kurulur (`Systems/AutoFleet`, `AutoFleet` isteği) ve tek seferde uygulanır; oyuncunun gördüğünden
+  pahalıysa uygulanmaz, ikinci basış bir şey değiştirmez. Yeni hat açılınca (rehber bittiyse) üstte "Ayarla" düğmeli
+  bir öneri çıkar.
 * **Sesler:** sakin, döngüde çalan bir arka plan müziği (80 sn; kısık sesle yavaşça açılır) ve kısa efektler:
   düğmeye dokunuş, panel açılıp kapanması, satın alma, sefer geliri "dinn"i (en çok 0,4 sn'de bir, sıklaştıkça
   kısılır), yeni hatta durak çanı, hedef ya da rehber bitince kısa kutlama, hata. Bütün efektler tek ses
@@ -71,7 +82,8 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 4. **Canlandırma** (`tools/sim_bundle.py` + `luau tests/sim/main.luau`): oyun sahte bir Roblox API'si üstünde
    baştan sona çalışır. Şehir kurulur, bir oyuncu katılır, garaj alır, hat açar, otobüs alır, seferler yapılır, kayıt
    ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Sesler: çalan her efektin bölgesi, gelir sesinin seyreltilmesi, müzik ve efektlerin
-   ses kartından kapatılması ve kayıtta kalması denetlenir. Ayrıca parça bütçeleri denetlenir
+   ses kartından kapatılması ve kayıtta kalması denetlenir. "Otobüsleri ayarla" gerçek bir hatta basılır: otobüs sayıları, para ve gerçek tur süresi
+   tahminle karşılaştırılır. Ayrıca parça bütçeleri denetlenir
    (şehir en çok 56 000 parça). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`

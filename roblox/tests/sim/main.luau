@@ -285,7 +285,8 @@ local remotes = ReplicatedStorage:FindFirstChild("Remotes")
 check("uzak olaylar kuruldu", remotes ~= nil)
 
 local inbox = {}
-local INBOUND = { "State", "BusLeg", "BusRemoved", "Earned", "Notify", "LinePreview", "LineRoute", "LineMap" }
+local INBOUND =
+	{ "State", "BusLeg", "BusRemoved", "Earned", "Notify", "LinePreview", "AutoFleetPlan", "LineRoute", "LineMap" }
 for _, name in INBOUND do
 	inbox[name] = {}
 end
@@ -1001,6 +1002,348 @@ if remotes then
 	local invalidGain = rewardSince(before, player)
 	check("geçersiz ödül istekleri para vermedi", invalidGain == 0, tostring(invalidGain))
 	check("günlük ödül ve hedeflerde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+
+	-- ---------------------------------------------------------------- otobüsleri ayarla (hat yoğunluğu)
+	-- Hatlar panelindeki "Otobüsleri ayarla": öneri yazısı, ilk dokunuşta sunucu planı (hiçbir şey değişmez), ikinci
+	-- dokunuşta tek seferde uygulama (para tam plan bedeli kadar düşer, otobüs sayıları plana uyar). İkinci istek bir
+	-- şey değiştirmez; fazla otobüsler garaja döner (satılmaz). Yeni hat açılınca düğmeli öneri bildirimi çıkar;
+	-- oyuncunun gördüğünden pahalı plan uygulanmaz. Hattaki gerçek tur süresi planlayıcının tahminiyle karşılaştırılır.
+	-- Sonda durum bölüm öncesine döner (tek hat, garajda ilk araç): vitrin aynı kalsın.
+	section("Otobüsleri ayarla")
+	errorsBefore = #Sim.errors
+	local scripts = player:FindFirstChild("PlayerScripts")
+	local autoModule = scripts and scripts:FindFirstChild("AutoFleet", true)
+	local dataModule = Systems and Systems:FindFirstChild("PlayerData")
+	local autoFleet = nil
+	if autoModule and autoModule.ClassName == "ModuleScript" then
+		runIn("client", "AutoFleet denetleyicisi", function()
+			autoFleet = Sim.require("client", autoModule)
+		end)
+	end
+	local function setMoney(target)
+		if dataModule then
+			runIn("server", "para ayarlandı", function()
+				local data = Sim.require("server", dataModule)
+				local profile = data.get(player)
+				if profile and profile.money < target then
+					data.addMoney(player, target - profile.money)
+				elseif profile and profile.money > target then
+					data.spend(player, profile.money - target)
+				end
+			end)
+		end
+		Sim.advance(0.5)
+	end
+	local function onLine(state, lineId)
+		local n = 0
+		for _, bus in (if state then state.buses else {}) do
+			if bus.line == lineId then
+				n += 1
+			end
+		end
+		return n
+	end
+	local function hasBus(state, busId)
+		for _, bus in (if state then state.buses else {}) do
+			if bus.id == busId then
+				return true
+			end
+		end
+		return false
+	end
+	local function lastNotify()
+		local entry = inbox.Notify[#inbox.Notify]
+		return entry and entry[1] or "", entry and entry[2]
+	end
+	local autoState = lastState()
+	check("ayarla: araç ve hat hazır", autoFleet ~= nil and autoState ~= nil and #autoState.lines >= 1)
+	if autoFleet and autoState and #autoState.lines >= 1 and clientText and clientFormat and ServerStrings then
+		local firstBus = autoState.buses[1] and autoState.buses[1].id
+		local lineOne = autoState.lines[1]
+		setMoney(60000)
+		autoState = lastState()
+		local plan = autoFleet.planFor(autoState, lineOne.id)
+		check(
+			"ayarla: hat talebe göre otobüs istiyor",
+			plan ~= nil and plan.target >= 1 and autoFleet.hasChanges(plan) and plan.cost <= autoState.money,
+			plan and `hedef {plan.target}, ${plan.cost}`
+		)
+		if plan then
+			print(
+				`  talep {plan.demand} yolcu/dk → {plan.target} otobüs: {#plan.assign} garajdan, `
+					.. `{#plan.buy} yeni [{table.concat(plan.buy, ", ")}] ${plan.cost}, {autoState.slots} park yeri`
+			)
+		end
+
+		click(barButton("lines"))
+		local row = nil
+		for _, item in (if playerGui then playerGui:GetDescendants() else {}) do
+			if item.Name == "Hat" and item:GetAttribute("LineId") == lineOne.id then
+				row = item
+			end
+		end
+		local autoButton = row and row:FindFirstChild("OtobusAyarla", true)
+		local autoLabel = row and row:FindFirstChild("Oneri", true)
+		check("hat satırında 'Otobüsleri ayarla' düğmesi ve öneri", autoButton ~= nil and autoLabel ~= nil)
+		if plan and autoButton and autoLabel then
+			local expected = autoFleet.summary(plan)
+			check("öneri yazısı planı gösteriyor", autoLabel.Text == expected, `"{autoLabel.Text}" / "{expected}"`)
+			check(
+				"öneri biçimi: Önerilen: N otobüs (+k, $X)",
+				string.find(autoLabel.Text, "Önerilen", 1, true) ~= nil
+					and (plan.cost == 0 or string.find(autoLabel.Text, clientFormat.money(plan.cost), 1, true) ~= nil),
+				autoLabel.Text
+			)
+			check(
+				"düğme parmakla basılacak boyda (≥ 44 piksel)",
+				autoButton.Parent.Size.Y.Offset >= 44 and autoButton.Size.Y.Scale >= 1
+			)
+
+			-- ilk dokunuş: yalnız plan
+			local before = wallet(player)
+			local busCount = #autoState.buses
+			local plansBefore = #inbox.AutoFleetPlan
+			click(autoButton)
+			local preview = inbox.AutoFleetPlan[#inbox.AutoFleetPlan]
+			preview = preview and preview[1]
+			check("ilk dokunuş: sunucu planı geldi", #inbox.AutoFleetPlan == plansBefore + 1 and preview ~= nil)
+			check(
+				"sunucu planı istemcinin planıyla aynı",
+				preview ~= nil
+					and preview.target == plan.target
+					and preview.cost == plan.cost
+					and #preview.buy == #plan.buy
+					and #preview.assign == #plan.assign
+					and #preview.release == #plan.release,
+				preview and `hedef {preview.target}, ${preview.cost}`
+			)
+			check(
+				"ilk dokunuş hiçbir şeyi değiştirmedi",
+				rewardSince(before, player) == 0 and #lastState().buses == busCount
+			)
+			check(
+				"düğme onay bekliyor, plan ayrıntısı yazıyor",
+				autoButton.Text == clientText.Lines.autoConfirm
+					and autoLabel.Text == autoFleet.details(preview or plan),
+				`{autoButton.Text} / {autoLabel.Text}`
+			)
+
+			-- ikinci dokunuş: uygula
+			local legsMark = #inbox.BusLeg
+			click(autoButton)
+			Sim.advance(0.5)
+			autoState = lastState()
+			local spent = -(rewardSince(before, player) or 0)
+			check("onay: para tam plan bedeli kadar düştü", spent == plan.cost, `{spent} / {plan.cost}`)
+			check("onay: para eksiye düşmedi", autoState.money >= 0, tostring(autoState.money))
+			check(
+				"onay: otobüs sayıları plana uydu",
+				#autoState.buses == busCount + #plan.buy and onLine(autoState, lineOne.id) == plan.target,
+				`{#autoState.buses} araç, hatta {onLine(autoState, lineOne.id)} / {plan.target}`
+			)
+			local text, kind = lastNotify()
+			local texts = ServerStrings.of(player)
+			check(
+				"onay: özet bildirimi",
+				kind == "success"
+					and string.find(text, ServerStrings.fill(texts.BusCountMany, { n = plan.target }), 1, true) ~= nil
+					and (plan.cost == 0 or string.find(text, clientFormat.money(plan.cost), 1, true) ~= nil),
+				text
+			)
+			check("onaydan sonra öneri: yeterli", not autoFleet.hasChanges(autoFleet.planFor(autoState, lineOne.id)))
+
+			-- ikinci istek: bir şey değişmez
+			before = wallet(player)
+			busCount = #autoState.buses
+			send("AutoFleet", lineOne.id, true)
+			autoState = lastState()
+			check(
+				"ikinci basış hiçbir şeyi değiştirmedi",
+				rewardSince(before, player) == 0
+					and #autoState.buses == busCount
+					and onLine(autoState, lineOne.id) == plan.target
+			)
+
+			-- hattaki gerçek tur süresi ≈ tahmin (A → B → A, iki bekleme)
+			Sim.advance(100)
+			local times = {}
+			local speedOf = {}
+			for index = legsMark + 1, #inbox.BusLeg do
+				local leg = inbox.BusLeg[index][1]
+				if leg.line == lineOne.id and leg.kind == "dwell" and leg.duration >= Config.DWELL_SECONDS - 0.01 then
+					times[leg.key] = times[leg.key] or {}
+					table.insert(times[leg.key], leg.startTime)
+					local model = Config.busModel(leg.model)
+					speedOf[leg.key] = model and model.speed
+				end
+			end
+			local ratios = {}
+			local planner = nil
+			runIn("client", "FleetPlanner okundu", function()
+				planner = Sim.require("client", Shared.Util.FleetPlanner)
+			end)
+			for key, list in times do
+				local speed = speedOf[key]
+				for index = 3, #list do
+					if speed and planner then
+						local estimate = planner.roundTrip(Config, lineOne.length, speed)
+						table.insert(ratios, (list[index] - list[index - 2]) / estimate)
+					end
+				end
+			end
+			table.sort(ratios)
+			local median = ratios[math.max(math.ceil(#ratios / 2), 1)]
+			print(`  tur süresi / tahmin: {#ratios} ölçüm, ortanca {median and string.format("%.2f", median) or "-"}`)
+			check("gerçek tur süresi tahmine yakın", median ~= nil and median > 0.7 and median < 1.4, tostring(median))
+
+			-- fazlalık: garajdaki her şey hatta (gerekirse bir dolmuş alınır) → ayarla → fazlası garaja, satış yok
+			autoState = lastState()
+			local hasIdle = false
+			for _, bus in autoState.buses do
+				hasIdle = hasIdle or bus.line == nil
+			end
+			if not hasIdle and #autoState.buses < autoState.slots then
+				send("BuyBus", "dolmus")
+				autoState = lastState()
+			end
+			for _, bus in autoState.buses do
+				if bus.line == nil then
+					send("AssignBus", bus.id, lineOne.id)
+				end
+			end
+			autoState = lastState()
+			local crowded = onLine(autoState, lineOne.id)
+			local idsBefore = {}
+			for _, bus in autoState.buses do
+				table.insert(idsBefore, bus.id)
+			end
+			local crowdPlan = autoFleet.planFor(autoState, lineOne.id)
+			before = wallet(player)
+			send("AutoFleet", lineOne.id, true)
+			autoState = lastState()
+			local kept = true
+			for _, id in idsBefore do
+				kept = kept and hasBus(autoState, id)
+			end
+			check(
+				"fazla otobüsler garaja döndü, satılmadı",
+				crowdPlan ~= nil
+					and crowded > plan.target
+					and #crowdPlan.release > 0
+					and onLine(autoState, lineOne.id) == crowdPlan.target
+					and kept
+					and #autoState.buses == #idsBefore
+					and rewardSince(before, player) == 0,
+				`{crowded} → {onLine(autoState, lineOne.id)} (plan {crowdPlan and crowdPlan.target}), `
+					.. `{#idsBefore} → {#autoState.buses} araç`
+			)
+		end
+		click(guiNamed("Kapat"))
+
+		-- yeni hat: düğmeli öneri bildirimi; pahalı plan reddedilir, "Ayarla" uygular
+		for _, bus in lastState().buses do
+			if bus.id ~= firstBus then
+				send("SellBus", bus.id)
+			end
+		end
+		if firstBus then
+			send("AssignBus", firstBus, "")
+		end
+		setMoney(60000)
+		Sim.advance(5) -- eski bildirimler solsun
+		local depot = City.DEPOTS[math.max(lastState().garageIndex, 1)]
+		local near = table.clone(City.STOPS)
+		table.sort(near, function(a, b)
+			return (a.x - depot.x) ^ 2 + (a.z - depot.z) ^ 2 < (b.x - depot.x) ^ 2 + (b.z - depot.z) ^ 2
+		end)
+		local used = { [lineOne.a] = true, [lineOne.b] = true }
+		local fromStop, toStop = nil, nil
+		for _, stop in near do
+			if not used[stop.id] then
+				if not fromStop then
+					fromStop = stop
+				else
+					local gap = math.sqrt((stop.x - fromStop.x) ^ 2 + (stop.z - fromStop.z) ^ 2)
+					if gap > 120 and gap < 500 then
+						toStop = stop
+						break
+					end
+				end
+			end
+		end
+		if fromStop and toStop then
+			send("CreateLine", fromStop.id, toStop.id)
+			autoState = lastState()
+			local lineTwo = autoState.lines[#autoState.lines]
+			local twoPlan = lineTwo and lineTwo.id ~= lineOne.id and autoFleet.planFor(autoState, lineTwo.id)
+			local action = guiNamed("Eylem")
+			local shown = action ~= nil and action.Visible == true
+			check(
+				"yeni hat: öneri planı değişiklik getiriyor",
+				twoPlan and autoFleet.hasChanges(twoPlan) and twoPlan.cost > 0
+			)
+			check(
+				"yeni hat: düğmeli öneri bildirimi çıktı (≥ 44 piksel)",
+				shown and action.Size.Y.Offset >= 44,
+				action and `görünür={action.Visible}`
+			)
+			if twoPlan and shown then
+				local before = wallet(player)
+				local plansBefore = #inbox.AutoFleetPlan
+				send("AutoFleet", lineTwo.id, true, twoPlan.cost - 1)
+				check(
+					"gösterilenden pahalı plan uygulanmadı, güncel plan geldi",
+					rewardSince(before, player) == 0
+						and onLine(lastState(), lineTwo.id) == twoPlan.current
+						and #inbox.AutoFleetPlan == plansBefore + 1
+				)
+				click(action)
+				Sim.advance(0.5)
+				autoState = lastState()
+				local spent = -(rewardSince(before, player) or 0)
+				check(
+					"öneri bildiriminden 'Ayarla' planı uyguladı",
+					spent == twoPlan.cost and onLine(autoState, lineTwo.id) == twoPlan.target,
+					`${spent} / ${twoPlan.cost}, hatta {onLine(autoState, lineTwo.id)} / {twoPlan.target}`
+				)
+			end
+			if lineTwo and lineTwo.id ~= lineOne.id then
+				send("DeleteLine", lineTwo.id)
+			end
+		end
+
+		-- geçersiz istekler: hiçbiri bir şey değiştirmez, hata üretmez
+		local before = wallet(player)
+		local busCount = #lastState().buses
+		send("AutoFleet", "h999", true)
+		send("AutoFleet", { "tablo" }, true)
+		send("AutoFleet", lineOne.id, "evet")
+		send("AutoFleet", lineOne.id, true, -5)
+		send("AutoFleet", lineOne.id, true, 0 / 0)
+		send("AutoFleet", string.rep("a", 500), false)
+		check(
+			"geçersiz ayarla istekleri bir şey değiştirmedi",
+			rewardSince(before, player) == 0 and #lastState().buses == busCount
+		)
+
+		-- bölüm öncesine dön: tek hat, garajda ilk araç
+		for _, bus in lastState().buses do
+			if bus.id ~= firstBus then
+				send("SellBus", bus.id)
+			end
+		end
+		if firstBus then
+			send("AssignBus", firstBus, "")
+		end
+		Sim.advance(30)
+		autoState = lastState()
+		check(
+			"ayarla bölümü sonrası durum geri döndü",
+			#autoState.lines == 1 and #autoState.buses == (if firstBus then 1 else 0),
+			`{#autoState.lines} hat, {#autoState.buses} araç`
+		)
+	end
+	check("otobüsleri ayarla bölümünde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 
 	-- ---------------------------------------------------------------- kötü istekler
 	section("Geçersiz istekler")
