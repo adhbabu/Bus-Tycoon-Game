@@ -15,6 +15,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local FleetPlanner = require(Shared:WaitForChild("Util"):WaitForChild("FleetPlanner"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Net = require(Shared:WaitForChild("Net"))
+local StopUpgrade = require(Shared:WaitForChild("Util"):WaitForChild("StopUpgrade"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Ui = script.Parent.Parent.Ui
@@ -25,6 +26,7 @@ local Notifications = require(script.Parent.Notifications)
 local Store = require(script.Parent.Store)
 
 local RULES: FleetPlanner.Rules = Config :: any
+local UPGRADES: StopUpgrade.Rules = Config :: any
 
 local AutoFleet = {}
 
@@ -35,9 +37,15 @@ AutoFleet.planned = planned
 local serverPlans: { [string]: FleetPlanner.Plan } = {} -- hat → son önizleme
 local knownLines: { [string]: boolean }? = nil -- yeni hattı tanımak için (ilk durumda kurulur)
 
-local function weightOf(stopId: string): number
-	local stop = City.stopById(stopId)
-	return if stop then stop.weight else 0
+-- Durağın bu oyuncudaki ağırlığı: yükselttiği durakta kendi ek yolcu akışı da sayılır (sunucuyla aynı kural)
+local function weightsFor(state: Types.PlayerState): (string) -> number
+	return function(stopId: string): number
+		local stop = City.stopById(stopId)
+		if not stop then
+			return 0
+		end
+		return StopUpgrade.effectiveWeight(UPGRADES, stop.weight, state.stopLevels[stopId] or 0)
+	end
 end
 
 --- Planın girdisi: sunucunun kayıttan kurduğuyla aynı değerler.
@@ -73,7 +81,7 @@ function AutoFleet.planFor(
 	lineId: string,
 	snapshot: FleetPlanner.Snapshot?
 ): FleetPlanner.Plan?
-	return FleetPlanner.plan(RULES, snapshot or AutoFleet.snapshot(state), lineId, weightOf)
+	return FleetPlanner.plan(RULES, snapshot or AutoFleet.snapshot(state), lineId, weightsFor(state))
 end
 
 local function busCount(n: number): string

@@ -63,6 +63,19 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   kulübeye döner. Garaj panelinden büyütünce panel kapanır, kamera garaja süzülür, sahibin ekranında "<bina> açıldı!"
   yazısı, yerde yayılan altın halkalar ve fanfar çıkar. Panel sonraki binanın adını yazar ("Sonraki: Otogar · 16 park
   yeri"). Kayıt değişmez (seviye zaten `garageLevel`).
+* **Durak kartı ve durak yükseltmeleri:** hat seçimi sürmüyorken haritada bir durağa dokununca yanında küçük bir kart
+  açılır: durağın adı, şimdi bekleyen yolcu, yoğunluk (beş nokta, bir sözcük, dakikada gelen yolcu), duraktan geçen
+  kendi hatların (renk hapları) ve durak yükseltmen. Boş haritaya dokunmak, ✕, Esc ya da bir panel kartı kapatır; hat
+  seçimi sürerken durak dokunuşları eskisi gibi seçiciye gider. Yükseltme üç seviyedir: **Bank → Sundurma → Bekleme
+  salonu** (`Config.STOP_UPGRADES`, `src/shared/Util/StopUpgrade.luau`). Yükselten oyuncu için durakta ayrı bir yolcu
+  akışı doğar (ortak hızın %25 / %50 / %100'ü, en çok 15 / 30 / 60 yolcu birikir); onu yalnız o oyuncunun otobüsleri
+  alır, araç önce ortak havuzdan yükseltme yokmuş gibi alır, boş kalan yeri kendi havuzundan doldurur: başka oyuncunun
+  yükseltmesi senin yolcunu ne alır ne sana yolcu verir (`Systems/Passengers`). Bedel durağın ağırlığıyla orantılıdır
+  ($2.500 / $4.000 / $10.000 × ağırlık); 500 stud'luk hatta geri ödeme ~6 / ~9 / ~12 dk. Alım `UpgradeStop` isteğiyle
+  sunucuda, seviye seviye ve tek adımda olur (oyuncunun bir hattı duraktan geçmeli); "Otobüsleri ayarla" yükseltilmiş
+  durağın ek yolcusunu da hesaba katar. Büyüyen simge ve altın kenar yalnız yükseltenin ekranında görünür. Seviyeler
+  kayıtta `Profile.stopLevels` (sürüm artmadan; eski kayıtta boş başlar) ve tur başınadır: rebirth
+  `StopUpgrades.reset` / `StopUpgrade.reset` ile sıfırlar.
 * **Sesler:** sakin, döngüde çalan bir arka plan müziği (80 sn; kısık sesle yavaşça açılır) ve kısa efektler:
   düğmeye dokunuş, panel açılıp kapanması, satın alma, sefer geliri "dinn"i (en çok 0,4 sn'de bir, sıklaştıkça
   kısılır), yeni hatta durak çanı, hedef ya da rehber bitince kısa kutlama, hata. Bütün efektler tek ses

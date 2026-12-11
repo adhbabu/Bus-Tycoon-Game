@@ -19,6 +19,7 @@ local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
 local FleetPlanner = require(ReplicatedStorage.Shared.Util.FleetPlanner)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
+local StopUpgrade = require(ReplicatedStorage.Shared.Util.StopUpgrade)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local BusSim = require(script.Parent.BusSim)
 local Fleet = require(script.Parent.Fleet)
@@ -28,15 +29,22 @@ local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
 
 local RULES: FleetPlanner.Rules = Config :: any
+local UPGRADES: StopUpgrade.Rules = Config :: any
 local MAX_BUDGET = 1e15
 
 local AutoFleet = {}
 
 local planEvent: RemoteEvent
 
-local function weightOf(stopId: string): number
-	local stop = City.stopById(stopId)
-	return if stop then stop.weight else 0
+-- Durağın bu oyuncudaki ağırlığı: yükselttiği durakta kendi ek yolcu akışı da sayılır (Util/StopUpgrade)
+local function weightsFor(profile: Types.Profile): (string) -> number
+	return function(stopId: string): number
+		local stop = City.stopById(stopId)
+		if not stop then
+			return 0
+		end
+		return StopUpgrade.effectiveWeight(UPGRADES, stop.weight, profile.stopLevels[stopId] or 0)
+	end
 end
 
 --- Planın girdisi (istemcinin PlayerState'ten kurduğuyla aynı değerler).
@@ -66,7 +74,7 @@ function AutoFleet.plan(player: Player, lineId: string): FleetPlanner.Plan?
 	if not profile then
 		return nil
 	end
-	return FleetPlanner.plan(RULES, AutoFleet.snapshot(player, profile), lineId, weightOf)
+	return FleetPlanner.plan(RULES, AutoFleet.snapshot(player, profile), lineId, weightsFor(profile))
 end
 
 local function findBus(profile: Types.Profile, busId: string): Types.SavedBus?
@@ -235,7 +243,7 @@ local function onAutoFleet(player: Player, rawLine: unknown, rawConfirm: unknown
 	if not line then
 		return
 	end
-	local plan = FleetPlanner.plan(RULES, AutoFleet.snapshot(player, profile), lineId, weightOf)
+	local plan = FleetPlanner.plan(RULES, AutoFleet.snapshot(player, profile), lineId, weightsFor(profile))
 	if not plan then
 		return
 	end

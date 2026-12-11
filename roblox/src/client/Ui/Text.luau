@@ -251,9 +251,25 @@ local TR = {
 		price = "{price} Robux",
 	}),
 
+	-- Durak tabelası ve haritada bir durağa dokununca açılan bilgi kartı (Ui/StopCard)
 	Stops = table.freeze({
 		waiting = "{n} yolcu bekliyor",
 		empty = "Yolcu bekleniyor",
+		waitingExtra = "{n} yolcu bekliyor · {extra} senin için",
+		busy = table.freeze({ "Sakin", "Hareketli", "Canlı", "Kalabalık", "Çok kalabalık" }),
+		perMinute = "{n} yolcu/dk",
+		yourLines = "Hatların",
+		noLines = "Hattın bu duraktan geçmiyor",
+		moreLines = "+{n}",
+		levelNone = "Durak: yükseltme yok",
+		level = "Durak: {name} ({level}/{max})",
+		gainNext = "Sıradaki: +{n} yolcu/dk, yalnız senin otobüslerine",
+		gainMax = "Otobüslerine +{n} yolcu/dk",
+		upgrade = "{name} kur · {cost}",
+		needLine = "Önce buradan bir hat geçir",
+		max = "En üst seviye ✓",
+		loading = "…",
+		close = "Kapat",
 	}),
 
 	-- Harita düğmelerindeki hoparlör ve açılan küçük ses menüsü (Ui/SoundMenu); seçim kayda yazılır
@@ -483,6 +499,21 @@ local EN: Texts = {
 	Stops = table.freeze({
 		waiting = "{n} waiting",
 		empty = "Waiting for passengers",
+		waitingExtra = "{n} waiting · {extra} just for you",
+		busy = table.freeze({ "Quiet", "Steady", "Lively", "Busy", "Packed" }),
+		perMinute = "{n} passengers/min",
+		yourLines = "Your lines",
+		noLines = "None of your lines stop here",
+		moreLines = "+{n}",
+		levelNone = "Stop: no upgrade",
+		level = "Stop: {name} ({level}/{max})",
+		gainNext = "Next: +{n} passengers/min, only for your buses",
+		gainMax = "+{n} passengers/min for your buses",
+		upgrade = "Build {name} · {cost}",
+		needLine = "Run a line through here first",
+		max = "Top level ✓",
+		loading = "…",
+		close = "Close",
 	}),
 
 	Sound = table.freeze({

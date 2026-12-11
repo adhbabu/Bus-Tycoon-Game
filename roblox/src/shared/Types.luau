@@ -61,6 +61,9 @@ export type Profile = {
 	stats: LifetimeStats, -- ömür boyu
 	goals: { [string]: GoalStatus }, -- ömür boyu: hedef kimliği → "done" | "claimed" (sürenler yazılmaz)
 	settings: Settings, -- v4: ses ayarları; ömür boyu
+	-- Durak yükseltmeleri (Util/StopUpgrade): durak kimliği → seviye (1..3). Tur başına (rebirth'te sıfırlanır).
+	-- Sürüm artmadan eklendi: eski kayıtta yoktur, sanitize boş tabloyla doldurur.
+	stopLevels: { [string]: number },
 }
 
 -- ---------------------------------------------------------------- istemciye giden durum (State)
@@ -115,6 +118,7 @@ export type PlayerState = {
 	daily: DailyInfo, -- günlük ödül
 	goals: { GoalInfo }, -- hedefler (Config.GOALS sırasıyla)
 	settings: Settings, -- ses ayarları (istemci müziği ve efektleri buna göre açar/kapatır)
+	stopLevels: { [string]: number }, -- kendi durak yükseltmelerin: durak kimliği → seviye (1..3)
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)
@@ -151,6 +155,20 @@ export type LinePreview = {
 	fee: number, -- ruhsat ($)
 	fare: number, -- yolcu başına bilet ($)
 	points: { number }, -- güzergâh, düz XZ dizisi (yol ortası)
+}
+
+-- Durak bilgi kartı: istemci bir durağa dokununca sorar (InspectStop → StopInfo), yalnız soran oyuncuya gider
+export type StopInfo = {
+	stop: string, -- durak kimliği
+	waiting: number, -- durakta herkese ortak bekleyen
+	extra: number, -- yükseltmeden biriken, yalnız bu oyuncunun araçlarını bekleyen
+	level: number, -- bu oyuncunun durak yükseltmesi (0..3)
+	nextCost: number?, -- sıradaki seviyenin bedeli ($); nil: en üst seviye
+	perMinute: number, -- bu oyuncu için dakikada gelen yolcu (ortak + ek)
+	bonusPerMinute: number, -- bunun yükseltmeden gelen kısmı
+	nextBonusPerMinute: number, -- sıradaki seviyeyle dakikada eklenecek yolcu (en üstte 0)
+	busy: number, -- yoğunluk noktası (1..5)
+	served: boolean, -- oyuncunun bir hattı bu duraktan geçiyor mu (yükseltme ancak öyleyse alınır)
 }
 
 export type NotifyKind = "info" | "success" | "error"

@@ -14,6 +14,7 @@ local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local Net = require(Shared:WaitForChild("Net"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Settings = require(Shared:WaitForChild("Util"):WaitForChild("Settings"))
+local StopUpgrade = require(Shared:WaitForChild("Util"):WaitForChild("StopUpgrade"))
 local Types = require(Shared:WaitForChild("Types"))
 local TutorialFlow = require(Shared:WaitForChild("Util"):WaitForChild("TutorialFlow"))
 
@@ -208,6 +209,7 @@ local function normalize(raw: any): Types.PlayerState?
 		daily = normalizeDaily(raw.daily),
 		goals = normalizeGoals(raw.goals),
 		settings = Settings.sanitize(raw.settings), -- bozuk ya da eksikse bütün sesler açık
+		stopLevels = StopUpgrade.sanitize(Config :: any, raw.stopLevels), -- kendi durak yükseltmelerin
 	}
 end
 

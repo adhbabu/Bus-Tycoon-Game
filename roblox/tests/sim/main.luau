@@ -445,8 +445,18 @@ local remotes = ReplicatedStorage:FindFirstChild("Remotes")
 check("uzak olaylar kuruldu", remotes ~= nil)
 
 local inbox = {}
-local INBOUND =
-	{ "State", "BusLeg", "BusRemoved", "Earned", "Notify", "LinePreview", "AutoFleetPlan", "LineRoute", "LineMap" }
+local INBOUND = {
+	"State",
+	"BusLeg",
+	"BusRemoved",
+	"Earned",
+	"Notify",
+	"LinePreview",
+	"AutoFleetPlan",
+	"StopInfo",
+	"LineRoute",
+	"LineMap",
+}
 for _, name in INBOUND do
 	inbox[name] = {}
 end
@@ -637,6 +647,8 @@ local function rewardSince(before, who)
 	end
 	return (after.money - before.money) - (after.earned - before.earned)
 end
+
+local upgradedStop = nil -- durak yükseltmeleri bölümünün 3. seviyeye çıkardığı durak (kayıt denemesi okur)
 
 if remotes then
 	section("Oyun akışı")
@@ -1509,6 +1521,385 @@ if remotes then
 		)
 	end
 	check("otobüsleri ayarla bölümünde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+
+	-- ---------------------------------------------------------------- durak kartı ve durak yükseltmeleri
+	section("Durak kartı ve yükseltmeleri")
+	errorsBefore = #Sim.errors
+	do
+		local scripts = player:FindFirstChild("PlayerScripts")
+		local cameraModule = scripts and scripts:FindFirstChild("Camera", true)
+		local pickerModule = scripts and scripts:FindFirstChild("LinePicker", true)
+		local routerModule = scripts and scripts:FindFirstChild("Router", true)
+		local upgradesModule = Systems and Systems:FindFirstChild("StopUpgrades")
+		local passengersModule = Systems and Systems:FindFirstChild("Passengers")
+		local profileModule = Systems and Systems:FindFirstChild("PlayerData")
+		local Upgrade = nil
+		runIn("server", "StopUpgrade modülü", function()
+			Upgrade = Sim.require("server", Shared.Util.StopUpgrade)
+		end)
+		local cardState = lastState()
+		local line = cardState and cardState.lines[1]
+		local ready = cameraModule and pickerModule and routerModule and upgradesModule and passengersModule
+			and profileModule and Upgrade and line and clientText and clientFormat and ServerStrings
+		check("durak kartı: modüller ve hat hazır", ready ~= nil and ready ~= false)
+		if ready then
+			local stop = City.stopById(line.a)
+			local userInput = game:GetService("UserInputService")
+			local function onServer(label, fn)
+				local result = nil
+				runIn("server", label, function()
+					result = fn(
+						Sim.require("server", passengersModule),
+						Sim.require("server", upgradesModule),
+						Sim.require("server", profileModule)
+					)
+				end)
+				return result
+			end
+			local function pointer(state, position)
+				return {
+					UserInputType = Types.Enum.UserInputType.MouseButton1,
+					UserInputState = Types.Enum.UserInputState[state],
+					Position = position,
+					Delta = vec3(0, 0, 0),
+					KeyCode = Types.Enum.KeyCode.Unknown,
+				}
+			end
+			-- haritada bir yere dokun (ekran noktası: kamera izdüşümü − arayüz payı)
+			local function screenOf(x, z)
+				local point = camera:WorldToViewportPoint(vec3(x, 0.3, z))
+				return point.X, point.Y - 36
+			end
+			local function tapWorld(x, z)
+				local sx, sy = screenOf(x, z)
+				local position = vec3(sx, sy, 0)
+				Sim.fire(userInput, "InputBegan", pointer("Begin", position), false)
+				Sim.fire(userInput, "InputEnded", pointer("End", position), false)
+				Sim.advance(1)
+			end
+			local function card()
+				return guiNamed("DurakKarti")
+			end
+			local function cardPart(name)
+				local frame = card()
+				return frame and frame:FindFirstChild(name, true)
+			end
+			local function cardOpen()
+				local frame = card()
+				return frame ~= nil and frame.Visible == true
+			end
+			local function focusRing()
+				local folder = workspace:FindFirstChild("ClientMap")
+				return folder and folder:FindFirstChild("Odak")
+			end
+			local function lastInfo()
+				local entry = inbox.StopInfo[#inbox.StopInfo]
+				return entry and entry[1]
+			end
+			local function levelOf(stopId)
+				local profile = serverProfile(player)
+				return profile and profile.stopLevels[stopId] or 0
+			end
+
+			-- 1) haritada durağa dokun: kart açılır, sayıları sunucudan
+			runIn("client", "kamera durağa", function()
+				Sim.require("client", cameraModule).focusOn(stop.x, stop.z, 260)
+			end)
+			Sim.advance(2)
+			local infoCount = #inbox.StopInfo
+			tapWorld(stop.x, stop.z)
+			local info = lastInfo()
+			check("durağa dokununca bilgi kartı açıldı", cardOpen())
+			check(
+				"kart sunucudan durağın bilgisini aldı (StopInfo)",
+				#inbox.StopInfo > infoCount and info ~= nil and info.stop == stop.id
+			)
+			local truth = onServer("durağın gerçek bilgisi", function(P, U)
+				return { waiting = P.waiting(stop.id), info = U.info(player, stop.id) }
+			end)
+			if info and truth then
+				local shared, bonus = Upgrade.perMinute(Config, stop.weight, 0)
+				check("kart: durağın adı", cardPart("Ad") and cardPart("Ad").Text == stop.name)
+				check(
+					"kart: bekleyen yolcu sunucudaki kadar",
+					math.abs(info.waiting - truth.waiting) <= 3
+						and cardPart("Bekleyen").Text == clientText.fill(clientText.Stops.waiting, { n = info.waiting }),
+					`{info.waiting} / {truth.waiting} "{cardPart("Bekleyen") and cardPart("Bekleyen").Text}"`
+				)
+				local dots = Upgrade.busy(Config, shared + bonus)
+				local busyText = cardPart("Yogunluk") and cardPart("Yogunluk"):FindFirstChild("Yazi")
+				check(
+					"kart: yoğunluk noktaları ve sözcüğü",
+					info.busy == dots
+						and busyText ~= nil
+						and busyText:GetAttribute("Noktalar") == dots
+						and string.find(busyText.Text, clientText.Stops.busy[dots], 1, true) ~= nil,
+					`{info.busy} / {dots} "{busyText and busyText.Text}"`
+				)
+				check("kart: kendi hattın renk hapı", cardPart(`Hat_{line.id}`) ~= nil)
+				local cost1 = Upgrade.cost(Config, stop.weight, 1)
+				check(
+					"kart: yükseltme yok, sıradaki Bank ve bedeli",
+					info.level == 0
+						and info.served == true
+						and info.nextCost == cost1
+						and cardPart("Seviye").Text == clientText.Stops.levelNone
+						and cardPart("Yukselt").Text
+							== clientText.fill(clientText.Stops.upgrade, { name = "Bank", cost = clientFormat.money(cost1) }),
+					cardPart("Yukselt") and cardPart("Yukselt").Text
+				)
+				check(
+					"kart düğmeleri parmakla basılacak boyda (≥ 44 piksel)",
+					cardPart("Yukselt").Size.Y.Offset >= 44
+						and cardPart("Kapat").Size.Y.Offset >= 44
+						and cardPart("Kapat").Size.X.Offset >= 44
+				)
+				local sx, sy = screenOf(stop.x, stop.z)
+				local frame = card()
+				local left, top = frame.Position.X.Offset, frame.Position.Y.Offset
+				local inside = sx >= left and sx <= left + frame.Size.X.Offset and sy + 36 >= top
+					and sy + 36 <= top + frame.Size.Y.Offset
+				check(
+					"kart durağın yanında, durağı örtmüyor",
+					not inside and math.abs(sy + 36 - (top + frame.Size.Y.Offset / 2)) < frame.Size.Y.Offset,
+					`durak {math.floor(sx)},{math.floor(sy + 36)} kart {left},{top}`
+				)
+				check("kartı açık durağın çevresinde halka", focusRing() ~= nil and focusRing().Parent ~= nil)
+			end
+
+			-- 2) boş haritaya dokunmak ve Esc kartı kapatır
+			local emptyX, emptyZ = nil, nil
+			for _, radius in { 40, 55, 70 } do
+				for step = 0, 7 do
+					local angle = step * math.pi / 4
+					local x, z = stop.x + math.cos(angle) * radius, stop.z + math.sin(angle) * radius
+					local nearest = math.huge
+					for _, other in City.STOPS do
+						nearest = math.min(nearest, math.sqrt((other.x - x) ^ 2 + (other.z - z) ^ 2))
+					end
+					if not emptyX and nearest > 30 then
+						emptyX, emptyZ = x, z
+					end
+				end
+			end
+			if emptyX then
+				tapWorld(emptyX, emptyZ)
+				check("boş haritaya dokununca kart kapandı", not cardOpen() and focusRing() == nil)
+			end
+			tapWorld(stop.x, stop.z)
+			check("durağa yeniden dokununca kart açıldı", cardOpen())
+			Sim.fire(userInput, "InputBegan", {
+				UserInputType = Types.Enum.UserInputType.Keyboard,
+				UserInputState = Types.Enum.UserInputState.Begin,
+				Position = vec3(0, 0, 0),
+				Delta = vec3(0, 0, 0),
+				KeyCode = Types.Enum.KeyCode.Escape,
+			}, false)
+			Sim.advance(0.5)
+			check("Esc kartı kapattı", not cardOpen())
+
+			-- 3) hat seçimi sürerken durak dokunuşu seçiciye gider, kart açılmaz
+			runIn("client", "yeni hat seçimi", function()
+				Sim.require("client", routerModule).open("lines", "new")
+			end)
+			Sim.advance(1)
+			tapWorld(stop.x, stop.z)
+			local mapFolder = workspace:FindFirstChild("ClientMap")
+			check(
+				"hat seçimi sürerken dokunuş seçiciye gitti, kart açılmadı",
+				not cardOpen() and mapFolder ~= nil and mapFolder:FindFirstChild("SecimA") ~= nil
+			)
+			runIn("client", "hat seçimi iptal", function()
+				Sim.require("client", pickerModule).cancel()
+			end)
+			Sim.advance(1)
+			check("hat seçimi kapandı", mapFolder == nil or mapFolder:FindFirstChild("SecimA") == nil)
+
+			-- 4) karşılaştırma: aynı otobüslerle önce yükseltmesiz, sonra 3. seviyede iki dakika
+			local startMoney = lastState().money
+			setMoney(400000)
+			local own = lastState()
+			for _ = 1, math.min(3, own.slots - #own.buses) do
+				send("BuyBus", "sehir")
+			end
+			print(`  karşılaştırma hattı: {#lastState().buses} otobüs, {own.slots} park yeri`)
+			for _, bus in lastState().buses do
+				if bus.line ~= line.id then
+					send("AssignBus", bus.id, line.id)
+				end
+			end
+			Sim.advance(45)
+			local function boardedAt()
+				return onServer("binen sayacı", function(P)
+					local total, extra = P.boarded(player, stop.id)
+					return { total = total, extra = extra }
+				end)
+			end
+			local c0 = boardedAt()
+			Sim.advance(120)
+			local c1 = boardedAt()
+			local control = c1.total - c0.total
+
+			tapWorld(stop.x, stop.z)
+			local notifies = #inbox.Notify
+			for level = 1, 3 do
+				local before = wallet(player)
+				local cost = Upgrade.cost(Config, stop.weight, level)
+				click(cardPart("Yukselt"))
+				Sim.advance(1)
+				local spent = -(rewardSince(before, player) or 0)
+				check(
+					`yükseltme {level}: para tam bedel kadar düştü ({clientFormat.money(cost)})`,
+					spent == cost,
+					`${spent} / ${cost}`
+				)
+				local name = Upgrade.name(Config, level, "tr")
+				check(
+					`yükseltme {level}: seviye kayıtta, durumda ve kartta ({name})`,
+					levelOf(stop.id) == level
+						and lastState().stopLevels[stop.id] == level
+						and cardPart("Seviye"):GetAttribute("Seviye") == level
+						and cardPart("Seviye").Text
+							== clientText.fill(clientText.Stops.level, { name = name, level = level, max = 3 }),
+					cardPart("Seviye") and cardPart("Seviye").Text
+				)
+			end
+			local _, gain = Upgrade.perMinute(Config, stop.weight, 3)
+			local expectedToast = ServerStrings.fill(
+				ServerStrings.tr.StopUpgraded,
+				{ stop = stop.name, name = "Bekleme salonu", n = math.floor(gain + 0.5) }
+			)
+			local toasted = false
+			for index = notifies + 1, #inbox.Notify do
+				toasted = toasted or inbox.Notify[index][1] == expectedToast
+			end
+			check("yükseltme bildirimi (TR)", toasted, expectedToast)
+			check(
+				"en üst seviyede düğme kapalı",
+				cardPart("Yukselt").Text == clientText.Stops.max
+			)
+			upgradedStop = stop.id
+
+			-- 5) geçersiz istekler: para ve seviyeler değişmez
+			local lonely = nil
+			for _, candidate in City.STOPS do
+				local served = false
+				for _, mine in lastState().lines do
+					if mine.a == candidate.id or mine.b == candidate.id then
+						served = true
+					end
+				end
+				if not served and not lonely then
+					lonely = candidate
+				end
+			end
+			local before = wallet(player)
+			send("UpgradeStop", stop.id, 3)
+			send("UpgradeStop", stop.id, 4)
+			send("UpgradeStop", stop.id, 0 / 0)
+			send("UpgradeStop", stop.id, "2")
+			send("UpgradeStop", { "tablo" }, 1)
+			send("UpgradeStop", "yok_boyle_durak", 1)
+			send("UpgradeStop", string.rep("a", 500), 1)
+			send("UpgradeStop", line.b, 2)
+			send("InspectStop", string.rep("a", 500))
+			send("InspectStop", 12345)
+			if lonely then
+				send("UpgradeStop", lonely.id, 1)
+			end
+			check(
+				"geçersiz yükseltme istekleri bir şey değiştirmedi",
+				rewardSince(before, player) == 0
+					and levelOf(stop.id) == 3
+					and levelOf(line.b) == 0
+					and (lonely == nil or levelOf(lonely.id) == 0)
+			)
+			setMoney(10)
+			before = wallet(player)
+			send("UpgradeStop", line.b, 1)
+			check("para yetmeyince yükseltme olmadı", rewardSince(before, player) == 0 and levelOf(line.b) == 0)
+			setMoney(400000)
+
+			-- 6) aynı otobüslerle 3. seviyede iki dakika: oyuncunun otobüslerine o duraktan daha çok yolcu biner
+			Sim.advance(20)
+			local u0 = boardedAt()
+			Sim.advance(120)
+			local u1 = boardedAt()
+			local upgraded = u1.total - u0.total
+			local fromUpgrade = u1.extra - u0.extra
+			print(
+				`  {stop.name} (ağırlık {stop.weight}): 2 dk'da {control} → {upgraded} binen, {fromUpgrade} yükseltmeden`
+			)
+			check(
+				"yükseltilmiş durakta oyuncunun otobüslerine kontrol koşusundan çok yolcu bindi",
+				upgraded > control * 1.15 and fromUpgrade > 0 and c1.extra == c0.extra,
+				`{control} → {upgraded} (+{fromUpgrade})`
+			)
+
+			-- 7) başka oyuncunun aracı ek havuza dokunmaz; sahibinin aracı alır
+			for _, bus in lastState().buses do
+				send("AssignBus", bus.id, "")
+			end
+			Sim.advance(40)
+			local neutral = onServer("başka oyuncunun aracı", function(P)
+				local pool = P.extra(player, stop.id)
+				P.board(stop.id, 50, nil)
+				local afterOther = P.extra(player, stop.id)
+				local got = P.board(stop.id, 50, player)
+				return { pool = pool, afterOther = afterOther, afterOwner = P.extra(player, stop.id), got = got }
+			end)
+			check(
+				"başka oyuncunun aracı yükseltmenin yolcusunu almadı",
+				neutral ~= nil and neutral.pool > 0 and neutral.afterOther == neutral.pool,
+				neutral and `{neutral.pool} → {neutral.afterOther}`
+			)
+			check(
+				"sahibinin aracı ek yolcuyu aldı",
+				neutral ~= nil and neutral.afterOwner < neutral.pool and neutral.got > 0,
+				neutral and `{neutral.pool} → {neutral.afterOwner}, binen {neutral.got}`
+			)
+
+			-- 8) haritada yalnız kendi yükselttiğin durak büyür ve altın kenar alır
+			local symbols = workspace:FindFirstChild("ClientStops")
+			local halos = 0
+			local onStop = false
+			for _, part in (if symbols then symbols:GetChildren() else {}) do
+				if part.Name == "Seviye" then
+					halos += 1
+					local position = part.CFrame.Position
+					onStop = onStop or (math.abs(position.X - stop.x) < 0.5 and math.abs(position.Z - stop.z) < 0.5)
+				end
+			end
+			check("yükseltilmiş durağın simgesinde altın kenar", halos == 1 and onStop, `{halos} kenar`)
+
+			-- 9) rebirth yardımcısı: tur başına yükseltmeler sıfırlanır (sonra kayıt denemesi için geri konur)
+			local cleared = onServer("yükseltme sıfırlama", function(P, U, D)
+				U.reset(player)
+				local profile = D.get(player)
+				local ok = profile ~= nil and next(profile.stopLevels) == nil and P.extra(player, stop.id) == 0
+				if profile then
+					profile.stopLevels[stop.id] = 3
+					D.changed.fire(player)
+				end
+				return ok
+			end)
+			check("StopUpgrades.reset yükseltmeleri ve ek havuzu sildi", cleared == true)
+
+			-- bölüm öncesine dön: tek hat, garajda ilk araç, kart kapalı
+			for index, bus in lastState().buses do
+				if index > 1 then
+					send("SellBus", bus.id)
+				end
+			end
+			if cardOpen() then
+				click(cardPart("Kapat"))
+			end
+			Sim.advance(30)
+			setMoney(startMoney)
+			check("kart ✕ ile kapandı", not cardOpen())
+		end
+	end
+	check("durak kartı bölümünde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 
 	-- ---------------------------------------------------------------- kötü istekler
 	section("Geçersiz istekler")
@@ -2617,6 +3008,13 @@ do
 			state.garageLevel == before.garageLevel and rebuilt ~= nil and rebuilt.level == state.garageLevel,
 			`kayıt {state.garageLevel}, bina {rebuilt and rebuilt.level}`
 		)
+		if upgradedStop then
+			check(
+				"durak yükseltmesi kayıtta kaldı",
+				state.stopLevels ~= nil and state.stopLevels[upgradedStop] == 3,
+				state.stopLevels and tostring(state.stopLevels[upgradedStop])
+			)
+		end
 		local againProfile = serverProfile(again)
 		check(
 			"yolcu sayacı ve günlük seri korundu",

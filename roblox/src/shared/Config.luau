@@ -33,6 +33,14 @@ export type GarageLevel = {
 	nameEn: string, -- İngilizce
 }
 
+-- Durak yükseltmesi (Util/StopUpgrade): seviyenin adı, toplam ek yolcu payı ve ağırlığı 1 olan duraktaki bedeli
+export type StopLevel = {
+	name: string, -- Türkçe
+	nameEn: string, -- İngilizce
+	bonus: number, -- toplam ek yolcu payı: ortak geliş hızının bu katı, yalnız yükseltenin araçlarına
+	cost: number, -- $ (durağın ağırlığıyla çarpılır)
+}
+
 export type GamePass = {
 	key: string,
 	id: number, -- Roblox Creator Hub'daki oyun geçişi numarası; 0 = henüz oluşturulmadı ("Yakında")
@@ -162,6 +170,21 @@ Config.FARE_PER_STUD = 0.03
 Config.PASSENGER_RATE = 1.5 -- saniyede gelen yolcu (durağın ağırlığıyla çarpılır)
 Config.PASSENGER_CAP = 60 -- durakta en çok bekleyen
 Config.WALK_UP_SHARE = 0.25 -- kalabalık olmasa da araç kapasitesinin bu kadarı mutlaka biner
+
+-- Durak yükseltmeleri (Util/StopUpgrade, Systems/StopUpgrades): üç seviye. Yükselten oyuncu için durakta ayrı bir yolcu
+-- akışı doğar: saniyede PASSENGER_RATE × ağırlık × bonus, en çok PASSENGER_CAP × bonus birikir; yalnız o oyuncunun
+-- araçları alır, ortak havuza dokunmaz. Bedel = cost × ağırlık (en az STOP_UPGRADE_MIN_WEIGHT), $50'ye yuvarlanır;
+-- ek yolcu da ağırlıkla arttığından geri ödeme her durakta aynıdır. 500 stud'luk (4 km, bilet ~$19) hatta ek yolcu
+-- taşınırsa geri ödeme: Bank ~6 dk, Sundurma ~9 dk, Bekleme salonu ~12 dk (tests/run.luau). Tur başına ilerleme:
+-- rebirth'te sıfırlanır (StopUpgrade.reset).
+Config.STOP_UPGRADES = table.freeze({
+	{ name = "Bank", nameEn = "Bench", bonus = 0.25, cost = 2500 },
+	{ name = "Sundurma", nameEn = "Shelter", bonus = 0.5, cost = 4000 },
+	{ name = "Bekleme salonu", nameEn = "Waiting hall", bonus = 1.0, cost = 10000 },
+} :: { StopLevel })
+Config.STOP_UPGRADE_MIN_WEIGHT = 0.2
+Config.STOP_UPGRADE_ROUND = 50
+Config.STOP_BUSY_STEP = 20 -- durak kartındaki yoğunluk: dakikada bu kadar gelen yolcu bir nokta (1..5)
 
 -- Gün döngüsü: bir tam gün (gerçek saniye)
 Config.DAY_SECONDS = 600

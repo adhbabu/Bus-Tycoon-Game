@@ -10,6 +10,8 @@
 -- kartı kapatınca hemen geri gelir; Esc / oyun kolunda geri de kartı kapatır). Alınacak bir ödül varsa (günlük ödül
 -- ya da tamamlanan hedef) çubuktaki Hedefler düğmesinin köşesinde küçük bir rozet yanar.
 -- Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
+-- Haritada bir durağa dokununca (hat seçimi sürmüyorken) durağın yanında bilgi kartı açılır (Ui/StopCard: bekleyenler,
+-- yoğunluk, kendi hatların, durak yükseltmesi); bir panel açılınca ya da Esc ile kapanır.
 -- Esc / gamepad B / örtüye dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
 
 local Players = game:GetService("Players")
@@ -39,6 +41,7 @@ local Rewards = require(Ui.Rewards)
 local Router = require(Ui.Router)
 local Sfx = require(Ui.Sfx)
 local SoundMenu = require(Ui.SoundMenu)
+local StopCard = require(Ui.StopCard)
 local Text = require(Ui.Text)
 local Theme = require(Ui.Theme)
 local TutorialCard = require(Ui.TutorialCard)
@@ -789,6 +792,7 @@ end
 
 local function openPanel(id: string, arg: string?)
 	SoundMenu.close(true) -- ses menüsü panelin altında kalmasın (panelin açılış sesi yeter)
+	StopCard.close(true) -- durak kartı da
 	if id == "lines" and arg == "new" then
 		-- yeni hat panelde değil haritada seçilir: panel kapanır, seçim kartı açılır
 		closePanel(true)
@@ -915,6 +919,7 @@ function Hud.init()
 		TutorialCard.mount(barFrame, gui) -- ilk dakika rehberi: ipucu balonunun yerinde
 	end
 	Rewards.mount(gui) -- günlük ödül kartı: ekranın ortasında
+	StopCard.mount(playerGui) -- durak bilgi kartı: kendi ekranında, Hud'un altında
 	pickerConnection = LinePicker.changed.connect(onPickerChanged)
 	tutorialConnection = TutorialCard.changed.connect(function()
 		renderHint(Store.get()) -- "Atla": kart kapandı, balon ve çubuk eski hâline döner
@@ -979,6 +984,8 @@ function Hud.start()
 			if key == Enum.KeyCode.Escape or key == Enum.KeyCode.ButtonB then
 				if SoundMenu.isOpen() then
 					SoundMenu.close()
+				elseif StopCard.isOpen() then
+					StopCard.close()
 				elseif Rewards.isShown() then
 					Rewards.dismiss()
 				elseif LinePicker.isActive() then
@@ -1058,6 +1065,7 @@ function Hud.destroy()
 	TutorialCard.destroy()
 	Rewards.destroy()
 	SoundMenu.destroy()
+	StopCard.destroy()
 	pulseTarget = nil
 	pulseShown = nil
 	local gui = screen

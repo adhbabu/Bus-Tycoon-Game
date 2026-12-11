@@ -421,7 +421,7 @@ local function beginDwell(bus: Bus, start: number)
 	bus.passengers = 0
 	local here = bus.atStop
 	if here and bus.line and bus.targetLine == bus.line then
-		bus.passengers = Passengers.board(here, bus.capacity)
+		bus.passengers = Passengers.board(here, bus.capacity, owner) -- yükselttiği durakta kendi havuzundan da
 	end
 	holdAt(bus, "dwell", start, Config.DWELL_SECONDS)
 end

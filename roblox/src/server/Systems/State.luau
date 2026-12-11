@@ -91,6 +91,7 @@ function State.build(player: Player): Types.PlayerState?
 		daily = Rewards.daily(profile),
 		goals = Rewards.goals(profile),
 		settings = table.clone(profile.settings), -- ses ayarları (PlayerSettings)
+		stopLevels = table.clone(profile.stopLevels), -- durak yükseltmeleri (Systems/StopUpgrades)
 	}
 	return state
 end

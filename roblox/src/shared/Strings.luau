@@ -44,6 +44,10 @@ local TR = table.freeze({
 	LimitMax = "bir hatta en çok {max} otobüs",
 	AutoFleetChanged = "Plan değişti: güncel öneriye bak, yeniden onayla.",
 
+	-- Durak yükseltmeleri (Systems/StopUpgrades)
+	StopUpgraded = "{stop}: {name} kuruldu! Otobüslerine dakikada +{n} yolcu.",
+	StopNeedsLine = "Önce bu duraktan geçen bir hat aç.",
+	StopMaxed = "Bu durak en üst seviyede.",
 	PassThanks = "Teşekkürler! “{pass}” etkin.",
 
 	DailyClaimed = "Günlük ödül alındı: +{amount} ({day}. gün)",
@@ -97,6 +101,9 @@ local EN: Table = table.freeze({
 	LimitMax = "at most {max} buses per line",
 	AutoFleetChanged = "The plan changed: check the new suggestion and confirm again.",
 
+	StopUpgraded = "{stop}: {name} built! +{n} passengers/min for your buses.",
+	StopNeedsLine = "Open a line through this stop first.",
+	StopMaxed = "This stop is already at the top level.",
 	PassThanks = "Thank you! “{pass}” is active.",
 
 	DailyClaimed = "Daily reward claimed: +{amount} (day {day})",
