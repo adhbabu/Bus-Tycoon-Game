@@ -25,8 +25,8 @@ namespace BusTycoon.EditorTools
         public const int BuildNumber = 1;                                     // HER yüklemede 1 artırın (bulutta otomatik)
 
         /// <summary>AdMob uygulama kimliği (admob.google.com ▸ Uygulamalar ▸ Uygulama ayarları). Reklam birimleri:
-        /// Assets/_Project/Scripts/Ads/AdMobIds.cs. Gerçek kimlik gelene kadar Google'ın test uygulama kimliği.</summary>
-        public const string AdMobAndroidAppId = "ca-app-pub-3940256099942544~3347511713";
+        /// Assets/_Project/Scripts/Ads/AdMobIds.cs.</summary>
+        public const string AdMobAndroidAppId = "ca-app-pub-9591041581168632~5807594829";
 
         public const string IconPath = "Assets/_Project/Art/AppIcon.png";
         public const string ScenePath = "Assets/_Project/Scenes/Main.unity";

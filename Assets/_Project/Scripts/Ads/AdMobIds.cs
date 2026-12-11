@@ -11,10 +11,10 @@ namespace BusTycoon.Game
     /// </summary>
     static class AdMobIds
     {
-        // Gerçek kimlikler gelene kadar Google'ın herkese açık test birimleri.
-        const string RewardedLive = "ca-app-pub-3940256099942544/5224354917";
-        const string InterstitialLive = "ca-app-pub-3940256099942544/1033173712";
+        const string RewardedLive = "ca-app-pub-9591041581168632/6995011429";     // "ödüllü"
+        const string InterstitialLive = "ca-app-pub-9591041581168632/1173060290"; // "geçiş"
 
+        // Google'ın herkese açık test birimleri.
         const string RewardedTest = "ca-app-pub-3940256099942544/5224354917";
         const string InterstitialTest = "ca-app-pub-3940256099942544/1033173712";
 
