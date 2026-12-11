@@ -1,4 +1,6 @@
-# Üretilmiş veri (tools/build_city_data.py): biçimlendirilmez
+# Üretilmiş veri (tools/build_city_data.py, tools/build_region_data.py): biçimlendirilmez
 src/shared/Data/
 src/server/Data/
+src/shared/RegionData/
+src/server/RegionData/
 tests/sim/gen/
