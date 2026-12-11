@@ -1482,8 +1482,21 @@ Defaults.IntValue = { Value = 0 }
 Defaults.NumberValue = { Value = 0 }
 Defaults.StringValue = { Value = "" }
 Defaults.BoolValue = { Value = false }
-Defaults.Sound =
-	{ Volume = 0.5, IsPlaying = false, IsLoaded = true, TimeLength = 1, PlaybackSpeed = 1, TimePosition = 0 }
+Defaults.Sound = {
+	Volume = 0.5,
+	IsPlaying = false,
+	IsPaused = false,
+	Playing = false,
+	IsLoaded = true,
+	PlaybackSpeed = 1,
+	TimePosition = 0,
+	Looped = false,
+	SoundId = "",
+	PlaybackRegionsEnabled = false,
+	PlaybackRegion = Types.NumberRange.new(0, 60000),
+	LoopRegion = Types.NumberRange.new(0, 60000),
+}
+Defaults.SoundGroup = { Volume = 0.5 }
 Defaults.Highlight = { Enabled = true, FillTransparency = 0.5, OutlineTransparency = 0 }
 
 local function applyNow(self, properties)
@@ -1522,18 +1535,99 @@ Methods.TextBox = {
 		return false
 	end,
 }
+-- Ses: gerçek dosya çalınmaz; çalma süresi ve sonu (Ended) zamanlayıcıyla taklit edilir. Dosyanın uzunluğu
+-- (TimeLength) Sim.audioLengths[SoundId] ile verilir (bilinmiyorsa 1 sn). PlaybackRegionsEnabled açıkken çalma
+-- PlaybackRegion.Min'den (ya da betiğin verdiği daha ileri TimePosition'dan) başlar, Max'ta (en çok TimeLength) biter.
+-- Play betiğin son verdiği TimePosition'dan başlar, Stop konumu sıfırlar, Pause/Resume kaldığı yerden sürdürür.
+-- Her Play Sim.soundLog'a yazılır (deneme hangi parçanın, hangi sesle çaldığını okur).
+Sim.audioLengths = {} :: { [string]: number }
+Sim.soundLog = {} :: { any }
+
+local function soundBounds(self)
+	local length = Sim.audioLengths[self._p.SoundId or ""] or 1
+	local first, last = 0, length
+	if self.PlaybackRegionsEnabled then
+		local region = self.PlaybackRegion
+		first = math.clamp(region.Min, 0, length)
+		last = math.clamp(region.Max, first, length)
+	end
+	return first, last
+end
+
+local function soundRun(self, from)
+	rawset(self, "_run", (rawget(self, "_run") or 0) + 1)
+	local run = rawget(self, "_run")
+	local first, last = soundBounds(self)
+	local position = math.clamp(from, first, last)
+	rawset(self, "_startPos", position)
+	rawset(self, "_startAt", now)
+	self._p.IsPlaying = true
+	self._p.IsPaused = false
+	self._p.Playing = true
+	if self.Looped then
+		return position, last
+	end
+	local speed = math.max(self.PlaybackSpeed or 1, 1e-3)
+	task.delay((last - position) / speed, function()
+		if rawget(self, "_run") ~= run or rawget(self, "_destroyed") then
+			return
+		end
+		self._p.IsPlaying = false
+		self._p.Playing = false
+		self._p.TimePosition = 0
+		fireNamed(self, "Ended", self._p.SoundId)
+	end)
+	return position, last
+end
+
+local function soundHalt(self)
+	rawset(self, "_run", (rawget(self, "_run") or 0) + 1)
+	self._p.IsPlaying = false
+	self._p.Playing = false
+end
+
 Methods.Sound = {
 	Play = function(self)
-		self._p.IsPlaying = true
+		local start, stop = soundRun(self, self.TimePosition or 0)
+		table.insert(Sim.soundLog, {
+			sound = self,
+			id = self._p.SoundId,
+			start = start,
+			stop = stop,
+			volume = self.Volume,
+			looped = self.Looped == true,
+			at = now,
+		})
+		fireNamed(self, "Played", self._p.SoundId)
 	end,
 	Stop = function(self)
-		self._p.IsPlaying = false
+		soundHalt(self)
+		self._p.IsPaused = false
+		self._p.TimePosition = 0
+		fireNamed(self, "Stopped", self._p.SoundId)
 	end,
 	Pause = function(self)
-		self._p.IsPlaying = false
+		if not self._p.IsPlaying then
+			return
+		end
+		local speed = math.max(self.PlaybackSpeed or 1, 1e-3)
+		local elapsed = (now - (rawget(self, "_startAt") or now)) * speed
+		self._p.TimePosition = (rawget(self, "_startPos") or 0) + elapsed
+		soundHalt(self)
+		self._p.IsPaused = true
+		fireNamed(self, "Paused", self._p.SoundId)
 	end,
 	Resume = function(self)
-		self._p.IsPlaying = true
+		if self._p.IsPlaying then
+			return
+		end
+		soundRun(self, self.TimePosition or 0)
+		fireNamed(self, "Resumed", self._p.SoundId)
+	end,
+}
+Getters.Sound = {
+	TimeLength = function(self)
+		return Sim.audioLengths[self._p.SoundId or ""] or 1
 	end,
 }
 Methods.ParticleEmitter = { Emit = function() end, Clear = function() end }

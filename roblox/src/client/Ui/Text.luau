@@ -234,6 +234,15 @@ local TR = {
 		empty = "Yolcu bekleniyor",
 	}),
 
+	-- Harita düğmelerindeki hoparlör ve açılan küçük ses menüsü (Ui/SoundMenu); seçim kayda yazılır
+	Sound = table.freeze({
+		title = "Ses",
+		music = "Müzik",
+		sfx = "Efektler",
+		on = "Açık",
+		off = "Kapalı",
+	}),
+
 	Qa = table.freeze({
 		title = "QA (yalnız Studio)",
 		money = "+{n}",
@@ -429,6 +438,14 @@ local EN: Texts = {
 	Stops = table.freeze({
 		waiting = "{n} waiting",
 		empty = "Waiting for passengers",
+	}),
+
+	Sound = table.freeze({
+		title = "Sound",
+		music = "Music",
+		sfx = "Effects",
+		on = "On",
+		off = "Off",
 	}),
 
 	Qa = table.freeze({

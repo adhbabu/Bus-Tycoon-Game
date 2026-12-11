@@ -12,6 +12,8 @@ local TutorialFlow = require("../src/shared/Util/TutorialFlow")
 local DailyReward = require("../src/shared/Util/DailyReward")
 local Goals = require("../src/shared/Util/Goals")
 local LineMapCodec = require("../src/shared/Util/LineMapCodec")
+local Settings = require("../src/shared/Util/Settings")
+local Sounds = require("../src/shared/Sounds")
 local City = require("../src/shared/Data/Istanbul")
 
 -- Sunucudaki veri parçaları (base64 dizgeleri): Graph1…, Land1…, Build1…
@@ -479,6 +481,116 @@ do
 		end
 	end
 	check("config goal rewards bounded", tooBig == 0)
+end
+
+-- ---------------------------------------------------------------- Sesler (Sounds) ve ayarlar (Settings)
+do
+	local EFFECTS = { "tap", "open", "close", "purchase", "cash", "arrival", "fanfare", "error" }
+	local ok, bad = Sounds.validRegions()
+	check("sounds regions valid", ok, bad)
+	local missing: { string } = {}
+	for _, name in EFFECTS do
+		local region = Sounds.region(name)
+		if not region or not Sounds.VOLUMES[name] or not Sounds.MIN_GAPS[name] then
+			table.insert(missing, name)
+		end
+	end
+	check("sounds every effect has region, volume, gap", #missing == 0, table.concat(missing, ", "))
+	local regionCount = 0
+	for _ in Sounds.REGIONS do
+		regionCount += 1
+	end
+	check("sounds no unknown regions", regionCount == #EFFECTS, tostring(regionCount))
+	check("sounds unknown region nil", Sounds.region("horn") == nil)
+
+	-- parçalar arasında sessizlik var (bölge taşsa da öteki efekt duyulmaz), efektler kısa
+	local list: { Sounds.Region } = {}
+	for _, name in EFFECTS do
+		local region = Sounds.region(name)
+		if region then
+			table.insert(list, region)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.start < b.start
+	end)
+	local gapsOk, shortOk = true, true
+	for index, region in list do
+		local nextRegion = list[index + 1]
+		if nextRegion and nextRegion.start - region.stop < 0.25 then
+			gapsOk = false
+		end
+		if region.stop - region.start > 2.5 then
+			shortOk = false
+		end
+	end
+	check("sounds silence between effects", gapsOk)
+	check("sounds effects short", shortOk)
+	check("sounds sprite length covers regions", list[#list] ~= nil and list[#list].stop <= Sounds.SPRITE_LENGTH)
+	check(
+		"sounds music loop 60-120 s",
+		Sounds.MUSIC_LENGTH >= 60 and Sounds.MUSIC_LENGTH <= 120,
+		tostring(Sounds.MUSIC_LENGTH)
+	)
+	check("sounds music quiet", Sounds.MUSIC_VOLUME > 0 and Sounds.MUSIC_VOLUME <= 0.5)
+	check("sounds cash gap ~0.4 s", near(Sounds.MIN_GAPS["cash"] or 0, 0.4, 0.05))
+
+	-- varlık adresi: 0 ya da bozuk numara → nil (ses kurulmaz)
+	check("sounds uri zero", Sounds.uri(0) == nil and Sounds.uri(-5) == nil and Sounds.uri(1.5) == nil)
+	check("sounds uri", Sounds.uri(123) == "rbxassetid://123")
+	check("sounds uri big id", Sounds.uri(99642543062515) == "rbxassetid://99642543062515", Sounds.uri(99642543062515))
+	check("sounds ids are integers", Sounds.SPRITE_ID >= 0 and Sounds.SPRITE_ID % 1 == 0 and Sounds.MUSIC_ID % 1 == 0)
+
+	-- sıklık kapısı: en az aralık, art arda gelince kısılma, seyrekleşince tam ses
+	local gate = Sounds.gate()
+	local first, firstScale = Sounds.throttle(gate, 10, 0.4)
+	check("throttle first plays full", first and firstScale == 1, tostring(firstScale))
+	local early = Sounds.throttle(gate, 10.1, 0.4)
+	check("throttle too soon blocked", not early)
+	check("throttle blocked call keeps gate", gate.last == 10)
+	local scales: { number } = {}
+	local allowed = 0
+	for step = 1, 20 do
+		-- 0,2 sn adımlar, 0,35 sn en az aralık: her ikinci istek çalar (kayan nokta sınırına düşmesin)
+		local played, scale = Sounds.throttle(gate, 10 + step * 0.2, 0.35)
+		if played then
+			allowed += 1
+			table.insert(scales, scale)
+		end
+	end
+	check("throttle at most one per gap", allowed == 10, `{allowed} çalış`)
+	local decreasing = true
+	for index = 2, #scales do
+		if scales[index] > scales[index - 1] + 1e-9 then
+			decreasing = false
+		end
+	end
+	check("throttle frequent gets quieter", decreasing and scales[1] < 1, tostring(scales[1]))
+	check("throttle floor", near(scales[#scales], Sounds.MIN_SCALE), tostring(scales[#scales]))
+	local _, rested = Sounds.throttle(gate, 200, 0.4)
+	check("throttle rested back to full", rested > 0.99, tostring(rested))
+	local fresh = Sounds.gate()
+	local _, slowScale = Sounds.throttle(fresh, 0, 0.4)
+	local _, slowScale2 = Sounds.throttle(fresh, 8, 0.4)
+	check("throttle rare stays loud", slowScale == 1 and slowScale2 > 0.95, tostring(slowScale2))
+
+	-- ayarlar: varsayılan açık, bozuk kayıt varsayılana döner, yalnız bilinen anahtar ve boolean değer
+	local defaults = Settings.default()
+	check("settings default on", defaults.music == true and defaults.sfx == true)
+	local clean = Settings.sanitize({ music = false })
+	check("settings sanitize keeps valid", clean.music == false and clean.sfx == true)
+	local broken = Settings.sanitize({ music = "no", sfx = 0 })
+	check("settings sanitize broken", broken.music == true and broken.sfx == true)
+	check("settings sanitize non-table", Settings.sanitize(nil).music == true and Settings.sanitize(5).sfx == true)
+	check("settings key", Settings.key("music") == "music" and Settings.key("sfx") == "sfx")
+	check("settings unknown key", Settings.key("volume") == nil and Settings.key(1) == nil and Settings.key(nil) == nil)
+	local live = Settings.default()
+	check("settings apply change", Settings.apply(live, "music", false) and live.music == false and live.sfx)
+	check("settings apply same value", not Settings.apply(live, "music", false))
+	check("settings apply bad key", not Settings.apply(live, "volume", false) and live.sfx == true)
+	check("settings apply non-boolean", not Settings.apply(live, "sfx", 0) and live.sfx == true)
+	check("settings apply sfx", Settings.apply(live, "sfx", false) and live.sfx == false and live.music == false)
+	check("settings keys", #Settings.KEYS == 2)
 end
 
 -- ---------------------------------------------------------------- RoadGraph

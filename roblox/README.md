@@ -33,6 +33,13 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
   ilerleme çubuklarıyla gösterir. Hedef kendiliğinden tamamlanır (kısa bildirim), ödülü oyuncu "Al" ile ister
   (`ClaimGoal`, bir kez). Alınacak bir ödül varken düğmede rozet yanar. Kayıt sürümü 3: günlük seri, yolcu sayacı
   ve hedefler ömür boyu, gelir sayacı tur başınadır (ileride rebirth'te sıfırlanabilir).
+* **Sesler:** sakin, döngüde çalan bir arka plan müziği (80 sn; kısık sesle yavaşça açılır) ve kısa efektler:
+  düğmeye dokunuş, panel açılıp kapanması, satın alma, sefer geliri "dinn"i (en çok 0,4 sn'de bir, sıklaştıkça
+  kısılır), yeni hatta durak çanı, hedef ya da rehber bitince kısa kutlama, hata. Bütün efektler tek ses
+  dosyasındadır; istemci parçayı `Sound.PlaybackRegion` ile çalar (`src/shared/Sounds.luau`,
+  `Controllers/SoundController.luau`). Harita düğmelerinin altındaki hoparlör düğmesi küçük bir kart açar: müzik ve
+  efektler ayrı ayrı açılıp kapanır. Seçim kayıttadır (`SetSetting`, `Profile.settings`, kayıt sürümü 4) ve ömür
+  boyudur (ileride rebirth'te de korunur).
 * **Robux:** üç oyun geçişi vardır: **2x Gelir**, **Altın VIP Otobüs** ve **Büyük Garaj** (`Config.GAME_PASSES`).
 
 Kod bir [Rojo](https://rojo.space) projesidir. Harita, yollar, binalar, duraklar, garajlar ve otobüsler açılışta
@@ -45,11 +52,12 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 | `src/shared` | ReplicatedStorage/Shared | Türler, ayarlar (`Config`), görünüm (`Style`), şehir sabitleri (`City`), İstanbul verisi (`Data/`), yol bulma, ekonomi, otobüs modelleri |
 | `src/server/World` | ServerScriptService/Server/World | Şehri kuranlar: düz harita zemini ve deniz (`Terrain`), yollar, köprüler, garajlar, duraklar, ünlü yapılar, binalar, ağaçlar, ışık |
 | `src/server/Systems` | ServerScriptService/Server/Systems | Kayıt (DataStore oturum kilidi), garajlar, hatlar, filo, yolcular, otobüs simülasyonu, geçişler, ilk dakika rehberi, günlük ödül ve hedefler |
-| `src/client/Controllers` | StarterPlayerScripts/Client | Kamera, haritada durak seçimi, hat şeritleri, otobüs ve durak çizimi, kazanç efektleri, ana arayüz |
-| `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, hedefler, geçişler), hat kurma akışı, rehber kartı, günlük ödül kartı, tema, metinler |
-| `tests/run.luau` | — | Saf testler (Roblox'suz): ekonomi, yol ağı, şehir verisi |
+| `src/client/Controllers` | StarterPlayerScripts/Client | Kamera, haritada durak seçimi, hat şeritleri, otobüs ve durak çizimi, kazanç efektleri, sesler, ana arayüz |
+| `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, hedefler, geçişler), hat kurma akışı, rehber kartı, günlük ödül kartı, ses kartı, tema, metinler |
+| `tests/run.luau` | — | Saf testler (Roblox'suz): ekonomi, yol ağı, şehir verisi, ses bölgeleri ve ayarlar |
 | `tests/sim` | — | Sahte Roblox (`Roblox.luau`) üstünde sunucu ve istemcinin baştan sona denemesi (`main.luau`) |
-| `tools/` | — | Şehir verisi üretici, sahte Roblox paketleyici, harita resmi çizici, Open Cloud yardımcısı |
+| `tools/` | — | Şehir verisi üretici, ses üretici, sahte Roblox paketleyici, harita resmi çizici, Open Cloud yardımcısı |
+| `assets/audio` | — (Open Cloud ile yüklenir) | Oyunun iki ses dosyası (efektler, müzik) ve efekt bölgeleri (`sounds.json`) |
 | `store/` | — | Oyun simgesi, tanıtım görseli, TR/EN açıklama metinleri |
 
 ## Denetimler (CI)
@@ -61,7 +69,8 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 3. **rojo build**: `OtobusImparatoru.rbxl`
 4. **Canlandırma** (`tools/sim_bundle.py` + `luau tests/sim/main.luau`): oyun sahte bir Roblox API'si üstünde
    baştan sona çalışır. Şehir kurulur, bir oyuncu katılır, garaj alır, hat açar, otobüs alır, seferler yapılır, kayıt
-   ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Ayrıca parça bütçeleri denetlenir
+   ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Sesler: çalan her efektin bölgesi, gelir sesinin seyreltilmesi, müzik ve efektlerin
+   ses kartından kapatılması ve kayıtta kalması denetlenir. Ayrıca parça bütçeleri denetlenir
    (şehir en çok 56 000 parça). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`
@@ -84,6 +93,28 @@ Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir. `--size 1920x1080` 
 python3 tools/render_sim.py sim-showcase.txt.gz out/ --views merkez --size 1920x1080
 python3 tools/make_thumbnail.py out/view-merkez.png store/thumbnail-1920x1080.jpg
 ```
+
+## Sesler
+
+Sesler tamamen kodla sentezlenir; dışarıdan örnek ya da müzik kullanılmaz:
+
+```sh
+python3 tools/make_sounds.py     # numpy gerekir; ffmpeg varsa .ogg, yoksa .wav yazar
+```
+
+Betik `assets/audio/sfx-sprite.ogg` (8 efekt, aralarında 0,3 sn sessizlik), `assets/audio/music-loop.ogg` (80 sn,
+dikişsiz döngü) ve `assets/audio/sounds.json` dosyalarını yazar. Efekt bölgelerini `src/shared/Sounds.luau`
+içindeki işaretli bloğa da yazar. Çıktı her çalıştırmada aynıdır (sabit tohum). Dosyalar değişirse Open Cloud ile
+yeniden yüklenir ve yeni numaralar `Sounds.SPRITE_ID` / `Sounds.MUSIC_ID` alanlarına yazılır:
+
+```sh
+tools/roblox-cloud.sh audio 12013472490 "Bus Empire UI Sounds" assets/audio/sfx-sprite.ogg   # → işlem numarası
+tools/roblox-cloud.sh operation <işlem numarası>                                          # → response.assetId
+tools/roblox-cloud.sh asset <assetId>                                                     # denetim: Approved
+```
+
+Ses varlıkları yükleyen kullanıcıya aittir. Deneyim başka bir hesaba ya da gruba aitse, o deneyime sesi kullanma
+izni verilmelidir (Creator Hub ▸ ses ▸ Permissions). Numarası 0 olan ses oyunda hiç kurulmaz; oyun sessiz çalışır.
 
 ## Studio'da açmak
 
@@ -124,6 +155,7 @@ Open Cloud anahtarının izinleri (Creator Hub ▸ Open Cloud ▸ API Keys):
 | Yer dosyası yayını | `universe-places` ▸ Write |
 | Açıklama, sunucu boyu (`description`, `server-size`) | `universe.place` ▸ Write |
 | Dil başına ad, açıklama, simge, görsel (`l10n-*`) | `legacy-universe` ▸ Manage |
+| Ses yükleme ve denetim durumu (`audio`, `operation`, `asset`) | `asset` ▸ Read, Write |
 
 Kaynak dilin (İngilizce) simgesi ve tanıtım görseli Open Cloud ile yüklenemez. Bunları Studio'da **Game Settings ▸
 Basic Info** bölümünden yükleyin: `store/icon-512.png`, `store/thumbnail-1920x1080.jpg`. Açıklama metinleri

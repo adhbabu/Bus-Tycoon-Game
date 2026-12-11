@@ -14,6 +14,7 @@
 --   SkipTutorial()                                   -- ilk dakika rehberini atla (argümansız; süren rehber kapanır)
 --   ClaimDaily()                                     -- bugünün günlük ödülünü al (argümansız; günde bir kez)
 --   ClaimGoal(goalId: string)                        -- tamamlanmış hedefin ödülünü al (her hedef bir kez)
+--   SetSetting(key: string, value: boolean)          -- oyuncu ayarı (Util/Settings: "music" | "sfx"), kayda yazılır
 --   Cheat(command: string, value: number?)          -- yalnız Studio / izinli UserId (QA)
 --
 -- Sunucu → istemci:
@@ -42,6 +43,7 @@ export type Name =
 	| "SkipTutorial"
 	| "ClaimDaily"
 	| "ClaimGoal"
+	| "SetSetting"
 	| "Cheat"
 	| "State"
 	| "BusLeg"
@@ -64,6 +66,7 @@ local NAMES: { Name } = {
 	"SkipTutorial",
 	"ClaimDaily",
 	"ClaimGoal",
+	"SetSetting",
 	"Cheat",
 	"State",
 	"BusLeg",

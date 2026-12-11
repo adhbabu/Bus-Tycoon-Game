@@ -1,12 +1,14 @@
 --!strict
 -- Ortak arayüz parçaları: kart, hap, yazı, düğme, yuvarlak düğme, düz şekilli simgeler, kaydırmalı liste,
 -- ilerleme çubuğu, küçük animasyonlar. Görünüm sade: düz renk, 1 piksellik soluk çizgi, gölge ve renk geçişi yok;
--- üstüne gelince ya da basınca zemin hafifçe koyulaşır.
+-- üstüne gelince ya da basınca zemin hafifçe koyulaşır. Düğmeye dokununca yumuşak bir "tok" çalar (Ui/Sfx; aynı
+-- anda panel sesi gibi başka bir efekt çalarsa dokunuş sesi o efektin içinde kaybolur, SoundController karar verir).
 -- Yardımcılar örneği ebeveynlemez: çağıran boyutu/konumu ayarlar, Parent'ı en son verir.
 
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
+local Sfx = require(script.Parent.Sfx)
 local Text = require(script.Parent.Text)
 local Theme = require(script.Parent.Theme)
 
@@ -315,6 +317,28 @@ local GLYPHS: { [string]: (canvas: Frame) -> () } = {
 	zoomOut = function(canvas: Frame)
 		piece(canvas, GLYPH_INK, 0.18, 0.43, 0.64, 0.14, TINY)
 	end,
+	-- ses: hoparlör (gövde ve koni) ve iki ses dalgası (halkaların sol yarısı oyukla örtülür)
+	sound = function(canvas: Frame)
+		for _, size in { 0.4, 0.72 } do
+			local wave = piece(canvas, GLYPH_INK, 0.44 - size / 2, 0.5 - size / 2, size, size, CIRCLE)
+			wave.BackgroundTransparency = 1
+			ring(wave, GLYPH_INK, 2)
+		end
+		piece(canvas, GLYPH_CUT, 0, 0, 0.5, 1, TINY)
+		local body = piece(canvas, GLYPH_INK, 0.08, 0.37, 0.18, 0.26, TINY)
+		body.ZIndex = 3
+		local cone = piece(canvas, GLYPH_INK, 0.22, 0.2, 0.2, 0.6, SOFT)
+		cone.ZIndex = 3
+	end,
+	-- sessiz: hoparlör ve yanında çarpı
+	mute = function(canvas: Frame)
+		piece(canvas, GLYPH_INK, 0.08, 0.37, 0.18, 0.26, TINY)
+		piece(canvas, GLYPH_INK, 0.22, 0.2, 0.2, 0.6, SOFT)
+		for _, angle in { 45, -45 } do
+			local bar = piece(canvas, GLYPH_INK, 0.52, 0.45, 0.38, 0.1, TINY)
+			bar.Rotation = angle
+		end
+	end,
 	-- kapat: çarpı
 	close = function(canvas: Frame)
 		for _, angle in { 45, -45 } do
@@ -345,7 +369,8 @@ function Components.paintGlyph(glyph: Frame, ink: Color3?, cutout: Color3?)
 end
 
 --- Düz şekillerden küçük simge: ebeveynini doldurur, kare kalır ve ortalanır. Türler: gallery, lines, fleet,
---- garage, passes, goals, home, zoomIn, zoomOut, close (bilinmeyen tür: nokta). Renkler: simge ve oyuk (zemin).
+--- garage, passes, goals, home, zoomIn, zoomOut, sound, mute, close (bilinmeyen tür: nokta). Renkler: simge ve oyuk
+--- (zemin).
 function Components.glyph(kind: string, ink: Color3?, cutout: Color3?): Frame
 	local canvas = Instance.new("Frame")
 	canvas.Name = GLYPH_NAME
@@ -459,6 +484,7 @@ function Components.button(text: string, style: ButtonStyle, onClick: () -> ()):
 			return
 		end
 		lastClick = now
+		Sfx.play("tap")
 		onClick()
 	end)
 
@@ -549,6 +575,7 @@ function Components.roundButton(icon: string, onClick: () -> ()): TextButton
 		end
 	end)
 	instance.Activated:Connect(function()
+		Sfx.play("tap")
 		onClick()
 	end)
 	return instance

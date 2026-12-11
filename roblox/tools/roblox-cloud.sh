@@ -13,6 +13,9 @@
 #   tools/roblox-cloud.sh l10n-text <universeId> <dil> <ad> <açıklama dosyası>    (izin: legacy-universe:manage; kaynak dil olmaz)
 #   tools/roblox-cloud.sh l10n-icon <universeId> <dil> <simge.png>                (izin: legacy-universe:manage; kaynak dil olmaz)
 #   tools/roblox-cloud.sh l10n-thumbnail <universeId> <dil> <görsel>              (izin: legacy-universe:manage; kaynak dil olmaz)
+#   tools/roblox-cloud.sh audio     <userId> <ad> <ses.ogg|.wav|.mp3>            (izin: asset:write; işlem numarası döner)
+#   tools/roblox-cloud.sh operation <işlem numarası>                              (yükleme bitince response.assetId)
+#   tools/roblox-cloud.sh asset     <assetId>                                     (izin: asset:read; denetim durumu)
 set -euo pipefail
 
 API="https://apis.roblox.com"
@@ -96,8 +99,30 @@ l10n-thumbnail)
 	call "200" -X POST "$API/legacy-game-internationalization/v1/game-thumbnails/games/$universe/language-codes/$lang/image" \
 		-F "Files=@$image"
 	;;
+audio)
+	user="$2" name="$3" file="$4"
+	case "$file" in
+	*.ogg) type="audio/ogg" ;;
+	*.wav) type="audio/wav" ;;
+	*.mp3) type="audio/mpeg" ;;
+	*)
+		echo "ses dosyası .ogg, .wav ya da .mp3 olmalı" >&2
+		exit 2
+		;;
+	esac
+	payload=$(python3 -c 'import json,sys
+print(json.dumps({"assetType": "Audio", "displayName": sys.argv[1], "description": sys.argv[1],
+                  "creationContext": {"creator": {"userId": sys.argv[2]}}}))' "$name" "$user")
+	call "200" -X POST "$API/assets/v1/assets" --form-string "request=$payload" -F "fileContent=@$file;type=$type"
+	;;
+operation)
+	call "200" "$API/assets/v1/operations/$2"
+	;;
+asset)
+	call "200" "$API/assets/v1/assets/$2?readMask=moderationResult,state,displayName"
+	;;
 *)
-	sed -n '2,16p' "$0"
+	sed -n '2,19p' "$0"
 	exit 2
 	;;
 esac

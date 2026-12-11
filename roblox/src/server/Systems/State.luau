@@ -1,6 +1,6 @@
 --!strict
--- Oyuncuya giden tam durum (Types.PlayerState): profil + garaj + geçişler + araç durumları + günlük ödül ve
--- hedefler. Değişiklikler yalnız "kirli" işareti koyar; durum saniyede en çok 5 kez toplanıp yollanır. Toplamadan
+-- Oyuncuya giden tam durum (Types.PlayerState): profil + garaj + geçişler + araç durumları + günlük ödül, hedefler
+-- ve ayarlar. Değişiklikler yalnız "kirli" işareti koyar; durum saniyede en çok 5 kez toplanıp yollanır. Toplamadan
 -- hemen önce hedefe varan hedefler tamamlanır (Rewards.evaluate): durum hep güncel hedefleri taşır. RequestSync de
 -- burada: tam durum ve bütün araçların ayakları buradan gider, sonra syncRequested ateşlenir (Lines hat
 -- güzergâhlarını yollar).
@@ -90,6 +90,7 @@ function State.build(player: Player): Types.PlayerState?
 		tutorialStep = TutorialFlow.visibleStep(profile.tutorial, #profile.buses, #profile.lines, assigned),
 		daily = Rewards.daily(profile),
 		goals = Rewards.goals(profile),
+		settings = table.clone(profile.settings), -- ses ayarları (PlayerSettings)
 	}
 	return state
 end

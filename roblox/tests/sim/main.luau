@@ -62,13 +62,24 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:FindFirstChild("Shared")
 check("ReplicatedStorage.Shared var", Shared ~= nil)
 
-local City, Config
+local City, Config, Sounds
 runIn("server", "ortak modüller yüklendi", function()
 	City = Sim.require("server", Shared.City)
 	Config = Sim.require("server", Shared.Config)
+	Sounds = Sim.require("server", Shared.Sounds)
 end)
 if not City then
 	error("Şehir verisi yüklenemedi; deneme sürdürülemez")
+end
+-- ses dosyalarının uzunlukları (gerçekte Sound.TimeLength; yüklenen dosyalarla aynı, tools/make_sounds.py yazar)
+if Sounds then
+	local spriteUri, musicUri = Sounds.uri(Sounds.SPRITE_ID), Sounds.uri(Sounds.MUSIC_ID)
+	if spriteUri then
+		Sim.audioLengths[spriteUri] = Sounds.SPRITE_LENGTH
+	end
+	if musicUri then
+		Sim.audioLengths[musicUri] = Sounds.MUSIC_LENGTH
+	end
 end
 Sim.terrainGrid(City.MIN_X, City.MIN_Z, City.COLS, City.ROWS, City.CELL)
 print(`  şehir: {City.NAME}, {#City.STOPS} durak, {#City.DEPOTS} garaj, {#City.LANDMARKS} simge yapı`)
@@ -1426,6 +1437,352 @@ if remotes then
 		Sim.advance(1)
 	end
 	check("ortak harita denemesinde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+
+	-- ---------------------------------------------------------------- sesler
+	section("Sesler (müzik, efektler ve ayarlar)")
+	errorsBefore = #Sim.errors
+	local SoundService = game:GetService("SoundService")
+	local soundFolder = SoundService:FindFirstChild("OyunSesleri")
+	local spriteUri = Sounds and Sounds.uri(Sounds.SPRITE_ID)
+	local musicUri = Sounds and Sounds.uri(Sounds.MUSIC_ID)
+	local soundController = nil
+	do
+		local scripts = player:FindFirstChild("PlayerScripts")
+		local module = scripts and scripts:FindFirstChild("SoundController", true)
+		if module then
+			runIn("client", "SoundController okundu", function()
+				soundController = Sim.require("client", module)
+			end)
+		end
+	end
+	check("SoundController yüklendi", soundController ~= nil)
+	check("ses klasörü kuruldu (SoundService.OyunSesleri)", soundFolder ~= nil)
+	local validRegions, badRegion = false, nil
+	if Sounds then
+		validRegions, badRegion = Sounds.validRegions()
+	end
+	check("efekt bölgeleri dosyanın içinde ve sıralı", validRegions, badRegion)
+
+	-- sprite'tan çalınan parçanın adı (başlangıç saniyesinden)
+	local function effectOf(entry)
+		for name, region in (if Sounds then Sounds.REGIONS else {}) do
+			if math.abs(entry.start - region.start) < 1e-6 then
+				return name
+			end
+		end
+		return nil
+	end
+	local function effectsSince(mark)
+		local list = {}
+		for index = mark + 1, #Sim.soundLog do
+			local entry = Sim.soundLog[index]
+			if entry.id == spriteUri then
+				table.insert(list, { name = effectOf(entry) or "?", volume = entry.volume, entry = entry })
+			end
+		end
+		return list
+	end
+	local function namesSince(mark)
+		local names = {}
+		for _, item in effectsSince(mark) do
+			table.insert(names, item.name)
+		end
+		return names
+	end
+	local function playedSince(mark, name)
+		return table.find(namesSince(mark), name) ~= nil
+	end
+	local function serverSettings()
+		local profile = serverProfile(player)
+		return if profile and profile.settings then profile.settings else {}
+	end
+
+	local music = soundFolder and soundFolder:FindFirstChild("Muzik")
+	local effectsGroup = soundFolder and soundFolder:FindFirstChild("EfektGrubu")
+	local musicGroup = soundFolder and soundFolder:FindFirstChild("MuzikGrubu")
+	if musicUri then
+		check(
+			"müzik sesi kuruldu (döngüde, müzik grubunda)",
+			music ~= nil and music.SoundId == musicUri and music.Looped == true and music.SoundGroup == musicGroup,
+			music and `{music.SoundId} döngü={music.Looped}`
+		)
+	end
+	if spriteUri then
+		local voices, wrong = 0, 0
+		for _, child in (if soundFolder then soundFolder:GetChildren() else {}) do
+			if child.Name == "Efekt" then
+				voices += 1
+				if
+					child.SoundId ~= spriteUri
+					or child.PlaybackRegionsEnabled ~= true
+					or child.SoundGroup ~= effectsGroup
+				then
+					wrong += 1
+				end
+			end
+		end
+		check(
+			"efekt sesleri havuzda (bölgeli çalma açık, en çok 8)",
+			voices >= 1 and voices <= 8 and wrong == 0,
+			`{voices} ses, {wrong} yanlış`
+		)
+	end
+
+	-- kart ve satırlar; kart kapalıysa hoparlörle açılır (düğme taraması onu açık bırakmış olabilir)
+	local speaker = guiNamed("Ses")
+	local menu = guiNamed("SesMenusu")
+	local cover = guiNamed("SesMenusuOrtu")
+	local musicRow = guiNamed("MuzikSatiri")
+	local effectsRow = guiNamed("EfektSatiri")
+	check(
+		"hoparlör düğmesi ve ses kartı kuruldu",
+		speaker ~= nil and menu ~= nil and cover ~= nil and musicRow ~= nil and effectsRow ~= nil
+	)
+	local function speakerGlyph()
+		local glyph = speaker and speaker:FindFirstChild("Simge")
+		return glyph and glyph:GetAttribute("Tur")
+	end
+	local function rowShows(row, on)
+		local label = row and row:FindFirstChild("Durum")
+		return clientText ~= nil
+			and label ~= nil
+			and label.Text == (if on then clientText.Sound.on else clientText.Sound.off)
+	end
+	if menu and menu.Visible then
+		click(cover)
+	end
+	check("ses kartı başta kapalı", menu ~= nil and menu.Visible == false)
+	click(speaker)
+	check("hoparlöre dokununca ses kartı açıldı", menu ~= nil and menu.Visible == true and cover.Visible == true)
+
+	-- iki ses de açık olsun (düğme taraması satırlara da dokundu)
+	local settingsNow = serverSettings()
+	if settingsNow.music ~= true then
+		click(musicRow)
+	end
+	if settingsNow.sfx ~= true then
+		click(effectsRow)
+	end
+	Sim.advance(1)
+	settingsNow = serverSettings()
+	check(
+		"satırlarla iki ses de açıldı (kayıtta)",
+		settingsNow.music == true and settingsNow.sfx == true,
+		`müzik={tostring(settingsNow.music)} efekt={tostring(settingsNow.sfx)}`
+	)
+	local synced = lastState()
+	check(
+		"State ayarları taşıyor",
+		synced ~= nil and synced.settings ~= nil and synced.settings.music == true and synced.settings.sfx == true
+	)
+	check("satırlar \"Açık\" gösteriyor", rowShows(musicRow, true) and rowShows(effectsRow, true))
+	check("hoparlör simgesi: ses", speakerGlyph() == "sound", tostring(speakerGlyph()))
+	if musicUri and music then
+		Sim.advance(Sounds.MUSIC_FADE_IN + 1)
+		check(
+			"müzik çalıyor, kısık sesle (açılış bitti)",
+			music.IsPlaying == true and math.abs(music.Volume - Sounds.MUSIC_VOLUME) < 1e-6,
+			`çalıyor={tostring(music.IsPlaying)} ses={music.Volume}`
+		)
+		check("SoundController müziği çalıyor sayıyor", soundController ~= nil and soundController.musicPlaying())
+	end
+
+	if spriteUri then
+		-- kart kapanışı ve açılışı; açılışta dokunuş sesi açılış sesinin içinde kaybolur (tek ses)
+		local mark = #Sim.soundLog
+		click(cover)
+		check("örtüye dokununca kart kapandı", menu.Visible == false and cover.Visible == false)
+		check("kart kapanırken \"close\" çaldı", playedSince(mark, "close"), table.concat(namesSince(mark), ","))
+		mark = #Sim.soundLog
+		click(speaker)
+		check(
+			"kart açılırken \"open\" çaldı (dokunuş sesi ayrıca çalmadı)",
+			playedSince(mark, "open") and not playedSince(mark, "tap"),
+			table.concat(namesSince(mark), ",")
+		)
+
+		-- panel açılınca ses kartı sessizce kapanır; panelin açılış ve kapanış sesleri
+		mark = #Sim.soundLog
+		click(barButton("goals"))
+		check("panel açılınca ses kartı kapandı", menu.Visible == false)
+		check("panel açılırken \"open\" çaldı", playedSince(mark, "open"), table.concat(namesSince(mark), ","))
+		mark = #Sim.soundLog
+		click(guiNamed("Kapat"))
+		check("panel kapanırken \"close\" çaldı", playedSince(mark, "close"), table.concat(namesSince(mark), ","))
+
+		-- sunucunun hata bildirimi
+		local notifyModule = Lib and Lib:FindFirstChild("Notify")
+		if notifyModule then
+			mark = #Sim.soundLog
+			runIn("server", "hata bildirimi yollandı", function()
+				Sim.require("server", notifyModule).send(player, "deneme", "error")
+			end)
+			Sim.advance(0.5)
+			check("hata bildiriminde \"error\" çaldı", playedSince(mark, "error"), table.concat(namesSince(mark), ","))
+		end
+
+		-- gelir "dinn"i: 0,1 sn arayla 12 gelir olayı → en çok 0,4 sn'de bir çalar, art arda geldikçe kısılır
+		local earnedRemote = remotes:FindFirstChild("Earned")
+		if earnedRemote then
+			mark = #Sim.soundLog
+			for _ = 1, 12 do
+				Sim.run("server", function()
+					earnedRemote:FireClient(player, { key = "1001:deneme", amount = 50, x = 0, z = 0 })
+				end)
+				Sim.advance(0.1)
+			end
+			local volumes = {}
+			for _, item in effectsSince(mark) do
+				if item.name == "cash" then
+					table.insert(volumes, item.volume)
+				end
+			end
+			check(
+				"gelir sesi seyreltildi (1,2 sn'de 2–4 kez)",
+				#volumes >= 2 and #volumes <= 4,
+				`{#volumes} kez`
+			)
+			local inRange = true
+			for _, volume in volumes do
+				if
+					volume > Sounds.VOLUMES.cash + 1e-9
+					or volume < Sounds.VOLUMES.cash * Sounds.MIN_SCALE - 1e-9
+				then
+					inRange = false
+				end
+			end
+			check(
+				"art arda gelir sesi kısıldı",
+				inRange and #volumes >= 2 and volumes[#volumes] < volumes[1],
+				table.concat(volumes, ", ")
+			)
+			Sim.advance(0.5)
+		end
+
+		-- efektleri kapat (kart açık değilse önce aç)
+		if not menu.Visible then
+			click(speaker)
+		end
+		mark = #Sim.soundLog
+		click(effectsRow)
+		Sim.advance(0.5)
+		settingsNow = serverSettings()
+		check("efektler kapandı (kayıtta)", settingsNow.sfx == false and settingsNow.music == true)
+		local stateNow = lastState()
+		check("State'te efektler kapalı", stateNow ~= nil and stateNow.settings.sfx == false)
+		check("efekt satırı \"Kapalı\" gösteriyor", rowShows(effectsRow, false))
+		check("efekt grubu kısıldı", effectsGroup ~= nil and effectsGroup.Volume == 0)
+		if notifyModule then
+			runIn("server", "hata bildirimi yollandı", function()
+				Sim.require("server", notifyModule).send(player, "deneme", "error")
+			end)
+		end
+		if earnedRemote then
+			Sim.run("server", function()
+				earnedRemote:FireClient(player, { key = "1001:deneme", amount = 50, x = 0, z = 0 })
+			end)
+		end
+		click(cover)
+		click(speaker)
+		Sim.advance(1)
+		check(
+			"efektler kapalıyken hiçbir efekt çalmadı",
+			#effectsSince(mark) == 0,
+			table.concat(namesSince(mark), ",")
+		)
+		check("müzik efektlerle birlikte susmadı", music == nil or music.IsPlaying == true)
+
+		-- müziği kapat: söner ve duraklar; iki ses de kapalıyken hoparlör çarpılı
+		click(musicRow)
+		Sim.advance(Sounds.MUSIC_FADE_OUT + 1)
+		settingsNow = serverSettings()
+		check("müzik kapandı (kayıtta)", settingsNow.music == false and settingsNow.sfx == false)
+		if music then
+			check(
+				"müzik söndü ve duraklatıldı",
+				music.IsPlaying == false and music.IsPaused == true and music.Volume == 0,
+				`çalıyor={tostring(music.IsPlaying)} ses={music.Volume}`
+			)
+		end
+		check("SoundController müziği susmuş sayıyor", soundController ~= nil and not soundController.musicPlaying())
+		check("müzik satırı \"Kapalı\" gösteriyor", rowShows(musicRow, false))
+		check("iki ses kapalıyken hoparlör simgesi çarpılı", speakerGlyph() == "mute", tostring(speakerGlyph()))
+
+		-- efektleri yeniden aç: kısa bir dokunuş sesi onaylar; müzik kapalı kalır (yeniden giriş denetimi için)
+		mark = #Sim.soundLog
+		click(effectsRow)
+		Sim.advance(0.5)
+		settingsNow = serverSettings()
+		check("efektler yeniden açıldı (kayıtta)", settingsNow.sfx == true and settingsNow.music == false)
+		check("efektler açılınca dokunuş sesi çaldı", playedSince(mark, "tap"), table.concat(namesSince(mark), ","))
+		check("efekt grubu açıldı", effectsGroup ~= nil and effectsGroup.Volume == 1)
+		check("hoparlör simgesi yeniden: ses", speakerGlyph() == "sound", tostring(speakerGlyph()))
+		check("müzik kapalı kaldı", music == nil or music.IsPlaying == false)
+	end
+
+	-- geçersiz ayar istekleri: kayıt değişmez
+	local beforeInvalid = serverSettings()
+	send("SetSetting", "volume", true)
+	send("SetSetting", "music", "yes")
+	send("SetSetting", "music", true, "fazla")
+	send("SetSetting", nil, nil)
+	send("SetSetting", { "music" }, true)
+	send("SetSetting", "sfx", 0 / 0)
+	local afterInvalid = serverSettings()
+	check(
+		"geçersiz SetSetting istekleri ayarı değiştirmedi",
+		afterInvalid.music == beforeInvalid.music and afterInvalid.sfx == beforeInvalid.sfx,
+		`müzik={tostring(afterInvalid.music)} efekt={tostring(afterInvalid.sfx)}`
+	)
+	if menu and menu.Visible then
+		click(cover)
+	end
+
+	-- şimdiye kadar çalan bütün efektler: bilinen bir bölge, dosyanın içinde, ses düzeyi 0..1
+	if spriteUri then
+		local counts, unknown, outside = {}, 0, 0
+		for _, item in effectsSince(0) do
+			counts[item.name] = (counts[item.name] or 0) + 1
+			local region = Sounds.REGIONS[item.name]
+			local entry = item.entry
+			if not region then
+				unknown += 1
+			elseif
+				entry.start < 0
+				or entry.stop > Sounds.SPRITE_LENGTH + 1e-6
+				or math.abs(entry.stop - region.stop) > 1e-6
+				or entry.volume <= 0
+				or entry.volume > 1
+			then
+				outside += 1
+			end
+		end
+		local summary = {}
+		for _, name in { "tap", "open", "close", "purchase", "cash", "arrival", "fanfare", "error" } do
+			table.insert(summary, `{name} {counts[name] or 0}`)
+		end
+		print(`  çalan efektler: {table.concat(summary, ", ")}`)
+		check("çalan her efekt bilinen bir bölge", unknown == 0, `{unknown} bilinmeyen`)
+		check("çalan bölgeler dosyanın içinde", outside == 0, `{outside} taşan`)
+		local missing = {}
+		for name in Sounds.REGIONS do
+			if not counts[name] then
+				table.insert(missing, name)
+			end
+		end
+		table.sort(missing)
+		check("bütün efektler oyun akışında en az bir kez çaldı", #missing == 0, table.concat(missing, ","))
+	end
+	if musicUri then
+		local starts = 0
+		for _, entry in Sim.soundLog do
+			if entry.id == musicUri then
+				starts += 1
+			end
+		end
+		check("müzik bir kez başlatıldı (sonra kaldığı yerden sürdü)", starts == 1, `{starts} başlatma`)
+	end
+	check("seslerde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end
 
 -- ---------------------------------------------------------------- kalabalık sunucu
@@ -1511,6 +1868,11 @@ do
 			`{state.tutorial} adım {state.tutorialStep}`
 		)
 		check("günlük ödül: yeniden girişte bugün alınmış", state.daily.claimable == false)
+		check(
+			"ses ayarları korundu (müzik kapalı, efektler açık)",
+			state.settings ~= nil and state.settings.music == false and state.settings.sfx == true,
+			state.settings and `müzik={tostring(state.settings.music)} efekt={tostring(state.settings.sfx)}`
+		)
 		local bus1 = goalOf(state, "bus1")
 		check("alınan hedef ödülü kayıtta kaldı", bus1 ~= nil and bus1.status == "claimed", bus1 and bus1.status)
 		local againProfile = serverProfile(again)
@@ -1615,7 +1977,7 @@ do
 		)
 
 		-- v2 kaydı (günlük ödül, gelir sayacı, yolcu sayacı ve hedefler yok): varsayılanlarla yüklenir, hedefleri
-		-- o anki duruma göre tamamlanır (ödül vermeden), v3 olarak yazılır
+		-- o anki duruma göre tamamlanır (ödül vermeden), güncel sürümle (v4) yazılır
 		legacyStore["u_1006"] = {
 			data = {
 				version = 2,
@@ -1651,12 +2013,72 @@ do
 		Sim.advance(2)
 		record = legacyStore["u_1006"]
 		check(
-			"v2 kaydı v3 olarak yazıldı",
+			"v2 kaydı v4 olarak yazıldı",
 			record ~= nil
-				and record.data.version == 3
+				and record.data.version == 4
 				and type(record.data.daily) == "table"
 				and type(record.data.stats) == "table"
-				and record.data.goals.bus1 == "done",
+				and record.data.goals.bus1 == "done"
+				and type(record.data.settings) == "table",
+			record and `v{record.data.version}`
+		)
+
+		-- v3 kaydı (ses ayarları yok): bütün sesler açık başlar, v4 olarak yazılır; v4 kaydındaki bozuk ayar alanı
+		-- varsayılana döner (geçerli olan korunur)
+		legacyStore["u_1007"] = {
+			data = {
+				version = 3,
+				money = 6000,
+				totalEarned = 100,
+				garageLevel = 1,
+				nextId = 1,
+				tutorial = "done",
+				buses = {},
+				lines = {},
+				daily = { lastDay = 0, streak = 0, claims = 0 },
+				income = { day = 0, today = 0, previous = 0 },
+				stats = { passengers = 0 },
+				goals = {},
+			},
+		}
+		legacyStore["u_1008"] = {
+			data = {
+				version = 4,
+				money = 6000,
+				totalEarned = 100,
+				garageLevel = 1,
+				nextId = 1,
+				tutorial = "done",
+				buses = {},
+				lines = {},
+				settings = { music = false, sfx = "bozuk" },
+			},
+		}
+		local settingCases = {
+			{ id = 1007, music = true, sfx = true, title = "eski kayıt (v3) ses ayarları açık yüklendi" },
+			{ id = 1008, music = false, sfx = true, title = "bozuk ses ayarı varsayılana döndü, geçerli olan korundu" },
+		}
+		for _, case in settingCases do
+			local who = Sim.addPlayer("Eski" .. case.id, case.id, "tr-tr")
+			Sim.advance(2)
+			local loaded = serverProfile(who)
+			local settings = loaded and loaded.settings
+			check(
+				case.title,
+				settings ~= nil and settings.music == case.music and settings.sfx == case.sfx and loaded.money == 6000,
+				settings and `müzik={tostring(settings.music)} efekt={tostring(settings.sfx)}`
+			)
+			Sim.removePlayer(who)
+			Sim.advance(2)
+		end
+		record = legacyStore["u_1007"]
+		check(
+			"v3 kaydı v4 olarak yazıldı (ses ayarları kayıtta)",
+			record ~= nil
+				and record.data.version == 4
+				and type(record.data.settings) == "table"
+				and record.data.settings.music == true
+				and record.data.settings.sfx == true,
 			record and `v{record.data.version}`
 		)
 	end

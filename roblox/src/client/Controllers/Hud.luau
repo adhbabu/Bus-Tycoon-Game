@@ -1,7 +1,9 @@
 --!strict
 -- Ana arayüz (kuş bakışı haritanın üstünde; karakter yok), sade ve açık: sol üstte ince bilgi hapı (para, son bir
 -- dakikanın geliri, şirket), altta yuvarlak simgeli kısa düğme çubuğu ve ipucu balonu, sağ kenarda yuvarlak harita
--- düğmeleri (garaj, yakınlaş, uzaklaş), tek seferde tek açık panel ve haritada yeni hat seçimi (Ui/LinePicker).
+-- düğmeleri (garaj, yakınlaş, uzaklaş, ses), tek seferde tek açık panel ve haritada yeni hat seçimi (Ui/LinePicker).
+-- Hoparlör düğmesi küçük ses menüsünü açar (Ui/SoundMenu: müzik ve efektler). Panel açılış ve kapanışında yumuşak
+-- bir ses çalar (Ui/Sfx → Controllers/SoundController).
 -- Yeni oyuncuda ipucu balonunun yerinde ilk dakika rehberi kartı durur (Ui/TutorialCard; ikisi aynı anda görünmez):
 -- rehberin adımının istediği çubuk düğmesi vurgulanır ve çevresinde bir halka atar. Rehber bitince balon eskisi gibi.
 -- Günlük ödül alınabiliyorsa günde bir kez ortada ödül kartı açılır (Ui/Rewards; açıkken ipucu balonu gizli). Alınacak
@@ -33,6 +35,8 @@ local LinesPanel = require(Ui.LinesPanel)
 local PassesPanel = require(Ui.PassesPanel)
 local Rewards = require(Ui.Rewards)
 local Router = require(Ui.Router)
+local Sfx = require(Ui.Sfx)
+local SoundMenu = require(Ui.SoundMenu)
 local Text = require(Ui.Text)
 local Theme = require(Ui.Theme)
 local TutorialCard = require(Ui.TutorialCard)
@@ -81,6 +85,7 @@ local HINT_PAD_Y = 18
 local HINT_MIN_HEIGHT = 40 -- dokunmaya rahat yükseklik
 local MAP_BUTTON = 44 -- sağ kenardaki yuvarlak düğmelerin çapı (piksel)
 local MAP_GAP = 8
+local MAP_MARGIN = 12 -- harita düğmelerinin sağ kenardan uzaklığı
 local HEADER_HEIGHT = 58 -- panel başlığı
 local HOVER_SHADE = 0.05
 local ZOOM_IN = 0.7 -- yakınlaş: kamera uzaklığı bu oranla çarpılır
@@ -540,14 +545,16 @@ local function zoom(factor: number)
 	Camera.focusOn(x, z, Camera.distance() * factor)
 end
 
--- Sağ kenarda, ekranın ortası hizasında üç yuvarlak düğme: garaja dön, yakınlaş, uzaklaş
+-- Sağ kenarda, ekranın ortası hizasında dört yuvarlak düğme: garaja dön, yakınlaş, uzaklaş, ses (menüsü düğmelerin
+-- solunda açılır)
 local function buildMapButtons(parent: ScreenGui)
+	local count = 4
 	local stack = Instance.new("Frame")
 	stack.Name = "HaritaDugmeleri"
 	stack.BackgroundTransparency = 1
 	stack.AnchorPoint = Vector2.new(1, 0.5)
-	stack.Position = UDim2.new(1, -12, 0.5, 0)
-	stack.Size = UDim2.fromOffset(MAP_BUTTON, MAP_BUTTON * 3 + MAP_GAP * 2)
+	stack.Position = UDim2.new(1, -MAP_MARGIN, 0.5, 0)
+	stack.Size = UDim2.fromOffset(MAP_BUTTON, MAP_BUTTON * count + MAP_GAP * (count - 1))
 	local layout = Components.listLayout(stack, Enum.FillDirection.Vertical, MAP_GAP)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 
@@ -569,8 +576,12 @@ local function buildMapButtons(parent: ScreenGui)
 	add("Uzaklas", "zoomOut", 3, function()
 		zoom(ZOOM_OUT)
 	end)
+	local speaker = SoundMenu.button(MAP_BUTTON)
+	speaker.LayoutOrder = 4
+	speaker.Parent = stack
 
 	stack.Parent = parent
+	SoundMenu.mount(parent, MAP_MARGIN + MAP_BUTTON)
 end
 
 -- ---------------------------------------------------------------- panel kabuğu
@@ -730,7 +741,8 @@ local function slideBar(shown: boolean)
 	end
 end
 
-local function closePanel()
+-- quiet: kapanış sesi çalmasın (hemen ardından başka bir şey açılıyor)
+local function closePanel(quiet: boolean?)
 	local id = openId
 	if not id then
 		return
@@ -743,6 +755,9 @@ local function closePanel()
 	end
 	closeToken += 1
 	local token = closeToken
+	if not quiet then
+		Sfx.play("close")
+	end
 	local frame, scale, dim = shell, shellScale, backdrop
 	if scale then
 		Components.tween(scale, Theme.Tween.close, { Scale = SHELL_SMALL })
@@ -770,10 +785,12 @@ local function closePanel()
 end
 
 local function openPanel(id: string, arg: string?)
+	SoundMenu.close(true) -- ses menüsü panelin altında kalmasın (panelin açılış sesi yeter)
 	if id == "lines" and arg == "new" then
 		-- yeni hat panelde değil haritada seçilir: panel kapanır, seçim kartı açılır
-		closePanel()
+		closePanel(true)
 		LinePicker.start()
+		Sfx.play("open")
 		return
 	end
 	local entry = entries[id]
@@ -820,6 +837,7 @@ local function openPanel(id: string, arg: string?)
 	end)
 
 	local frame, scale, dim = shell, shellScale, backdrop
+	Sfx.play("open")
 	if frame and scale then
 		frame.Visible = true
 		if wasOpen then
@@ -917,7 +935,9 @@ function Hud.init()
 		qa.instance.Parent = gui
 	end
 
-	Router.bind(openPanel, closePanel, setTitle)
+	Router.bind(openPanel, function()
+		closePanel()
+	end, setTitle)
 	renderMoney(nil)
 	renderIncome()
 
@@ -949,7 +969,9 @@ function Hud.start()
 			end
 			local key = input.KeyCode
 			if key == Enum.KeyCode.Escape or key == Enum.KeyCode.ButtonB then
-				if LinePicker.isActive() then
+				if SoundMenu.isOpen() then
+					SoundMenu.close()
+				elseif LinePicker.isActive() then
 					LinePicker.cancel()
 				elseif openId then
 					Router.close()
@@ -1020,6 +1042,7 @@ function Hud.destroy()
 	LinePicker.destroy()
 	TutorialCard.destroy()
 	Rewards.destroy()
+	SoundMenu.destroy()
 	pulseTarget = nil
 	pulseShown = nil
 	local gui = screen

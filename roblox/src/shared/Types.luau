@@ -40,6 +40,12 @@ export type LifetimeStats = {
 	passengers: number, -- taşınan (inen) yolcu
 }
 
+-- Oyuncu ayarları (Util/Settings ile aynı biçim). Ömür boyu: rebirth'te korunur.
+export type Settings = {
+	music: boolean, -- arka plan müziği açık mı
+	sfx: boolean, -- ses efektleri açık mı
+}
+
 export type Profile = {
 	version: number,
 	money: number,
@@ -54,6 +60,7 @@ export type Profile = {
 	income: IncomeLog, -- tur başına
 	stats: LifetimeStats, -- ömür boyu
 	goals: { [string]: GoalStatus }, -- ömür boyu: hedef kimliği → "done" | "claimed" (sürenler yazılmaz)
+	settings: Settings, -- v4: ses ayarları; ömür boyu
 }
 
 -- ---------------------------------------------------------------- istemciye giden durum (State)
@@ -107,6 +114,7 @@ export type PlayerState = {
 	tutorialStep: number, -- rehber sürüyorsa sıradaki adım (1..4, gerçek durumdan), sürmüyorsa 0
 	daily: DailyInfo, -- günlük ödül
 	goals: { GoalInfo }, -- hedefler (Config.GOALS sırasıyla)
+	settings: Settings, -- ses ayarları (istemci müziği ve efektleri buna göre açar/kapatır)
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)

@@ -11,8 +11,9 @@
 -- sayılır (başlangıç ödülü verilmez); hiçbir şeyi olmayan eski kayıt rehbere baştan başlar.
 -- Sürüm 3: günlük ödül ve hedefler. Yeni alanlar boş başlar: seri hiç alınmamış (bugün 1. gün alınabilir), gelir
 -- sayacı ve taşınan yolcu sıfır, hiçbir hedef yazılı değil (eski oyuncunun ulaştığı hedefler ilk durumda tamamlanır).
--- Ömür boyu alanlar (tutorial, daily, stats, goals) ileride rebirth'te korunur; tur başına alanlar (money, buses,
--- lines, garageLevel, income) sıfırlanır.
+-- Sürüm 4: oyuncu ayarları (Profile.settings: müzik ve efektler; Util/Settings). Eski kayıtta hepsi açık başlar.
+-- Ömür boyu alanlar (tutorial, daily, stats, goals, settings) ileride rebirth'te korunur; tur başına alanlar (money,
+-- buses, lines, garageLevel, income) sıfırlanır.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -26,12 +27,13 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local DailyReward = require(ReplicatedStorage.Shared.Util.DailyReward)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
 local Goals = require(ReplicatedStorage.Shared.Util.Goals)
+local Settings = require(ReplicatedStorage.Shared.Util.Settings)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 
 local STORE_NAME = "OtobusImparatoru_v1"
-local CURRENT_VERSION = 3
+local CURRENT_VERSION = 4
 local LOCK_EXPIRE = Config.AUTOSAVE_SECONDS * 3 -- bu kadar yenilenmeyen kilit bayattır (çöken sunucu)
 local LOAD_ATTEMPTS = 5
 local LOCK_ATTEMPTS = 6 -- kilit doluysa bekleme turu (her biri LOCK_WAIT sn)
@@ -87,6 +89,7 @@ local function defaultProfile(): Types.Profile
 		income = { day = 0, today = 0, previous = 0 },
 		stats = { passengers = 0 },
 		goals = {},
+		settings = Settings.default(), -- bütün sesler açık
 	}
 end
 
@@ -112,6 +115,7 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 		income = table.clone(profile.income),
 		stats = table.clone(profile.stats),
 		goals = table.clone(profile.goals),
+		settings = table.clone(profile.settings),
 	}
 end
 
@@ -130,6 +134,11 @@ local MIGRATIONS: { [number]: (any) -> any } = {
 		data.income = { day = 0, today = 0, previous = 0 }
 		data.stats = { passengers = 0 }
 		data.goals = {}
+		return data
+	end,
+	-- v3 → v4: oyuncu ayarları (sesler). Hepsi açık başlar.
+	[3] = function(data: any): any
+		data.settings = Settings.default()
 		return data
 	end,
 }
@@ -227,6 +236,7 @@ local function sanitize(raw: any): (Types.Profile, number)
 	local stats = if typeof(data.stats) == "table" then data.stats else {}
 	profile.stats = { passengers = math.floor(finiteNumber(stats.passengers, 0, 0, MAX_PASSENGERS)) }
 	profile.goals = Goals.sanitize(Config.GOALS, data.goals)
+	profile.settings = Settings.sanitize(data.settings)
 	return profile, dropped
 end
 
@@ -586,6 +596,7 @@ function PlayerData.reset(player: Player): boolean
 	profile.income = fresh.income
 	profile.stats = fresh.stats
 	profile.goals = fresh.goals
+	-- ayarlar (sesler) QA sıfırlamasında da korunur: oyuncunun tercihi, ilerleme değil
 	PlayerData.changed.fire(player)
 	return true
 end
