@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
-Roblox sürümünün şehir verisi: gerçek oyunun şehir haritasından (Assets/StreamingAssets/Cities/<kimlik>/city.bytes ve
-OpenFreeMap vektör döşemeleri; veri © OpenStreetMap katkıcıları, ODbL) Roblox'un okuyacağı Luau modüllerini üretir.
+Roblox sürümünün şehir verisi: şehrin city.bytes dosyasından ve OpenFreeMap vektör döşemelerinden (veri ©
+OpenStreetMap katkıcıları, ODbL) Roblox'un okuyacağı Luau modüllerini üretir. Şehir listesi roblox/tools/roblox_cities.py:
+İstanbul gerçek oyunun haritasından (Assets/StreamingAssets/Cities/istanbul/city.bytes), Berlin, Paris, Londra ve Roma
+roblox/tools/build_world_city.py'nin önbelleğe (Tools/.cache/roblox-cities/<kimlik>/city.bytes) ürettiği dosyadan.
 
 Ölçek: 1 stud = 8 metre. Dünya: X doğu, Z güney (kuzey −Z); şehir merkezi (0, 0).
 
@@ -16,7 +18,8 @@ Yol ağı sadeleştirilir: oyunun 128 bin düğümlü ağı (çift şeritli yoll
 (iskelet), tek çizgili ~sade bir ağa döner; kısa çıkmazlar budanır, en büyük bağlı parça kalır. Duraklar en yakın yola
 oturtulur (gerekirse kenar bölünür). Garaj yerleri: ana yol kenarında, boş arazide, birbirinden uzak noktalar.
 
-Kullanım: python3 roblox/tools/build_city_data.py [--preview önizleme.png]
+Kullanım: python3 roblox/tools/build_city_data.py [--city istanbul|berlin|paris|london|rome] [--preview önizleme.png]
+          (Avrupa şehirlerinde önce: python3 roblox/tools/build_world_city.py <kimlik>)
 Gereksinim: mapbox-vector-tile, Pillow, numpy, scikit-image; döşemeler Tools/.cache/tiles önbelleğinde yoksa internet.
 """
 import argparse
@@ -26,6 +29,7 @@ import math
 import os
 import struct
 import sys
+import unicodedata
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -34,6 +38,7 @@ from skimage.morphology import skeletonize
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO, "Tools"))
 import build_city as bc  # noqa: E402
+import roblox_cities as rc  # noqa: E402
 
 ROBLOX = os.path.join(REPO, "roblox")
 SCALE = 8.0  # metre / stud
@@ -45,11 +50,15 @@ SPUR_PX = 12  # bundan kısa çıkmazlar budanır
 SIMPLIFY = 2.2  # Douglas–Peucker toleransı (stud)
 PLOT_WIDTH, PLOT_DEPTH, PLOT_OFFSET = 32, 46, 27  # garaj arsası (yol boyunca × derinlik) ve merkezinin yola uzaklığı
 
-CITY_MODULE = {"istanbul": "Istanbul"}
+CITY_MODULE = rc.MODULE  # istanbul → Istanbul, berlin → Berlin, paris → Paris, london → London, rome → Rome
+# Bütçe: oyunun parça bütçeleri İstanbul ölçeğine göre (aşılırsa uyarı yazılır)
+BUDGET = {"cols": 1260, "rows": 700, "nodes": 13665, "edges": 17455, "graph": 2, "land": 3, "build": 4}
+STOP_RANGE = (60, 110)
 
 
-def read_city(cid):
-    data = open(os.path.join(REPO, "Assets", "StreamingAssets", "Cities", cid, "city.bytes"), "rb").read()
+def read_city(cid, folder):
+    """folder: city.bytes'ın klasörü (roblox_cities.source_dir)."""
+    data = open(os.path.join(folder, "city.bytes"), "rb").read()
     offset = 0
 
     def rd(fmt):
@@ -89,7 +98,11 @@ def read_city(cid):
 
 def slug(text):
     table = str.maketrans("çğıöşüâîûÇĞİÖŞÜ", "cgiosuaiuCGIOSU")
-    out = "".join(ch if ch.isalnum() else "_" for ch in text.translate(table).lower())
+    # Avrupa adları: ß/æ/ø/œ açılır, aksanlar atılır (é → e); kimlik yalnız ASCII harf, rakam ve "_"
+    wide = str.maketrans({"ß": "ss", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "œ": "oe", "Œ": "OE", "ł": "l", "Ł": "L"})
+    text = unicodedata.normalize("NFKD", text.translate(table).translate(wide))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    out = "".join(ch if ch.isascii() and ch.isalnum() else "_" for ch in text.lower())
     return "_".join(part for part in out.split("_") if part)
 
 
@@ -532,12 +545,11 @@ def main():
     cid = args.city
     module = CITY_MODULE[cid]
 
-    name, bounds_m, stops, landmarks, nodes, edges = read_city(cid)
+    name, bounds_m, stops, landmarks, nodes, edges = read_city(cid, rc.source_dir(cid))
     grid = Grid(bounds_m)
     print(f"{name}: {grid.width}×{grid.height} stud, {grid.cols}×{grid.rows} hücre")
 
-    spec = next(c for c in bc.CITIES if c[0] == cid)
-    city = bc.City(*spec)
+    city = bc.City(*rc.spec(cid))
     tiles = bc.fetch_tiles("", city.bbox)
     layers = bc.load_layers(city, tiles)
     land = land_classes(city, grid, layers)
@@ -580,10 +592,11 @@ def main():
     shared_dir = os.path.join(ROBLOX, "src", "shared", "Data")
     os.makedirs(shared_dir, exist_ok=True)
     used = set()
+    source = "gerçek oyunun şehir haritasından" if rc.get(cid).unity else "OpenStreetMap verisinden (roblox/tools/build_world_city.py)"
     lines = [
         "--!strict",
         "-- ÜRETİLMİŞ DOSYA (roblox/tools/build_city_data.py) — elle değiştirmeyin.",
-        f"-- {name}: gerçek oyunun şehir haritasından. Harita verisi © OpenStreetMap katkıcıları (ODbL), OpenFreeMap.",
+        f"-- {name}: {source}. Harita verisi © OpenStreetMap katkıcıları (ODbL), OpenFreeMap.",
         "-- Koordinatlar stud (1 stud = 8 m): X doğu, Z güney. node: yol ağındaki düğüm (1'den başlar).",
         "",
         "return table.freeze({",
@@ -605,7 +618,7 @@ def main():
         "\tstops = {",
     ]
     for stop_name, weight, node in snapped:
-        sid = slug(stop_name)
+        sid = slug(stop_name) or "durak"
         while sid in used:
             sid += "_2"
         used.add(sid)
@@ -631,6 +644,19 @@ def main():
         f.write("\n".join(lines) + "\n")
     size = sum(os.path.getsize(os.path.join(server_dir, f)) for f in os.listdir(server_dir)) // 1024
     print(f"yazıldı: {graph_chunks} yol + {land_chunks} arazi + {build_chunks} bina modülü ({size} KB), {len(snapped)} durak, {len(depots)} garaj")
+    built = int(((buildings & 3) > 0).sum())
+    print(f"bina hücresi: {built}; mekân: {len(landmarks)}")
+    checks = [
+        ("cols", grid.cols, BUDGET["cols"]), ("rows", grid.rows, BUDGET["rows"]), ("nodeCount", len(graph_nodes), BUDGET["nodes"]),
+        ("edgeCount", len(graph_edges), BUDGET["edges"]), ("graphChunks", graph_chunks, BUDGET["graph"]),
+        ("landChunks", land_chunks, BUDGET["land"]), ("buildChunks", build_chunks, BUDGET["build"]),
+    ]
+    over = [f"{label} {value} > {limit}" for label, value, limit in checks if value > limit]
+    if not STOP_RANGE[0] <= len(snapped) <= STOP_RANGE[1]:
+        over.append(f"durak {len(snapped)} ∉ {STOP_RANGE}")
+    if len(depots) != DEPOTS:
+        over.append(f"garaj {len(depots)} ≠ {DEPOTS}")
+    print("bütçe: " + ("UYGUN" if not over else "AŞILDI: " + ", ".join(over)))
 
     if args.preview:
         colours = {0: (226, 214, 171), 1: (233, 222, 190), 2: (175, 200, 114), 3: (151, 190, 98), 4: (134, 179, 88),
