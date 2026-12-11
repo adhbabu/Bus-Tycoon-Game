@@ -1,0 +1,663 @@
+--!strict
+-- Oyuncu kaydı: DataStore (UpdateAsync + oturum kilidi), yeniden deneme, otomatik kayıt, çıkışta ve kapanışta
+-- kayıt. Oyun sistemleri yalnız bellekteki profili okur/yazar; DataStore'a yalnız bu modül dokunur.
+--
+-- Kayıt biçimi (anahtar "u_<UserId>"): { data = Profile, lock = { job = JobId, time = os.time() }? }
+-- Studio'da DataStore erişimi kapalıysa bellekte varsayılan profil kullanılır (kaydedilmez, uyarı yazılır).
+-- Canlı sunucuda yükleme başarısızsa oyuncu atılır: varsayılan profille oynatmak gerçek kaydı ezer.
+-- Şehir değiştiyse (ör. eski ızgara kasabasından gerçek haritaya geçiş) durağı artık olmayan kayıtlı hatlar
+-- yüklemede düşer, araçları garaja alınır; oyuncuya bildirilir ve hat başına ruhsatın sabit bedeli iade edilir.
+-- Sürüm 2: ilk dakika rehberinin durumu (Profile.tutorial). Otobüsü ya da hattı olan eski oyuncu rehberi bitirmiş
+-- sayılır (başlangıç ödülü verilmez); hiçbir şeyi olmayan eski kayıt rehbere baştan başlar.
+-- Sürüm 3: günlük ödül ve hedefler. Yeni alanlar boş başlar: seri hiç alınmamış (bugün 1. gün alınabilir), gelir
+-- sayacı ve taşınan yolcu sıfır, hiçbir hedef yazılı değil (eski oyuncunun ulaştığı hedefler ilk durumda tamamlanır).
+-- Sürüm 4: oyuncu ayarları (Profile.settings: müzik ve efektler; Util/Settings). Eski kayıtta hepsi açık başlar.
+-- Sürüm 5: durak yükseltmeleri (Profile.stopLevels; Util/StopUpgrade). Eski kayıtta boş başlar (sanitize bozuk
+-- anahtar ve seviyeleri düşürür). Sürüm bu yüzden arttı: güncelleme sırasında eski sürümle açık kalan sunucu yeni
+-- kaydı yüklemez (aşağıdaki migrate), yüklese bilmediği alanı bir sonraki kayıtta silerdi.
+-- Ömür boyu alanlar (tutorial, daily, stats, goals, settings) ileride rebirth'te korunur; tur başına alanlar (money,
+-- buses, lines, garageLevel, income, stopLevels) sıfırlanır.
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local City = require(ReplicatedStorage.Shared.City)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Strings = require(ReplicatedStorage.Shared.Strings)
+local Types = require(ReplicatedStorage.Shared.Types)
+local DailyReward = require(ReplicatedStorage.Shared.Util.DailyReward)
+local Format = require(ReplicatedStorage.Shared.Util.Format)
+local Goals = require(ReplicatedStorage.Shared.Util.Goals)
+local Settings = require(ReplicatedStorage.Shared.Util.Settings)
+local StopUpgrade = require(ReplicatedStorage.Shared.Util.StopUpgrade)
+local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
+local Notify = require(script.Parent.Parent.Lib.Notify)
+local Signal = require(script.Parent.Parent.Lib.Signal)
+
+local STORE_NAME = "OtobusImparatoru_v1"
+local CURRENT_VERSION = 5
+local LOCK_EXPIRE = Config.AUTOSAVE_SECONDS * 3 -- bu kadar yenilenmeyen kilit bayattır (çöken sunucu)
+local LOAD_ATTEMPTS = 5
+local LOCK_ATTEMPTS = 6 -- kilit doluysa bekleme turu (her biri LOCK_WAIT sn)
+local LOCK_WAIT = 4
+local SAVE_ATTEMPTS = 4
+local CLOSE_TIMEOUT = 25
+local MAX_MONEY = 1e15
+local MAX_BUSES = 64
+local MAX_LINES_STORED = 64
+local MAX_PASSENGERS = 1e12
+
+type Session = {
+	profile: Types.Profile,
+	memoryOnly: boolean, -- Studio yedeği: hiç kaydedilmez
+	saving: boolean,
+	closing: boolean,
+	nextSave: number, -- os.clock()
+}
+
+type LoadResult = "ok" | "locked" | "error" | "studio"
+
+local PlayerData = {}
+
+--- Kasadaki paranın üst sınırı (addMoney bunu aşmaz).
+PlayerData.MAX_MONEY = MAX_MONEY
+
+--- Profil yüklendi (oyuncu oyunda): (player, profile)
+PlayerData.loaded = Signal.new() :: Signal.Signal<Player, Types.Profile>
+--- Oyuncu çıkıyor: son kayıttan ÖNCE ateşlenir (araçlar, garaj bırakılır).
+PlayerData.removing = Signal.new() :: Signal.Signal<Player>
+--- Para ya da profil değişti (State kirli işaretler).
+PlayerData.changed = Signal.new() :: Signal.Signal<Player>
+--- Seferden gelir kazanıldı: (player, miktar). addMoney(..., earned = true) ateşler (Tutorial ilk geliri dinler).
+PlayerData.earned = Signal.new() :: Signal.Signal<Player, number>
+
+local store: DataStore? = nil
+local isStudio = RunService:IsStudio()
+local sessions: { [Player]: Session } = {}
+local loading: { [Player]: boolean } = {}
+local cancelled: { [Player]: boolean } = {}
+local started = false
+
+-- ---------------------------------------------------------------- profil
+
+local function defaultProfile(): Types.Profile
+	return {
+		version = CURRENT_VERSION,
+		money = Config.START_MONEY,
+		totalEarned = 0,
+		garageLevel = 1,
+		nextId = 1,
+		buses = {},
+		lines = {},
+		tutorial = "active", -- yeni oyuncu ilk dakika rehberine başlar
+		daily = { lastDay = 0, streak = 0, claims = 0 }, -- hiç alınmadı: bugün 1. gün
+		income = { day = 0, today = 0, previous = 0 },
+		stats = { passengers = 0 },
+		goals = {},
+		settings = Settings.default(), -- bütün sesler açık
+		stopLevels = {}, -- durak yükseltmesi yok
+	}
+end
+
+local function copyProfile(profile: Types.Profile): Types.Profile
+	local buses: { Types.SavedBus } = table.create(#profile.buses)
+	for _, bus in profile.buses do
+		table.insert(buses, { id = bus.id, model = bus.model, line = bus.line })
+	end
+	local lines: { Types.SavedLine } = table.create(#profile.lines)
+	for _, line in profile.lines do
+		table.insert(lines, { id = line.id, a = line.a, b = line.b })
+	end
+	return {
+		version = profile.version,
+		money = profile.money,
+		totalEarned = profile.totalEarned,
+		garageLevel = profile.garageLevel,
+		nextId = profile.nextId,
+		buses = buses,
+		lines = lines,
+		tutorial = profile.tutorial,
+		daily = table.clone(profile.daily),
+		income = table.clone(profile.income),
+		stats = table.clone(profile.stats),
+		goals = table.clone(profile.goals),
+		settings = table.clone(profile.settings),
+		stopLevels = table.clone(profile.stopLevels),
+	}
+end
+
+-- Sürüm geçişleri: [n] = vn → vn+1. Yeni alan eklerken CURRENT_VERSION artar ve buraya bir adım yazılır.
+local MIGRATIONS: { [number]: (any) -> any } = {
+	-- v1 → v2: ilk dakika rehberi. Otobüsü ya da hattı olan eski oyuncu rehberi bitirmiş sayılır (ödülsüz).
+	[1] = function(data: any): any
+		local hasBuses = typeof(data.buses) == "table" and next(data.buses) ~= nil
+		local hasLines = typeof(data.lines) == "table" and next(data.lines) ~= nil
+		data.tutorial = TutorialFlow.status(nil, hasBuses or hasLines)
+		return data
+	end,
+	-- v2 → v3: günlük ödül ve hedefler. Alanlar boş başlar (bozuk ya da eksik alanı sanitize de sıfırlar).
+	[2] = function(data: any): any
+		data.daily = { lastDay = 0, streak = 0, claims = 0 }
+		data.income = { day = 0, today = 0, previous = 0 }
+		data.stats = { passengers = 0 }
+		data.goals = {}
+		return data
+	end,
+	-- v3 → v4: oyuncu ayarları (sesler). Hepsi açık başlar.
+	[3] = function(data: any): any
+		data.settings = Settings.default()
+		return data
+	end,
+	-- v4 → v5: durak yükseltmeleri. Alan yoksa boş başlar; sürüm artmadan önce yazılmış seviyeler korunur.
+	[4] = function(data: any): any
+		if typeof(data.stopLevels) ~= "table" then
+			data.stopLevels = {}
+		end
+		return data
+	end,
+}
+
+local function migrate(data: any): any
+	local version = if typeof(data.version) == "number" then data.version else 1
+	if version > CURRENT_VERSION then
+		error(`kayıt sürümü ({version}) bu sunucudan yeni`)
+	end
+	while version < CURRENT_VERSION do
+		local step = MIGRATIONS[version]
+		if not step then
+			error(`v{version} için geçiş yok`)
+		end
+		data = step(data)
+		version += 1
+		data.version = version
+	end
+	return data
+end
+
+local function finiteNumber(value: any, fallback: number, min: number, max: number): number
+	if typeof(value) ~= "number" or value ~= value then
+		return fallback
+	end
+	return math.clamp(value, min, max)
+end
+
+local function validId(value: any): boolean
+	return typeof(value) == "string" and #value > 0 and #value <= 24 and string.match(value, "^[%w_]+$") ~= nil
+end
+
+-- Kayıttan gelen veriyi temiz bir profile çevirir (bozuk alanlar varsayılana döner). İkinci değer: durağı artık
+-- şehirde olmadığı için düşen hat sayısı (bu hatlara atanmış araçlar garaja alınır, sabit ruhsat bedeli iade edilir).
+local function sanitize(raw: any): (Types.Profile, number)
+	local profile = defaultProfile()
+	if typeof(raw) ~= "table" then
+		return profile, 0
+	end
+	local data = migrate(raw)
+	profile.money = math.floor(finiteNumber(data.money, Config.START_MONEY, 0, MAX_MONEY))
+	profile.totalEarned = math.floor(finiteNumber(data.totalEarned, 0, 0, MAX_MONEY))
+	profile.garageLevel = math.floor(finiteNumber(data.garageLevel, 1, 1, #Config.GARAGE_LEVELS))
+	profile.nextId = math.floor(finiteNumber(data.nextId, 1, 1, 1e9))
+
+	local lineIds: { [string]: boolean } = {}
+	local dropped = 0
+	if typeof(data.lines) == "table" then
+		for _, line in data.lines do
+			if #profile.lines >= MAX_LINES_STORED then
+				break
+			end
+			if typeof(line) == "table" and validId(line.id) and not lineIds[line.id] then
+				local a, b = line.a, line.b
+				if typeof(a) == "string" and typeof(b) == "string" and a ~= b then
+					if City.stopById(a) and City.stopById(b) then
+						lineIds[line.id] = true
+						table.insert(profile.lines, { id = line.id :: string, a = a :: string, b = b :: string })
+					else
+						dropped += 1 -- durak artık yok (şehir değişti)
+					end
+				end
+			end
+		end
+	end
+
+	local busIds: { [string]: boolean } = {}
+	if typeof(data.buses) == "table" then
+		for _, bus in data.buses do
+			if #profile.buses >= MAX_BUSES then
+				break
+			end
+			if typeof(bus) == "table" and validId(bus.id) and not busIds[bus.id] then
+				local model = bus.model
+				if typeof(model) == "string" and Config.busModel(model) then
+					busIds[bus.id] = true
+					local line: string? = nil
+					if typeof(bus.line) == "string" and lineIds[bus.line] then
+						line = bus.line
+					end
+					table.insert(profile.buses, { id = bus.id :: string, model = model :: string, line = line })
+				else
+					warn(`[PlayerData] bilinmeyen araç modeli atlandı: {model}`)
+				end
+			end
+		end
+	end
+	if dropped > 0 then
+		profile.money = math.min(profile.money + dropped * Config.LINE_BASE_FEE, MAX_MONEY)
+	end
+	-- bozuk ya da eksik alan: ilerlemesi olan oyuncu bitirmiş sayılır (geçişle aynı kural)
+	profile.tutorial = TutorialFlow.status(data.tutorial, #profile.buses > 0 or #profile.lines > 0)
+	profile.daily = DailyReward.sanitizeState(data.daily)
+	profile.income = DailyReward.sanitizeIncome(data.income)
+	local stats = if typeof(data.stats) == "table" then data.stats else {}
+	profile.stats = { passengers = math.floor(finiteNumber(stats.passengers, 0, 0, MAX_PASSENGERS)) }
+	profile.goals = Goals.sanitize(Config.GOALS, data.goals)
+	profile.settings = Settings.sanitize(data.settings)
+	profile.stopLevels = StopUpgrade.sanitize(Config :: any, data.stopLevels)
+	return profile, dropped
+end
+
+-- Şehir değişince kapanan hatların bildirimi (Strings'te yok: iki dilde burada kurulur)
+local function closedLinesText(player: Player, count: number): string
+	local lang: Strings.Lang = Strings.lang(player)
+	local refund = Format.money(count * Config.LINE_BASE_FEE, lang)
+	if lang == "tr" then
+		return `Şehir yenilendi. Kapanan eski hat: {count} ({refund} iade edildi). Araçların garajında bekliyor.`
+	end
+	return `The city was rebuilt. Old lines closed: {count} ({refund} refunded). Your buses wait in the garage.`
+end
+
+-- ---------------------------------------------------------------- DataStore
+
+local function keyFor(userId: number): string
+	return `u_{userId}`
+end
+
+local function isApiAccessError(message: string): boolean
+	local lower = string.lower(message)
+	return string.find(lower, "studioaccesstoapisnotallowed", 1, true) ~= nil
+		or string.find(lower, "access to apis", 1, true) ~= nil
+		or string.find(lower, "api access", 1, true) ~= nil
+		or string.find(lower, "publish this place", 1, true) ~= nil
+		or string.find(lower, "api services", 1, true) ~= nil
+end
+
+local function lockIsForeign(lock: any): boolean
+	if typeof(lock) ~= "table" then
+		return false
+	end
+	if lock.job == game.JobId then
+		return false
+	end
+	local time = lock.time
+	if typeof(time) ~= "number" then
+		return false
+	end
+	return os.time() - time < LOCK_EXPIRE
+end
+
+-- Kilidi al ve veriyi oku. "ok" ise ham veri (yeni oyuncuda nil) döner.
+local function claim(dataStore: DataStore, userId: number): (LoadResult, any)
+	local result: LoadResult = "error"
+	local raw: any = nil
+	local waitTime = 1
+	local lockTries = 0
+	local tries = 0
+	while tries < LOAD_ATTEMPTS do
+		tries += 1
+		local foreign = false
+		local ok, err = pcall(function()
+			dataStore:UpdateAsync(keyFor(userId), function(old: any): any
+				local record = if typeof(old) == "table" then old else {}
+				if lockIsForeign(record.lock) then
+					foreign = true
+					return nil -- yazma: başka sunucu tutuyor
+				end
+				foreign = false
+				raw = record.data
+				record.lock = { job = game.JobId, time = os.time() }
+				return record
+			end)
+		end)
+		if ok and not foreign then
+			return "ok", raw
+		elseif ok and foreign then
+			lockTries += 1
+			if lockTries >= LOCK_ATTEMPTS then
+				return "locked", nil
+			end
+			tries -= 1 -- kilit beklemesi hata sayılmaz
+			task.wait(LOCK_WAIT)
+		else
+			local message = tostring(err)
+			warn(`[PlayerData] yükleme denemesi {tries}/{LOAD_ATTEMPTS} başarısız: {message}`)
+			if isStudio and isApiAccessError(message) then
+				return "studio", nil
+			end
+			result = "error"
+			if tries < LOAD_ATTEMPTS then
+				task.wait(waitTime)
+				waitTime = math.min(waitTime * 2, 8)
+			end
+		end
+	end
+	return result, nil
+end
+
+-- Kaydet; release ise kilidi bırakır. Başka sunucu kilidi aldıysa yazmaz.
+local function write(dataStore: DataStore, userId: number, snapshot: Types.Profile?, release: boolean): boolean
+	local waitTime = 1
+	for attempt = 1, SAVE_ATTEMPTS do
+		local stolen = false
+		local ok, err = pcall(function()
+			dataStore:UpdateAsync(keyFor(userId), function(old: any): any
+				local record = if typeof(old) == "table" then old else {}
+				if lockIsForeign(record.lock) then
+					stolen = true
+					return nil
+				end
+				stolen = false
+				if snapshot then
+					record.data = snapshot
+				end
+				record.lock = if release then nil else { job = game.JobId, time = os.time() }
+				return record
+			end)
+		end)
+		if ok then
+			if stolen then
+				warn(`[PlayerData] {userId}: kilit başka sunucuda, kayıt yazılmadı`)
+				return false
+			end
+			return true
+		end
+		warn(`[PlayerData] kayıt denemesi {attempt}/{SAVE_ATTEMPTS} başarısız: {err}`)
+		if attempt < SAVE_ATTEMPTS then
+			task.wait(waitTime)
+			waitTime = math.min(waitTime * 2, 8)
+		end
+	end
+	return false
+end
+
+local function saveSession(userId: number, session: Session, release: boolean): boolean
+	local dataStore = store
+	if session.memoryOnly or not dataStore then
+		return true
+	end
+	-- aynı anahtara iki yazma üst üste binmesin
+	local waited = 0
+	while session.saving and waited < 30 do
+		waited += task.wait(0.2)
+	end
+	session.saving = true
+	local snapshot = copyProfile(session.profile)
+	local ok = write(dataStore, userId, snapshot, release)
+	session.saving = false
+	return ok
+end
+
+-- ---------------------------------------------------------------- yaşam döngüsü
+
+local function kick(player: Player, message: string)
+	if player.Parent == Players then
+		player:Kick(message)
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	if sessions[player] or loading[player] then
+		return
+	end
+	loading[player] = true
+	local userId = player.UserId
+
+	local result: LoadResult = "error"
+	local raw: any = nil
+	local dataStore = store
+	if dataStore then
+		result, raw = claim(dataStore, userId)
+	elseif isStudio then
+		result = "studio"
+	end
+
+	local profile: Types.Profile? = nil
+	local memoryOnly = false
+	local closedLines = 0
+	if result == "ok" then
+		local ok, sanitized, dropped = pcall(sanitize, raw)
+		if ok then
+			profile = sanitized
+			closedLines = dropped
+		else
+			warn(`[PlayerData] {userId}: kayıt okunamadı: {sanitized}`)
+			result = "error"
+			-- okunamayan kayıt (ör. daha yeni sürümün) değişmeden kalır; alınan kilit bırakılır: oyuncu yeni sürümün
+			-- sunucusuna beklemeden girebilsin
+			if dataStore then
+				write(dataStore, userId, nil, true)
+			end
+		end
+	end
+	if result == "studio" or (result == "error" and isStudio) then
+		warn(`[PlayerData] {player.Name}: DataStore kullanılamıyor, bellekte varsayılan profil (kaydedilmez)`)
+		profile = defaultProfile()
+		memoryOnly = true
+	end
+
+	loading[player] = nil
+	local left = cancelled[player] or player.Parent ~= Players
+	cancelled[player] = nil
+
+	if not profile then
+		if result == "locked" then
+			kick(player, Strings.of(player).DataLocked)
+		else
+			kick(player, Strings.of(player).DataLoadFailed)
+		end
+		return
+	end
+	if left then
+		-- yükleme sürerken çıktı: aldığımız kilidi geri bırak
+		if dataStore and not memoryOnly and result == "ok" then
+			write(dataStore, userId, nil, true)
+		end
+		return
+	end
+
+	local session: Session = {
+		profile = profile,
+		memoryOnly = memoryOnly,
+		saving = false,
+		closing = false,
+		nextSave = os.clock() + Config.AUTOSAVE_SECONDS + (userId % Config.AUTOSAVE_SECONDS),
+	}
+	sessions[player] = session
+	PlayerData.loaded.fire(player, profile)
+	PlayerData.changed.fire(player)
+	if closedLines > 0 then
+		Notify.send(player, closedLinesText(player, closedLines), "info")
+	end
+end
+
+-- Son kayıt + kilit bırakma (bir kez).
+local function finalize(player: Player)
+	local session = sessions[player]
+	if not session or session.closing then
+		return
+	end
+	session.closing = true
+	PlayerData.removing.fire(player)
+	saveSession(player.UserId, session, true)
+	if sessions[player] == session then
+		sessions[player] = nil
+	end
+end
+
+local function onPlayerRemoving(player: Player)
+	if loading[player] then
+		cancelled[player] = true
+	end
+	finalize(player)
+end
+
+local function updateBudget(): number
+	local ok, budget = pcall(function(): number
+		return DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.UpdateAsync)
+	end)
+	return if ok then budget else 0
+end
+
+local function autosaveLoop()
+	while true do
+		task.wait(1)
+		local now = os.clock()
+		for player, session in sessions do
+			if not session.memoryOnly and not session.closing and not session.saving and now >= session.nextSave then
+				if updateBudget() < 5 then
+					session.nextSave = now + 10 -- bütçe az: biraz sonra
+				else
+					session.nextSave = now + Config.AUTOSAVE_SECONDS
+					task.spawn(saveSession, player.UserId, session, false)
+				end
+			end
+		end
+	end
+end
+
+local function onClose()
+	-- herkesi paralel kaydet; finalize oturumu kayıt bitince siler
+	local players: { Player } = {}
+	for player in sessions do
+		table.insert(players, player)
+	end
+	for _, player in players do
+		task.spawn(finalize, player)
+	end
+	if isStudio then
+		return
+	end
+	local start = os.clock()
+	while next(sessions) and os.clock() - start < CLOSE_TIMEOUT do
+		task.wait(0.25)
+	end
+end
+
+-- ---------------------------------------------------------------- API
+
+--- Yüklenmiş profil; yükleme bitmediyse (ya da oyuncu çıktıysa) nil.
+function PlayerData.get(player: Player): Types.Profile?
+	local session = sessions[player]
+	if not session or session.closing then
+		return nil
+	end
+	return session.profile
+end
+
+--- Para ekler (pozitif, tam sayıya yuvarlanır). earned: seferden kazanılan (toplam kazanca da yazılır).
+function PlayerData.addMoney(player: Player, amount: number, earned: boolean?): boolean
+	local profile = PlayerData.get(player)
+	if not profile or amount ~= amount or amount <= 0 or amount == math.huge then
+		return false
+	end
+	local value = math.floor(amount)
+	profile.money = math.min(profile.money + value, MAX_MONEY)
+	if earned then
+		profile.totalEarned = math.min(profile.totalEarned + value, MAX_MONEY)
+	end
+	PlayerData.changed.fire(player)
+	if earned then
+		PlayerData.earned.fire(player, value)
+	end
+	return true
+end
+
+--- Seferde inen yolcuyu ömür boyu sayaca ekler (BusSim, sefer gelirinin hemen ardından çağırır).
+function PlayerData.addPassengers(player: Player, count: number): boolean
+	local profile = PlayerData.get(player)
+	if not profile or count ~= count or count <= 0 or count == math.huge then
+		return false
+	end
+	profile.stats.passengers = math.min(profile.stats.passengers + math.floor(count), MAX_PASSENGERS)
+	PlayerData.changed.fire(player)
+	return true
+end
+
+--- Para harcar; yetmezse false (hiçbir şey değişmez).
+function PlayerData.spend(player: Player, amount: number): boolean
+	local profile = PlayerData.get(player)
+	if not profile or amount ~= amount or amount < 0 or amount == math.huge then
+		return false
+	end
+	local cost = math.ceil(amount)
+	if profile.money < cost then
+		return false
+	end
+	profile.money -= cost
+	PlayerData.changed.fire(player)
+	return true
+end
+
+--- Profili varsayılana döndürür (yerinde: tutulan başvurular geçerli kalır). Yalnız QA (Cheats).
+function PlayerData.reset(player: Player): boolean
+	local profile = PlayerData.get(player)
+	if not profile then
+		return false
+	end
+	local fresh = defaultProfile()
+	profile.version = fresh.version
+	profile.money = fresh.money
+	profile.totalEarned = fresh.totalEarned
+	profile.garageLevel = fresh.garageLevel
+	profile.nextId = fresh.nextId
+	profile.buses = fresh.buses
+	profile.lines = fresh.lines
+	profile.tutorial = fresh.tutorial -- QA: rehber yeniden denenebilsin (rebirth bunu yapmamalı: rehber ömür boyu)
+	-- QA: günlük seri, sayaçlar ve hedefler de baştan (rebirth bunları korumalı: ömür boyu; gelir sayacı tur başına)
+	profile.daily = fresh.daily
+	profile.income = fresh.income
+	profile.stats = fresh.stats
+	profile.goals = fresh.goals
+	StopUpgrade.reset(profile) -- durak yükseltmeleri tur başına (rebirth de sıfırlar)
+	-- ayarlar (sesler) QA sıfırlamasında da korunur: oyuncunun tercihi, ilerleme değil
+	PlayerData.changed.fire(player)
+	return true
+end
+
+--- Yeni kimlik (araç "b", hat "h" önekiyle).
+function PlayerData.newId(player: Player, prefix: string): string?
+	local profile = PlayerData.get(player)
+	if not profile then
+		return nil
+	end
+	local id = `{prefix}{profile.nextId}`
+	profile.nextId += 1
+	return id
+end
+
+function PlayerData.init()
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(STORE_NAME)
+	end)
+	if ok then
+		store = result
+	else
+		warn(`[PlayerData] DataStore açılamadı: {result}`)
+	end
+	game:BindToClose(onClose)
+end
+
+function PlayerData.start()
+	if started then
+		return
+	end
+	started = true
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+	autosaveLoop()
+end
+
+return PlayerData

@@ -1,0 +1,45 @@
+{
+  "sprite": {
+    "file": "sfx-sprite.ogg",
+    "length": 7.441,
+    "regions": {
+      "tap": {
+        "start": 0.05,
+        "stop": 0.125
+      },
+      "open": {
+        "start": 0.425,
+        "stop": 0.745
+      },
+      "close": {
+        "start": 1.045,
+        "stop": 1.345
+      },
+      "purchase": {
+        "start": 1.645,
+        "stop": 2.521
+      },
+      "cash": {
+        "start": 2.821,
+        "stop": 3.241
+      },
+      "arrival": {
+        "start": 3.541,
+        "stop": 4.741
+      },
+      "fanfare": {
+        "start": 5.041,
+        "stop": 6.742
+      },
+      "error": {
+        "start": 7.042,
+        "stop": 7.391
+      }
+    }
+  },
+  "music": {
+    "file": "music-loop.ogg",
+    "length": 80.0,
+    "bpm": 72
+  }
+}

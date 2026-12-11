@@ -1,0 +1,130 @@
+--!strict
+-- Görsel dil: sade "toplu taşıma haritası" görünümü. Düz, dokusuz renkler; krem kara, açık mavi su, beyaz yollar,
+-- alçak ve soluk yapılar; sahnenin asıl renkleri hatlar (kalın, canlı şeritler) ve otobüslerdir. Dünya kurucusu,
+-- istemci çizimleri ve arayüz bütün renkleri buradan okur (tek palet).
+
+local function hex(value: string): Color3
+	return Color3.fromHex(value)
+end
+
+local Style = {}
+
+-- Harita zemini
+Style.map = table.freeze({
+	land = hex("#F1ECE2"), -- kara (krem)
+	landEdge = hex("#E4DCCD"), -- kıyı şeridi
+	green = hex("#DCE8CF"), -- park, orman
+	sand = hex("#F2E8D2"), -- kumsal
+	water = hex("#BCD6E6"), -- deniz
+	waterDeep = hex("#B3CFE1"), -- uzak deniz (ufuk levhaları)
+	road = hex("#FFFFFF"), -- ana yol
+	roadSecondary = hex("#FCFAF6"),
+	roadMinor = hex("#F8F5EF"),
+	roadEdge = hex("#DED6C8"), -- köprü korkuluğu, yol kenarı
+	building = hex("#E6E0D5"), -- sıradan yapı
+	buildingTop = hex("#EEE9E0"), -- yapı çatısı
+	buildingTall = hex("#DCD5C8"), -- yüksek yapı
+	landmark = hex("#FFFFFF"), -- simge yapı gövdesi
+	landmarkAccent = hex("#C9D3DD"), -- simge yapı ayrıntısı (kubbe, çatı)
+	tree = hex("#BFD9A8"),
+	treeDark = hex("#A9CB90"),
+	depot = hex("#F7F4EE"), -- garaj zemini
+	depotLine = hex("#D9D2C4"), -- garaj park çizgileri
+	ink = hex("#3B3A40"), -- durak halkası, yazı
+	stop = hex("#FFFFFF"),
+	-- Kenar halkası (harita dışı, yalnız istemcide): uzaklaştıkça kara, yeşil ve deniz bu soluk tonlara yaklaşır.
+	-- Fark küçüktür (bant başına bir iki renk basamağı): ufka doğru hafif bir pus, çizgi gibi görünen basamak yok.
+	haze = hex("#EEECE6"),
+	hazeGreen = hex("#E3EAD9"),
+	hazeWater = hex("#C8DCE9"),
+})
+
+-- Hat renkleri (sırayla verilir; hepsi krem zeminde ve birbirinden kolay ayrılır)
+Style.lines = table.freeze({
+	hex("#E8505B"), -- mercan kırmızı
+	hex("#2D7DD2"), -- gök mavi
+	hex("#F5B323"), -- altın sarı
+	hex("#22A06B"), -- yaprak yeşil
+	hex("#8E5CD9"), -- menekşe
+	hex("#F07D2E"), -- turuncu
+	hex("#14A3A3"), -- deniz yeşili
+	hex("#D9468F"), -- pembe
+	hex("#6B7A8F"), -- arduvaz
+	hex("#9C6B3F"), -- kahve
+	hex("#86B82F"), -- fıstık
+	hex("#4B57C9"), -- çivit
+} :: { Color3 }) -- Config.MAX_LINES (12) kadar: bir oyuncunun hatları hep ayrı renkte
+
+--- n. hattın rengi (1'den başlar; liste biterse başa döner).
+function Style.lineColor(index: number): Color3
+	local count = #Style.lines
+	return Style.lines[((math.max(math.floor(index), 1) - 1) % count) + 1]
+end
+
+local MUTE_SATURATION = 0.45 -- rengin doygunluğundan kalan pay
+local MUTE_LIFT = 0.5 -- beyaza doğru karıştırma oranı
+
+--- Maket rengi: rengin tonu korunur ama soluklaşır ve açılır (yapılar, simgeler, ağaçlar kâğıt maket gibi
+--- görünür; sahnede canlı renk yalnız hatlarda ve otobüslerde kalır).
+function Style.mute(color: Color3): Color3
+	local grey = color.R * 0.3 + color.G * 0.59 + color.B * 0.11
+	local function channel(value: number): number
+		local flat = grey + (value - grey) * MUTE_SATURATION
+		return math.clamp(flat + (1 - flat) * MUTE_LIFT, 0, 1)
+	end
+	return Color3.new(channel(color.R), channel(color.G), channel(color.B))
+end
+
+--- Hattın renk sırası (1..#Style.lines), kimliğine göre (ör. "h3" → 3): kimlikteki sayı, sayısız kimlikte
+--- harflerden bir tohum. Sunucu başka oyunculara hattın rengini bu sırayla yollar (LineMap).
+function Style.lineColorIndex(lineId: string): number
+	local count = #Style.lines
+	local digits = string.match(lineId, "%d+")
+	local parsed = if digits then tonumber(digits) else nil
+	if parsed and parsed < 2 ^ 53 then -- çok uzun sayı (sonsuz) harf tohumuna düşer
+		return ((math.max(math.floor(parsed), 1) - 1) % count) + 1
+	end
+	local seed = 0
+	for i = 1, #lineId do
+		seed += string.byte(lineId, i) * i
+	end
+	return (seed % count) + 1
+end
+
+--- Hattın rengi, kimliğine göre (ör. "h3" → 3. renk): harita şeridi, otobüs ve arayüz aynı rengi gösterir.
+function Style.lineColorFor(lineId: string): Color3
+	return Style.lines[Style.lineColorIndex(lineId)]
+end
+
+-- Hat şeritleri: kalınlık kamera uzaklığıyla orantılı (ekranda hep aynı kalınlıkta görünür, ~7 piksel)
+Style.LINE_WIDTH_MIN = 1.4 -- en yakın görünümde şerit eni (stud)
+Style.LINE_WIDTH_PER_STUD = 0.0034 -- kamera uzaklığının bu kesri kadar en
+Style.LINE_WIDTH_MAX = 24
+Style.LINE_LIFT = 0.12 -- yol yüzeyinin bu kadar üstünde
+-- Başka oyuncuların hatları: kendi hatlarının bu kesri kadar ince, rengi Style.mute ile soluk (hep altta çizilir)
+Style.LINE_OTHER_SCALE = 0.55
+Style.STOP_SIZE_PER_STUD = 0.0085 -- durak simgesinin çapı = kamera uzaklığı × bu (şeridin ~2,5 katı)
+Style.STOP_SIZE_MIN = 3.4
+Style.STOP_SIZE_MAX = 58
+
+-- Kamera: tepeden, dik açılı, dar görüş açısı (harita gibi düz görünür). Uzaklıklar bu açıya göre: en uzakta
+-- bütün şehir (≈ 5 040 stud genişlik) ekrana sığar.
+Style.CAMERA_FOV = 24 -- dikey görüş açısı (derece)
+Style.CAMERA_PITCH = 72 -- yataydan derece
+Style.CAMERA_PITCH_MIN = 50
+Style.CAMERA_PITCH_MAX = 89
+Style.CAMERA_DISTANCE_MIN = 120
+Style.CAMERA_DISTANCE_MAX = 6800
+Style.CAMERA_DISTANCE_DEFAULT = 900
+Style.CAMERA_DISTANCE_HOME = 650 -- oyuncunun garajına bakarken
+
+-- Işık: gölgeler yumuşak ve soluk, renkler olduğu gibi görünür
+Style.light = table.freeze({
+	ambient = Color3.fromRGB(150, 150, 152),
+	outdoorAmbient = Color3.fromRGB(170, 170, 172),
+	brightness = 1.6,
+	shadowSoftness = 0.9,
+	clockTime = 13.5,
+})
+
+return table.freeze(Style)

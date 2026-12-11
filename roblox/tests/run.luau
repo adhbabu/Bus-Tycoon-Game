@@ -1,0 +1,1905 @@
+--!strict
+-- Saf modüllerin testleri (Roblox'suz, düz Luau): luau tests/run.luau
+-- Para hesapları, yol ağı, hat demeti, ortak harita iletisi, şehir planı ve biçimler. Hata olursa sıfırdan farklı çıkış koduyla biter.
+
+local RoadGraph = require("../src/shared/Util/RoadGraph")
+local LineBundle = require("../src/shared/Util/LineBundle")
+local Economy = require("../src/shared/Util/Economy")
+local Format = require("../src/shared/Util/Format")
+local CityCodec = require("../src/shared/Util/CityCodec")
+local PathFinder = require("../src/shared/Util/PathFinder")
+local TutorialFlow = require("../src/shared/Util/TutorialFlow")
+local DailyReward = require("../src/shared/Util/DailyReward")
+local Goals = require("../src/shared/Util/Goals")
+local LineMapCodec = require("../src/shared/Util/LineMapCodec")
+local Settings = require("../src/shared/Util/Settings")
+local Admin = require("../src/shared/Util/Admin")
+local FleetPlanner = require("../src/shared/Util/FleetPlanner")
+local StopUpgrade = require("../src/shared/Util/StopUpgrade")
+local Outskirts = require("../src/shared/Util/Outskirts")
+local Sounds = require("../src/shared/Sounds")
+local City = require("../src/shared/Data/Istanbul")
+
+-- Sunucudaki veri parçaları (base64 dizgeleri): Graph1…, Land1…, Build1…
+local CHUNKS: { [string]: { string } } = {
+	Graph = { require("../src/server/Data/Istanbul/Graph1"), require("../src/server/Data/Istanbul/Graph2") },
+	Land = {
+		require("../src/server/Data/Istanbul/Land1"),
+		require("../src/server/Data/Istanbul/Land2"),
+		require("../src/server/Data/Istanbul/Land3"),
+	},
+	Build = {
+		require("../src/server/Data/Istanbul/Build1"),
+		require("../src/server/Data/Istanbul/Build2"),
+		require("../src/server/Data/Istanbul/Build3"),
+		require("../src/server/Data/Istanbul/Build4"),
+	},
+}
+
+local function requireChunk(kind: string, index: number): string
+	return assert(CHUNKS[kind][index], `veri parçası yok: {kind}{index}`)
+end
+local Config = require("../src/shared/Config")
+local Strings = require("../src/shared/Strings")
+
+local failures = 0
+local count = 0
+
+local function check(name: string, condition: boolean, detail: string?)
+	count += 1
+	if not condition then
+		failures += 1
+		print(`✗ {name}{if detail then " — " .. detail else ""}`)
+	end
+end
+
+local function near(a: number, b: number, eps: number?): boolean
+	return math.abs(a - b) <= (eps or 1e-6)
+end
+
+-- ---------------------------------------------------------------- Format
+check("thousands 0", Format.thousands(0) == "0")
+check("thousands 999", Format.thousands(999) == "999")
+check("thousands 1000", Format.thousands(1000) == "1.000")
+check("thousands 1234567", Format.thousands(1234567) == "1.234.567")
+check("thousands negative", Format.thousands(-12500) == "-12.500")
+check("thousands money cap", Format.thousands(1e15) == "1.000.000.000.000.000", Format.thousands(1e15))
+check("money", Format.money(12500) == "$12.500", Format.money(12500))
+check("money negative", Format.money(-2500) == "-$2.500", Format.money(-2500))
+check("currency symbol = Config", string.sub(Format.money(0), 1, #Config.CURRENCY) == Config.CURRENCY)
+check("compact small", Format.compact(950) == "$950", Format.compact(950))
+check("compact thousands", Format.compact(12500) == "$12,5 B", Format.compact(12500))
+check("compact million", Format.compact(3400000) == "$3,4 Mn", Format.compact(3400000))
+check("compact billion", Format.compact(2e9) == "$2 Mr", Format.compact(2e9))
+check("compact negative", Format.compact(-12500) == "-$12,5 B", Format.compact(-12500))
+check(
+	"duration",
+	Format.duration(75) == "1 dk 15 sn" and Format.duration(40) == "40 sn" and Format.duration(120) == "2 dk"
+)
+
+-- İngilizce biçimler
+check("thousands en", Format.thousands(1234567, "en") == "1,234,567")
+check("money en", Format.money(12500, "en") == "$12,500", Format.money(12500, "en"))
+check("money en negative", Format.money(-2500, "en") == "-$2,500", Format.money(-2500, "en"))
+check("compact en", Format.compact(12500, "en") == "$12.5K" and Format.compact(3400000, "en") == "$3.4M")
+check("compact en small", Format.compact(1500, "en") == "$1,500", Format.compact(1500, "en"))
+check("compact en billion", Format.compact(2e9, "en") == "$2B", Format.compact(2e9, "en"))
+check("duration en", Format.duration(75, "en") == "1 min 15 s" and Format.duration(40, "en") == "40 s")
+check("default stays tr", Format.money(1000) == "$1.000")
+
+-- Para birimsiz kısa sayı (adetler: hedef sayaçları); para için Format.compact ("$" + kısa sayı)
+check("short small", Format.short(950) == "950" and Format.short(1500) == "1.500", Format.short(1500))
+check("short thousands", Format.short(12500) == "12,5 B" and Format.short(10000) == "10 B", Format.short(10000))
+check("short million", Format.short(3400000) == "3,4 Mn", Format.short(3400000))
+check("short billion", Format.short(2e9) == "2 Mr", Format.short(2e9))
+check("short en", Format.short(1500, "en") == "1,500" and Format.short(12500, "en") == "12.5K")
+check("short en big", Format.short(3400000, "en") == "3.4M" and Format.short(2e9, "en") == "2B")
+check("compact = $ + short", Format.compact(12500) == "$" .. Format.short(12500))
+
+-- ---------------------------------------------------------------- Strings (iki dil)
+do
+	check("langOf tr", Strings.langOf("tr-tr") == "tr" and Strings.langOf("TR") == "tr")
+	check(
+		"langOf en",
+		Strings.langOf("en-us") == "en" and Strings.langOf("de-de") == "en" and Strings.langOf(nil) == "en"
+	)
+	local tr, en = Strings.tr :: any, Strings.en :: any
+	for key, value in tr do
+		check(`strings en has {key}`, typeof(en[key]) == "string" and en[key] ~= "")
+		-- yer tutucular iki dilde aynı
+		local function holes(text: string): string
+			local found = {}
+			for name in string.gmatch(text, "{(%w+)}") do
+				table.insert(found, name)
+			end
+			table.sort(found)
+			return table.concat(found, ",")
+		end
+		check(`strings placeholders {key}`, holes(value) == holes(en[key] or ""))
+	end
+	check("fill", Strings.fill(tr.BusBought, { name = "Dolmuş" }) == "Dolmuş garajına geldi!")
+end
+
+-- ---------------------------------------------------------------- Economy
+local rules = Config :: any
+check("fare grows with distance", Economy.fare(rules, 400) > Economy.fare(rules, 100))
+check("fare at 400 studs = $16", near(Economy.fare(rules, 400), 16))
+check("trip income", Economy.tripIncome(rules, 400, 12, 1) == 192)
+check("trip income doubled", Economy.tripIncome(rules, 400, 12, 2) == 384)
+check("trip income never negative", Economy.tripIncome(rules, 400, -5, 1) == 0)
+check("line fee", Economy.lineFee(rules, 400) == 500)
+
+do
+	local boarded, taken = Economy.board(rules, 12, 0)
+	check("walk-up passengers on empty stop", boarded == 3 and taken == 0, `{boarded}/{taken}`)
+	boarded, taken = Economy.board(rules, 12, 100)
+	check("full bus from crowded stop", boarded == 12 and taken == 12, `{boarded}/{taken}`)
+	boarded, taken = Economy.board(rules, 50, 10)
+	check("partial stop", boarded == 22 and taken == 10, `{boarded}/{taken}`)
+	boarded, taken = Economy.board(rules, 12, 0 / 0)
+	check("NaN waiting is safe", boarded >= 0 and boarded <= 12 and taken >= 0, `{boarded}/{taken}`)
+end
+
+check("slots level 1", Economy.slots(rules, 1, false) == 3)
+check("slots with big garage", Economy.slots(rules, 1, true) == 8)
+check("slots clamp high", Economy.slots(rules, 99, false) == Config.GARAGE_LEVELS[#Config.GARAGE_LEVELS].slots)
+check("upgrade cost 1→2", Economy.upgradeCost(rules, 1) == 4000)
+check("upgrade cost at max", Economy.upgradeCost(rules, #Config.GARAGE_LEVELS) == nil)
+check("sell value", Economy.sellValue(rules, 2500) == 1250)
+
+-- Garaj binasının adları (World/Depots her seviyede başka bina kurar; panel "Sonraki: <ad>" yazar)
+do
+	local seenTr, seenEn, badName = {}, {}, nil
+	for level, entry in Config.GARAGE_LEVELS do
+		local name, nameEn = (entry :: any).name, (entry :: any).nameEn
+		if type(name) ~= "string" or name == "" or type(nameEn) ~= "string" or nameEn == "" then
+			badName = badName or `seviye {level}`
+		elseif seenTr[name] or seenEn[nameEn] then
+			badName = badName or `seviye {level}: {name} / {nameEn} tekrar`
+		end
+		seenTr[name or ""], seenEn[nameEn or ""] = true, true
+	end
+	check("garage level names (TR + EN, distinct)", badName == nil, badName)
+	local last = #Config.GARAGE_LEVELS
+	check("garage level count = building count (6)", last == 6, tostring(last))
+	check(
+		"garage level name by language",
+		Config.garageLevelName(1, "tr") == "Kulübe"
+			and Config.garageLevelName(1, "en") == "Shed"
+			and Config.garageLevelName(5, "tr") == "Otogar"
+			and Config.garageLevelName(5, "en") == "Terminal",
+		`{Config.garageLevelName(1, "tr")} / {Config.garageLevelName(5, "en")}`
+	)
+	check(
+		"garage level name clamps",
+		Config.garageLevelName(0, "en") == Config.GARAGE_LEVELS[1].nameEn
+			and Config.garageLevelName(99, "tr") == Config.GARAGE_LEVELS[last].name
+			and Config.garageLevelName(0 / 0, "tr") == Config.GARAGE_LEVELS[1].name
+	)
+	local upgraded = Strings.fill(Strings.en.GarageUpgraded, { name = "Terminal", level = 5, slots = 16 })
+	check("upgrade notice names the building", string.find(upgraded, "Terminal", 1, true) ~= nil, upgraded)
+end
+
+-- Erken oyun dengesi: ilk dolmuş tek hatta ~5 dakikada kendini çıkarsın (2–10 dk arası kabul)
+do
+	local dolmus = assert(Config.busModel("dolmus"))
+	local length = 400
+	local cycle = 2 * (length / dolmus.speed + Config.DWELL_SECONDS)
+	local perCycle = 2 * Economy.tripIncome(rules, length, dolmus.capacity, 1)
+	local payback = dolmus.price / perCycle * cycle
+	check("dolmuş payback 2–10 min", payback > 120 and payback < 600, `{math.floor(payback)} sn`)
+end
+
+-- ---------------------------------------------------------------- Config
+do
+	local seen = {}
+	for _, bus in Config.BUSES do
+		check(`bus {bus.id} unique`, not seen[bus.id])
+		seen[bus.id] = true
+		check(`bus {bus.id} sane`, bus.price > 0 and bus.capacity > 0 and bus.speed > 0 and bus.length > 0)
+		check(`bus {bus.id} color`, string.match(bus.color, "^#%x%x%x%x%x%x$") ~= nil)
+		check(`bus {bus.id} english`, bus.nameEn ~= "" and bus.descriptionEn ~= "")
+		check(
+			`bus {bus.id} name by lang`,
+			Config.busName(bus, "en") == bus.nameEn and Config.busName(bus, "tr") == bus.name
+		)
+		if bus.pass then
+			check(`bus {bus.id} pass exists`, Config.gamePass(bus.pass) ~= nil)
+		end
+	end
+	check("start money buys first bus", Config.START_MONEY >= Config.BUSES[1].price)
+	for _, pass in Config.GAME_PASSES do
+		check(`pass {pass.key} english`, pass.nameEn ~= "" and pass.descriptionEn ~= "")
+	end
+end
+
+-- ---------------------------------------------------------------- İlk dakika rehberi (TutorialFlow)
+do
+	-- adım gerçek durumdan: otobüs → hat → atama → ilk gelir
+	check("tutorial step 1: no bus", TutorialFlow.step(0, 0, 0) == 1)
+	check("tutorial step 1: line but no bus", TutorialFlow.step(0, 2, 0) == 1)
+	check("tutorial step 2: bus, no line", TutorialFlow.step(1, 0, 0) == 2)
+	check("tutorial step 3: bus and line, idle", TutorialFlow.step(1, 1, 0) == 3)
+	check("tutorial step 4: bus on a line", TutorialFlow.step(2, 1, 1) == 4)
+	check("tutorial step NaN safe", TutorialFlow.step(0 / 0, 0 / 0, 0 / 0) == 1)
+	check("tutorial steps count", TutorialFlow.STEPS == 4)
+	check(
+		"tutorial visible step only while active",
+		TutorialFlow.visibleStep("active", 1, 0, 0) == 2
+			and TutorialFlow.visibleStep("done", 1, 0, 0) == 0
+			and TutorialFlow.visibleStep("skipped", 0, 0, 0) == 0
+	)
+
+	-- kayıttan durum: geçerli değer korunur; eksik/bozuksa ilerlemesi olan eski oyuncu bitirmiş sayılır
+	check("tutorial status keeps active", TutorialFlow.status("active", true) == "active")
+	check("tutorial status keeps done", TutorialFlow.status("done", false) == "done")
+	check("tutorial status keeps skipped", TutorialFlow.status("skipped", false) == "skipped")
+	check("tutorial legacy with progress → done", TutorialFlow.status(nil, true) == "done")
+	check("tutorial legacy without progress → active", TutorialFlow.status(nil, false) == "active")
+	check("tutorial bad value → derived", TutorialFlow.status(42, false) == "active")
+	check("tutorial bad string → derived", TutorialFlow.status("DONE", true) == "done")
+
+	-- ödül yalnız active → done geçişinde: ikinci gelir, atlanmış ya da bitmiş rehber ödül vermez
+	local status, reward = TutorialFlow.complete("active")
+	check("tutorial complete rewards once", status == "done" and reward == true)
+	local again, rewardAgain = TutorialFlow.complete(status)
+	check("tutorial complete twice no reward", again == "done" and rewardAgain == false)
+	local skippedDone, skippedReward = TutorialFlow.complete("skipped")
+	check("tutorial complete after skip no reward", skippedDone == "skipped" and skippedReward == false)
+	local skipped, changed = TutorialFlow.skip("active")
+	check("tutorial skip", skipped == "skipped" and changed == true)
+	local doneSkip, doneChanged = TutorialFlow.skip("done")
+	check("tutorial skip after done ignored", doneSkip == "done" and doneChanged == false)
+
+	-- adımın düğmesi: galeri → haritada yeni hat → hatlar → (bekleme) yok
+	local t1, a1 = TutorialFlow.target(1)
+	local t2, a2 = TutorialFlow.target(2)
+	local t3, a3 = TutorialFlow.target(3)
+	local t4, a4 = TutorialFlow.target(4)
+	check("tutorial target 1", t1 == "gallery" and a1 == nil)
+	check("tutorial target 2", t2 == "lines" and a2 == "new")
+	check("tutorial target 3", t3 == "lines" and a3 == nil)
+	check("tutorial target 4", t4 == nil and a4 == nil)
+	check("tutorial target 0", TutorialFlow.target(0) == nil)
+
+	-- başlangıç ödülü küçük (başlangıç parasının %10–50'si) ve ilk dolmuş + kısa hattan sonra ikinci dolmuşa yeter
+	local starterReward = Config.TUTORIAL_REWARD
+	local cheapest = math.huge
+	for _, bus in Config.BUSES do
+		if not bus.pass then
+			cheapest = math.min(cheapest, bus.price)
+		end
+	end
+	check(
+		"tutorial reward small",
+		starterReward >= Config.START_MONEY * 0.1 and starterReward <= Config.START_MONEY * 0.5,
+		tostring(starterReward)
+	)
+	check(
+		"tutorial reward buys a second bus",
+		Config.START_MONEY - cheapest - Economy.lineFee(rules, 400) + starterReward >= cheapest,
+		tostring(starterReward)
+	)
+end
+
+-- ---------------------------------------------------------------- Günlük ödül (DailyReward)
+do
+	local function state(lastDay: number, streak: number, claims: number): DailyReward.State
+		return { lastDay = lastDay, streak = streak, claims = claims }
+	end
+	local function status(s: DailyReward.State, today: number): string
+		local claimable, day = DailyReward.status(s, today)
+		return `{claimable}/{day}`
+	end
+
+	check("daily dayOf", DailyReward.dayOf(0) == 0 and DailyReward.dayOf(86399) == 0 and DailyReward.dayOf(86400) == 1)
+	check("daily dayOf real time", DailyReward.dayOf(1700000000) == 19675)
+	check("daily dayOf bad", DailyReward.dayOf(0 / 0) == 0 and DailyReward.dayOf(-5) == 0)
+	check("daily dayOf inf", DailyReward.dayOf(math.huge) == 0)
+
+	check("daily never claimed → day 1", status(state(0, 0, 0), 100) == "true/1")
+	check("daily same day → not claimable", status(state(100, 1, 1), 100) == "false/1")
+	check("daily next day → day 2", status(state(100, 1, 1), 101) == "true/2")
+	check("daily day 6 → day 7", status(state(100, 6, 6), 101) == "true/7")
+	check("daily after day 7 → day 1", status(state(100, 7, 7), 101) == "true/1")
+	check("daily missed a day → day 1", status(state(100, 3, 3), 102) == "true/1")
+	check("daily missed many days → day 1", status(state(100, 5, 5), 400) == "true/1")
+	check("daily clock went back → not claimable", status(state(100, 3, 3), 99) == "false/3")
+	check("daily broken streak 0 → day 1", status(state(100, 0, 0), 101) == "true/1")
+
+	-- alım: yeni durum döner, verilen durum değişmez; aynı gün ikinci alım yok
+	local fresh = state(0, 0, 0)
+	local first, firstDay = DailyReward.claim(fresh, 500)
+	check(
+		"daily claim day 1",
+		first ~= nil and firstDay == 1 and first.lastDay == 500 and first.streak == 1 and first.claims == 1
+	)
+	check("daily claim keeps input", fresh.lastDay == 0 and fresh.streak == 0 and fresh.claims == 0)
+	local again, againDay = DailyReward.claim(first :: DailyReward.State, 500)
+	check("daily claim twice same day", again == nil and againDay == 1)
+
+	-- sekiz gün art arda: 1..7, sonra yeniden 1; bir gün atlanınca 1
+	local current = fresh
+	local days = {}
+	for offset = 0, 7 do
+		local claimed, day = DailyReward.claim(current, 1000 + offset)
+		if claimed then
+			current = claimed
+		end
+		table.insert(days, day)
+	end
+	check("daily 8-day cycle", table.concat(days, ",") == "1,2,3,4,5,6,7,1", table.concat(days, ","))
+	check("daily claims counted", current.claims == 8, tostring(current.claims))
+	local skipped, skippedDay = DailyReward.claim(current, 1009)
+	check("daily skip resets", skipped ~= nil and skippedDay == 1 and skipped.streak == 1)
+
+	-- tutar: taban × (1 + gelir/adım), en çok (1 + MAX_BONUS), 10 dolara aşağı yuvarlı
+	local rewardRules = Config :: any
+	local base = Config.DAILY_REWARDS
+	check("daily rewards 7 days", #base == 7)
+	local increasing = true
+	for day = 2, #base do
+		increasing = increasing and base[day] > base[day - 1]
+	end
+	check("daily rewards increase, day 7 biggest", increasing)
+	check("daily amount no income", DailyReward.amount(rewardRules, 1, 0) == base[1])
+	check("daily amount day 7", DailyReward.amount(rewardRules, 7, 0) == base[7])
+	local half = Config.DAILY_INCOME_STEP / 2
+	check(
+		"daily amount with income",
+		DailyReward.amount(rewardRules, 1, half) == math.floor(base[1] * 1.5 / 10) * 10,
+		tostring(DailyReward.amount(rewardRules, 1, half))
+	)
+	local capped = DailyReward.amount(rewardRules, 7, 1e12)
+	check("daily amount capped", capped == base[7] * (1 + Config.DAILY_MAX_BONUS), tostring(capped))
+	check("daily amount rounded to 10", DailyReward.amount(rewardRules, 2, 13333) % 10 == 0)
+	check(
+		"daily amount day clamps",
+		DailyReward.amount(rewardRules, 0, 0) == base[1]
+			and DailyReward.amount(rewardRules, 99, 0) == base[7]
+			and DailyReward.amount(rewardRules, 0 / 0, 0) == base[1]
+	)
+	check(
+		"daily amount bad income",
+		DailyReward.amount(rewardRules, 3, 0 / 0) == base[3] and DailyReward.amount(rewardRules, 3, -500) == base[3]
+	)
+	for _, income in { 0, 5000, 40000, 1e9 } do
+		local list = DailyReward.amounts(rewardRules, income)
+		local ok = #list == 7
+		for day = 2, #list do
+			ok = ok and list[day] > list[day - 1]
+		end
+		check(`daily amounts increase (income {income})`, ok)
+	end
+	check(
+		"daily more income → more reward",
+		DailyReward.amount(rewardRules, 4, 60000) > DailyReward.amount(rewardRules, 4, 20000)
+	)
+
+	-- ekonomi: 1. gün küçük ama işe yarar, en büyük ödül bile en pahalı aracın yarısını geçmez
+	local cheapest, priciest = math.huge, 0
+	for _, bus in Config.BUSES do
+		priciest = math.max(priciest, bus.price)
+		if not bus.pass then
+			cheapest = math.min(cheapest, bus.price)
+		end
+	end
+	check("daily day 1 below first bus", base[1] <= cheapest and base[1] >= cheapest * 0.1, tostring(base[1]))
+	check("daily max reward bounded", capped <= priciest / 2, `{capped} / {priciest}`)
+
+	-- gelir sayacı: bugünkü kazanç ertesi gün "önceki" olur; ölçü bugünden önceki son oynanan gün
+	local income: DailyReward.Income = { day = 0, today = 0, previous = 0 }
+	DailyReward.record(income, 10, 100)
+	DailyReward.record(income, 10, 50)
+	check("daily record same day", income.day == 10 and income.today == 150 and income.previous == 0)
+	check("daily reference today → previous", DailyReward.reference(income, 10) == 0)
+	check("daily reference next day → open counter", DailyReward.reference(income, 11) == 150)
+	DailyReward.record(income, 11, 30)
+	check("daily record rolls over", income.day == 11 and income.today == 30 and income.previous == 150)
+	check("daily reference stable during day", DailyReward.reference(income, 11) == 150)
+	DailyReward.record(income, 14, 5)
+	check("daily record after gap", income.previous == 30 and income.today == 5 and income.day == 14)
+	DailyReward.record(income, 14, 0 / 0)
+	DailyReward.record(income, 14, -40)
+	check("daily record ignores bad amounts", income.today == 5)
+	DailyReward.record(income, 12, 7)
+	check("daily record clock back → open counter", income.day == 14 and income.today == 12)
+	local quiet: DailyReward.Income = { day = 5, today = 0, previous = 40 }
+	DailyReward.record(quiet, 6, 10)
+	check("daily record keeps last played day", quiet.previous == 40 and quiet.today == 10)
+
+	-- eski ya da bozuk kayıt
+	local empty = DailyReward.sanitizeState(nil)
+	check("daily sanitize nil", empty.lastDay == 0 and empty.streak == 0 and empty.claims == 0)
+	local bad = DailyReward.sanitizeState({ lastDay = -3, streak = 99, claims = "x" })
+	check("daily sanitize bad", bad.lastDay == 0 and bad.streak == 7 and bad.claims == 0)
+	local fractional = DailyReward.sanitizeState({ lastDay = 19675.7, streak = 3.2, claims = 4 })
+	check("daily sanitize floors", fractional.lastDay == 19675 and fractional.streak == 3 and fractional.claims == 4)
+	local log = DailyReward.sanitizeIncome({ day = 0 / 0, today = math.huge, previous = 12.9 })
+	check("daily sanitize income", log.day == 0 and log.today == 0 and log.previous == 12)
+	local noLog = DailyReward.sanitizeIncome("bozuk")
+	check("daily sanitize income nil", noLog.day == 0 and noLog.today == 0 and noLog.previous == 0)
+end
+
+-- ---------------------------------------------------------------- Hedefler (Goals)
+do
+	local function stats(values: { [string]: number }): Goals.Stats
+		return {
+			buses = values.buses or 0,
+			lines = values.lines or 0,
+			garage = values.garage or 0,
+			lineBuses = values.lineBuses or 0,
+			passengers = values.passengers or 0,
+			earned = values.earned or 0,
+		}
+	end
+	local defs: { Goals.Def } = {
+		{ id = "a", stat = "buses", target = 1, reward = 10 },
+		{ id = "b", stat = "passengers", target = 100, reward = 20 },
+		{ id = "c", stat = "nope", target = 1, reward = 30 },
+		{ id = "d", stat = "lineBuses", target = 3, reward = 40 },
+	}
+
+	check("goals busiest empty", Goals.busiest({}) == 0)
+	check("goals busiest", Goals.busiest({ "h1", "h2", "h1" }) == 2 and Goals.busiest({ "h1", "h1", "h1", "h2" }) == 3)
+	check("goals value", Goals.value(defs[2], stats({ passengers = 42 })) == 42)
+	check("goals value unknown stat", Goals.value(defs[3], stats({ buses = 5 })) == 0)
+	check(
+		"goals value bad numbers",
+		Goals.value(defs[2], stats({ passengers = 0 / 0 })) == 0
+			and Goals.value(defs[2], stats({ passengers = math.huge })) == 0
+			and Goals.value(defs[2], stats({ passengers = -5 })) == 0
+	)
+	check("goals find", Goals.find(defs, "b") == defs[2] and Goals.find(defs, "zz") == nil)
+
+	local reached = Goals.evaluate(defs, stats({ buses = 1, passengers = 50 }), {})
+	check("goals evaluate", table.concat(reached, ",") == "a", table.concat(reached, ","))
+	reached = Goals.evaluate(defs, stats({ buses = 2, passengers = 100, lineBuses = 3 }), { a = "claimed" })
+	check("goals evaluate skips saved", table.concat(reached, ",") == "b,d", table.concat(reached, ","))
+	reached = Goals.evaluate(defs, stats({ buses = 9, passengers = 9e9, lineBuses = 9 }), {})
+	check("goals unknown stat never done", table.find(reached, "c") == nil)
+
+	local view = Goals.view(defs, stats({ passengers = 250, lineBuses = 1.7 }), { b = "done", a = "claimed" })
+	check("goals view count", #view == #defs)
+	check("goals view claimed", view[1].status == "claimed" and view[1].progress == 1)
+	check("goals view done", view[2].status == "done" and view[2].progress == 100)
+	check("goals view active", view[3].status == "active" and view[3].progress == 0)
+	check("goals view floors progress", view[4].status == "active" and view[4].progress == 1)
+	local clamped = Goals.view(defs, stats({ passengers = 250 }), {})
+	check("goals view clamps progress", clamped[2].progress == 100 and clamped[2].status == "active")
+
+	check("goals claimable done", Goals.claimable(defs, { a = "done" }, "a") == defs[1])
+	check("goals claimable claimed", Goals.claimable(defs, { a = "claimed" }, "a") == nil)
+	check("goals claimable active", Goals.claimable(defs, {}, "a") == nil)
+	check("goals claimable unknown", Goals.claimable(defs, { x = "done" } :: any, "x") == nil)
+
+	local saved = Goals.sanitize(defs, { a = "done", b = "claimed", c = "weird", zz = "done", [1] = "done" })
+	local keys = {}
+	for id, value in saved do
+		table.insert(keys, `{id}={value}`)
+	end
+	table.sort(keys)
+	check("goals sanitize", table.concat(keys, ",") == "a=done,b=claimed,zz=done", table.concat(keys, ","))
+	check("goals sanitize non-table", next(Goals.sanitize(defs, "x")) == nil and next(Goals.sanitize(defs, nil)) == nil)
+
+	-- bilmediği hedefin durumu korunur (eski sürümle açık kalan sunucu yeni hedefin "claimed" durumunu silmesin);
+	-- bozuk kimlik ve geçersiz durum düşer, bilinmeyen kayıt sayısı sınırlıdır, korunan hedef görünmez ve alınamaz
+	local mixed = Goals.sanitize(defs, {
+		a = "claimed",
+		city2 = "claimed",
+		city3 = "done",
+		["bozuk kimlik!"] = "claimed",
+		[string.rep("x", 40)] = "claimed",
+		odd = "weird",
+		num = 1,
+	})
+	check(
+		"goals sanitize keeps unknown statuses",
+		mixed.a == "claimed" and mixed.city2 == "claimed" and mixed.city3 == "done",
+		`{tostring(mixed.city2)} {tostring(mixed.city3)}`
+	)
+	check(
+		"goals sanitize drops bad unknown entries",
+		mixed["bozuk kimlik!"] == nil and mixed[string.rep("x", 40)] == nil and mixed.odd == nil and mixed.num == nil
+	)
+	local many: { [string]: string } = {}
+	for index = 1, 100 do
+		many[`yeni{index}`] = "claimed"
+	end
+	local bounded = 0
+	for _ in Goals.sanitize(defs, many) do
+		bounded += 1
+	end
+	check("goals sanitize bounds unknown entries", bounded == Goals.MAX_UNKNOWN, tostring(bounded))
+	-- eski sunucu (yalnız a, b) kaydı yeniden yazar; yeni sunucu (a, b, city2) ödülü ikinci kez vermez
+	local newDefs: { Goals.Def } = { defs[1], defs[2], { id = "city2", stat = "buses", target = 1, reward = 99 } }
+	local roundTrip = Goals.sanitize(newDefs, Goals.sanitize({ defs[1], defs[2] }, { city2 = "claimed" }))
+	check(
+		"goals sanitize round trip keeps claimed",
+		roundTrip.city2 == "claimed" and Goals.claimable(newDefs, roundTrip, "city2") == nil
+	)
+	check(
+		"goals unknown saved stays hidden",
+		#Goals.view(defs, stats({}), mixed) == #defs and Goals.claimable(defs, mixed, "city3") == nil
+	)
+	check(
+		"goals evaluate ignores unknown saved",
+		#Goals.evaluate(defs, stats({ buses = 1 }), { city2 = "claimed" }) == 1
+	)
+
+	local function info(id: string, status: Goals.Status): Goals.Info
+		return { id = id, progress = 0, status = status }
+	end
+	local list = { info("a", "active"), info("b", "claimed"), info("c", "done"), info("d", "done") }
+	check("goals pending", Goals.pending(list) == 2)
+	check("goals newlyDone first state", #Goals.newlyDone(nil, list) == 0)
+	local newly =
+		Goals.newlyDone({ info("a", "active"), info("b", "active"), info("c", "done"), info("d", "active") }, list)
+	check("goals newlyDone", table.concat(newly, ",") == "d", table.concat(newly, ","))
+	local order = {}
+	for _, goal in Goals.sorted(list) do
+		table.insert(order, goal.id)
+	end
+	check("goals sorted", table.concat(order, ",") == "c,d,a,b", table.concat(order, ","))
+	check("goals sorted keeps input", list[1].id == "a" and list[3].id == "c")
+
+	-- Config.GOALS: 10–12 hedef, kimlikler benzersiz ve uzak istekte geçerli (Guard.id), sayaçlar bilinen
+	check("config goals count", #Config.GOALS >= 10 and #Config.GOALS <= 12, tostring(#Config.GOALS))
+	local seen: { [string]: boolean } = {}
+	local lastByStat: { [string]: { target: number, reward: number } } = {}
+	for _, goal in Config.GOALS do
+		check(`goal {goal.id} unique`, not seen[goal.id])
+		seen[goal.id] = true
+		check(`goal {goal.id} id valid`, #goal.id <= 24 and string.match(goal.id, "^[%w_]+$") ~= nil)
+		check(`goal {goal.id} sane`, goal.target > 0 and goal.reward > 0 and goal.reward == math.floor(goal.reward))
+		local probe = stats({ [goal.stat] = goal.target })
+		check(`goal {goal.id} stat known`, Goals.value(goal, probe) == goal.target, goal.stat)
+		local previous = lastByStat[goal.stat]
+		if previous then
+			check(`goal {goal.id} harder pays more`, goal.target > previous.target and goal.reward > previous.reward)
+		end
+		lastByStat[goal.stat] = { target = goal.target, reward = goal.reward }
+	end
+	-- ilk hedefler rehberle aynı anda tamamlanır: ilk otobüs ve ilk hat
+	check("config first goals", Config.GOALS[1].id == "bus1" and Config.GOALS[2].id == "line1")
+	local tooBig = 0
+	for _, goal in Config.GOALS do
+		if goal.reward > 100000 then
+			tooBig += 1
+		end
+	end
+	check("config goal rewards bounded", tooBig == 0)
+end
+
+-- ---------------------------------------------------------------- Sesler (Sounds) ve ayarlar (Settings)
+do
+	local EFFECTS = { "tap", "open", "close", "purchase", "cash", "arrival", "fanfare", "error" }
+	local ok, bad = Sounds.validRegions()
+	check("sounds regions valid", ok, bad)
+	local missing: { string } = {}
+	for _, name in EFFECTS do
+		local region = Sounds.region(name)
+		if not region or not Sounds.VOLUMES[name] or not Sounds.MIN_GAPS[name] then
+			table.insert(missing, name)
+		end
+	end
+	check("sounds every effect has region, volume, gap", #missing == 0, table.concat(missing, ", "))
+	local regionCount = 0
+	for _ in Sounds.REGIONS do
+		regionCount += 1
+	end
+	check("sounds no unknown regions", regionCount == #EFFECTS, tostring(regionCount))
+	check("sounds unknown region nil", Sounds.region("horn") == nil)
+
+	-- parçalar arasında sessizlik var (bölge taşsa da öteki efekt duyulmaz), efektler kısa
+	local list: { Sounds.Region } = {}
+	for _, name in EFFECTS do
+		local region = Sounds.region(name)
+		if region then
+			table.insert(list, region)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.start < b.start
+	end)
+	local gapsOk, shortOk = true, true
+	for index, region in list do
+		local nextRegion = list[index + 1]
+		if nextRegion and nextRegion.start - region.stop < 0.25 then
+			gapsOk = false
+		end
+		if region.stop - region.start > 2.5 then
+			shortOk = false
+		end
+	end
+	check("sounds silence between effects", gapsOk)
+	check("sounds effects short", shortOk)
+	check("sounds sprite length covers regions", list[#list] ~= nil and list[#list].stop <= Sounds.SPRITE_LENGTH)
+	check(
+		"sounds music loop 60-120 s",
+		Sounds.MUSIC_LENGTH >= 60 and Sounds.MUSIC_LENGTH <= 120,
+		tostring(Sounds.MUSIC_LENGTH)
+	)
+	check("sounds music quiet", Sounds.MUSIC_VOLUME > 0 and Sounds.MUSIC_VOLUME <= 0.5)
+	check("sounds cash gap ~0.4 s", near(Sounds.MIN_GAPS["cash"] or 0, 0.4, 0.05))
+
+	-- varlık adresi: 0 ya da bozuk numara → nil (ses kurulmaz)
+	check("sounds uri zero", Sounds.uri(0) == nil and Sounds.uri(-5) == nil and Sounds.uri(1.5) == nil)
+	check("sounds uri", Sounds.uri(123) == "rbxassetid://123")
+	check("sounds uri big id", Sounds.uri(99642543062515) == "rbxassetid://99642543062515", Sounds.uri(99642543062515))
+	check("sounds ids are integers", Sounds.SPRITE_ID >= 0 and Sounds.SPRITE_ID % 1 == 0 and Sounds.MUSIC_ID % 1 == 0)
+
+	-- sıklık kapısı: en az aralık, art arda gelince kısılma, seyrekleşince tam ses
+	local gate = Sounds.gate()
+	local first, firstScale = Sounds.throttle(gate, 10, 0.4)
+	check("throttle first plays full", first and firstScale == 1, tostring(firstScale))
+	local early = Sounds.throttle(gate, 10.1, 0.4)
+	check("throttle too soon blocked", not early)
+	check("throttle blocked call keeps gate", gate.last == 10)
+	local scales: { number } = {}
+	local allowed = 0
+	for step = 1, 20 do
+		-- 0,2 sn adımlar, 0,35 sn en az aralık: her ikinci istek çalar (kayan nokta sınırına düşmesin)
+		local played, scale = Sounds.throttle(gate, 10 + step * 0.2, 0.35)
+		if played then
+			allowed += 1
+			table.insert(scales, scale)
+		end
+	end
+	check("throttle at most one per gap", allowed == 10, `{allowed} çalış`)
+	local decreasing = true
+	for index = 2, #scales do
+		if scales[index] > scales[index - 1] + 1e-9 then
+			decreasing = false
+		end
+	end
+	check("throttle frequent gets quieter", decreasing and scales[1] < 1, tostring(scales[1]))
+	check("throttle floor", near(scales[#scales], Sounds.MIN_SCALE), tostring(scales[#scales]))
+	local _, rested = Sounds.throttle(gate, 200, 0.4)
+	check("throttle rested back to full", rested > 0.99, tostring(rested))
+	local fresh = Sounds.gate()
+	local _, slowScale = Sounds.throttle(fresh, 0, 0.4)
+	local _, slowScale2 = Sounds.throttle(fresh, 8, 0.4)
+	check("throttle rare stays loud", slowScale == 1 and slowScale2 > 0.95, tostring(slowScale2))
+
+	-- ayarlar: varsayılan açık, bozuk kayıt varsayılana döner, yalnız bilinen anahtar ve boolean değer
+	local defaults = Settings.default()
+	check("settings default on", defaults.music == true and defaults.sfx == true)
+	local clean = Settings.sanitize({ music = false })
+	check("settings sanitize keeps valid", clean.music == false and clean.sfx == true)
+	local broken = Settings.sanitize({ music = "no", sfx = 0 })
+	check("settings sanitize broken", broken.music == true and broken.sfx == true)
+	check("settings sanitize non-table", Settings.sanitize(nil).music == true and Settings.sanitize(5).sfx == true)
+	check("settings key", Settings.key("music") == "music" and Settings.key("sfx") == "sfx")
+	check("settings unknown key", Settings.key("volume") == nil and Settings.key(1) == nil and Settings.key(nil) == nil)
+	local live = Settings.default()
+	check("settings apply change", Settings.apply(live, "music", false) and live.music == false and live.sfx)
+	check("settings apply same value", not Settings.apply(live, "music", false))
+	check("settings apply bad key", not Settings.apply(live, "volume", false) and live.sfx == true)
+	check("settings apply non-boolean", not Settings.apply(live, "sfx", 0) and live.sfx == true)
+	check("settings apply sfx", Settings.apply(live, "sfx", false) and live.sfx == false and live.music == false)
+	check("settings keys", #Settings.KEYS == 2)
+end
+
+-- ---------------------------------------------------------------- Yönetici yetkisi (Admin)
+do
+	local OWNER = 12013472490
+	local live: Admin.Place = { studio = false, creatorIsUser = true, creatorId = OWNER }
+	local group: Admin.Place = { studio = false, creatorIsUser = false, creatorId = 777 }
+	local studio: Admin.Place = { studio = true, creatorIsUser = false, creatorId = 0 }
+	check("admin owner listed", Admin.OWNER_IDS[OWNER] == true)
+	check("admin owner allowed live", Admin.allowed(OWNER, live))
+	check("admin owner allowed even if group-owned", Admin.allowed(OWNER, group))
+	check("admin other ids denied", not Admin.allowed(1001, live) and not Admin.allowed(OWNER + 1, live))
+	check(
+		"admin bad ids denied",
+		not Admin.allowed(0, live) and not Admin.allowed(-1, live) and not Admin.allowed(0 / 0, live)
+	)
+	check("admin user creator allowed", Admin.allowed(42, { studio = false, creatorIsUser = true, creatorId = 42 }))
+	check("admin group creator id denied", not Admin.allowed(777, group))
+	check("admin unpublished denied", not Admin.allowed(0, { studio = false, creatorIsUser = true, creatorId = 0 }))
+	check("admin studio allowed", Admin.allowed(1001, studio) and Admin.allowed(-1, studio))
+end
+
+-- ---------------------------------------------------------------- RoadGraph
+do
+	local g = RoadGraph.new()
+	local a = RoadGraph.addNode(g, { x = 0, z = 0 })
+	local b = RoadGraph.addNode(g, { x = 100, z = 0 })
+	local c = RoadGraph.addNode(g, { x = 100, z = 100 })
+	local d = RoadGraph.addNode(g, { x = 0, z = 100 })
+	RoadGraph.connect(g, a, b)
+	RoadGraph.connect(g, b, c)
+	RoadGraph.connect(g, c, d)
+	RoadGraph.connect(g, d, a)
+	local path = RoadGraph.shortestPath(g, a, c)
+	check("square path length 3", path ~= nil and #path == 3)
+	local mid = RoadGraph.splitEdge(g, a, b, 0.5)
+	check("split node position", near(g.nodes[mid].x, 50) and near(g.nodes[mid].z, 0))
+	check("split keeps connectivity", RoadGraph.shortestPath(g, a, b) ~= nil)
+	local via = assert(RoadGraph.shortestPath(g, a, b))
+	check("split path goes through mid", #via == 3 and via[2] == mid)
+	-- Engelli düğüm: a→b yolu mid'den geçemezse karenin öbür yanından dolanır
+	local around = assert(RoadGraph.shortestPath(g, a, b, { [mid] = true }), "engelli yol bulunamadı")
+	check("blocked node avoided", table.find(around, mid) == nil and #around == 4, `{#around}`)
+	check("blocked target still reachable", RoadGraph.shortestPath(g, a, mid, { [mid] = true }) ~= nil)
+	local lonely = RoadGraph.addNode(g, { x = 500, z = 500 })
+	check("unreachable → nil", RoadGraph.shortestPath(g, a, lonely) == nil)
+
+	-- Sağ şerit: -Z'ye (kuzeye) giden araç +X'e kayar
+	local north = RoadGraph.offset({ { x = 0, z = 0 }, { x = 0, z = -100 } }, 5)
+	check("offset right of northbound is +X", near(north[1].x, 5) and near(north[2].x, 5))
+	local east = RoadGraph.offset({ { x = 0, z = 0 }, { x = 100, z = 0 } }, 5)
+	check("offset right of eastbound is +Z", near(east[1].z, 5) and near(east[2].z, 5))
+	-- Dik dönüşte köşe her iki parçaya da 5 uzaklıkta
+	local turn = RoadGraph.offset({ { x = 0, z = 0 }, { x = 100, z = 0 }, { x = 100, z = 100 } }, 5)
+	check("corner offset", near(turn[2].x, 95) and near(turn[2].z, 5), `{turn[2].x},{turn[2].z}`)
+
+	local line = { { x = 0, z = 0 }, { x = 100, z = 0 }, { x = 100, z = 100 } }
+	check("length", near(RoadGraph.length(line), 200))
+	local smooth = RoadGraph.smooth(line, 10, 4)
+	check("smooth adds points", #smooth > #line)
+	check("smooth keeps ends", near(smooth[1].x, 0) and near(smooth[#smooth].z, 100))
+	check("smooth shortens corner", RoadGraph.length(smooth) < 200 and RoadGraph.length(smooth) > 190)
+	local p, dx, dz = RoadGraph.sample(line, 150)
+	check("sample on second segment", near(p.x, 100) and near(p.z, 50) and near(dx, 0) and near(dz, 1))
+	local endP = RoadGraph.sample(line, 9999)
+	check("sample clamps to end", near(endP.x, 100) and near(endP.z, 100))
+	local flat = RoadGraph.flatten(line)
+	check("flatten", #flat == 6 and flat[3] == 100)
+	local back = RoadGraph.unflatten(flat)
+	check("unflatten", #back == 3 and near(back[3].z, 100))
+end
+
+-- ---------------------------------------------------------------- LineBundle (hat demeti)
+-- Doğuya (+X) giden hattın solu kuzeydir (-Z). Aralık 4: iki hatlık demette ±2, üç hatlıkta −4, 0, +4.
+do
+	local SPACING = 4
+	-- index. nokta (x, z) konumunda mı
+	local function at(flat: { number }, index: number, x: number, z: number): boolean
+		return near(flat[index * 2 - 1], x) and near(flat[index * 2], z)
+	end
+	local function sameArray(a: { number }, b: { number }): boolean
+		if #a ~= #b then
+			return false
+		end
+		for i = 1, #a do
+			local bothNaN = a[i] ~= a[i] and b[i] ~= b[i]
+			if a[i] ~= b[i] and not bothNaN then
+				return false
+			end
+		end
+		return true
+	end
+
+	-- Ortadaki bölümü paylaşan iki hat: a kuzeyden gelip kuzeye döner, b güneyden gelip güneye
+	local a = { 0, -100, 0, 0, 100, 0, 200, 0, 200, -100 }
+	local b = { 0, 100, 0, 0, 100, 0, 200, 0, 200, 100 }
+	local pair = LineBundle.bundle({ { id = "a", flat = a }, { id = "b", flat = b } }, SPACING)
+	local pa, pb = pair.a, pair.b
+	check("bundle keeps length", #pa == #a and #pb == #b, `{#pa}/{#pb}`)
+	check("bundle shared a north", at(pa, 2, 0, -2) and at(pa, 3, 100, -2) and at(pa, 4, 200, -2))
+	check("bundle shared b south", at(pb, 2, 0, 2) and at(pb, 3, 100, 2) and at(pb, 4, 200, 2))
+	check("bundle unshared ends a", at(pa, 1, 0, -100) and at(pa, 5, 200, -100))
+	check("bundle unshared ends b", at(pb, 1, 0, 100) and at(pb, 5, 200, 100))
+	check("bundle input untouched", a[4] == 0 and b[4] == 0 and pa ~= a)
+	local lanes = LineBundle.lanes({ LineBundle.path(a), LineBundle.path(b) })
+	check("lanes half spacing", sameArray(lanes[1], { 0, 0.5, 0.5, 0 }) and sameArray(lanes[2], { 0, -0.5, -0.5, 0 }))
+	check("lanes shifted", LineBundle.shifted(lanes[1]) and not LineBundle.shifted({ 0, 0 }))
+
+	-- b ters yönde geçse ve listede önce gelse de yanlar aynı
+	local back = { 200, 100, 200, 0, 100, 0, 0, 0, 0, 100 }
+	local reversed = LineBundle.bundle({ { id = "b", flat = back }, { id = "a", flat = a } }, SPACING)
+	local ra, rb = reversed.a, reversed.b
+	check("bundle reversed a north", at(ra, 2, 0, -2) and at(ra, 3, 100, -2) and at(ra, 4, 200, -2))
+	check("bundle reversed b south", at(rb, 2, 200, 2) and at(rb, 3, 100, 2) and at(rb, 4, 0, 2))
+	check("bundle reversed ends", at(rb, 1, 200, 100) and at(rb, 5, 0, 100))
+
+	-- Aynı yoldan üç hat: −s, 0, +s (hiç ayrılmıyorlarsa önce gelen solda)
+	local straight = { 0, 0, 100, 0, 200, 0 }
+	local trio = { { id = "1", flat = straight }, { id = "2", flat = straight }, { id = "3", flat = straight } }
+	local three = LineBundle.bundle(trio, SPACING)
+	local trioOk = true
+	for i, z in { -SPACING, 0, SPACING } do
+		local flat = three[tostring(i)]
+		for k = 1, 3 do
+			trioOk = trioOk and at(flat, k, (k - 1) * 100, z)
+		end
+	end
+	check("bundle three lanes", trioOk)
+
+	-- Sıra ayrılma yerine göre (girdi sırasından bağımsız): n kuzeye döner, s güneye, d düz gider. n ayrılınca
+	-- kalan ikisi kesişmeden ortaya kayar; s de dönünce d yola oturur.
+	local south = { 0, 0, 100, 0, 200, 0, 300, 0, 300, 100 }
+	local north = { 0, 0, 100, 0, 200, 0, 200, -100 }
+	local ahead = { 0, 0, 100, 0, 200, 0, 300, 0, 400, 0 }
+	local forkLines = { { id = "s", flat = south }, { id = "n", flat = north }, { id = "d", flat = ahead } }
+	local fork = LineBundle.bundle(forkLines, SPACING)
+	local fs, fn, fd = fork.s, fork.n, fork.d
+	check("bundle fork order", at(fn, 2, 100, -4) and at(fd, 2, 100, 0) and at(fs, 2, 100, 4))
+	check("bundle fork split", at(fn, 3, 200, -4) and at(fd, 3, 200, -1) and at(fs, 3, 200, 3))
+	check("bundle fork pair", at(fd, 4, 300, -1) and at(fs, 4, 300, 2))
+	check("bundle fork ends", at(fs, 5, 300, 100) and at(fn, 4, 200, -100) and at(fd, 5, 400, 0))
+
+	-- Paylaşmayan hat aynen döner (yeni dizi olarak); aralık 0 ya da bozuksa hiçbir şey kaymaz
+	local alone = { 500, 500, 600, 500, 600, 600 }
+	local apart = LineBundle.bundle({ { id = "x", flat = alone }, { id = "y", flat = straight } }, SPACING)
+	check("bundle unshared unchanged", sameArray(apart.x, alone) and sameArray(apart.y, straight))
+	check("bundle unshared new array", apart.x ~= alone)
+	local still = LineBundle.bundle(trio, 0)
+	check("bundle zero spacing", sameArray(still["1"], straight) and sameArray(still["3"], straight))
+	check("bundle empty list", next(LineBundle.bundle({}, SPACING)) == nil)
+
+	-- Bozuk girdiler hata vermez, çıktı girdiyle aynı uzunlukta: boş, tek sayı, tek nokta, üst üste noktalar,
+	-- NaN / sonsuz, tek sayılı dizi, aynı parçadan iki kez geçen hat
+	local nan, inf = 0 / 0, math.huge
+	local broken: { { number } } = {
+		{},
+		{ 1 },
+		{ 1, 2 },
+		{ 1, 2, 1, 2 },
+		{ nan, 0, 0, 0, 100, 0, 200, 0 },
+		{ 0, 0, inf, 5, 100, 0, 100, 0, 200, 0, 7 },
+		{ 0, 0, 100, 0, 0, 0 },
+		{ 0, 0, 0.001, 0.002, 100, 0 },
+	}
+	local survived = true
+	for _, spacing in { SPACING, 0, -1, nan, inf } do
+		for _, flat in broken do
+			local list = { { id = "x", flat = flat }, { id = "y", flat = straight } }
+			local ok, result = pcall(LineBundle.bundle, list, spacing)
+			survived = survived and ok and #result.x == #flat and #result.y == #straight
+		end
+	end
+	check("bundle degenerate inputs", survived)
+	local withNaN = LineBundle.bundle({ { id = "x", flat = broken[5] }, { id = "y", flat = straight } }, SPACING).x
+	check("bundle NaN point stays", withNaN[1] ~= withNaN[1] and withNaN[2] == 0 and at(withNaN, 2, 0, -2))
+	local withInf = LineBundle.bundle({ { id = "x", flat = broken[6] }, { id = "y", flat = straight } }, SPACING).x
+	check("bundle inf point stays", withInf[3] == inf and withInf[4] == 5 and withInf[11] == 7)
+	check("bundle duplicate points", at(withInf, 3, 100, -2) and at(withInf, 4, 100, -2) and at(withInf, 5, 200, -2))
+	-- gidip dönen hat iki geçişte de aynı bantta (hangi yanda olduğu geri dönüş açısının +π / −π çıkmasına bağlı)
+	local uTurn = LineBundle.bundle({ { id = "x", flat = broken[7] }, { id = "y", flat = straight } }, SPACING).x
+	local lane = uTurn[2]
+	check("bundle u-turn same lane", near(math.abs(lane), 2) and at(uTurn, 2, 100, lane) and at(uTurn, 3, 0, lane))
+end
+
+-- ---------------------------------------------------------------- LineMapCodec (başka oyuncuların hatları)
+do
+	local function copyOf(data: buffer, size: number?): buffer
+		local length = size or buffer.len(data)
+		local out = buffer.create(length)
+		buffer.copy(out, 0, data, 0, math.min(length, buffer.len(data)))
+		return out
+	end
+	local function sameNodes(a: { number }, b: { number }): boolean
+		if #a ~= #b then
+			return false
+		end
+		for i = 1, #a do
+			if a[i] ~= b[i] then
+				return false
+			end
+		end
+		return true
+	end
+
+	-- gidiş-dönüş: konumlar, tam liste bayrağı, kalkan hat (boş düğüm), eksi ve büyük UserId
+	local message: LineMapCodec.Message = {
+		positions = { 5, 10.25, -3.5, 7, 0, 100, 65535, -8191.75, 8191.75 },
+		owners = {
+			{
+				owner = 1002,
+				full = false,
+				routes = { { id = "h3", color = 3, nodes = { 5, 7 } }, { id = "h12", color = 12, nodes = {} } },
+			},
+			{ owner = -1, full = true, routes = {} },
+			{ owner = 7123456789, full = true, routes = { { id = "line_9", color = 255, nodes = { 65535, 1 } } } },
+		},
+	}
+	local data = LineMapCodec.encode(message)
+	local size = LineMapCodec.HEADER_SIZE + 3 * LineMapCodec.POSITION_SIZE
+	for _, owner in message.owners do
+		size += LineMapCodec.ownerSize(owner)
+	end
+	check("linemap encoded size", buffer.len(data) == size, `{buffer.len(data)} ≠ {size}`)
+	local back = LineMapCodec.decode(data)
+	check("linemap decodes", back ~= nil)
+	if back then
+		check("linemap positions exact", sameNodes(back.positions, message.positions))
+		check("linemap owner count", #back.owners == 3)
+		local first, second, third = back.owners[1], back.owners[2], back.owners[3]
+		check("linemap owner fields", first.owner == 1002 and first.full == false and #first.routes == 2)
+		check(
+			"linemap route",
+			first.routes[1].id == "h3" and first.routes[1].color == 3 and sameNodes(first.routes[1].nodes, { 5, 7 })
+		)
+		check("linemap removed route", first.routes[2].id == "h12" and #first.routes[2].nodes == 0)
+		check("linemap studio user id", second.owner == -1 and second.full and #second.routes == 0)
+		check("linemap big user id", third.owner == 7123456789 and third.routes[1].color == 255)
+		check("linemap max node", sameNodes(third.routes[1].nodes, { 65535, 1 }))
+	end
+	local empty = LineMapCodec.decode(LineMapCodec.encode({ positions = {}, owners = {} }))
+	check("linemap empty message", empty ~= nil and #empty.positions == 0 and #empty.owners == 0)
+	-- 0,25 ızgarasına oturmayan ve aralık dışı konumlar yuvarlanır / kırpılır (yol ağı düğümleri ızgaradadır)
+	local clamped =
+		LineMapCodec.decode(LineMapCodec.encode({ positions = { 3, 9000, 0.3, 4, -9000, -0.1 }, owners = {} }))
+	check(
+		"linemap position clamp",
+		clamped ~= nil and sameNodes(clamped.positions, { 3, 8191.75, 0.25, 4, -8192, 0 }),
+		clamped and table.concat(clamped.positions :: { any }, ",") or "nil"
+	)
+
+	-- tek sahip, tek hat: bayt düzeni (0 biçim, 1 konum, 3 sahip, 5 UserId, 13 bayrak, 14 hat sayısı, 16 kimlik boyu,
+	-- 17 kimlik, 19 renk, 20 düğüm sayısı, 22 düğümler)
+	local single = LineMapCodec.encode({
+		positions = {},
+		owners = { { owner = 1002, full = false, routes = { { id = "h3", color = 3, nodes = { 5, 7 } } } } },
+	})
+	check("linemap single size", buffer.len(single) == 26, `{buffer.len(single)}`)
+	check("linemap single decodes", LineMapCodec.decode(copyOf(single)) ~= nil)
+	local function corrupt(name: string, edit: (buffer) -> ())
+		local bad = copyOf(single)
+		edit(bad)
+		check(`linemap rejects {name}`, LineMapCodec.decode(bad) == nil)
+	end
+	corrupt("format", function(b)
+		buffer.writeu8(b, 0, 9)
+	end)
+	corrupt("position overflow", function(b)
+		buffer.writeu16(b, 1, 1000)
+	end)
+	corrupt("owner overflow", function(b)
+		buffer.writeu16(b, 3, 2)
+	end)
+	corrupt("nan user", function(b)
+		buffer.writef64(b, 5, 0 / 0)
+	end)
+	corrupt("fractional user", function(b)
+		buffer.writef64(b, 5, 1.5)
+	end)
+	corrupt("unknown flag", function(b)
+		buffer.writeu8(b, 13, 2)
+	end)
+	corrupt("route overflow", function(b)
+		buffer.writeu16(b, 14, 60000)
+	end)
+	corrupt("empty id", function(b)
+		buffer.writeu8(b, 16, 0)
+	end)
+	corrupt("id with colon", function(b)
+		buffer.writeu8(b, 18, string.byte(":"))
+	end)
+	corrupt("colour 0", function(b)
+		buffer.writeu8(b, 19, 0)
+	end)
+	corrupt("node 0", function(b)
+		buffer.writeu16(b, 22, 0)
+	end)
+	check("linemap rejects truncated", LineMapCodec.decode(copyOf(single, 25)) == nil)
+	check("linemap rejects trailing byte", LineMapCodec.decode(copyOf(single, 27)) == nil)
+	check("linemap rejects empty buffer", LineMapCodec.decode(buffer.create(0)) == nil)
+	check(
+		"linemap rejects non-buffer",
+		LineMapCodec.decode(nil) == nil and LineMapCodec.decode("abc") == nil and LineMapCodec.decode({}) == nil
+	)
+	local longId = LineMapCodec.encode({
+		positions = {},
+		owners = { { owner = 1, full = false, routes = { { id = string.rep("a", 25), color = 1, nodes = { 1, 2 } } } } },
+	})
+	check("linemap rejects long id", LineMapCodec.decode(longId) == nil)
+
+	-- anahtar: "<UserId>:<hat>" (araç anahtarıyla aynı biçim)
+	check("linemap key", LineMapCodec.key(1002, "h3") == "1002:h3" and LineMapCodec.key(-1, "h1") == "-1:h1")
+
+	-- düğümlerden düz dizi: bilinmeyen düğüm nil, art arda aynı konum tek nokta, ikiden az nokta nil
+	local xs: { [number]: number } = { [5] = 10, [7] = 20, [9] = 20 }
+	local zs: { [number]: number } = { [5] = 0, [7] = 5, [9] = 5 }
+	local flat = LineMapCodec.flat({ 5, 7, 9 }, xs, zs)
+	check("linemap flat", flat ~= nil and sameNodes(flat, { 10, 0, 20, 5 }))
+	check("linemap flat unknown node", LineMapCodec.flat({ 5, 8 }, xs, zs) == nil)
+	check("linemap flat too short", LineMapCodec.flat({ 7, 9 }, xs, zs) == nil and LineMapCodec.flat({}, xs, zs) == nil)
+
+	-- çizim sınırı: en yakınlar, eşitlikte en yeni; sınır yetiyorsa hepsi (girdi sırasıyla)
+	local function box(key: string, x: number, z: number, order: number): LineMapCodec.Candidate
+		return { key = key, minX = x, minZ = z, maxX = x + 10, maxZ = z + 10, order = order }
+	end
+	local candidates = {
+		box("far", 1000, 0, 5),
+		box("near", 20, 0, 1),
+		box("inside_old", -5, -5, 2),
+		box("inside_new", -5, -5, 3),
+		box("mid", 300, 0, 4),
+	}
+	local picked = LineMapCodec.pick(candidates, 0, 0, 3)
+	check(
+		"linemap pick nearest",
+		#picked == 3 and picked[1] == "inside_new" and picked[2] == "inside_old" and picked[3] == "near",
+		table.concat(picked, ",")
+	)
+	local all = LineMapCodec.pick(candidates, 0, 0, 60)
+	check("linemap pick all under cap", #all == 5 and all[1] == "far" and all[5] == "mid")
+	local recent = LineMapCodec.pick(candidates, 0 / 0, 0, 2)
+	check("linemap pick recency without focus", #recent == 2 and recent[1] == "far" and recent[2] == "mid")
+	check("linemap pick zero cap", #LineMapCodec.pick(candidates, 0, 0, 0) == 0)
+end
+
+-- ---------------------------------------------------------------- Şehir verisi (gerçek İstanbul haritası)
+do
+	local meta = City
+	local graphChunks: { string } = {}
+	for i = 1, meta.graphChunks do
+		graphChunks[i] = requireChunk("Graph", i)
+	end
+	local graph = CityCodec.graph(CityCodec.decode(graphChunks))
+	check("graph node count", graph.nodeCount == meta.nodeCount, `{graph.nodeCount}`)
+	check("graph edge count", graph.edgeCount == meta.edgeCount, `{graph.edgeCount}`)
+	local inside = true
+	for i = 1, graph.nodeCount do
+		if graph.x[i] < meta.minX or graph.x[i] > meta.maxX or graph.z[i] < meta.minZ or graph.z[i] > meta.maxZ then
+			inside = false
+		end
+	end
+	check("graph nodes inside bounds", inside)
+	local validEdges = true
+	for i = 1, graph.edgeCount do
+		local a, b = graph.a[i], graph.b[i]
+		if a < 1 or a > graph.nodeCount or b < 1 or b > graph.nodeCount or a == b or graph.flags[i] % 4 > 2 then
+			validEdges = false
+		end
+	end
+	check("graph edges valid", validEdges)
+
+	local landChunks: { string } = {}
+	for i = 1, meta.landChunks do
+		landChunks[i] = requireChunk("Land", i)
+	end
+	local land = CityCodec.cells(CityCodec.decode(landChunks), 3, meta.cols, meta.rows)
+	check("land size", buffer.len(land) == meta.cols * meta.rows)
+	local water = 0
+	for i = 0, buffer.len(land) - 1 do
+		if buffer.readu8(land, i) == 6 then
+			water += 1
+		end
+	end
+	local share = water / buffer.len(land)
+	check("land has sea (5–40%)", share > 0.05 and share < 0.4, `{share}`)
+
+	local buildChunks: { string } = {}
+	for i = 1, meta.buildChunks do
+		buildChunks[i] = requireChunk("Build", i)
+	end
+	local buildings = CityCodec.cells(CityCodec.decode(buildChunks), 4, meta.cols, meta.rows)
+	check("buildings size", buffer.len(buildings) == meta.cols * meta.rows)
+
+	-- Duraklar ve garajlar: düğümler geçerli, konum düğümle aynı, kimlikler tekil
+	local seen: { [string]: boolean } = {}
+	for _, stop in meta.stops do
+		check(`stop {stop.id} unique`, not seen[stop.id])
+		seen[stop.id] = true
+		local node = stop.node
+		local ok = node >= 1 and node <= graph.nodeCount
+		check(`stop {stop.id} node`, ok and near(graph.x[node], stop.x, 0.3) and near(graph.z[node], stop.z, 0.3))
+		check(`stop {stop.id} weight`, stop.weight > 0 and stop.weight <= 1)
+	end
+	check("110 stops", #meta.stops == 110, `{#meta.stops}`)
+	check("16 depots", #meta.depots == 16, `{#meta.depots}`)
+
+	-- Yol bulma: her durak ve her garaj ilk duraktan ulaşılır; uzunluk kuş uçuşundan kısa olamaz
+	local finder = PathFinder.new(graph, { 1, 1.15, 1.4 })
+	local first = meta.stops[1]
+	for _, stop in meta.stops do
+		if stop.id ~= first.id then
+			local path, length = PathFinder.path(finder, first.node, stop.node)
+			local straight = math.sqrt((stop.x - first.x) ^ 2 + (stop.z - first.z) ^ 2)
+			check(
+				`route {first.id} → {stop.id}`,
+				path ~= nil and length >= straight - 1 and length < straight * 4 + 200,
+				`{length}`
+			)
+		end
+	end
+	for _, depot in meta.depots do
+		check(`depot {depot.index} index`, meta.depots[depot.index] == depot)
+		local path = PathFinder.path(finder, depot.node, first.node)
+		check(`depot {depot.index} reachable`, path ~= nil)
+		local dir = math.sqrt(depot.dirX ^ 2 + depot.dirZ ^ 2)
+		check(`depot {depot.index} direction`, near(dir, 1, 0.02))
+	end
+	do
+		local a, b = meta.stops[1], meta.stops[2]
+		local path, length = PathFinder.path(finder, a.node, b.node)
+		local back, backLength = PathFinder.path(finder, b.node, a.node)
+		check("route symmetric length", path ~= nil and back ~= nil and near(length, backLength, 0.01))
+		local points = PathFinder.polyline(finder, assert(path, "yol yok"))
+		check(
+			"polyline matches path",
+			#points == #assert(path, "yol yok") and near(RoadGraph.length(points), length, 0.01)
+		)
+		check("path to self", select(2, PathFinder.path(finder, a.node, a.node)) == 0)
+		check(
+			"invalid node → nil",
+			PathFinder.path(finder, 0, a.node) == nil and PathFinder.path(finder, a.node, 0 / 0) == nil
+		)
+		-- gerçek güzergâh ortak harita iletisinden kayıpsız geçer (düğüm konumları 0,25 ızgarasında)
+		local route = assert(path, "yol yok")
+		local positions: { number } = {}
+		for _, node in route do
+			table.insert(positions, node)
+			table.insert(positions, graph.x[node])
+			table.insert(positions, graph.z[node])
+		end
+		local sent = LineMapCodec.decode(LineMapCodec.encode({
+			positions = positions,
+			owners = { { owner = 1, full = true, routes = { { id = "h1", color = 1, nodes = route } } } },
+		}))
+		local exact = sent ~= nil and #sent.positions == #positions and #sent.owners[1].routes[1].nodes == #route
+		if sent and exact then
+			for i, value in positions do
+				exact = exact and sent.positions[i] == value
+			end
+		end
+		check("linemap real route lossless", exact)
+		check(
+			"nearest finds stop node",
+			PathFinder.nearest(finder, a.x, a.z) == a.node
+				or near(finder.x[PathFinder.nearest(finder, a.x, a.z)], a.x, 0.3)
+		)
+	end
+end
+
+-- ---------------------------------------------------------------- FleetPlanner ("Otobüsleri ayarla")
+do
+	-- Elle hesaplanabilen kurallar: 50 birimlik hatta tur 10 sn (bekleme yok); bir duraktan dakikada küçük 60, büyük
+	-- 180, altın (geçişle) 600 yolcu alır. Park yerinin değeri 4000 / 2 = 2000.
+	local R: FleetPlanner.Rules = {
+		PASSENGER_RATE = 1,
+		DWELL_SECONDS = 0,
+		AUTO_FLEET_MAX_PER_LINE = 4,
+		AUTO_FLEET_SLACK = 0,
+		GARAGE_LEVELS = { { slots = 3, cost = 0 }, { slots = 5, cost = 4000 } },
+		BUSES = {
+			{ id = "small", price = 1000, capacity = 10, speed = 10 },
+			{ id = "big", price = 3000, capacity = 30, speed = 10 },
+			{ id = "gold", price = 500, capacity = 100, speed = 10, pass = "vip" },
+		},
+	}
+	local CONFIG: FleetPlanner.Rules = Config :: any
+	local WEIGHTS: { [string]: number } = { A = 3, B = 1, C = 1, D = 1, P = 0.56, Q = 0.56, X = 0.88, Y = 0.88 }
+	local function weightOf(stopId: string): number
+		return WEIGHTS[stopId] or 0
+	end
+	local L1: FleetPlanner.LineEntry = { id = "h1", a = "A", b = "B", length = 50 }
+	local L2: FleetPlanner.LineEntry = { id = "h2", a = "C", b = "D", length = 50 }
+	local function snap(money: number, slots: number, buses: { FleetPlanner.BusEntry }, passes: { [string]: boolean }?)
+		local result: FleetPlanner.Snapshot = {
+			money = money,
+			slots = slots,
+			garageLevel = 1,
+			passes = passes or {},
+			buses = buses,
+			lines = { L1, L2 },
+		}
+		return result
+	end
+	local function same(list: { string }, expected: { string }): boolean
+		if #list ~= #expected then
+			return false
+		end
+		local a, b = table.clone(list), table.clone(expected)
+		table.sort(a)
+		table.sort(b)
+		for i, value in a do
+			if b[i] ~= value then
+				return false
+			end
+		end
+		return true
+	end
+	local function describe(plan: FleetPlanner.Plan?): string
+		if not plan then
+			return "plan yok"
+		end
+		local assign = table.concat(plan.assign, ",")
+		local buy = table.concat(plan.buy, ",")
+		local release = table.concat(plan.release, ",")
+		local limit = tostring(plan.limit)
+		return `hedef {plan.target} ideal {plan.ideal} [{assign}] al [{buy}] bırak [{release}] ${plan.cost} {limit}`
+	end
+	-- Planı durumun bir kopyasına uygular (sunucunun yaptığı gibi): atama, garaja dönüş, satın alma, para
+	local function applyPlan(snapshot: FleetPlanner.Snapshot, plan: FleetPlanner.Plan): FleetPlanner.Snapshot
+		local buses: { FleetPlanner.BusEntry } = {}
+		for _, bus in snapshot.buses do
+			local line = bus.line
+			if table.find(plan.assign, bus.id) then
+				line = plan.line
+			elseif table.find(plan.release, bus.id) then
+				line = nil
+			end
+			table.insert(buses, { id = bus.id, model = bus.model, line = line })
+		end
+		for index, model in plan.buy do
+			table.insert(buses, { id = `n{#snapshot.buses + index}`, model = model, line = plan.line })
+		end
+		local result = table.clone(snapshot)
+		result.buses = buses
+		result.money = snapshot.money - plan.cost
+		return result
+	end
+	local function idempotent(rules: FleetPlanner.Rules, snapshot: FleetPlanner.Snapshot, lineId: string): boolean
+		local first = FleetPlanner.plan(rules, snapshot, lineId, weightOf)
+		if not first then
+			return false
+		end
+		local again = FleetPlanner.plan(rules, applyPlan(snapshot, first), lineId, weightOf)
+		return again ~= nil and not FleetPlanner.changes(again) and again.target == first.target
+	end
+
+	-- tahmin: talep, tur süresi, taşıma
+	check("fleet stop demand", near(FleetPlanner.stopDemand(R, 3), 180))
+	check(
+		"fleet stop demand = Passengers rate",
+		near(FleetPlanner.stopDemand(CONFIG, 0.5), 60 * Config.PASSENGER_RATE * 0.5)
+	)
+	local peak, totalDemand = FleetPlanner.lineDemand(R, 3, 1, 1, 1)
+	check("fleet line demand: busiest end", near(peak, 180) and near(totalDemand, 240), `{peak} {totalDemand}`)
+	peak, totalDemand = FleetPlanner.lineDemand(R, 3, 1, 2, 1)
+	check("fleet line demand split by shared stop", near(peak, 90) and near(totalDemand, 150), `{peak} {totalDemand}`)
+	check("fleet line demand bad input", FleetPlanner.lineDemand(R, 0 / 0, -1, 0, 0) == 0)
+	check("fleet round trip", near(FleetPlanner.roundTrip(R, 50, 10), 10))
+	check(
+		"fleet round trip uses dwell",
+		near(FleetPlanner.roundTrip(CONFIG, 300, 26), 600 / 26 + 2 * Config.DWELL_SECONDS)
+	)
+	check("fleet throughput", near(FleetPlanner.throughput(R, R.BUSES[1], 50), 60))
+	local badSpeed: FleetPlanner.Model = { id = "x", price = 1, capacity = 10, speed = 0 / 0 }
+	check("fleet throughput bad speed", FleetPlanner.throughput(R, badSpeed, 50) > 0)
+	check("fleet busesFor", FleetPlanner.busesFor(R, 180, 60) == 3)
+	check("fleet busesFor at least 1", FleetPlanner.busesFor(R, 0, 60) == 1 and FleetPlanner.busesFor(R, 180, 0) == 1)
+	check("fleet busesFor capped", FleetPlanner.busesFor(R, 10000, 60) == 4)
+	check("fleet slot value", near(FleetPlanner.slotValue(R, 1), 2000) and near(FleetPlanner.slotValue(R, 9), 2000))
+	check(
+		"fleet slot value config",
+		near(FleetPlanner.slotValue(CONFIG, 1), 2000) and near(FleetPlanner.slotValue(CONFIG, 6), 100000)
+	)
+
+	-- plan: kenar durumları
+	check("fleet unknown line", FleetPlanner.plan(R, snap(1e6, 3, {}), "h999", weightOf) == nil)
+
+	local plan = FleetPlanner.plan(R, snap(10000, 3, {}), "h1", weightOf)
+	check(
+		"fleet empty line buys best value",
+		plan ~= nil
+			and same(plan.buy, { "big" })
+			and plan.cost == 3000
+			and plan.target == 1
+			and plan.current == 0
+			and plan.limit == nil
+			and near(plan.demand, 240),
+		describe(plan)
+	)
+
+	plan = FleetPlanner.plan(R, snap(0, 3, {}), "h1", weightOf)
+	check(
+		"fleet no money",
+		plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == "money" and plan.cost == 0 and plan.ideal == 1,
+		describe(plan)
+	)
+
+	plan = FleetPlanner.plan(R, snap(2000, 3, {}), "h1", weightOf)
+	check(
+		"fleet little money buys what it can",
+		plan ~= nil and same(plan.buy, { "small", "small" }) and plan.cost == 2000 and plan.limit == "money",
+		describe(plan)
+	)
+	check("fleet little money idempotent", idempotent(R, snap(2000, 3, {}), "h1"))
+
+	local onOther: { FleetPlanner.BusEntry } = { { id = "b1", model = "small", line = "h2" } }
+	plan = FleetPlanner.plan(R, snap(1e6, 1, onOther), "h1", weightOf)
+	check("fleet no slots", plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == "slots", describe(plan))
+
+	plan = FleetPlanner.plan(R, snap(1e6, 3, { { id = "b1", model = "big", line = "h1" } }), "h1", weightOf)
+	check(
+		"fleet already enough",
+		plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == nil and plan.target == 1 and plan.current == 1,
+		describe(plan)
+	)
+
+	local crowded: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "big", line = "h1" },
+		{ id = "b2", model = "small", line = "h1" },
+		{ id = "b3", model = "small", line = "h1" },
+		{ id = "b4", model = "small", line = "h1" },
+		{ id = "b5", model = "small", line = "h2" },
+	}
+	plan = FleetPlanner.plan(R, snap(1e6, 5, crowded), "h1", weightOf)
+	check(
+		"fleet too many go back to garage",
+		plan ~= nil and same(plan.release, { "b2", "b3", "b4" }) and plan.target == 1 and plan.cost == 0,
+		describe(plan)
+	)
+	check("fleet too many idempotent", idempotent(R, snap(1e6, 5, crowded), "h1"))
+
+	local overMax: { FleetPlanner.BusEntry } = {}
+	for index = 1, 6 do
+		table.insert(overMax, { id = `b{index}`, model = "small", line = "h1" })
+	end
+	plan = FleetPlanner.plan(R, snap(0, 6, overMax), "h1", weightOf)
+	check(
+		"fleet over per-line max",
+		plan ~= nil and #plan.release == 3 and plan.target == 3 and #plan.buy == 0,
+		describe(plan)
+	)
+
+	local mixedIdle: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "small", line = nil },
+		{ id = "b2", model = "big", line = nil },
+	}
+	plan = FleetPlanner.plan(R, snap(0, 3, mixedIdle), "h1", weightOf)
+	check(
+		"fleet mixed garage: smallest that covers",
+		plan ~= nil and same(plan.assign, { "b2" }) and #plan.buy == 0 and plan.cost == 0 and plan.target == 1,
+		describe(plan)
+	)
+	local smallIdle: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "small", line = nil },
+		{ id = "b2", model = "small", line = nil },
+	}
+	plan = FleetPlanner.plan(R, snap(10000, 5, smallIdle), "h1", weightOf)
+	check(
+		"fleet garage first, then buy the rest",
+		plan ~= nil
+			and same(plan.assign, { "b1", "b2" })
+			and same(plan.buy, { "small" })
+			and plan.cost == 1000
+			and plan.target == 3,
+		describe(plan)
+	)
+	check("fleet garage first idempotent", idempotent(R, snap(10000, 5, smallIdle), "h1"))
+
+	plan = FleetPlanner.plan(R, snap(10000, 3, {}, { vip = true }), "h1", weightOf)
+	check("fleet pass model with pass", plan ~= nil and same(plan.buy, { "gold" }) and plan.cost == 500, describe(plan))
+	plan = FleetPlanner.plan(R, snap(1e6, 3, {}, { vip = false }), "h1", weightOf)
+	check("fleet pass model without pass", plan ~= nil and table.find(plan.buy, "gold") == nil, describe(plan))
+
+	local ghost: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "ghost", line = "h1" },
+		{ id = "b2", model = "big", line = "h1" },
+	}
+	plan = FleetPlanner.plan(R, snap(0, 3, ghost), "h1", weightOf)
+	check("fleet unknown model carries nothing", plan ~= nil and same(plan.release, { "b1" }), describe(plan))
+
+	local quiet: FleetPlanner.Snapshot = snap(10000, 3, {})
+	quiet.lines = { { id = "h3", a = "?", b = "??", length = 50 } }
+	plan = FleetPlanner.plan(R, quiet, "h3", weightOf)
+	check(
+		"fleet zero demand still one bus",
+		plan ~= nil and plan.target == 1 and same(plan.buy, { "small" }),
+		describe(plan)
+	)
+
+	-- ortak harita: durağın ortak yolcusu başka oyuncuların hatlarıyla da bölünür (A'dan iki yabancı hat geçiyor:
+	-- 180 / 3 + 60); durak yükseltmesinin yalnız oyuncuya gelen ek yolcusu bölünmez (A'nın ortak ağırlığı 1,5:
+	-- 90 / 3 + 90 + 60)
+	local contested: FleetPlanner.Snapshot = snap(10000, 3, {})
+	contested.lines = { { id = "h1", a = "A", b = "B", length = 50, othersA = 2, othersB = 0 }, L2 }
+	plan = FleetPlanner.plan(R, contested, "h1", weightOf)
+	check("fleet shared stop split across players", plan ~= nil and near(plan.demand, 120), describe(plan))
+	check("fleet shared stop idempotent", idempotent(R, contested, "h1"))
+	local function sharedOf(stopId: string): number
+		return if stopId == "A" then 1.5 else weightOf(stopId)
+	end
+	plan = FleetPlanner.plan(R, contested, "h1", weightOf, sharedOf)
+	check("fleet upgrade bonus not split with other players", plan ~= nil and near(plan.demand, 180), describe(plan))
+	plan = FleetPlanner.plan(R, snap(10000, 3, {}), "h1", weightOf, sharedOf)
+	check("fleet upgrade bonus alone keeps demand", plan ~= nil and near(plan.demand, 240), describe(plan))
+	local strange: FleetPlanner.Snapshot = snap(10000, 3, {})
+	strange.lines = { { id = "h1", a = "A", b = "B", length = 50, othersA = -5, othersB = 0 / 0 }, L2 }
+	plan = FleetPlanner.plan(R, strange, "h1", weightOf)
+	check("fleet bad other-line counts ignored", plan ~= nil and near(plan.demand, 240), describe(plan))
+
+	-- oyunun kendi ayarlarıyla: erken oyunda ucuz dolmuş, geç oyunda büyük araç
+	local early: FleetPlanner.Snapshot = {
+		money = 5000,
+		slots = 3,
+		garageLevel = 1,
+		passes = {},
+		buses = { { id = "b1", model = "dolmus", line = "h1" } },
+		lines = { { id = "h1", a = "P", b = "Q", length = 300 } },
+	}
+	plan = FleetPlanner.plan(CONFIG, early, "h1", weightOf)
+	check(
+		"fleet config early game: one more dolmus",
+		plan ~= nil
+			and same(plan.buy, { "dolmus" })
+			and plan.cost == 2500
+			and plan.target == 2
+			and near(plan.demand, 2 * 60 * Config.PASSENGER_RATE * 0.56, 0.05),
+		describe(plan)
+	)
+	local late: FleetPlanner.Snapshot = {
+		money = 1e7,
+		slots = 20,
+		garageLevel = 6,
+		passes = {},
+		buses = {},
+		lines = { { id = "h1", a = "X", b = "Y", length = 1000 } },
+	}
+	plan = FleetPlanner.plan(CONFIG, late, "h1", weightOf)
+	check(
+		"fleet config late game: big buses",
+		plan ~= nil and same(plan.buy, { "koruklu", "midibus" }) and plan.cost == 99000 and plan.limit == nil,
+		describe(plan)
+	)
+
+	-- rastgele durumlar: para eksiye düşmez, park yeri aşılmaz, başka hattın otobüsüne dokunulmaz, ikinci basış boş
+	math.randomseed(20261211)
+	local models = { "dolmus", "midibus", "sehir", "koruklu", "elektrik", "vip_altin" }
+	local stops = { "P", "Q", "X", "Y" }
+	local broken: string? = nil
+	for round = 1, 300 do
+		local lines: { FleetPlanner.LineEntry } = {}
+		for index = 1, math.random(1, 3) do
+			local a = stops[math.random(1, #stops)]
+			local b = stops[math.random(1, #stops)]
+			table.insert(lines, { id = `h{index}`, a = a, b = b, length = math.random(40, 1600) })
+		end
+		local slots = math.random(3, 25)
+		local buses: { FleetPlanner.BusEntry } = {}
+		for index = 1, math.random(0, slots) do
+			local roll = math.random(0, #lines)
+			table.insert(buses, {
+				id = `b{index}`,
+				model = models[math.random(1, #models)],
+				line = if roll == 0 then nil else lines[roll].id,
+			})
+		end
+		local snapshot: FleetPlanner.Snapshot = {
+			money = math.random(0, 400000),
+			slots = slots,
+			garageLevel = math.random(1, 6),
+			passes = { vipBus = math.random() < 0.3 },
+			buses = buses,
+			lines = lines,
+		}
+		local result = FleetPlanner.plan(CONFIG, snapshot, "h1", weightOf)
+		if not result then
+			broken = `{round}: plan yok`
+			break
+		end
+		local price = 0
+		for _, modelId in result.buy do
+			local model = Config.busModel(modelId)
+			price += if model then model.price else math.huge
+		end
+		local touchedOther = false
+		for _, bus in buses do
+			local id = bus.id
+			local assigned = table.find(result.assign, id) ~= nil
+			local released = table.find(result.release, id) ~= nil
+			if (assigned and bus.line ~= nil) or (released and bus.line ~= "h1") then
+				touchedOther = true
+			end
+		end
+		if result.cost > snapshot.money or result.cost < 0 or price ~= result.cost then
+			broken = `{round}: bedel {result.cost} / para {snapshot.money} / fiyatlar {price}`
+		elseif #buses + #result.buy > slots then
+			broken = `{round}: park yeri aşıldı ({#buses} + {#result.buy} > {slots})`
+		elseif result.target > Config.AUTO_FLEET_MAX_PER_LINE or result.ideal < result.target then
+			broken = `{round}: hedef {result.target} ideal {result.ideal}`
+		elseif touchedOther then
+			broken = `{round}: başka hattın otobüsü`
+		elseif not idempotent(CONFIG, snapshot, "h1") then
+			broken = `{round}: ikinci basış boş değil ({describe(result)})`
+		end
+		if broken then
+			break
+		end
+	end
+	check("fleet random states safe and idempotent", broken == nil, broken)
+end
+
+-- ---------------------------------------------------------------- StopUpgrade (durak yükseltmeleri)
+do
+	local R: StopUpgrade.Rules = Config :: any
+	local ECON: Economy.Rules = Config :: any
+	local PLAN: FleetPlanner.Rules = Config :: any
+	local MAX = StopUpgrade.maxLevel(R)
+	local BUSY, QUIET = 0.88, 0.56 -- haritadaki iki ağırlık kümesi
+	check("stop upgrade: three levels", MAX == 3)
+	check(
+		"stop upgrade names (TR/EN)",
+		StopUpgrade.name(R, 1, "tr") == "Bank"
+			and StopUpgrade.name(R, 2, "tr") == "Sundurma"
+			and StopUpgrade.name(R, 3, "tr") == "Bekleme salonu"
+			and StopUpgrade.name(R, 1, "en") == "Bench"
+			and StopUpgrade.name(R, 2, "en") == "Shelter"
+			and StopUpgrade.name(R, 3, "en") == "Waiting hall"
+			and StopUpgrade.name(R, 0, "tr") == ""
+	)
+	check(
+		"stop level parsing",
+		StopUpgrade.level(R, 2) == 2
+			and StopUpgrade.level(R, 2.7) == 2
+			and StopUpgrade.level(R, -1) == 0
+			and StopUpgrade.level(R, 99) == MAX
+			and StopUpgrade.level(R, 0 / 0) == 0
+			and StopUpgrade.level(R, "2") == 0
+			and StopUpgrade.level(R, nil) == 0
+	)
+
+	-- bedel: ağırlıkla orantılı, seviyeyle artar, $50'ye yuvarlı, sınır dışında yok
+	local step = Config.STOP_UPGRADE_ROUND
+	for level = 1, MAX do
+		local a, b = StopUpgrade.cost(R, BUSY, level), StopUpgrade.cost(R, QUIET, level)
+		local expected = math.floor(Config.STOP_UPGRADES[level].cost * BUSY / step + 0.5) * step
+		check(`stop cost L{level}: formula`, a == expected, `{a} / {expected}`)
+		check(`stop cost L{level}: rounded`, a ~= nil and b ~= nil and a % step == 0 and b % step == 0)
+		check(
+			`stop cost L{level}: scales with weight`,
+			a ~= nil and b ~= nil and a > b and near(a / b, BUSY / QUIET, 0.05)
+		)
+	end
+	local c1, c2, c3 = StopUpgrade.cost(R, BUSY, 1), StopUpgrade.cost(R, BUSY, 2), StopUpgrade.cost(R, BUSY, 3)
+	check("stop cost grows with level", c1 ~= nil and c2 ~= nil and c3 ~= nil and c1 < c2 and c2 < c3)
+	check(
+		"stop cost outside levels",
+		StopUpgrade.cost(R, BUSY, 0) == nil
+			and StopUpgrade.cost(R, BUSY, MAX + 1) == nil
+			and StopUpgrade.cost(R, BUSY, 1.5) == nil
+	)
+	check(
+		"stop cost floor for tiny or broken weights",
+		StopUpgrade.cost(R, 0, 1) == StopUpgrade.cost(R, Config.STOP_UPGRADE_MIN_WEIGHT, 1)
+			and StopUpgrade.cost(R, 0 / 0, 1) == StopUpgrade.cost(R, 0, 1)
+	)
+	check(
+		"stop next cost",
+		StopUpgrade.nextCost(R, BUSY, 0) == c1
+			and StopUpgrade.nextCost(R, BUSY, 2) == c3
+			and StopUpgrade.nextCost(R, BUSY, MAX) == nil
+	)
+	local bonusRising = StopUpgrade.bonus(R, 0) == 0
+	for level = 1, MAX do
+		bonusRising = bonusRising and StopUpgrade.bonus(R, level) > StopUpgrade.bonus(R, level - 1)
+	end
+	check("stop bonus cumulative and rising", bonusRising)
+	check(
+		"stop effective weight (Otobüsleri ayarla)",
+		StopUpgrade.effectiveWeight(R, 0.5, 0) == 0.5
+			and near(StopUpgrade.effectiveWeight(R, 0.5, MAX), 0.5 * (1 + StopUpgrade.bonus(R, MAX)))
+			and near(
+				FleetPlanner.stopDemand(PLAN, StopUpgrade.effectiveWeight(R, BUSY, 2)),
+				FleetPlanner.stopDemand(PLAN, BUSY) * (1 + StopUpgrade.bonus(R, 2))
+			)
+	)
+
+	-- ek akış: hız × süre, üst sınır, 0. seviyede yok, bozuk girdi
+	local pool = 0
+	for _ = 1, 10 do
+		pool = StopUpgrade.fill(R, BUSY, 1, pool, 1)
+	end
+	check("stop fill: rate × time", near(pool, Config.PASSENGER_RATE * BUSY * StopUpgrade.bonus(R, 1) * 10, 1e-9))
+	for _ = 1, 2000 do
+		pool = StopUpgrade.fill(R, BUSY, 1, pool, 1)
+	end
+	check("stop fill: capped", near(pool, Config.PASSENGER_CAP * StopUpgrade.bonus(R, 1)), tostring(pool))
+	check("stop fill: none at level 0", StopUpgrade.fill(R, BUSY, 0, 0, 100) == 0)
+	check(
+		"stop fill: broken input",
+		near(StopUpgrade.fill(R, BUSY, 1, 0 / 0, 1), StopUpgrade.rate(R, BUSY, 1))
+			and StopUpgrade.fill(R, BUSY, 1, 5, -3) == 5
+			and StopUpgrade.fill(R, BUSY, 1, 5, 0 / 0) == 5
+	)
+	check(
+		"stop top-up: free seats only, whole passengers",
+		StopUpgrade.topUp(50, 30, 100) == 20
+			and StopUpgrade.topUp(50, 50, 10) == 0
+			and StopUpgrade.topUp(50, 10, 7.9) == 7
+			and StopUpgrade.topUp(50, 60, 10) == 0
+			and StopUpgrade.topUp(0 / 0, 0, 10) == 0
+			and StopUpgrade.topUp(50, 0, -5) == 0
+	)
+	local shared, extra = StopUpgrade.perMinute(R, BUSY, 2)
+	check(
+		"stop per minute",
+		near(shared, 60 * Config.PASSENGER_RATE * BUSY) and near(extra, shared * StopUpgrade.bonus(R, 2))
+	)
+	local monotonic = StopUpgrade.busy(R, 0) == 1 and StopUpgrade.busy(R, 1e9) == StopUpgrade.BUSY_MAX
+	for n = 1, 200 do
+		monotonic = monotonic and StopUpgrade.busy(R, n) >= StopUpgrade.busy(R, n - 1)
+	end
+	check("stop busy dots 1..5, rising", monotonic and StopUpgrade.busy(R, 0 / 0) == 1)
+	local quietBase = StopUpgrade.busy(R, (StopUpgrade.perMinute(R, QUIET, 0)))
+	local busyBase = StopUpgrade.busy(R, (StopUpgrade.perMinute(R, BUSY, 0)))
+	local s3, e3 = StopUpgrade.perMinute(R, QUIET, MAX)
+	check(
+		"stop busy: busier stops and upgrades show more dots",
+		quietBase < busyBase and StopUpgrade.busy(R, s3 + e3) > quietBase,
+		`{quietBase} / {busyBase} / {StopUpgrade.busy(R, s3 + e3)}`
+	)
+
+	-- Bir durak, saniye saniye: ortak havuz ve her oyuncunun yükseltme havuzu (levels: oyuncu → seviye). Her
+	-- `headway` saniyede bir araç yanaşır, sahibi sırayla `owners` listesinden; Systems/Passengers.board ile aynı
+	-- kural. Dönüş: oyuncu → son `measure` saniyede binen, oyuncu → bunun yükseltmeden gelen kısmı.
+	local function simulate(
+		weight: number,
+		levels: { number },
+		capacity: number,
+		headway: number,
+		owners: { number },
+		seconds: number,
+		measure: number
+	): ({ number }, { number })
+		local waitingNow = 0
+		local pools: { number } = {}
+		local boarded: { number } = {}
+		local fromUpgrade: { number } = {}
+		for index in levels do
+			pools[index], boarded[index], fromUpgrade[index] = 0, 0, 0
+		end
+		local visit = 0
+		for second = 1, seconds do
+			waitingNow = math.min(waitingNow + Config.PASSENGER_RATE * weight, Config.PASSENGER_CAP)
+			for index, level in levels do
+				pools[index] = StopUpgrade.fill(R, weight, level, pools[index], 1)
+			end
+			if second % headway == 0 then
+				visit += 1
+				local owner = owners[(visit - 1) % #owners + 1]
+				local got, taken = Economy.board(ECON, capacity, waitingNow)
+				waitingNow -= taken
+				local more = StopUpgrade.topUp(capacity, got, pools[owner])
+				pools[owner] -= more
+				if second > seconds - measure then
+					boarded[owner] += got + more
+					fromUpgrade[owner] += more
+				end
+			end
+		end
+		return boarded, fromUpgrade
+	end
+
+	-- Başka oyuncunun yükseltmesi senin yolcunu ne alır ne verir: iki oyuncu aynı durağa sırayla yanaşır
+	local control = simulate(BUSY, { 0, 0 }, 25, 9, { 1, 2 }, 1800, 1800)
+	local mine, mineExtra = simulate(BUSY, { 3, 0 }, 25, 9, { 1, 2 }, 1800, 1800)
+	check("stop upgrade: other player's boardings unchanged", mine[2] == control[2], `{control[2]} / {mine[2]}`)
+	check(
+		"stop upgrade: owner boards more, all extra from own pool",
+		mine[1] > control[1] and mine[1] - control[1] == mineExtra[1] and mineExtra[2] == 0,
+		`{control[1]} → {mine[1]} (+{mineExtra[1]})`
+	)
+
+	-- Geri ödeme: 500 stud'luk (4 km) hat, yeterli kapasite (dört şehir otobüsü, durağa ~12 sn'de bir), 30 dk
+	local fare = Economy.fare(ECON, 500)
+	local function paybackMinutes(weight: number, from: number, to: number): number
+		local before = simulate(weight, { from }, 50, 12, { 1 }, 32 * 60, 30 * 60)
+		local after = simulate(weight, { to }, 50, 12, { 1 }, 32 * 60, 30 * 60)
+		local gainPerMinute = (after[1] - before[1]) / 30 * fare
+		local cost = 0
+		for level = from + 1, to do
+			cost += StopUpgrade.cost(R, weight, level) or 0
+		end
+		return if gainPerMinute > 0 then cost / gainPerMinute else math.huge
+	end
+	local paybacks: { string } = {}
+	for level = 1, MAX do
+		local minutes = paybackMinutes(BUSY, level - 1, level)
+		table.insert(paybacks, string.format("%.1f", minutes))
+		check(`stop payback L{level}: 5–15 min on a decent line`, minutes >= 5 and minutes <= 15, tostring(minutes))
+		local quietMinutes = paybackMinutes(QUIET, level - 1, level)
+		check(
+			`stop payback L{level}: same on quiet stops`,
+			near(quietMinutes, minutes, minutes * 0.15),
+			tostring(quietMinutes)
+		)
+	end
+	local total = paybackMinutes(BUSY, 0, MAX)
+	check("stop payback all levels: 5–15 min", total >= 5 and total <= 15, tostring(total))
+	print(
+		`durak yükseltmesi (ağırlık {BUSY}): bedel ${c1} / ${c2} / ${c3}, geri ödeme {table.concat(paybacks, " / ")} dk`
+			.. string.format(" (hepsi %.1f dk, bilet $%.2f)", total, fare)
+	)
+
+	-- kayıt temizliği ve sıfırlama (rebirth)
+	local clean = StopUpgrade.sanitize(
+		R,
+		{
+			kadikoy = 2,
+			besiktas = 3.9,
+			big = 99,
+			zero = 0,
+			neg = -1,
+			text = "2",
+			["kötü"] = 1,
+			[string.rep("a", 30)] = 1,
+			[7] = 2,
+		} :: any
+	)
+	check("stop sanitize keeps valid levels", clean.kadikoy == 2 and clean.besiktas == 3 and clean.big == MAX)
+	check(
+		"stop sanitize drops bad keys and levels",
+		clean.zero == nil
+			and clean.neg == nil
+			and clean.text == nil
+			and clean["kötü"] == nil
+			and clean[string.rep("a", 30)] == nil
+			and (clean :: any)[7] == nil
+	)
+	check(
+		"stop sanitize non-table",
+		next(StopUpgrade.sanitize(R, "x")) == nil and next(StopUpgrade.sanitize(R, nil)) == nil
+	)
+	local many: { [string]: number } = {}
+	for index = 1, StopUpgrade.MAX_STOPS + 40 do
+		many[`s{index}`] = 1
+	end
+	local kept = 0
+	for _ in StopUpgrade.sanitize(R, many) do
+		kept += 1
+	end
+	check("stop sanitize caps count", kept == StopUpgrade.MAX_STOPS, tostring(kept))
+	local profile: { stopLevels: StopUpgrade.Levels } = { stopLevels = { kadikoy = 2 } }
+	StopUpgrade.reset(profile)
+	check("stop reset clears run progress", next(profile.stopLevels) == nil)
+end
+
+-- ---------------------------------------------------------------- Kenar halkası (harita dışı, gerçek kenar profili)
+do
+	local meta = City
+	local function decodeAll(kind: string, total: number): buffer
+		local list: { string } = {}
+		for i = 1, total do
+			list[i] = requireChunk(kind, i)
+		end
+		return CityCodec.decode(list)
+	end
+	local graph = CityCodec.graph(decodeAll("Graph", meta.graphChunks))
+	local land = CityCodec.cells(decodeAll("Land", meta.landChunks), 3, meta.cols, meta.rows)
+	local buildings = CityCodec.cells(decodeAll("Build", meta.buildChunks), 4, meta.cols, meta.rows)
+	local grid = { cols = meta.cols, rows = meta.rows, cell = meta.cell, minX = meta.minX, minZ = meta.minZ }
+	local bounds = { minX = meta.minX, minZ = meta.minZ, maxX = meta.maxX, maxZ = meta.maxZ }
+	local profile = Outskirts.profile(land, buildings, graph, grid)
+
+	local classes: { [number]: boolean } = {}
+	for side = 1, 4 do
+		local data = profile.sides[side]
+		local span = if side <= 2 then meta.maxX - meta.minX else meta.maxZ - meta.minZ
+		local total = 0
+		for _, run in data.runs do
+			total += run.length
+			classes[run.class] = true
+		end
+		check(`outskirts side {side} runs cover the edge`, near(total, span, 0.01), `{total} / {span}`)
+		check(`outskirts side {side} density samples`, #data.density == math.ceil(span / profile.step))
+	end
+	check("outskirts edge has land, green and sea", classes[0] and classes[1] and classes[2] or false)
+	check("outskirts roads found", #profile.roads >= 40 and #profile.roads <= 240, `{#profile.roads}`)
+
+	local text = Outskirts.encode(profile)
+	check("outskirts profile text is small", #text < 8000, `{#text}`)
+	local decoded = Outskirts.decode(text, bounds)
+	check("outskirts profile decodes", decoded ~= nil)
+	local same = decoded ~= nil and #decoded.roads == #profile.roads
+	if decoded and same then
+		for side = 1, 4 do
+			same = same and #decoded.sides[side].runs == #profile.sides[side].runs
+			for i, run in profile.sides[side].runs do
+				local other = decoded.sides[side].runs[i]
+				same = same and other ~= nil and other.class == run.class and near(other.length, run.length, 0.05)
+			end
+		end
+		for i, road in profile.roads do
+			local other = decoded.roads[i]
+			same = same and other.side == road.side and other.kind == road.kind and near(other.at, road.at, 0.06)
+		end
+	end
+	check("outskirts profile round trip", same)
+	check("outskirts decode rejects empty", Outskirts.decode("", bounds) == nil)
+	check("outskirts decode rejects other version", Outskirts.decode("9" .. string.sub(text, 2), bounds) == nil)
+	check("outskirts decode rejects truncated", Outskirts.decode(string.sub(text, 1, #text // 2), bounds) == nil)
+	local wider = { minX = bounds.minX, minZ = bounds.minZ, maxX = bounds.maxX + 400, maxZ = bounds.maxZ }
+	check("outskirts decode rejects other bounds", Outskirts.decode(text, wider) == nil)
+
+	local layout = Outskirts.layout(assert(decoded), bounds)
+	local again = Outskirts.layout(assert(Outskirts.decode(text, bounds)), bounds)
+	check("outskirts layout counts", layout.ground >= 100 and layout.roads >= 40 and layout.blocks >= 100)
+	check("outskirts layout part budget", #layout.pieces <= 2500, `{#layout.pieces}`)
+	local deterministic = #again.pieces == #layout.pieces
+	for i = 1, #layout.pieces, 37 do
+		local a, b = layout.pieces[i], again.pieces[i]
+		deterministic = deterministic and b ~= nil and a.x == b.x and a.z == b.z and a.sx == b.sx and a.kind == b.kind
+	end
+	check("outskirts layout is deterministic", deterministic)
+
+	local valid, inside, overlaps, gaps = true, 0, 0, 0
+	local ground: { Outskirts.Piece } = {}
+	for _, piece in layout.pieces do
+		for _, value in { piece.x, piece.y, piece.z, piece.sx, piece.sy, piece.sz, piece.yaw } do
+			if value ~= value or math.abs(value) > 1e6 then
+				valid = false
+			end
+		end
+		if piece.sx <= 0 or piece.sy <= 0 or piece.sz <= 0 or piece.sx > 2048 or piece.sz > 2048 then
+			valid = false
+		end
+		if piece.fade < 0 or piece.fade > 1 or piece.blend < 0 or piece.blend > 1 then
+			valid = false
+		end
+		-- parçanın kutusu haritanın içine ne kadar girer (≤ 0: dışarıda; dönük parça ortasıyla). Yol şeridinin ilk
+		-- parçası sınırdaki düğümden başlar (en çok 8 stud içeride); başka hiçbir parça içeri girmez.
+		local halfX = if piece.yaw == 0 then piece.sx / 2 else 0
+		local halfZ = if piece.yaw == 0 then piece.sz / 2 else 0
+		local depth = math.min(
+			piece.x + halfX - bounds.minX,
+			bounds.maxX - (piece.x - halfX),
+			piece.z + halfZ - bounds.minZ,
+			bounds.maxZ - (piece.z - halfZ)
+		)
+		if depth > (if piece.kind == "Road" then 8.01 else 0.01) then
+			inside += 1
+		end
+		if piece.kind == "Land" or piece.kind == "Green" or piece.kind == "Sea" then
+			table.insert(ground, piece)
+		end
+	end
+	check("outskirts pieces valid", valid)
+	check("outskirts pieces stay outside the map", inside == 0, `{inside}`)
+	-- zemin bantları harita dışını (REACH'e kadar) boşluksuz ve çakışmasız kaplar
+	local reach = Outskirts.REACH
+	for x = bounds.minX - reach + 13, bounds.maxX + reach, 731 do
+		for z = bounds.minZ - reach + 7, bounds.maxZ + reach, 617 do
+			local outX = math.max(bounds.minX - x, x - bounds.maxX, 0)
+			local outZ = math.max(bounds.minZ - z, z - bounds.maxZ, 0)
+			local distance = math.max(outX, outZ)
+			if distance > 0 and distance < reach - 1 then
+				local covered = 0
+				for _, piece in ground do
+					if math.abs(x - piece.x) < piece.sx / 2 and math.abs(z - piece.z) < piece.sz / 2 then
+						covered += 1
+					end
+				end
+				if covered == 0 then
+					gaps += 1
+				elseif covered > 1 then
+					overlaps += 1
+				end
+			end
+		end
+	end
+	check("outskirts ground has no gaps", gaps == 0, `{gaps}`)
+	check("outskirts ground has no overlaps", overlaps == 0, `{overlaps}`)
+	-- uzakta yalnız geniş biçimler kalır: kuzey şeridinde sınıf değişimleri dışa doğru azalır (çizgi çizgi uzanmaz)
+	local function kindAt(x: number, z: number): string
+		for _, piece in ground do
+			if math.abs(x - piece.x) < piece.sx / 2 and math.abs(z - piece.z) < piece.sz / 2 then
+				return piece.kind
+			end
+		end
+		return ""
+	end
+	local function changes(out: number): number
+		local count, last = 0, kindAt(bounds.minX, bounds.minZ - out)
+		for x = bounds.minX + 16, bounds.maxX, 16 do
+			local kind = kindAt(x, bounds.minZ - out)
+			if kind ~= last then
+				count += 1
+				last = kind
+			end
+		end
+		return count
+	end
+	local nearChanges, farChanges = changes(100), changes(2300)
+	check("outskirts far bands are simpler", farChanges < nearChanges, `{nearChanges} → {farChanges}`)
+	check("outskirts fade ends", Outskirts.fade(0) == 0 and Outskirts.fade(reach) == 1)
+	check(
+		"outskirts fade grows",
+		Outskirts.fade(400) < Outskirts.fade(1200) and Outskirts.fade(1200) < Outskirts.fade(2000)
+	)
+	local summary = `{layout.ground} zemin + {layout.roads} yol + {layout.blocks} blok = {#layout.pieces} parça`
+	print(`kenar halkası: {#text} bayt profil, {#profile.roads} yol; {summary}`)
+end
+
+print(`{count - failures}/{count} test geçti`)
+if failures > 0 then
+	error(`{failures} test başarısız`)
+end

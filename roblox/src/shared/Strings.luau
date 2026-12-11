@@ -1,0 +1,152 @@
+--!strict
+-- Sunucunun oyuncuya gönderdiği bildirim metinleri, iki dilde. Oyuncunun Roblox dili Türkçeyse Türkçe, değilse
+-- İngilizce (Strings.of(player)). {ad} yer tutucuları Strings.fill ile doldurulur. Arayüzün kendi metinleri
+-- istemcide (client/Ui/Text.luau).
+
+export type Lang = "tr" | "en"
+
+local TR = table.freeze({
+	Welcome = "Otobüs İmparatoru'na hoş geldin! Garajın: {garage}. Galeriden ilk dolmuşunu al.",
+	WelcomeBack = "Tekrar hoş geldin! Filon garajında seni bekliyor.",
+	NoGarage = "Bu sunucuda boş garaj kalmadı. Başka bir sunucuya katılmayı dene.",
+	DataLoadFailed = "Kaydın yüklenemedi. Lütfen birazdan yeniden katıl.",
+	DataLocked = "Kaydın başka bir sunucuda hâlâ kaydediliyor. Birazdan yeniden katıl.",
+
+	NotEnoughMoney = "Yeterli paran yok: {cost} gerekiyor.",
+	GarageFull = "Garajın dolu. Garajı büyüt ya da bir aracı sat.",
+	BusBought = "{name} garajına geldi!",
+	BusSold = "{name} satıldı: +{amount}",
+	NeedPass = "Bu araç için “{pass}” geçişi gerekiyor.",
+
+	LineCreated = "Yeni hat açıldı: {a} – {b} (ruhsat {fee})",
+	LineDeleted = "Hat kapatıldı; araçları garaja döndü.",
+	LineExists = "Bu iki durak arasında zaten hattın var.",
+	LineSameStop = "İki farklı durak seç.",
+	TooManyLines = "En çok {max} hat açabilirsin.",
+	BusAssigned = "{name}, {line} hattına çıktı.",
+	BusUnassigned = "{name} garaja dönüyor.",
+
+	GarageUpgraded = "Garajın büyüdü: {name}! {level}. seviye, {slots} park yeri",
+	GarageMaxed = "Garajın en üst seviyede.",
+
+	-- "Otobüsleri ayarla" (Systems/AutoFleet)
+	BusCountOne = "{n} otobüs",
+	BusCountMany = "{n} otobüs",
+	AutoFleetDone = "{line} hattında artık {buses} çalışıyor ({details}).",
+	AutoFleetFromGarage = "{n} garajdan",
+	AutoFleetBought = "{n} yeni: {cost}",
+	AutoFleetToGarage = "{n} garaja döndü",
+	AutoFleetEnough = "{line} hattının otobüsleri zaten yeterli ({buses}).",
+	AutoFleetShort = "{line} hattına {buses} gerekiyor: {reason}.",
+	AutoFleetMore = "Talebin tamamı için {buses} gerekiyor: {reason}.",
+	LimitMoney = "para yetmiyor",
+	LimitSlots = "garajda boş park yeri yok",
+	LimitMax = "bir hatta en çok {max} otobüs",
+	AutoFleetChanged = "Plan değişti: güncel öneriye bak, yeniden onayla.",
+
+	-- Durak yükseltmeleri (Systems/StopUpgrades)
+	StopUpgraded = "{stop}: {name} kuruldu! Otobüslerine dakikada +{n} yolcu.",
+	StopNeedsLine = "Önce bu duraktan geçen bir hat aç.",
+	StopMaxed = "Bu durak en üst seviyede.",
+	PassThanks = "Teşekkürler! “{pass}” etkin.",
+
+	DailyClaimed = "Günlük ödül alındı: +{amount} ({day}. gün)",
+	GoalClaimed = "Hedef ödülü alındı: +{amount}",
+
+	Company = "{name} Turizm",
+	GarageLabel = "No. {index} ({side})",
+	North = "kuzey",
+	South = "güney",
+	East = "doğu",
+	West = "batı",
+})
+
+export type Table = typeof(TR)
+
+local EN: Table = table.freeze({
+	Welcome = "Welcome to Bus Empire Tycoon! Your garage: {garage}. Buy your first minibus in the gallery.",
+	WelcomeBack = "Welcome back! Your fleet is waiting in your garage.",
+	NoGarage = "No free garage left on this server. Try joining another server.",
+	DataLoadFailed = "Your save couldn't be loaded. Please rejoin in a moment.",
+	DataLocked = "Your save is still being written on another server. Please rejoin in a moment.",
+
+	NotEnoughMoney = "Not enough money: you need {cost}.",
+	GarageFull = "Your garage is full. Upgrade it or sell a bus.",
+	BusBought = "{name} arrived at your garage!",
+	BusSold = "{name} sold: +{amount}",
+	NeedPass = "This bus needs the “{pass}” pass.",
+
+	LineCreated = "New line opened: {a} – {b} (licence {fee})",
+	LineDeleted = "Line closed; its buses are heading back to the garage.",
+	LineExists = "You already have a line between these two stops.",
+	LineSameStop = "Pick two different stops.",
+	TooManyLines = "You can open at most {max} lines.",
+	BusAssigned = "{name} is now running on {line}.",
+	BusUnassigned = "{name} is heading back to the garage.",
+
+	GarageUpgraded = "Your garage grew into a {name}! Level {level}, {slots} parking spots",
+	GarageMaxed = "Your garage is at the top level.",
+
+	BusCountOne = "{n} bus",
+	BusCountMany = "{n} buses",
+	AutoFleetDone = "{line} now runs {buses} ({details}).",
+	AutoFleetFromGarage = "{n} from the garage",
+	AutoFleetBought = "{n} new: {cost}",
+	AutoFleetToGarage = "{n} back to the garage",
+	AutoFleetEnough = "{line} already has enough buses ({buses}).",
+	AutoFleetShort = "{line} needs {buses}: {reason}.",
+	AutoFleetMore = "Full demand needs {buses}: {reason}.",
+	LimitMoney = "not enough money",
+	LimitSlots = "no free parking spot in your garage",
+	LimitMax = "at most {max} buses per line",
+	AutoFleetChanged = "The plan changed: check the new suggestion and confirm again.",
+
+	StopUpgraded = "{stop}: {name} built! +{n} passengers/min for your buses.",
+	StopNeedsLine = "Open a line through this stop first.",
+	StopMaxed = "This stop is already at the top level.",
+	PassThanks = "Thank you! “{pass}” is active.",
+
+	DailyClaimed = "Daily reward claimed: +{amount} (day {day})",
+	GoalClaimed = "Goal reward claimed: +{amount}",
+
+	Company = "{name} Tours",
+	GarageLabel = "No. {index} ({side})",
+	North = "north",
+	South = "south",
+	East = "east",
+	West = "west",
+})
+
+local Strings = {}
+
+Strings.tr = TR
+Strings.en = EN
+
+--- Roblox dil kodundan oyun dili: "tr…" → Türkçe, diğer her şey İngilizce.
+function Strings.langOf(localeId: string?): Lang
+	local id = string.lower(localeId or "")
+	local lang: Lang = if string.sub(id, 1, 2) == "tr" then "tr" else "en"
+	return lang
+end
+
+--- Oyuncunun dili (Player.LocaleId, sunucuda da okunur).
+function Strings.lang(player: Player): Lang
+	return Strings.langOf(player.LocaleId)
+end
+
+--- Oyuncunun dilindeki metin tablosu.
+function Strings.of(player: Player): Table
+	return if Strings.lang(player) == "tr" then TR else EN
+end
+
+--- "{ad}" yer tutucularını doldurur: Strings.fill(Strings.of(player).BusBought, { name = "Dolmuş" }).
+function Strings.fill(template: string, values: { [string]: string | number }): string
+	return (
+		string.gsub(template, "{(%w+)}", function(key: string): string
+			local value = values[key]
+			return if value ~= nil then tostring(value) else "{" .. key .. "}"
+		end)
+	)
+end
+
+return Strings
