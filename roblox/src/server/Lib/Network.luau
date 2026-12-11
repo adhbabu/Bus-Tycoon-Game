@@ -17,6 +17,7 @@ export type Point = RoadGraph.Point
 
 type Entry = {
 	centre: { Point }?, -- yol ortası (nil: yol yok)
+	nodes: { number }?, -- yol ortasının noktalarıyla bire bir düğüm numaraları (başka oyunculara giden güzergâh)
 	length: number, -- yol ortasından gerçek uzunluk (stud)
 	lane: { Point }?, -- sağ şerit (ilk istekte hesaplanır)
 	laneLength: number,
@@ -68,35 +69,38 @@ local function store(key: number, entry: Entry)
 	routeCount += 1
 end
 
-local function reversed(points: { Point }): { Point }
-	local count = #points
-	local result: { Point } = table.create(count)
+local function reversed<T>(list: { T }): { T }
+	local count = #list
+	local result: { T } = table.create(count)
 	for i = count, 1, -1 do
-		table.insert(result, points[i])
+		table.insert(result, list[i])
 	end
 	return table.freeze(result)
 end
 
 -- from → to en kısa yol (yol bulucuyla). Yol yoksa centre = nil.
 local function compute(pathFinder: PathFinder.Finder, from: number, to: number): Entry
-	local entry: Entry = { centre = nil, length = 0, lane = nil, laneLength = 0 }
+	local entry: Entry = { centre = nil, nodes = nil, length = 0, lane = nil, laneLength = 0 }
 	local path, length = PathFinder.path(pathFinder, from, to)
 	if not path or #path < 2 then
 		return entry
 	end
 	-- üst üste binen ardışık düğümler atılır: sıfır boylu parçada şerit kaydırması sapar
 	local points: { Point } = table.create(#path)
+	local nodes: { number } = table.create(#path)
 	for _, node in path do
 		local point: Point = table.freeze({ x = pathFinder.x[node], z = pathFinder.z[node] })
 		local last = points[#points]
 		if not last or RoadGraph.distance(last, point) > MIN_STEP then
 			table.insert(points, point)
+			table.insert(nodes, node)
 		end
 	end
 	if #points < 2 then
 		return entry
 	end
 	entry.centre = table.freeze(points)
+	entry.nodes = table.freeze(nodes)
 	entry.length = length
 	return entry
 end
@@ -119,8 +123,10 @@ local function lookup(from: number, to: number): Entry?
 		-- ters yön: küçükten büyüğe hesaplanan yolun tersi
 		local forward = lookup(to, from)
 		local centre = if forward then forward.centre else nil
+		local nodes = if forward then forward.nodes else nil
 		entry = {
 			centre = if centre then reversed(centre) else nil,
+			nodes = if nodes then reversed(nodes) else nil,
 			length = if forward then forward.length else 0,
 			lane = nil,
 			laneLength = 0,
@@ -179,6 +185,26 @@ function Network.route(fromNode: number, toNode: number): ({ Point }?, number)
 		lane = shifted
 	end
 	return lane, entry.laneLength
+end
+
+--- Hattın güzergâhı düğüm numaralarıyla: stopA'dan stopB'ye yol ortası (Network.centreline ile aynı noktalar, aynı
+--- sıra). Geçersiz, aynı ya da ulaşılamayan duraklar: nil. Liste paylaşılır ve dondurulmuştur.
+function Network.lineNodes(stopA: string, stopB: string): { number }?
+	local a, b = Network.stopNode(stopA), Network.stopNode(stopB)
+	if not a or not b then
+		return nil
+	end
+	local entry = lookup(a, b)
+	return if entry then entry.nodes else nil
+end
+
+--- Düğümün konumu (x, z); geçersiz düğüm: nil.
+function Network.nodePosition(node: number): (number?, number?)
+	local pathFinder = getFinder()
+	if not pathFinder or not validNode(node) then
+		return nil, nil
+	end
+	return pathFinder.x[node], pathFinder.z[node]
 end
 
 --- Hat uzunluğu (yol ortasından, gidiş; iki yön aynı). Geçersiz, aynı ya da ulaşılamayan duraklar: 0.

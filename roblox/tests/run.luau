@@ -1,6 +1,6 @@
 --!strict
 -- Saf modüllerin testleri (Roblox'suz, düz Luau): luau tests/run.luau
--- Para hesapları, yol ağı, hat demeti, şehir planı ve biçimler. Hata olursa sıfırdan farklı çıkış koduyla biter.
+-- Para hesapları, yol ağı, hat demeti, ortak harita iletisi, şehir planı ve biçimler. Hata olursa sıfırdan farklı çıkış koduyla biter.
 
 local RoadGraph = require("../src/shared/Util/RoadGraph")
 local LineBundle = require("../src/shared/Util/LineBundle")
@@ -9,6 +9,7 @@ local Format = require("../src/shared/Util/Format")
 local CityCodec = require("../src/shared/Util/CityCodec")
 local PathFinder = require("../src/shared/Util/PathFinder")
 local TutorialFlow = require("../src/shared/Util/TutorialFlow")
+local LineMapCodec = require("../src/shared/Util/LineMapCodec")
 local City = require("../src/shared/Data/Istanbul")
 
 -- Sunucudaki veri parçaları (base64 dizgeleri): Graph1…, Land1…, Build1…
@@ -387,6 +388,168 @@ do
 	check("bundle u-turn same lane", near(math.abs(lane), 2) and at(uTurn, 2, 100, lane) and at(uTurn, 3, 0, lane))
 end
 
+-- ---------------------------------------------------------------- LineMapCodec (başka oyuncuların hatları)
+do
+	local function copyOf(data: buffer, size: number?): buffer
+		local length = size or buffer.len(data)
+		local out = buffer.create(length)
+		buffer.copy(out, 0, data, 0, math.min(length, buffer.len(data)))
+		return out
+	end
+	local function sameNodes(a: { number }, b: { number }): boolean
+		if #a ~= #b then
+			return false
+		end
+		for i = 1, #a do
+			if a[i] ~= b[i] then
+				return false
+			end
+		end
+		return true
+	end
+
+	-- gidiş-dönüş: konumlar, tam liste bayrağı, kalkan hat (boş düğüm), eksi ve büyük UserId
+	local message: LineMapCodec.Message = {
+		positions = { 5, 10.25, -3.5, 7, 0, 100, 65535, -8191.75, 8191.75 },
+		owners = {
+			{
+				owner = 1002,
+				full = false,
+				routes = { { id = "h3", color = 3, nodes = { 5, 7 } }, { id = "h12", color = 12, nodes = {} } },
+			},
+			{ owner = -1, full = true, routes = {} },
+			{ owner = 7123456789, full = true, routes = { { id = "line_9", color = 255, nodes = { 65535, 1 } } } },
+		},
+	}
+	local data = LineMapCodec.encode(message)
+	local size = LineMapCodec.HEADER_SIZE + 3 * LineMapCodec.POSITION_SIZE
+	for _, owner in message.owners do
+		size += LineMapCodec.ownerSize(owner)
+	end
+	check("linemap encoded size", buffer.len(data) == size, `{buffer.len(data)} ≠ {size}`)
+	local back = LineMapCodec.decode(data)
+	check("linemap decodes", back ~= nil)
+	if back then
+		check("linemap positions exact", sameNodes(back.positions, message.positions))
+		check("linemap owner count", #back.owners == 3)
+		local first, second, third = back.owners[1], back.owners[2], back.owners[3]
+		check("linemap owner fields", first.owner == 1002 and first.full == false and #first.routes == 2)
+		check(
+			"linemap route",
+			first.routes[1].id == "h3" and first.routes[1].color == 3 and sameNodes(first.routes[1].nodes, { 5, 7 })
+		)
+		check("linemap removed route", first.routes[2].id == "h12" and #first.routes[2].nodes == 0)
+		check("linemap studio user id", second.owner == -1 and second.full and #second.routes == 0)
+		check("linemap big user id", third.owner == 7123456789 and third.routes[1].color == 255)
+		check("linemap max node", sameNodes(third.routes[1].nodes, { 65535, 1 }))
+	end
+	local empty = LineMapCodec.decode(LineMapCodec.encode({ positions = {}, owners = {} }))
+	check("linemap empty message", empty ~= nil and #empty.positions == 0 and #empty.owners == 0)
+	-- 0,25 ızgarasına oturmayan ve aralık dışı konumlar yuvarlanır / kırpılır (yol ağı düğümleri ızgaradadır)
+	local clamped = LineMapCodec.decode(
+		LineMapCodec.encode({ positions = { 3, 9000, 0.3, 4, -9000, -0.1 }, owners = {} })
+	)
+	check(
+		"linemap position clamp",
+		clamped ~= nil
+			and sameNodes(clamped.positions, { 3, 8191.75, 0.25, 4, -8192, 0 }),
+		clamped and table.concat(clamped.positions :: { any }, ",") or "nil"
+	)
+
+	-- tek sahip, tek hat: bayt düzeni (0 biçim, 1 konum, 3 sahip, 5 UserId, 13 bayrak, 14 hat sayısı, 16 kimlik boyu,
+	-- 17 kimlik, 19 renk, 20 düğüm sayısı, 22 düğümler)
+	local single = LineMapCodec.encode({
+		positions = {},
+		owners = { { owner = 1002, full = false, routes = { { id = "h3", color = 3, nodes = { 5, 7 } } } } },
+	})
+	check("linemap single size", buffer.len(single) == 26, `{buffer.len(single)}`)
+	check("linemap single decodes", LineMapCodec.decode(copyOf(single)) ~= nil)
+	local function corrupt(name: string, edit: (buffer) -> ())
+		local bad = copyOf(single)
+		edit(bad)
+		check(`linemap rejects {name}`, LineMapCodec.decode(bad) == nil)
+	end
+	corrupt("format", function(b)
+		buffer.writeu8(b, 0, 9)
+	end)
+	corrupt("position overflow", function(b)
+		buffer.writeu16(b, 1, 1000)
+	end)
+	corrupt("owner overflow", function(b)
+		buffer.writeu16(b, 3, 2)
+	end)
+	corrupt("nan user", function(b)
+		buffer.writef64(b, 5, 0 / 0)
+	end)
+	corrupt("fractional user", function(b)
+		buffer.writef64(b, 5, 1.5)
+	end)
+	corrupt("unknown flag", function(b)
+		buffer.writeu8(b, 13, 2)
+	end)
+	corrupt("route overflow", function(b)
+		buffer.writeu16(b, 14, 60000)
+	end)
+	corrupt("empty id", function(b)
+		buffer.writeu8(b, 16, 0)
+	end)
+	corrupt("id with colon", function(b)
+		buffer.writeu8(b, 18, string.byte(":"))
+	end)
+	corrupt("colour 0", function(b)
+		buffer.writeu8(b, 19, 0)
+	end)
+	corrupt("node 0", function(b)
+		buffer.writeu16(b, 22, 0)
+	end)
+	check("linemap rejects truncated", LineMapCodec.decode(copyOf(single, 25)) == nil)
+	check("linemap rejects trailing byte", LineMapCodec.decode(copyOf(single, 27)) == nil)
+	check("linemap rejects empty buffer", LineMapCodec.decode(buffer.create(0)) == nil)
+	check(
+		"linemap rejects non-buffer",
+		LineMapCodec.decode(nil) == nil and LineMapCodec.decode("abc") == nil and LineMapCodec.decode({}) == nil
+	)
+	local longId = LineMapCodec.encode({
+		positions = {},
+		owners = { { owner = 1, full = false, routes = { { id = string.rep("a", 25), color = 1, nodes = { 1, 2 } } } } },
+	})
+	check("linemap rejects long id", LineMapCodec.decode(longId) == nil)
+
+	-- anahtar: "<UserId>:<hat>" (araç anahtarıyla aynı biçim)
+	check("linemap key", LineMapCodec.key(1002, "h3") == "1002:h3" and LineMapCodec.key(-1, "h1") == "-1:h1")
+
+	-- düğümlerden düz dizi: bilinmeyen düğüm nil, art arda aynı konum tek nokta, ikiden az nokta nil
+	local xs: { [number]: number } = { [5] = 10, [7] = 20, [9] = 20 }
+	local zs: { [number]: number } = { [5] = 0, [7] = 5, [9] = 5 }
+	local flat = LineMapCodec.flat({ 5, 7, 9 }, xs, zs)
+	check("linemap flat", flat ~= nil and sameNodes(flat, { 10, 0, 20, 5 }))
+	check("linemap flat unknown node", LineMapCodec.flat({ 5, 8 }, xs, zs) == nil)
+	check("linemap flat too short", LineMapCodec.flat({ 7, 9 }, xs, zs) == nil and LineMapCodec.flat({}, xs, zs) == nil)
+
+	-- çizim sınırı: en yakınlar, eşitlikte en yeni; sınır yetiyorsa hepsi (girdi sırasıyla)
+	local function box(key: string, x: number, z: number, order: number): LineMapCodec.Candidate
+		return { key = key, minX = x, minZ = z, maxX = x + 10, maxZ = z + 10, order = order }
+	end
+	local candidates = {
+		box("far", 1000, 0, 5),
+		box("near", 20, 0, 1),
+		box("inside_old", -5, -5, 2),
+		box("inside_new", -5, -5, 3),
+		box("mid", 300, 0, 4),
+	}
+	local picked = LineMapCodec.pick(candidates, 0, 0, 3)
+	check(
+		"linemap pick nearest",
+		#picked == 3 and picked[1] == "inside_new" and picked[2] == "inside_old" and picked[3] == "near",
+		table.concat(picked, ",")
+	)
+	local all = LineMapCodec.pick(candidates, 0, 0, 60)
+	check("linemap pick all under cap", #all == 5 and all[1] == "far" and all[5] == "mid")
+	local recent = LineMapCodec.pick(candidates, 0 / 0, 0, 2)
+	check("linemap pick recency without focus", #recent == 2 and recent[1] == "far" and recent[2] == "mid")
+	check("linemap pick zero cap", #LineMapCodec.pick(candidates, 0, 0, 0) == 0)
+end
+
 -- ---------------------------------------------------------------- Şehir verisi (gerçek İstanbul haritası)
 do
 	local meta = City
@@ -484,6 +647,25 @@ do
 			"invalid node → nil",
 			PathFinder.path(finder, 0, a.node) == nil and PathFinder.path(finder, a.node, 0 / 0) == nil
 		)
+		-- gerçek güzergâh ortak harita iletisinden kayıpsız geçer (düğüm konumları 0,25 ızgarasında)
+		local route = assert(path, "yol yok")
+		local positions: { number } = {}
+		for _, node in route do
+			table.insert(positions, node)
+			table.insert(positions, graph.x[node])
+			table.insert(positions, graph.z[node])
+		end
+		local sent = LineMapCodec.decode(LineMapCodec.encode({
+			positions = positions,
+			owners = { { owner = 1, full = true, routes = { { id = "h1", color = 1, nodes = route } } } },
+		}))
+		local exact = sent ~= nil and #sent.positions == #positions and #sent.owners[1].routes[1].nodes == #route
+		if sent and exact then
+			for i, value in positions do
+				exact = exact and sent.positions[i] == value
+			end
+		end
+		check("linemap real route lossless", exact)
 		check(
 			"nearest finds stop node",
 			PathFinder.nearest(finder, a.x, a.z) == a.node

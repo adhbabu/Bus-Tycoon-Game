@@ -5,7 +5,8 @@
 -- Görünüm: sade harita jetonu. Gövde hattın renginde (Style.lineColorFor; kendi araçlarının hattı durumdan okunur,
 -- hatsız ya da hattı bilinmeyen araç arduvaz gri), çatı aynı rengin açık tonu, camlar koyu; tekerlek, ayna ve lambalar gizli.
 -- Hepsi düz malzeme, parlamasız ve gölgesiz. Hat değişince araç yeniden boyanır.
--- Kendi hattının şeridi çiziliyse araç şeridin üstünden gider (LineRenderer.snap; demette kendi bandında).
+-- Hattının şeridi çiziliyse araç şeridin üstünden gider (LineRenderer.snap; demette kendi bandında). Başka
+-- oyuncunun aracı da sahibinin soluk şeridine oturur (şerit anahtarı "<UserId>:<hat>"; LineMap / OtherLines).
 -- Harita ölçeği: model City.BUS_SCALE × yakınlık çarpanı kadar küçültülür; çarpan kamera uzaklığıyla büyür
 -- (uzaklık / Style.CAMERA_DISTANCE_DEFAULT, 0,75–4 arası, 0,25'lik basamaklarla): araçlar uzaktan da seçilir
 -- ama en uzakta da durak simgesinden küçük kalır. Yeniden ölçekleme yalnız basamak değişince ve kare başına
@@ -39,10 +40,12 @@ type Entry = {
 	modelId: string,
 	model: Model,
 	own: boolean,
+	owner: number, -- sahibin UserId'si
 	body: { BasePart }, -- hat rengine boyanan gövde parçaları
 	shaded: { BasePart }, -- gövdenin koyu tonu (körük)
 	roof: { BasePart }, -- tavan: hat renginin açık tonu (yukarıdan bakınca jeton hat renginde okunsun)
 	lineId: string?, -- boyandığı hat (nil: hatsız)
+	ribbonKey: string?, -- oturduğu şeridin anahtarı: kendi hattı için hat kimliği, başkasınınki için "<UserId>:<hat>"
 	legLine: string?, -- ayakta gelen hat kimliği (sunucu yollarsa; başkalarının araçları için)
 	billboard: BillboardGui?,
 	label: TextLabel?,
@@ -224,6 +227,13 @@ end
 -- Gövdeyi hattın rengine boyar (nil: hatsız, arduvaz gri)
 local function applyColor(entry: Entry, lineId: string?)
 	entry.lineId = lineId
+	if lineId == nil then
+		entry.ribbonKey = nil
+	elseif entry.own then
+		entry.ribbonKey = lineId
+	else
+		entry.ribbonKey = `{entry.owner}:{lineId}`
+	end
 	entry.geometry = -1 -- hat değişti: başka şeride oturur
 	local color = if lineId then Style.lineColorFor(lineId) else UNASSIGNED
 	local dark = color:Lerp(Style.map.ink, SHADE)
@@ -349,20 +359,21 @@ local function sampleDrive(entry: Entry, now: number)
 	end
 end
 
--- Aracı kendi hattının şeridine oturtur: sunucunun verdiği konum şeritteki en yakın noktaya çekilir, yönü şeride
--- döner. Çekme yumuşaktır: araç şeridin erişiminden uzaklaştıkça (garajdan çıkış, hattan ayrılış) ve gidiş yönü
--- şeritten saptıkça (şeridi çapraz kesen yol) azalır, erişimin iki katında biter. Hattın şeridi bu istemcide yoksa
--- (başka oyuncunun aracı, hatsız araç) araç sunucunun yolunda kalır.
+-- Aracı hattının şeridine oturtur (kendi aracı kendi şeridine, başkasınınki sahibinin soluk şeridine): sunucunun
+-- verdiği konum şeritteki en yakın noktaya çekilir, yönü şeride döner. Çekme yumuşaktır: araç şeridin erişiminden
+-- uzaklaştıkça (garajdan çıkış, hattan ayrılış) ve gidiş yönü şeritten saptıkça (şeridi çapraz kesen yol) azalır,
+-- erişimin iki katında biter. Hattın şeridi bu istemcide yoksa (hatsız araç, çizim sınırı dışında kalan başka
+-- oyuncu hattı) araç sunucunun yolunda kalır.
 local function follow(entry: Entry, geometry: number)
 	entry.geometry = geometry
 	local x, z = entry.rawX, entry.rawZ
 	local ux, uz = entry.dirX, entry.dirZ
 	entry.x, entry.z = x, z
-	local lineId = entry.lineId
-	if not lineId then
+	local ribbonKey = entry.ribbonKey
+	if not ribbonKey then
 		return
 	end
-	local found, sx, sz, dx, dz, seg, distance, reach = LineRenderer.snap(lineId, x, z, entry.snapSeg)
+	local found, sx, sz, dx, dz, seg, distance, reach = LineRenderer.snap(ribbonKey, x, z, entry.snapSeg)
 	if not found then
 		return
 	end
@@ -436,10 +447,12 @@ local function onLeg(raw: any)
 			modelId = modelId,
 			model = model,
 			own = own,
+			owner = if typeof(leg.owner) == "number" then leg.owner else 0,
 			body = body,
 			shaded = shaded,
 			roof = roof,
 			lineId = nil,
+			ribbonKey = nil,
 			legLine = legLine,
 			billboard = nil,
 			label = nil,

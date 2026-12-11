@@ -274,7 +274,7 @@ local remotes = ReplicatedStorage:FindFirstChild("Remotes")
 check("uzak olaylar kuruldu", remotes ~= nil)
 
 local inbox = {}
-local INBOUND = { "State", "BusLeg", "BusRemoved", "Earned", "Notify", "LinePreview", "LineRoute" }
+local INBOUND = { "State", "BusLeg", "BusRemoved", "Earned", "Notify", "LinePreview", "LineRoute", "LineMap" }
 for _, name in INBOUND do
 	inbox[name] = {}
 end
@@ -852,6 +852,236 @@ if remotes then
 	Dump.parts(Sim, workspace, showcase)
 	Dump.terrain(Sim, showcase)
 	Dump.city(City, showcase)
+
+	-- ---------------------------------------------------------------- başka oyuncunun hatları (ortak harita)
+	-- İkinci oyuncu katılır, araç alıp hat açar (istekleri kendi istemcisinden gelir gibi: Sim.fireServerAs). İlk
+	-- oyuncunun istemcisi o hattı ince ve soluk, kendi hatlarının altında çizer; o oyuncunun aracı soluk şeride oturur.
+	-- Yeniden eşitlemede tam liste gelir (düğüm konumları yeniden gelmez); oyuncu çıkınca hat da araç da kalkar.
+	section("Başka oyuncunun hatları")
+	errorsBefore = #Sim.errors
+	local clientLines = workspace:FindFirstChild("ClientLines")
+	local otherFolder = clientLines and clientLines:FindFirstChild("Diger")
+	check("başka oyuncuların şerit klasörü var (ClientLines.Diger)", otherFolder ~= nil)
+	local lineRendererModule = scripts and scripts:FindFirstChild("LineRenderer", true)
+	local otherLinesModule = scripts and scripts:FindFirstChild("OtherLines", true)
+	local codec, style = nil, nil
+	runIn("client", "ortak harita modülleri", function()
+		codec = Sim.require("client", Shared.Util.LineMapCodec)
+		style = Sim.require("client", Shared.Style)
+	end)
+	local function sendAs(who, name, ...)
+		local remote = remotes:FindFirstChild(name)
+		if not remote then
+			check("uzak olay var: " .. name, false)
+			return
+		end
+		Sim.fireServerAs(who, remote, ...)
+		Sim.advance(0.5)
+	end
+	-- kendi şeritleri: ClientLines altındaki hat klasörleri (başka oyuncuların klasörü ve önizleme hariç)
+	local function ownRibbons()
+		local list = {}
+		for _, folder in (if clientLines then clientLines:GetChildren() else {}) do
+			if folder.Name ~= "Diger" and folder.Name ~= "Onizleme" then
+				table.insert(list, folder)
+			end
+		end
+		return list
+	end
+
+	local mapBefore = #inbox.LineMap
+	local neighbour = Sim.addPlayer("Komsu", 1002, "en-us")
+	Sim.advance(3)
+	check("komşu oyuncu katıldı", Sim.kicked[neighbour] == nil, Sim.kicked[neighbour])
+	sendAs(neighbour, "RequestSync")
+	local neighbourDepot = nil
+	if Systems and Systems:FindFirstChild("Garages") then
+		runIn("server", "komşunun garajı", function()
+			local index = Sim.require("server", Systems.Garages).indexOf(neighbour)
+			neighbourDepot = index and City.DEPOTS[index]
+		end)
+	end
+	check("komşuya garaj verildi", neighbourDepot ~= nil)
+	local cheapestBus = nil
+	for _, bus in Config.BUSES do
+		if not bus.pass and (not cheapestBus or bus.price < cheapestBus.price) then
+			cheapestBus = bus
+		end
+	end
+	if neighbourDepot and cheapestBus and codec and style then
+		-- komşunun garajına yakın iki durak (120–500 birim arası)
+		local byDistance = table.clone(City.STOPS)
+		table.sort(byDistance, function(a, b)
+			return (a.x - neighbourDepot.x) ^ 2 + (a.z - neighbourDepot.z) ^ 2
+				< (b.x - neighbourDepot.x) ^ 2 + (b.z - neighbourDepot.z) ^ 2
+		end)
+		local stopA, stopB = byDistance[1], nil
+		for index = 2, #byDistance do
+			local gap = math.sqrt((byDistance[index].x - stopA.x) ^ 2 + (byDistance[index].z - stopA.z) ^ 2)
+			if gap > 120 and gap < 500 then
+				stopB = byDistance[index]
+				break
+			end
+		end
+		stopB = stopB or byDistance[2]
+		sendAs(neighbour, "BuyBus", cheapestBus.id)
+		sendAs(neighbour, "CreateLine", stopA.id, stopB.id)
+		Sim.advance(2)
+		local profile = serverProfile(neighbour)
+		local foreignLine = profile and profile.lines[1]
+		local foreignBus = profile and profile.buses[1]
+		check(
+			"komşu hat açtı, aracı hatta",
+			foreignLine ~= nil and foreignBus ~= nil and foreignBus.line == foreignLine.id,
+			`{stopA.id} ↔ {stopB.id}`
+		)
+
+		-- sunucunun yolladığı: komşunun hattı düğüm numaralarıyla; kendi hatları bu olayla gelmez
+		local record, bytes, nodes, ownSeen = nil, 0, 0, false
+		for index = mapBefore + 1, #inbox.LineMap do
+			local raw = inbox.LineMap[index][1]
+			local message = codec.decode(raw)
+			if message then
+				bytes += buffer.len(raw)
+				for _, owner in message.owners do
+					ownSeen = ownSeen or owner.owner == player.UserId
+					for _, route in owner.routes do
+						nodes += #route.nodes
+						if
+							owner.owner == neighbour.UserId
+							and foreignLine
+							and route.id == foreignLine.id
+							and #route.nodes > 0
+						then
+							record = route
+						end
+					end
+				end
+			end
+		end
+		check("komşunun hattı LineMap ile geldi (düğüm numaralarıyla)", record ~= nil and #record.nodes >= 2)
+		check("kendi hatları LineMap ile gelmedi", not ownSeen)
+		check(
+			"LineMap yükü küçük (düğüm başına en çok 8 bayt)",
+			nodes > 0 and bytes <= 64 + 8 * nodes,
+			`{bytes} bayt, {nodes} düğüm`
+		)
+		print(`  komşu: {stopA.name} ↔ {stopB.name}, {record and #record.nodes or 0} düğüm, {bytes} bayt`)
+
+		-- istemcinin çizdiği: ince, soluk, kendi şeritlerinin altında; anahtar "<UserId>:<hat>"
+		local key = foreignLine and `{neighbour.UserId}:{foreignLine.id}` or "?"
+		local ribbon = otherFolder and otherFolder:FindFirstChild(key)
+		check("komşunun hattı çizildi", ribbon ~= nil and #ribbon:GetChildren() > 0, key)
+		local ownWidth, ownTop = nil, math.huge
+		for _, folder in ownRibbons() do
+			for _, part in folder:GetChildren() do
+				if part.Name == "Serit" then
+					ownWidth = ownWidth or part.Size.X
+					ownTop = math.min(ownTop, part.Position.Y + part.Size.Y / 2)
+				end
+			end
+		end
+		local otherWidth, otherTop, colorOk = nil, -math.huge, ribbon ~= nil and record ~= nil
+		if ribbon and record then
+			local expected = style.mute(style.lineColor(record.color))
+			for _, part in ribbon:GetChildren() do
+				if part.Name == "Serit" then
+					otherWidth = otherWidth or part.Size.X
+					otherTop = math.max(otherTop, part.Position.Y + part.Size.Y / 2)
+				end
+				local color = part.Color
+				colorOk = colorOk
+					and math.abs(color.R - expected.R) < 1e-6
+					and math.abs(color.G - expected.G) < 1e-6
+					and math.abs(color.B - expected.B) < 1e-6
+			end
+		end
+		local ratio = if ownWidth and otherWidth then otherWidth / ownWidth else 0
+		check("komşunun şeridi ince (kendi şeridin ~%55'i)", ratio > 0.5 and ratio < 0.6, `oran {ratio}`)
+		check("komşunun şeridi soluk renkte (Style.mute)", colorOk)
+		check("komşunun şeridi kendi hatlarının altında", otherTop < ownTop, `üst yüz {otherTop} / {ownTop}`)
+		local state = lastState()
+		for _, line in (if state then state.lines else {}) do
+			if foreignLine and line.id == foreignLine.id then
+				local own = clientLines:FindFirstChild(line.id)
+				local part = own and own:FindFirstChild("Serit")
+				check(
+					`aynı kimlikli kendi hattı ({line.id}) ayrı ve canlı renkte`,
+					part ~= nil and part.Color == style.lineColorFor(line.id)
+				)
+			end
+		end
+
+		-- komşunun aracı iki durak arasında giderken soluk şeridin üstünde (LineRenderer.snap uzaklığı ≈ 0)
+		local busKey = foreignBus and `{neighbour.UserId}:{foreignBus.id}` or "?"
+		local onRibbon, samples = 0, 0
+		if foreignBus and busRenderer and lineRendererModule and Systems:FindFirstChild("BusSim") then
+			for _ = 1, 400 do
+				if samples >= 20 then
+					break
+				end
+				Sim.advance(0.5)
+				local status = nil
+				runIn("server", "komşu aracın durumu", function()
+					status = Sim.require("server", Systems.BusSim).status(neighbour, foreignBus.id)
+				end)
+				if status == "driving" then
+					runIn("client", "komşu aracın konumu", function()
+						local position = Sim.require("client", busRenderer).position(busKey)
+						if position then
+							local found, _, _, _, _, _, distance =
+								Sim.require("client", lineRendererModule).snap(key, position.X, position.Z, 0)
+							samples += 1
+							if found and distance < 0.05 then
+								onRibbon += 1
+							end
+						end
+					end)
+				end
+			end
+		end
+		check(
+			"komşunun aracı soluk şeridin üstünde gidiyor",
+			samples >= 5 and onRibbon >= samples * 0.6,
+			`{onRibbon}/{samples} örnek`
+		)
+
+		-- yeniden eşitleme: komşunun tam listesi gelir, düğüm konumları yeniden gelmez, şerit yerinde kalır
+		local mapCount = #inbox.LineMap
+		send("RequestSync")
+		Sim.advance(1)
+		local snapshot = nil
+		for index = mapCount + 1, #inbox.LineMap do
+			local message = codec.decode(inbox.LineMap[index][1])
+			for _, owner in (if message then message.owners else {}) do
+				if owner.owner == neighbour.UserId and owner.full and #owner.routes >= 1 then
+					snapshot = message
+				end
+			end
+		end
+		check("yeniden eşitlemede komşunun tam listesi geldi", snapshot ~= nil)
+		check("bilinen düğümlerin konumu yeniden gelmedi", snapshot ~= nil and #snapshot.positions == 0)
+		check("yeniden eşitlemeden sonra şerit yerinde", otherFolder:FindFirstChild(key) ~= nil)
+
+		-- komşu çıkar: hattı ve aracı kalkar, kendi hatları yerinde kalır
+		local ownCount = #ownRibbons()
+		Sim.removePlayer(neighbour)
+		Sim.advance(2)
+		check("komşu çıkınca hattı kalktı", otherFolder:FindFirstChild(key) == nil)
+		local known = nil
+		if otherLinesModule then
+			runIn("client", "başka oyuncu hatları sayıldı", function()
+				known = Sim.require("client", otherLinesModule).count()
+			end)
+		end
+		check("istemcide başka oyuncu hattı kalmadı", known == 0, tostring(known))
+		check("komşunun aracı kalktı", busFolder ~= nil and busFolder:FindFirstChild(busKey) == nil)
+		check("kendi hatları yerinde", #ownRibbons() == ownCount and ownCount >= 1, `{ownCount} → {#ownRibbons()}`)
+	else
+		Sim.removePlayer(neighbour)
+		Sim.advance(1)
+	end
+	check("ortak harita denemesinde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end
 
 -- ---------------------------------------------------------------- kalabalık sunucu

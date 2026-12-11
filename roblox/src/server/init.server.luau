@@ -17,6 +17,7 @@ local ORDER = {
 	"State",
 	"Fleet",
 	"Lines",
+	"LineMap",
 	"Leaderstats",
 	"Cheats",
 }

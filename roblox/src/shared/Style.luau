@@ -70,18 +70,25 @@ function Style.mute(color: Color3): Color3
 	return Color3.new(channel(color.R), channel(color.G), channel(color.B))
 end
 
---- Hattın rengi, kimliğine göre (ör. "h3" → 3. renk): harita şeridi, otobüs ve arayüz aynı rengi gösterir.
-function Style.lineColorFor(lineId: string): Color3
+--- Hattın renk sırası (1..#Style.lines), kimliğine göre (ör. "h3" → 3): kimlikteki sayı, sayısız kimlikte
+--- harflerden bir tohum. Sunucu başka oyunculara hattın rengini bu sırayla yollar (LineMap).
+function Style.lineColorIndex(lineId: string): number
+	local count = #Style.lines
 	local digits = string.match(lineId, "%d+")
 	local parsed = if digits then tonumber(digits) else nil
-	if parsed then
-		return Style.lineColor(parsed)
+	if parsed and parsed < 2 ^ 53 then -- çok uzun sayı (sonsuz) harf tohumuna düşer
+		return ((math.max(math.floor(parsed), 1) - 1) % count) + 1
 	end
 	local seed = 0
 	for i = 1, #lineId do
 		seed += string.byte(lineId, i) * i
 	end
-	return Style.lineColor(seed + 1)
+	return (seed % count) + 1
+end
+
+--- Hattın rengi, kimliğine göre (ör. "h3" → 3. renk): harita şeridi, otobüs ve arayüz aynı rengi gösterir.
+function Style.lineColorFor(lineId: string): Color3
+	return Style.lines[Style.lineColorIndex(lineId)]
 end
 
 -- Hat şeritleri: kalınlık kamera uzaklığıyla orantılı (ekranda hep aynı kalınlıkta görünür, ~7 piksel)
@@ -89,6 +96,8 @@ Style.LINE_WIDTH_MIN = 1.4 -- en yakın görünümde şerit eni (stud)
 Style.LINE_WIDTH_PER_STUD = 0.0034 -- kamera uzaklığının bu kesri kadar en
 Style.LINE_WIDTH_MAX = 24
 Style.LINE_LIFT = 0.12 -- yol yüzeyinin bu kadar üstünde
+-- Başka oyuncuların hatları: kendi hatlarının bu kesri kadar ince, rengi Style.mute ile soluk (hep altta çizilir)
+Style.LINE_OTHER_SCALE = 0.55
 Style.STOP_SIZE_PER_STUD = 0.0085 -- durak simgesinin çapı = kamera uzaklığı × bu (şeridin ~2,5 katı)
 Style.STOP_SIZE_MIN = 3.4
 Style.STOP_SIZE_MAX = 58

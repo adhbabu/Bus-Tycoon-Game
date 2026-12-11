@@ -1812,10 +1812,15 @@ Methods.RunService = {
 	end,
 }
 
--- uzak olaylar: tablo argümanları kopyalanır (gerçekte ağdan geçer), işlevler ve metatablolar düşer
+-- uzak olaylar: tablo ve buffer argümanları kopyalanır (gerçekte ağdan geçer), işlevler ve metatablolar düşer
 local function copyValue(value, depth)
 	if type(value) == "function" or type(value) == "thread" then
 		return nil
+	end
+	if type(value) == "buffer" then
+		local copy = buffer.create(buffer.len(value))
+		buffer.copy(copy, 0, value)
+		return copy
 	end
 	if type(value) ~= "table" or getmetatable(value) ~= nil then
 		return value
@@ -2663,6 +2668,21 @@ function Sim.addPlayer(name, userId, locale)
 	fireNamed(players, "PlayerAdded", player)
 	flushDeferred()
 	return player
+end
+
+--- Başka bir oyuncunun istemcisi sunucuya uzak olay yollar (gerçekte her oyuncunun kendi istemcisi FireServer
+--- çağırır; sunucu olayı o oyuncuyla alır). Denemede yalnız bir istemci çalışır, öbür oyuncular bununla istek yollar.
+--- O oyuncuya giden yanıtlar (FireClient) yerel istemciye ulaşmaz.
+function Sim.fireServerAs(player, remote, ...)
+	if not isInstance(player) or player.ClassName ~= "Player" then
+		error("fireServerAs: ilk argüman oyuncu olmalı", 2)
+	end
+	if not isInstance(remote) or remote.ClassName ~= "RemoteEvent" then
+		error("fireServerAs: ikinci argüman RemoteEvent olmalı", 2)
+	end
+	countRemote(remote, "→sunucu")
+	local args = copyArgs(...)
+	deferFire(signalOf(remote, "OnServerEvent"), player, table.unpack(args, 1, args.n))
 end
 
 --- Oyuncuyu çıkarır (PlayerRemoving tetiklenir).

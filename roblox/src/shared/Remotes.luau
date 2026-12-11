@@ -23,6 +23,10 @@
 --   LinePreview(LinePreview)                         -- yalnız o oyuncuya: PreviewLine'ın yanıtı
 --   LineRoute(lineId: string, points: {number}?)     -- yalnız o oyuncuya: kendi hattının güzergâhı (düz XZ dizisi);
 --                                                       hat açılınca ve RequestSync'te gelir, hat kapanınca nil
+--   LineMap(buffer)                                  -- yalnız o oyuncuya: BAŞKA oyuncuların hatları (sahip, hat kimliği,
+--                                                       renk sırası, güzergâh düğümleri; Util/LineMapCodec). İlk
+--                                                       RequestSync'te tam liste, sonra yalnız değişenler; çıkan
+--                                                       oyuncunun hatları boş tam listeyle kalkar
 
 export type Name =
 	"BuyBus"
@@ -42,6 +46,7 @@ export type Name =
 	| "Notify"
 	| "LinePreview"
 	| "LineRoute"
+	| "LineMap"
 
 local NAMES: { Name } = {
 	"BuyBus",
@@ -61,6 +66,7 @@ local NAMES: { Name } = {
 	"Notify",
 	"LinePreview",
 	"LineRoute",
+	"LineMap",
 }
 
 return table.freeze(NAMES)

@@ -7,9 +7,9 @@
 -- yumuşak kıvrılır. Yay parçaları ve yumuşak dönemeçler gönyeyle birleşir (iki parça dış kenarları buluşacak
 -- kadar uzatılır; boşluk da köşe çıkıntısı da kalmaz). Uçlarda ve yayı sığmayan keskin köşelerde aynı genişlikte
 -- yassı yuvarlak disk (silindir) durur.
--- Hat başına en çok MAX_PARTS parça: sadeleştirme, köşeler en kaba yay örneklemesiyle yuvarlansa da sınıra
--- sığacak kadar yapılır. Yaylar önce ince örneklenir; sığmazsa kabalaştırılır, en kaba hâli de sığmazsa (eşit
--- aralıklı yedek çizgide) önce en keskin köşeler yuvarlanır.
+-- Hat başına en çok MAX_PARTS parça (başka oyuncunun hattında OTHER_MAX_PARTS): sadeleştirme, köşeler en kaba yay
+-- örneklemesiyle yuvarlansa da sınıra sığacak kadar yapılır. Yaylar önce ince örneklenir; sığmazsa kabalaştırılır,
+-- en kaba hâli de sığmazsa (eşit aralıklı yedek çizgide) önce en keskin köşeler yuvarlanır.
 -- Demet (LineBundle): aynı yol parçasından geçen hatlar ulaşım haritasındaki gibi yan yana paralel bantlar olur;
 -- demet yolun ortasında kalır, bir hat çifti birlikte geçtiği bütün bölümde aynı yanda durur (sıra ayrıldıkları
 -- yöne göredir, eşitlikte kimlik sırasına), ayrılan hat yerine yumuşakça kayar. Bant aralığı şerit eni ×
@@ -24,7 +24,13 @@
 -- (demet değişirken de bir iki kare üst üste binebilir): titremesin diye her şerit ayrı kalınlıktadır (hepsi yola
 -- oturur, üst yüzleri farklı yüksekliktedir); sıradan yükseklikten başka bir şey türetilmez.
 -- setPreview: hat açılırken koyu, yarı saydam ve biraz daha ince önizleme şeridi (demete girmez).
--- snap: araç çizici otobüsleri kendi hatlarının şeridine oturtmak için en yakın şerit noktasını sorar.
+-- setOther: başka oyuncuların hatları (Controllers/OtherLines verir; anahtar "<UserId>:<hat>", kendi hat kimlikleriyle
+-- çakışmaz). Bunlar açıkça ikincildir: kendi şeridin Style.LINE_OTHER_SCALE'i kadar ince, rengi Style.mute ile
+-- soluk; hepsi kendi en alçak şeridinden incedir, üst yüzleri hep kendi hatlarının altında kalır
+-- (workspace.ClientLines.Diger). Kendi hatlarıyla demetlenmez, yalnız kendi aralarında demet olur. Hat başına parça
+-- sınırı daha düşüktür; yeni gelenler kare başına birkaç tane kurulur.
+-- snap: araç çizici otobüsleri hatlarının şeridine oturtmak için en yakın şerit noktasını sorar (başka oyuncunun
+-- aracı için o oyuncunun soluk şeridi).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -66,7 +72,10 @@ type Ribbon = {
 	y: number, -- şeridin orta yüksekliği
 	scale: number, -- genişlik çarpanı
 	width: number, -- uygulanan genişlik (stud)
-	slot: number, -- yükseklik sırası (yalnız kalınlığı belirler)
+	slot: number, -- yükseklik sırası (yalnız kalınlığı belirler; başka oyuncunun hattında 0)
+	other: boolean, -- başka oyuncunun hattı (ClientLines.Diger altında)
+	base: Color3, -- verilen renk (başka oyuncunun hattında soluklaştırılmadan önceki)
+	maxParts: number, -- parça + disk üst sınırı
 }
 
 -- Yuvarlanacak köşe: yay yarıçapı ve kaç parçayla örnekleneceği
@@ -79,7 +88,6 @@ type Fillet = {
 
 local FOLDER_NAME = "ClientLines"
 local MAX_PARTS = 150 -- hat başına parça + disk üst sınırı
-local MAX_SEGMENTS = MAX_PARTS // 2 - 1 -- eşit aralıklı yedek çizginin parça sayısı
 local ROUND_ANGLE = math.rad(10) -- bundan keskin köşeler yayla yuvarlanır
 local SHARP_ANGLE = math.rad(22) -- yayı sığmayan köşe bundan keskinse disk konur; yumuşağı gönyeyle birleşir
 local FILLET_RADIUS = 1.5 -- yay yarıçapı = şerit eni × bu
@@ -98,6 +106,14 @@ local SLOT_COUNT = #Style.lines -- bir oyuncunun en çok hat sayısı kadar sır
 local PREVIEW_SLOT = SLOT_COUNT + 2 -- önizleme bütün hatlardan yüksek (hep üstte görünür)
 local PREVIEW_SCALE = 0.8 -- önizleme gerçek hattan biraz ince
 local PREVIEW_TRANSPARENCY = 0.35
+-- Başka oyuncuların şeritleri: kalınlık 0,06 … 0,116 (OTHER_LAYERS katman); kendi en alçak şeridi 0,145 kalınlıkta,
+-- yani üst yüzleri hep kendi hatlarının altında kalır (diskler de)
+local OTHER_THICKNESS = 0.06
+local OTHER_LAYER_STEP = 0.008
+local OTHER_LAYERS = 8
+local OTHER_MAX_PARTS = 90 -- ince şeritte daha az parça yeter
+local OTHER_BUILDS = 3 -- yeni gelen başka oyuncu şeridi: kare başına en çok bu kadar kurulur
+local OTHER_FOLDER = "Diger"
 local ZOOM_CHANGE = 0.15
 local LANE_SPACING = 1.08 -- demette yan yana bantların aralığı = şerit eni × bu (arada kıl payı boşluk)
 local SNAP_WINDOW = 24 -- araç izdüşümü: önce önceki parçanın iki yanında bu kadar parçaya bakılır
@@ -108,6 +124,9 @@ local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekse
 local root: Folder? = nil
 local ribbons: { [string]: Ribbon } = {}
 local slots: { [number]: string } = {} -- yükseklik sırası → hat kimliği
+local others: { [string]: Ribbon } = {} -- başka oyuncuların hatları ("<UserId>:<hat>")
+local otherRoot: Folder? = nil
+local othersStacked = true -- başka oyuncuların demeti güncel mi
 local preview: Ribbon? = nil
 local connections: { RBXScriptConnection } = {}
 local storeConnection: Signal.Connection? = nil
@@ -185,8 +204,9 @@ local function roundedCount(xs: { number }, zs: { number }): number
 end
 
 -- Düz XZ dizisini çizginin ana noktalarına indirger: bozuk ve üst üste noktalar atılır, sonra köşeler
--- yuvarlansa da parça sınırına sığana kadar tolerans büyütülerek sadeleştirilir. İkiden az nokta kalırsa boş döner.
-local function simplify(flat: { number }): ({ number }, { number })
+-- yuvarlansa da parça sınırına (maxParts) sığana kadar tolerans büyütülerek sadeleştirilir. İkiden az nokta kalırsa
+-- boş döner.
+local function simplify(flat: { number }, maxParts: number): ({ number }, { number })
 	local xs: { number } = {}
 	local zs: { number } = {}
 	local total = #flat // 2
@@ -221,7 +241,7 @@ local function simplify(flat: { number }): ({ number }, { number })
 				table.insert(keptZs, zs[i])
 			end
 		end
-		if roundedCount(keptXs, keptZs) <= MAX_PARTS then
+		if roundedCount(keptXs, keptZs) <= maxParts then
 			return keptXs, keptZs
 		end
 		tolerance *= TOLERANCE_GROWTH
@@ -232,8 +252,9 @@ local function simplify(flat: { number }): ({ number }, { number })
 	local sparseZs: { number } = {}
 	local last = #xs
 	local previous = 0
-	for k = 0, MAX_SEGMENTS do
-		local index = 1 + math.round((last - 1) * k / MAX_SEGMENTS)
+	local segments = maxParts // 2 - 1 -- eşit aralıklı yedek çizginin parça sayısı
+	for k = 0, segments do
+		local index = 1 + math.round((last - 1) * k / segments)
 		if index ~= previous then
 			previous = index
 			table.insert(sparseXs, xs[index])
@@ -243,9 +264,15 @@ local function simplify(flat: { number }): ({ number }, { number })
 	return sparseXs, sparseZs
 end
 
--- Köşeleri yuvarlanmış şerit noktaları (width: şerit eni). ROUND_ANGLE'dan keskin her köşe, iki komşu parçaya
--- teğet bir daire yayıyla değiştirilir. Üçüncü dönüş: disk konacak noktalar (uçlar, yayı sığmayan keskin köşeler).
-local function rounded(xs: { number }, zs: { number }, width: number): ({ number }, { number }, { boolean })
+-- Köşeleri yuvarlanmış şerit noktaları (width: şerit eni, maxParts: parça sınırı). ROUND_ANGLE'dan keskin her köşe,
+-- iki komşu parçaya teğet bir daire yayıyla değiştirilir. Üçüncü dönüş: disk konacak noktalar (uçlar, yayı sığmayan
+-- keskin köşeler).
+local function rounded(
+	xs: { number },
+	zs: { number },
+	width: number,
+	maxParts: number
+): ({ number }, { number }, { boolean })
 	local count = #xs
 	local bends: { number } = table.create(count, 0)
 	local candidates: { Fillet } = {}
@@ -277,7 +304,7 @@ local function rounded(xs: { number }, zs: { number }, width: number): ({ number
 			fillet.pieces = piecesFor(fillet.bend, step)
 			parts += fillet.pieces - (if fillet.bend > SHARP_ANGLE then 1 else 0)
 		end
-		if parts <= MAX_PARTS then
+		if parts <= maxParts then
 			fitted = true
 			break
 		end
@@ -294,7 +321,7 @@ local function rounded(xs: { number }, zs: { number }, width: number): ({ number
 		local parts = plain
 		for _, fillet in candidates do
 			local extra = fillet.pieces - (if fillet.bend > SHARP_ANGLE then 1 else 0)
-			if parts + extra <= MAX_PARTS then
+			if parts + extra <= maxParts then
 				parts += extra
 				chosen[fillet.index] = fillet
 			end
@@ -414,7 +441,7 @@ end
 
 -- Şeridi ana noktalarından ve geçerli genişlikten kurar (var olan parçalar yeniden kullanılır)
 local function build(ribbon: Ribbon)
-	local xs, zs, discAt = rounded(ribbon.baseXs, ribbon.baseZs, ribbon.width)
+	local xs, zs, discAt = rounded(ribbon.baseXs, ribbon.baseZs, ribbon.width, ribbon.maxParts)
 	local count = #xs
 	local miters: { number } = table.create(count, 0)
 	local discs: { number } = {}
@@ -472,10 +499,23 @@ local function nearestOn(
 	return best, bestX, bestZ, bestSquared
 end
 
-local function newRibbon(name: string, color: Color3, transparency: number, slot: number, scale: number): Ribbon
+-- Yeni şerit (henüz noktasız). slot: kendi hattının yükseklik sırası (kalınlık ondan); other: başka oyuncunun hattı
+-- (kalınlık layer'dan, renk soluk, ince, az parçalı)
+local function newRibbon(
+	name: string,
+	color: Color3,
+	transparency: number,
+	slot: number,
+	scale: number,
+	other: boolean?,
+	layer: number?
+): Ribbon
 	local folder = Instance.new("Folder")
 	folder.Name = name
 	local thickness = THICKNESS + slot * LAYER_STEP
+	if other then
+		thickness = OTHER_THICKNESS + (layer or 0) * OTHER_LAYER_STEP
+	end
 	return {
 		folder = folder,
 		segments = {},
@@ -493,13 +533,16 @@ local function newRibbon(name: string, color: Color3, transparency: number, slot
 		pending = false,
 		restacked = false,
 		reach = 0,
-		color = color,
+		color = if other then Style.mute(color) else color,
 		transparency = transparency,
 		thickness = thickness,
 		y = BOTTOM_Y + thickness / 2,
 		scale = scale,
 		width = baseWidth * scale,
-		slot = slot,
+		slot = if other then 0 else slot,
+		other = other == true,
+		base = color,
+		maxParts = if other then OTHER_MAX_PARTS else MAX_PARTS,
 	}
 end
 
@@ -562,21 +605,26 @@ local function sameLanes(a: { number }, b: { number }): boolean
 	return sameFlat(a, b)
 end
 
--- Demeti yeniden hesaplar (hangi hat hangi yol parçasında kaçıncı bantta). Yeri değişen şeritler işaretlenir.
-local function restack()
-	stacked = true
+-- Başka oyuncuların demetindeki öncelik: anahtar sırası (her hesapta aynı)
+local function keyBefore(a: string, b: string): boolean
+	return a < b
+end
+
+-- Bir şerit grubunun demetini yeniden hesaplar (hangi hat hangi yol parçasında kaçıncı bantta). Kendi hatları ve
+-- başka oyuncuların hatları ayrı demettir (birbirine karışmaz). Yeri değişen şeritler işaretlenir.
+local function restack(group: { [string]: Ribbon }, before: (string, string) -> boolean)
 	local ids: { string } = {}
-	for lineId in ribbons do
+	for lineId in group do
 		table.insert(ids, lineId)
 	end
-	table.sort(ids, lineBefore)
+	table.sort(ids, before)
 	local paths: { LineBundle.Path } = {}
 	for i, lineId in ids do
-		paths[i] = ribbons[lineId].path
+		paths[i] = group[lineId].path
 	end
 	local lanes = LineBundle.lanes(paths)
 	for i, lineId in ids do
-		local ribbon = ribbons[lineId]
+		local ribbon = group[lineId]
 		if not sameLanes(ribbon.lanes, lanes[i]) then
 			ribbon.restacked = true
 		end
@@ -591,7 +639,7 @@ local function refresh(ribbon: Ribbon)
 	local spacing = if LineBundle.shifted(ribbon.lanes) then width * LANE_SPACING else 0
 	if ribbon.pending or ribbon.restacked or spacing ~= ribbon.spacing then
 		local flat = if spacing > 0 then LineBundle.offset(ribbon.path, ribbon.lanes, spacing) else ribbon.flat
-		ribbon.baseXs, ribbon.baseZs = simplify(flat)
+		ribbon.baseXs, ribbon.baseZs = simplify(flat, ribbon.maxParts)
 		ribbon.spacing = spacing
 	end
 	ribbon.pending, ribbon.restacked = false, false
@@ -604,7 +652,7 @@ local function refresh(ribbon: Ribbon)
 	end
 	ribbon.reach = widest * spacing + width / 2 + SNAP_MARGIN
 	build(ribbon)
-	local parent = root
+	local parent = if ribbon.other then otherRoot else root
 	if parent and ribbon.folder.Parent ~= parent then
 		ribbon.folder.Parent = parent
 	end
@@ -623,7 +671,7 @@ local function onRoute(lineId: any, points: any)
 	if existing and sameFlat(existing.flat, flat) then
 		return -- aynı güzergâh yeniden geldi (RequestSync)
 	end
-	if #simplify(flat) < 2 then
+	if #simplify(flat, MAX_PARTS) < 2 then
 		removeLine(lineId)
 		return
 	end
@@ -667,9 +715,29 @@ local function applyWidth(ribbon: Ribbon, width: number)
 	end
 end
 
+-- Başka oyuncunun hattının şeridini kaldırır
+local function removeOther(key: string)
+	local ribbon = others[key]
+	if not ribbon then
+		return
+	end
+	others[key] = nil
+	ribbon.folder:Destroy()
+	othersStacked = false
+end
+
+-- Başka oyuncunun hattının kalınlık katmanı: anahtardan (aynı hat hep aynı katmanda)
+local function layerFor(key: string): number
+	local seed = 0
+	for i = 1, #key do
+		seed += string.byte(key, i) * i
+	end
+	return seed % OTHER_LAYERS
+end
+
 -- Yakınlaşma belirgin değişince genişlik yeniden hesaplanır. Güzergâh gelip gittiyse demet bir kez yeniden
--- hesaplanır ve yeni gelen güzergâhlar hemen kurulur; genişliği ya da demetteki yeri değişen şeritlerden kare
--- başına en çok biri yeniden kurulur.
+-- hesaplanır ve yeni gelen kendi güzergâhları hemen kurulur (başka oyuncularınkiler kare başına OTHER_BUILDS tane);
+-- genişliği ya da demetteki yeri değişen şeritlerden kare başına en çok biri yeniden kurulur, önce kendi hatları.
 local function onHeartbeat()
 	local distance = Camera.distance()
 	if math.abs(distance - zoomApplied) > zoomApplied * ZOOM_CHANGE then
@@ -677,11 +745,26 @@ local function onHeartbeat()
 		baseWidth = math.clamp(distance * Style.LINE_WIDTH_PER_STUD, Style.LINE_WIDTH_MIN, Style.LINE_WIDTH_MAX)
 	end
 	if not stacked then
-		restack()
+		stacked = true
+		restack(ribbons, lineBefore)
 		for _, ribbon in ribbons do
 			if ribbon.pending then
 				refresh(ribbon)
 			end
+		end
+	end
+	if not othersStacked then
+		othersStacked = true
+		restack(others, keyBefore)
+	end
+	local builds = OTHER_BUILDS
+	for _, ribbon in others do
+		if builds <= 0 then
+			break
+		end
+		if ribbon.pending then
+			builds -= 1
+			refresh(ribbon)
 		end
 	end
 	local shown = preview
@@ -695,6 +778,15 @@ local function onHeartbeat()
 			return
 		end
 	end
+	if builds < OTHER_BUILDS then
+		return -- bu karede başka oyuncu şeridi kuruldu
+	end
+	for _, ribbon in others do
+		if not ribbon.pending and (ribbon.restacked or ribbon.width ~= baseWidth * ribbon.scale) then
+			refresh(ribbon)
+			return
+		end
+	end
 end
 
 --- Hat açılırken önizleme şeridi (koyu, yarı saydam): düz XZ dizisi; nil ya da boş dizi önizlemeyi kaldırır.
@@ -703,7 +795,7 @@ function LineRenderer.setPreview(points: { number }?)
 	local current = preview
 	local xs: { number }, zs: { number } = {}, {}
 	if points and parent then
-		xs, zs = simplify(points)
+		xs, zs = simplify(points, MAX_PARTS)
 	end
 	if #xs < 2 or not parent then
 		if current then
@@ -721,19 +813,68 @@ function LineRenderer.setPreview(points: { number }?)
 	end
 end
 
---- Hattın haritadaki rengi (Style.lineColorFor ile aynı); arayüz aynı rengi kullanabilsin diye.
---- Hattın çizilen şeridinde (x, z)'ye en yakın nokta (araçlar kendi şeritlerinin üstünden gitsin diye). Dönüş:
---- bulundu mu, şeritteki nokta (x, z), o parçanın birim yönü (x, z), parça sırası (bir sonraki aramaya ipucu),
---- uzaklık ve erişim (demet kaydırması + yarım en + pay: bundan yakın araç hattın üstünde sayılır). Şerit yoksa
---- (başka oyuncunun hattı, henüz kurulmamış güzergâh) bulunamadı döner. hint: önceki aramanın parçası (0: yok);
---- önce onun çevresine bakılır, orada erişimden uzak kalırsa bütün şeride.
+--- Başka oyuncunun hattı: key "<UserId>:<hat>", flat düz XZ dizisi (yol ortası), color hattın kendi rengi (şerit
+--- onun soluk tonuyla çizilir). flat nil ya da ikiden az noktalıysa şerit kalkar. Aynı güzergâh ve renk yeniden
+--- gelirse şerit yerinde kalır; şerit sonraki karelerde (kare başına birkaç tane) kurulur.
+function LineRenderer.setOther(key: string, flat: { number }?, color: Color3?)
+	if not flat or not otherRoot then
+		removeOther(key)
+		return
+	end
+	local base = color or Style.lineColorFor(key)
+	local existing: Ribbon? = others[key]
+	if existing and existing.base == base and sameFlat(existing.flat, flat) then
+		return
+	end
+	if #simplify(flat, OTHER_MAX_PARTS) < 2 then
+		removeOther(key)
+		return
+	end
+	local ribbon: Ribbon
+	if existing then
+		ribbon = existing
+		if existing.base ~= base then
+			ribbon.base = base
+			ribbon.color = Style.mute(base)
+			for _, part in ribbon.segments do
+				part.Color = ribbon.color
+			end
+			for _, part in ribbon.joints do
+				part.Color = ribbon.color
+			end
+		end
+	else
+		ribbon = newRibbon(key, base, 0, 0, Style.LINE_OTHER_SCALE, true, layerFor(key))
+		others[key] = ribbon
+	end
+	ribbon.flat = flat
+	ribbon.path = LineBundle.path(flat)
+	ribbon.pending = true
+	othersStacked = false
+end
+
+--- Çizilen başka oyuncu hatlarının sayısı.
+function LineRenderer.otherCount(): number
+	local count = 0
+	for _ in others do
+		count += 1
+	end
+	return count
+end
+
+--- Hattın çizilen şeridinde (x, z)'ye en yakın nokta (araçlar hatlarının şeridinin üstünden gitsin diye). lineId:
+--- kendi hattının kimliği ya da başka oyuncunun hattının anahtarı ("<UserId>:<hat>"). Dönüş: bulundu mu, şeritteki
+--- nokta (x, z), o parçanın birim yönü (x, z), parça sırası (bir sonraki aramaya ipucu), uzaklık ve erişim (demet
+--- kaydırması + yarım en + pay: bundan yakın araç hattın üstünde sayılır). Şerit yoksa (çizilmeyen başka oyuncu
+--- hattı, henüz kurulmamış güzergâh) bulunamadı döner. hint: önceki aramanın parçası (0: yok); önce onun çevresine
+--- bakılır, orada erişimden uzak kalırsa bütün şeride.
 function LineRenderer.snap(
 	lineId: string,
 	x: number,
 	z: number,
 	hint: number
 ): (boolean, number, number, number, number, number, number, number)
-	local ribbon = ribbons[lineId]
+	local ribbon = ribbons[lineId] or others[lineId]
 	if not ribbon or ribbon.pending then
 		return false, x, z, 0, 0, 0, math.huge, 0
 	end
@@ -769,6 +910,7 @@ function LineRenderer.version(): number
 	return geometryVersion
 end
 
+--- Hattın haritadaki rengi (Style.lineColorFor ile aynı); arayüz aynı rengi kullanabilsin diye.
 function LineRenderer.colorOf(lineId: string): Color3?
 	local ribbon: Ribbon? = ribbons[lineId]
 	return if ribbon then ribbon.color else Style.lineColorFor(lineId)
@@ -783,6 +925,10 @@ function LineRenderer.init()
 	created.Name = FOLDER_NAME
 	created.Parent = workspace
 	root = created
+	local other = Instance.new("Folder")
+	other.Name = OTHER_FOLDER
+	other.Parent = created
+	otherRoot = other
 end
 
 function LineRenderer.start()
@@ -803,13 +949,16 @@ function LineRenderer.destroy()
 	storeConnection = nil
 	table.clear(ribbons)
 	table.clear(slots)
+	table.clear(others)
 	stacked = true
+	othersStacked = true
 	preview = nil
 	local folder = root
 	if folder then
 		folder:Destroy()
 	end
 	root = nil
+	otherRoot = nil
 end
 
 return LineRenderer

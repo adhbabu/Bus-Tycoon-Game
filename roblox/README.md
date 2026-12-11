@@ -12,6 +12,12 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
 * **Görünüm:** sade, renkli bir toplu taşıma haritası. Kara krem, deniz açık mavi, parklar soluk yeşil, yollar
   beyaz. Yapılar soluk "kâğıt maket" tonundadır. Canlı renk yalnızca oyuncunun hatlarında ve otobüslerindedir.
   Bütün renkler ve görünüm sabitleri tek dosyadadır: `src/shared/Style.luau`.
+* **Ortak harita:** başka oyuncuların hatları da haritada görünür ama açıkça ikincildir: kendi hatlarının ~%55'i
+  kadar ince, rengi soluk, hep kendi hatlarının altında. Onların otobüsleri de bu soluk şeritlerin üstünden gider.
+  Sunucu hatları `LineMap` olayıyla küçük bir buffer olarak yollar: güzergâh yol ağının düğüm numaralarıdır, bir
+  düğümün konumu her oyuncuya yalnız bir kez gider (`src/shared/Util/LineMapCodec.luau`, `Systems/LineMap.luau`).
+  Katılan oyuncu herkesin hatlarını alır, sonra yalnız değişenler gelir; çıkan oyuncunun hatları kalkar. İstemci en
+  çok 60 başka hat çizer: kameraya en yakın olanlar (`Controllers/OtherLines.luau`).
 * **İlk dakika rehberi:** yeni oyuncu alt çubuğun üstünde dört adımlık küçük bir kart görür: otobüs al, hat aç,
   otobüsü hatta çıkar, ilk bileti bekle. Adım oyuncunun gerçek durumundan ilerler, gereken çubuk düğmesi vurgulanır.
   İlk sefer geliriyle rehber biter ve bir kez başlangıç ödülü verilir (`Config.TUTORIAL_REWARD`). "Atla" rehberi
@@ -45,7 +51,7 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 3. **rojo build**: `OtobusImparatoru.rbxl`
 4. **Canlandırma** (`tools/sim_bundle.py` + `luau tests/sim/main.luau`): oyun sahte bir Roblox API'si üstünde
    baştan sona çalışır. Şehir kurulur, bir oyuncu katılır, garaj alır, hat açar, otobüs alır, seferler yapılır, kayıt
-   ve yeniden giriş denenir. Arayüz düğmeleri ve kamera girdileri de denenir. Ayrıca parça bütçeleri denetlenir
+   ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Ayrıca parça bütçeleri denetlenir
    (şehir en çok 56 000 parça). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`
