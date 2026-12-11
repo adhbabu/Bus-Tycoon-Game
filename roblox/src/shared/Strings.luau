@@ -26,7 +26,7 @@ local TR = table.freeze({
 	BusAssigned = "{name}, {line} hattına çıktı.",
 	BusUnassigned = "{name} garaja dönüyor.",
 
-	GarageUpgraded = "Garaj {level}. seviyeye çıktı: {slots} park yeri!",
+	GarageUpgraded = "Garajın büyüdü: {name}! {level}. seviye, {slots} park yeri",
 	GarageMaxed = "Garajın en üst seviyede.",
 
 	-- "Otobüsleri ayarla" (Systems/AutoFleet)
@@ -44,6 +44,10 @@ local TR = table.freeze({
 	LimitMax = "bir hatta en çok {max} otobüs",
 	AutoFleetChanged = "Plan değişti: güncel öneriye bak, yeniden onayla.",
 
+	-- Durak yükseltmeleri (Systems/StopUpgrades)
+	StopUpgraded = "{stop}: {name} kuruldu! Otobüslerine dakikada +{n} yolcu.",
+	StopNeedsLine = "Önce bu duraktan geçen bir hat aç.",
+	StopMaxed = "Bu durak en üst seviyede.",
 	PassThanks = "Teşekkürler! “{pass}” etkin.",
 
 	DailyClaimed = "Günlük ödül alındı: +{amount} ({day}. gün)",
@@ -87,7 +91,7 @@ local EN: Table = table.freeze({
 	BusAssigned = "{name} is now running on {line}.",
 	BusUnassigned = "{name} is heading back to the garage.",
 
-	GarageUpgraded = "Garage upgraded to level {level}: {slots} parking spots!",
+	GarageUpgraded = "Your garage grew into a {name}! Level {level}, {slots} parking spots",
 	GarageMaxed = "Your garage is at the top level.",
 
 	BusCountOne = "{n} bus",
@@ -104,6 +108,9 @@ local EN: Table = table.freeze({
 	LimitMax = "at most {max} buses per line",
 	AutoFleetChanged = "The plan changed: check the new suggestion and confirm again.",
 
+	StopUpgraded = "{stop}: {name} built! +{n} passengers/min for your buses.",
+	StopNeedsLine = "Open a line through this stop first.",
+	StopMaxed = "This stop is already at the top level.",
 	PassThanks = "Thank you! “{pass}” is active.",
 
 	DailyClaimed = "Daily reward claimed: +{amount} (day {day})",

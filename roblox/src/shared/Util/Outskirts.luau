@@ -387,6 +387,9 @@ local FADE_START = 160 -- bu uzaklığa kadar renkler haritadakiyle aynı
 local FADE_END = 2464 -- bundan ötesi tam pus rengi
 local WOBBLE = 0.6 -- koşu sınırı her bantta en çok bant kalınlığının bu katı kadar kayar …
 local WOBBLE_MAX = 240 -- … ama en çok bu kadar studluk adımla (geniş pus bantlarında kıyı basamaklanmasın)
+local SIMPLIFY = 0.5 -- eni sınıra uzaklığın bu katından dar kalan kara/yeşil koşusu daralıp biter …
+local SIMPLIFY_WATER = 0.2 -- … deniz koşusu ise ancak bu katından darsa (deniz ufka uzanır)
+local SHRINK = 0.55 -- biten koşu her bantta bu kata daralır
 local MAX_PART = 2048 -- Roblox'ta bir parçanın en büyük kenarı
 
 local GROUND_TOP = 0 -- kara ve yeşil: haritanın karasıyla aynı yükseklik
@@ -443,32 +446,97 @@ function Outskirts.fade(distance: number): number
 	return smooth((distance - FADE_START) / (FADE_END - FADE_START))
 end
 
--- Bir kenarın bir bandındaki koşular (kenar boyu konumla, [low, high] aralığında)
-local function bandRuns(side: Side, drift: { { number } }, band: number, low: number, high: number): { Span }
-	local out: { Span } = {}
-	local function push(class: number, from: number, to: number)
-		if to <= from then
-			return
-		end
-		local last = out[#out]
-		if last and last.class == class then
-			last.to = to
-		else
-			table.insert(out, { class = class, from = from, to = to })
-		end
-	end
+-- Bir kenarın bir bandındaki koşular (kenar boyu konumla, [low, high] aralığında). `factor` kenarın koşularının
+-- banttan banda taşınan en payıdır: uzakta dar kalan koşu ortasına doğru daralıp biter ve yeri komşularına kalır
+-- (uzak bantlarda yalnız geniş biçimler sürer; ince şeritler ufka kadar çizgi çizgi uzanmaz, dil gibi incelir).
+local function bandRuns(
+	side: Side,
+	drift: { { number } },
+	factor: { number },
+	band: number,
+	low: number,
+	high: number
+): { Span }
 	local runs = side.runs
-	local cursor = low
-	local current = runs[1].class
-	local at = 0
-	for i = 1, #runs - 1 do
-		at += runs[i].length
-		local edge = math.clamp(at + drift[i][band], cursor, high)
-		push(current, cursor, edge)
+	local count = #runs
+	local from: { number }, to: { number } = {}, {}
+	local cursor, at = low, 0
+	for i = 1, count do
+		local edge = high
+		if i < count then
+			at += runs[i].length
+			edge = math.clamp(at + drift[i][band], cursor, high)
+		end
+		from[i], to[i] = cursor, edge
 		cursor = edge
-		current = runs[i + 1].class
 	end
-	push(current, cursor, high)
+
+	local near = BANDS[band]
+	local alive: { number } = {}
+	local widest = 1
+	for i = 1, count do
+		local width = to[i] - from[i]
+		local share = if runs[i].class == Outskirts.WATER then SIMPLIFY_WATER else SIMPLIFY
+		local f = factor[i] or 1
+		if band > 1 then
+			if f < 1 then
+				f *= SHRINK
+			elseif width < share * near then
+				f = SHRINK
+			end
+			if f > 0 and width * f < MIN_RUN then
+				f = 0
+			end
+		end
+		factor[i] = f
+		if f > 0 then
+			table.insert(alive, i)
+		end
+		if width > to[widest] - from[widest] then
+			widest = i
+		end
+	end
+	if #alive == 0 then
+		alive[1] = widest
+	end
+
+	local function shrinking(i: number): boolean
+		return factor[i] > 0 and factor[i] < 1
+	end
+	local function core(i: number): (number, number)
+		if not shrinking(i) then
+			return from[i], to[i]
+		end
+		local middle, half = (from[i] + to[i]) / 2, (to[i] - from[i]) * factor[i] / 2
+		return middle - half, middle + half
+	end
+
+	-- yaşayan koşular sırayla; aralarındaki boşluk (biten koşular, daralanın açtığı yer) daralmayana, ikisi de
+	-- aynı durumdaysa ortadan bölünür
+	local out: { Span } = {}
+	local cut = low
+	for k, i in alive do
+		local nextCut = high
+		local j = alive[k + 1]
+		if j then
+			local _, coreEnd = core(i)
+			local coreStart = core(j)
+			local leftShrinks, rightShrinks = shrinking(i), shrinking(j)
+			nextCut = if leftShrinks and not rightShrinks
+				then coreEnd
+				elseif rightShrinks and not leftShrinks then coreStart
+				else (coreEnd + coreStart) / 2
+		end
+		if nextCut > cut then
+			local last = out[#out]
+			if last and last.class == runs[i].class then
+				last.to = nextCut
+			else
+				table.insert(out, { class = runs[i].class, from = cut, to = nextCut })
+			end
+			cut = nextCut
+		end
+	end
 	return out
 end
 
@@ -512,9 +580,10 @@ function Outskirts.layout(profile: Profile, bounds: Bounds): Layout
 	for side = 1, 4 do
 		local length = if side <= 2 then maxX - minX else maxZ - minZ
 		local list: { { Span } } = {}
+		local factor: { number } = {}
 		for band = 1, bandCount do
 			local reach = if side <= 2 then BANDS[band + 1] else BANDS[band]
-			list[band] = bandRuns(profile.sides[side], drifts[side], band, -reach, length + reach)
+			list[band] = bandRuns(profile.sides[side], drifts[side], factor, band, -reach, length + reach)
 		end
 		spans[side] = list
 	end

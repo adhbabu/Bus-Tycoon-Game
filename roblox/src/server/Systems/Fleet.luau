@@ -208,10 +208,12 @@ local function onUpgradeGarage(player: Player)
 		return
 	end
 	profile.garageLevel = math.min(profile.garageLevel + 1, #Config.GARAGE_LEVELS)
+	Garages.showLevel(player, profile.garageLevel) -- garaj binası herkesin gözü önünde büyür
 	local slots = Fleet.slots(player, profile)
+	local name = Config.garageLevelName(profile.garageLevel, Strings.lang(player))
 	State.notify(
 		player,
-		Strings.fill(Strings.of(player).GarageUpgraded, { level = profile.garageLevel, slots = slots }),
+		Strings.fill(Strings.of(player).GarageUpgraded, { name = name, level = profile.garageLevel, slots = slots }),
 		"success"
 	)
 	State.markDirty(player)

@@ -9,6 +9,7 @@ local City = require(ReplicatedStorage.Shared.City)
 type World = {
 	parkingSlots: (index: number) -> { CFrame },
 	setGarageOwner: (index: number, ownerName: string?, color: Color3?) -> (),
+	setGarageLevel: (index: number, level: number) -> (),
 	stopModel: (stopId: string) -> Model?,
 }
 
@@ -80,6 +81,17 @@ function WorldApi.setGarageOwner(index: number, ownerName: string?, color: Color
 	end)
 	if not ok then
 		warn(`[WorldApi] setGarageOwner({index}) başarısız: {tostring(err)}`)
+	end
+end
+
+--- Garaj binasının seviyesi (bina o seviyenin yapısına büyür ya da küçülür; boş garaj 1).
+function WorldApi.setGarageLevel(index: number, level: number)
+	local ok, err = pcall(function(): boolean
+		World.setGarageLevel(index, level)
+		return true
+	end)
+	if not ok then
+		warn(`[WorldApi] setGarageLevel({index}, {level}) başarısız: {tostring(err)}`)
 	end
 end
 

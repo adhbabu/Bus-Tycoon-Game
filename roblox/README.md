@@ -17,9 +17,10 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   yeşil ve deniz koşuları, kenar boyunca yapı yoğunluğu, sınıra değen yollar; ~2 KB) şehir klasörünün `Outskirts`
   niteliğine yazar; her istemci bundan haritanın çevresine yalnız kendi ekranında bir kenar halkası kurar
   (`src/shared/Util/Outskirts.luau`, `Controllers/Backdrop.luau`): kara, park ve deniz dışarı sürer (kıyılar bant
-  bant kıvrılır), yollar dışarıda incelerek zemine karışır, kenarın yapılı yerlerinde ve yol boylarında seyrek alçak
-  bloklar uzaklaştıkça azalır, renkler ufka doğru hafif bir pusa yaklaşır. Halka süstür (çarpışma, sorgu, gölge
-  yok; ~1 600 parça, en çok 2 500). Kamera odağı harita sınırına ekranda görünen yarı genişliğin %80'inden çok
+  bant kıvrılır; uzakta dar kalan şeritler dil gibi incelip biter, yalnız geniş biçimler ufka uzanır), yollar
+  dışarıda incelerek zemine karışır, kenarın yapılı yerlerinde ve yol boylarında seyrek alçak bloklar uzaklaştıkça
+  azalır, renkler ufka doğru hafif bir pusa yaklaşır. Halka süstür (çarpışma, sorgu, gölge
+  yok; ~1 300 parça, en çok 2 500). Kamera odağı harita sınırına ekranda görünen yarı genişliğin %80'inden çok
   yaklaşmaz, uzaklaştıkça merkeze çekilir: kenardaki garajlarda da ilk görünümde ham kenar ya da köşe çıkmaz.
 * **Ortak harita:** başka oyuncuların hatları da haritada görünür ama açıkça ikincildir: kendi hatlarının ~%55'i
   kadar ince, rengi soluk, hep kendi hatlarının altında. Onların otobüsleri de bu soluk şeritlerin üstünden gider.
@@ -44,15 +45,44 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   ve hedefler ömür boyu, gelir sayacı tur başınadır (ileride rebirth'te sıfırlanabilir).
 * **Otobüsleri ayarla:** hatlar panelinde her hattın altında bir öneri ("Önerilen: 4 otobüs (+2, $18.000)") ve
   **Otobüsleri ayarla** düğmesi vardır. Öneri hattın yolcu talebinden ve bir otobüsün o hattaki taşımasından
-  hesaplanır (`src/shared/Util/FleetPlanner.luau`): durağa dakikada 60 × `PASSENGER_RATE` × ağırlık yolcu gelir, oyuncunun
-  o duraktan geçen hatlarına bölünür, kalabalık uç belirler; bir otobüs bir duraktan dakikada kapasite × 60 / tur
+  hesaplanır (`src/shared/Util/FleetPlanner.luau`): durağa dakikada 60 × `PASSENGER_RATE` × ağırlık yolcu gelir, o duraktan
+  geçen bütün hatlara bölünür (ortak haritadaki başka oyuncularınki de sayılır: durumdaki `othersA`/`othersB`; durak
+  yükseltmesinin yalnız sana gelen ek yolcusu yalnız senin hatlarına), kalabalık uç belirler; bir otobüs bir duraktan dakikada kapasite × 60 / tur
   süresi yolcu alır (tur = 2 × uzunluk / hız + 2 × `DWELL_SECONDS`). İlk dokunuş planı gösterir, ikincisi onaylar:
   önce garajdaki boş otobüsler hatta çıkar, sonra para ve park yeri içinde en iyi değerli modeller alınır (fiyat +
   park yerinin değeri: erken oyunda dolmuş, büyük garajda körüklü), fazlası garaja döner (satılmaz). Hat başına en çok
   `AUTO_FLEET_MAX_PER_LINE` (8) otobüs; talebin `AUTO_FLEET_SLACK` (%10) kadarı açıkta kalabilir. Plan sunucuda
-  kayıttan yeniden kurulur (`Systems/AutoFleet`, `AutoFleet` isteği) ve tek seferde uygulanır; oyuncunun gördüğünden
-  pahalıysa uygulanmaz, ikinci basış bir şey değiştirmez. Yeni hat açılınca (rehber bittiyse) üstte "Ayarla" düğmeli
+  kayıttan yeniden kurulur (`Systems/AutoFleet`, `AutoFleet` isteği) ve tek seferde uygulanır; onayda plan oyuncunun
+  gördüğü bedel kadar parayla kurulur (arada gelen gelir planı pahalılaştırıp onayı boşa çıkarmaz), ikinci basış bir
+  şey değiştirmez. Hatlar paneli planları önbellekte tutar: yalnız para değiştiyse bir plan en çok saniyede bir
+  yenilenir. Yeni hat açılınca (rehber bittiyse) üstte "Ayarla" düğmeli
   bir öneri çıkar.
+* **Garaj binası büyür:** garaj avlusunun arka köşesindeki bina sahibinin garaj seviyesiyle büyür
+  (`Config.GARAGE_LEVELS`, `World/Depots.luau`): 1 Kulübe/Shed (tek kapı) → 2 Atölye/Workshop (iki kapı, beşik çatı,
+  ofis) → 3 Depo/Depot (üç kapılı hal, ışıklık, saçaklı peron) → 4 İstasyon/Station (saat kulesi) → 5 Otogar/Terminal
+  (tonozlu hal, cam cephe, kapıda kemer) → 6 Büyük Otogar/Grand Terminal (sütunlu giriş, kubbeli ikiz kule, bayraklar).
+  Bina sunucuda kurulur, herkes görür; çatı ve vurgular sahibin rengi, tabela sahibin adıdır. Bina arsadan taşmaz,
+  park bölmelerine girmez (kemer kapının üstünde, otobüs boyundan yüksek); seviye başına 10–64 parça. Boşalan garaj
+  kulübeye döner. Garaj panelinden büyütünce panel kapanır, kamera garaja süzülür, sahibin ekranında "<bina> açıldı!"
+  yazısı, yerde yayılan altın halkalar ve fanfar çıkar. Panel sonraki binanın adını yazar ("Sonraki: Otogar · 16 park
+  yeri"). Kayıt değişmez (seviye zaten `garageLevel`).
+* **Durak kartı ve durak yükseltmeleri:** hat seçimi sürmüyorken haritada bir durağa dokununca yanında küçük bir kart
+  açılır: durağın adı, şimdi bekleyen yolcu, yoğunluk (beş nokta, bir sözcük, dakikada gelen yolcu), duraktan geçen
+  kendi hatların (renk hapları) ve durak yükseltmen (yatay telefonda kart kısalır: iki küçük satır gizlenir, düğmeler
+  44 px kalır; kart sol üstteki para hapının ya da sağdaki harita düğmelerinin altına girmez, yanlarına kayar). Boş
+  haritaya dokunmak, ✕, Esc ya da bir panel kartı kapatır; hat
+  seçimi sürerken durak dokunuşları eskisi gibi seçiciye gider. Yükseltme üç seviyedir: **Bank → Sundurma → Bekleme
+  salonu** (`Config.STOP_UPGRADES`, `src/shared/Util/StopUpgrade.luau`). Yükselten oyuncu için durakta ayrı bir yolcu
+  akışı doğar (ortak hızın %25 / %50 / %100'ü, en çok 15 / 30 / 60 yolcu birikir); onu yalnız o oyuncunun otobüsleri
+  alır, araç önce ortak havuzdan yükseltme yokmuş gibi alır, boş kalan yeri kendi havuzundan doldurur: başka oyuncunun
+  yükseltmesi senin yolcunu ne alır ne sana yolcu verir (`Systems/Passengers`). Bu yüzden kart kazancı "en çok +n
+  yolcu/dk" diye yazar: otobüslerin ortak havuzdan zaten dolu kalkıyorsa ek yolcu binmez. Bedel durağın ağırlığıyla orantılıdır
+  ($2.500 / $4.000 / $10.000 × ağırlık); 500 stud'luk hatta geri ödeme ~6 / ~9 / ~12 dk. Alım `UpgradeStop` isteğiyle
+  sunucuda, seviye seviye ve tek adımda olur (oyuncunun bir hattı duraktan geçmeli); "Otobüsleri ayarla" yükseltilmiş
+  durağın ek yolcusunu da hesaba katar. Büyüyen simge ve altın kenar yalnız yükseltenin ekranında görünür. Seviyeler
+  kayıtta `Profile.stopLevels` (kayıt sürümü 5; eski kayıtta boş başlar. Sürüm, güncellemede eski sürümle açık
+  kalan sunucunun bu alanı bilmeden silmemesi için arttı: eski sunucu v5 kaydını yüklemez) ve tur başınadır: rebirth
+  `StopUpgrades.reset` / `StopUpgrade.reset` ile sıfırlar.
 * **Sesler:** sakin, döngüde çalan bir arka plan müziği (80 sn; kısık sesle yavaşça açılır) ve kısa efektler:
   düğmeye dokunuş, panel açılıp kapanması, satın alma, sefer geliri "dinn"i (en çok 0,4 sn'de bir, sıklaştıkça
   kısılır), yeni hatta durak çanı, hedef ya da rehber bitince kısa kutlama, hata. Bütün efektler tek ses
@@ -120,6 +150,7 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
    baştan sona çalışır. Şehir kurulur, bir oyuncu katılır, garaj alır, hat açar, otobüs alır, seferler yapılır, kayıt
    ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Sesler: çalan her efektin bölgesi, gelir sesinin seyreltilmesi, müzik ve efektlerin
    ses kartından kapatılması ve kayıtta kalması denetlenir. "Otobüsleri ayarla" gerçek bir hatta basılır: otobüs sayıları, para ve gerçek tur süresi
+<<<<<<< HEAD
    tahminle karşılaştırılır. Rebirth akışı (eşik, iki adımlı onay, sıfırlanan ve korunan alanlar, şehir kartı,
    telefon boyu ekranda şehir kartı, başarısız ve başarılı ışınlanma, "Burada devam et") ve başlangıç şehri seçimi de
    denenir. Ayrıca parça bütçeleri denetlenir (şehir en çok 56 000 parça; istemcinin kenar halkası en çok 2 500, süs
@@ -129,6 +160,11 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
    simge yapılar, parça bütçesi, nabız, oyuncunun yerleşmesi, durak kimliklerinin istek kapısından geçmesi, araç alıp
    hat açması ya da kendi şehrine ışınlanması. Her denemenin son satırı `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ`
    olur. Bu adım bilgilendiricidir (düşse de iş kırmızı olmaz); sonucu `STATUS` dosyasının `sim=` satırındadır.
+=======
+   tahminle karşılaştırılır. Garaj binası her seviyede kurulur; her seviyede büyüdüğü, arsadan ve park bölmelerinden
+   taşmadığı, panelden büyütmede kameranın garaja gittiği ve kutlamanın çıktığı denetlenir. Ayrıca parça bütçeleri denetlenir
+   (şehir en çok 56 000 parça, bütün garajlar en üst seviyedeyken en çok 57 000; istemcinin kenar halkası en çok 2 500, süs ve harita dışında). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
+>>>>>>> origin/claude/roblox
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`
 (biçim farkı varsa), `selene.log`, `types.log`, `tests.log`, `rojo.log`, `sim.log`, `sim-world.txt.gz`
@@ -142,7 +178,9 @@ git show origin/roblox-build:stylua.patch | git apply     # biçim farkını uyg
 
 **Harita resmi:** `python3 tools/render_sim.py sim-world.txt.gz out/` dökümden kuşbakışı genel resim ve oyun
 kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). `--pad 2500` genel resmi harita dışına taşırır
-(kenar halkası görünsün). Bu resimler Roblox ekran görüntüsü değildir;
+(kenar halkası görünsün). Vitrin dökümünde her garaj seviyesinin binası boş bir garajda örnek sahipli durur;
+`sim.log`'daki "garaj vitrini" satırları yerlerini yazar, `--at seviye6:x:z:110:50:yön` ile yakından çizilir.
+Bu resimler Roblox ekran görüntüsü değildir;
 Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir. `--size 1920x1080` ile boyut seçilir.
 
 **Kapak görseli:** vitrin dökümünden çizilen bir görünümün üstüne başlık kartı konur:

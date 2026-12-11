@@ -42,6 +42,7 @@ State.sent = Signal.new() :: Signal.Signal<Player, Types.PlayerState>
 State.syncRequested = Signal.new() :: Signal.Signal<Player>
 
 local dirty: { [Player]: boolean } = {}
+local lineKeys: { [Player]: string } = {} -- son yollanan hatların durakları: değişince öbür oyuncular yenilenir
 local stateEvent: RemoteEvent
 
 local function cityInfo(player: Player, profile: Types.Profile, settled: boolean): Types.CityInfo
@@ -77,6 +78,30 @@ local function rebirthInfo(profile: Types.Profile): Types.RebirthInfo
 		nextRegion = if region then region.id else "",
 		regions = table.clone(profile.regions),
 	}
+
+--- Başka oyuncuların duraklardan geçen hatları (durak → hat sayısı). "Otobüsleri ayarla" ortak durağın yolcusunu
+--- ortak haritadaki bütün hatlara böler (Util/FleetPlanner); sunucu ve istemci aynı sayıyı kullanır (LineInfo).
+function State.otherLines(player: Player): { [string]: number }
+	local counts: { [string]: number } = {}
+	for _, other in Players:GetPlayers() do
+		-- yalnız bu şehirde yerleşik oyuncular: yolculuktaki ya da seçim bekleyenin hatları başka şehrin duraklarında
+		local profile = if other ~= player and PlayerData.isSettled(other) then PlayerData.get(other) else nil
+		if profile then
+			for _, line in profile.lines do
+				counts[line.a] = (counts[line.a] or 0) + 1
+				counts[line.b] = (counts[line.b] or 0) + 1
+			end
+		end
+	end
+	return counts
+end
+
+local function markOthers(except: Player)
+	for _, other in Players:GetPlayers() do
+		if other ~= except and PlayerData.get(other) then
+			dirty[other] = true
+		end
+	end
 end
 
 --- Oyuncunun güncel durumu (profil yüklenmediyse nil).
@@ -110,6 +135,7 @@ function State.build(player: Player): Types.PlayerState?
 	end
 
 	local lines: { Types.LineInfo } = table.create(#savedLines)
+	local others = State.otherLines(player)
 	for _, line in savedLines do
 		table.insert(lines, {
 			id = line.id,
@@ -118,6 +144,8 @@ function State.build(player: Player): Types.PlayerState?
 			length = math.floor(BusSim.lineLength(line.a, line.b)),
 			buses = perLine[line.id] or 0,
 			earned = BusSim.lineEarned(player, line.id),
+			othersA = others[line.a] or 0,
+			othersB = others[line.b] or 0,
 		})
 	end
 
@@ -139,6 +167,7 @@ function State.build(player: Player): Types.PlayerState?
 		settings = table.clone(profile.settings), -- ses ayarları (PlayerSettings)
 		city = cityInfo(player, profile, settled),
 		rebirth = rebirthInfo(profile),
+		stopLevels = if settled then table.clone(profile.stopLevels) else {}, -- durak yükseltmeleri (Systems/StopUpgrades)
 	}
 	return state
 end
@@ -154,6 +183,18 @@ local function flush(player: Player)
 		return
 	end
 	stateEvent:FireClient(player, state)
+	-- hatlar değiştiyse öbür oyuncuların durumu da yenilenir (durak başına hat sayıları: LineInfo.othersA/B)
+	local stops: { string } = table.create(#state.lines)
+	for _, line in state.lines do
+		table.insert(stops, `{line.a}>{line.b}`)
+	end
+	local key = table.concat(stops, ",")
+	if lineKeys[player] ~= key then
+		lineKeys[player] = key
+		markOthers(player)
+	end
+	-- garaj binası kayıttaki seviyeyi izler (büyütme, yönetici komutu, ileride rebirth); değişmediyse bir şey yapmaz
+	Garages.showLevel(player, state.garageLevel)
 	State.sent.fire(player, state)
 end
 
@@ -190,6 +231,10 @@ function State.init()
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		dirty[player] = nil
+		if lineKeys[player] and lineKeys[player] ~= "" then
+			markOthers(player) -- çıkanın hatları kalktı
+		end
+		lineKeys[player] = nil
 	end)
 end
 

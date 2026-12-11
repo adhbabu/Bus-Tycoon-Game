@@ -5,7 +5,8 @@
 --
 -- Eşik: bu turda seferlerden kazanılan (runEarned) REBIRTH_BASE × REBIRTH_GROWTH^rebirths dolara varınca rebirth
 -- açılır. İlk eşik olağan oyunla ~45–75 dakikada aşılır (tests/run.luau aynı ekonomi modeliyle denetler).
--- Etki: para başlangıca döner; otobüsler, hatlar ve garaj seviyesi sıfırlanır; rebirths 1 artar; sıradaki bölge açılır.
+-- Etki: para başlangıca döner; otobüsler, hatlar, garaj seviyesi ve durak yükseltmeleri sıfırlanır; rebirths 1
+-- artar; sıradaki bölge açılır.
 -- Korunanlar (ömür boyu): Robux geçişleri (Roblox'ta), ayarlar, rehber, günlük seri, toplam kazanç, taşınan yolcu,
 -- hedefler (alınmış ödül bir daha alınmaz). Kalıcı çarpan: 1 + REBIRTH_BONUS × rebirths; yalnız sefer gelirine
 -- uygulanır (günlük ödül ve hedef ödülüne değil).
@@ -29,6 +30,7 @@ export type Resettable = {
 	lines: { any },
 	income: { day: number, today: number, previous: number },
 	runEarned: number,
+	stopLevels: { [string]: number },
 	rebirths: number,
 	regions: { string },
 	pick: Pick,
@@ -100,6 +102,7 @@ function Rebirth.apply(profile: Resettable, rules: Rules, region: string?)
 	profile.lines = {}
 	profile.income = { day = 0, today = 0, previous = 0 }
 	profile.runEarned = 0
+	profile.stopLevels = {} -- durak yükseltmeleri tur başına (StopUpgrade.reset ile aynı)
 	profile.rebirths = math.min(profile.rebirths + 1, Rebirth.MAX)
 	if region and not table.find(profile.regions, region) then
 		table.insert(profile.regions, region)

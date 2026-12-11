@@ -11,7 +11,8 @@
 --     (Hud), kendi aracının sefer geliri "cash", sunucunun hata bildirimi "error". Satın alma, hat açma, hedef ve
 --     rehber gibi sonuçlar sunucunun onayladığı durumdan çıkarılır (önceki State ile fark): yeni otobüs, garaj
 --     büyütme ve ödül alma "purchase", yeni hat "arrival" (durak çanı), araç satışı "cash", kapanan hat "close"; yeni
---     tamamlanan hedef ya da biten rehber "fanfare" (eylem sesiyle aynı anda geldiyse ondan biraz sonra). Aynı karede
+--     tamamlanan hedef, biten rehber ya da büyüyen garaj binası "fanfare" (eylem sesiyle aynı anda geldiyse ondan biraz
+--     sonra). Aynı karede
 --     bir efekt çalarsa dokunuş sesi onun içinde kaybolur.
 -- Varlık numarası 0 olan ses kurulmaz; ikisi de 0 ise denetleyici sessizce hiçbir şey yapmaz (ayarlar yine çalışır).
 
@@ -312,9 +313,14 @@ local function claimedGoal(previous: Types.PlayerState, state: Types.PlayerState
 end
 
 -- Önceki ve yeni durumun farkından: (eylemin efekti, kutlama var mı). Eylem efekti önem sırasıyla tektir; kutlama
--- (yeni tamamlanan hedef ya da biten rehber) eylemle aynı anda geldiyse fanfar biraz sonra çalar
+-- (yeni tamamlanan hedef, biten rehber ya da bir üst binaya büyüyen garaj) eylemle aynı anda geldiyse fanfar biraz
+-- sonra çalar
 local function celebrates(previous: Types.PlayerState, state: Types.PlayerState): boolean
 	if previous.tutorial == "active" and state.tutorial == "done" then
+		return true
+	end
+	local sameGarage = state.garageIndex > 0 and state.garageIndex == previous.garageIndex
+	if sameGarage and state.garageLevel > previous.garageLevel then
 		return true
 	end
 	return #Goals.newlyDone(previous.goals, state.goals) > 0
