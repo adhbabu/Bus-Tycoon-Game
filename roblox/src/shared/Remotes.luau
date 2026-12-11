@@ -11,6 +11,7 @@
 --   UpgradeGarage()
 --   PreviewLine(stopA: string, stopB: string)        -- hat açmadan önce güzergâh, uzunluk ve ruhsat (LinePreview döner)
 --   RequestSync()                                    -- açılışta tam durum + bütün araçların ayakları + kendi hat güzergâhları
+--   SkipTutorial()                                   -- ilk dakika rehberini atla (argümansız; süren rehber kapanır)
 --   Cheat(command: string, value: number?)          -- yalnız Studio / izinli UserId (QA)
 --
 -- Sunucu → istemci:
@@ -32,6 +33,7 @@ export type Name =
 	| "UpgradeGarage"
 	| "PreviewLine"
 	| "RequestSync"
+	| "SkipTutorial"
 	| "Cheat"
 	| "State"
 	| "BusLeg"
@@ -50,6 +52,7 @@ local NAMES: { Name } = {
 	"UpgradeGarage",
 	"PreviewLine",
 	"RequestSync",
+	"SkipTutorial",
 	"Cheat",
 	"State",
 	"BusLeg",

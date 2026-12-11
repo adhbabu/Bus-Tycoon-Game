@@ -2,6 +2,8 @@
 -- Ana arayüz (kuş bakışı haritanın üstünde; karakter yok), sade ve açık: sol üstte ince bilgi hapı (para, son bir
 -- dakikanın geliri, şirket), altta yuvarlak simgeli kısa düğme çubuğu ve ipucu balonu, sağ kenarda yuvarlak harita
 -- düğmeleri (garaj, yakınlaş, uzaklaş), tek seferde tek açık panel ve haritada yeni hat seçimi (Ui/LinePicker).
+-- Yeni oyuncuda ipucu balonunun yerinde ilk dakika rehberi kartı durur (Ui/TutorialCard; ikisi aynı anda görünmez):
+-- rehberin adımının istediği çubuk düğmesi vurgulanır ve çevresinde bir halka atar. Rehber bitince balon eskisi gibi.
 -- Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
 -- Esc / gamepad B / örtüye dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
 
@@ -13,6 +15,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
+local TutorialFlow = require(Shared:WaitForChild("Util"):WaitForChild("TutorialFlow"))
 local Net = require(Shared:WaitForChild("Net"))
 local Types = require(Shared:WaitForChild("Types"))
 
@@ -28,6 +31,7 @@ local PassesPanel = require(Ui.PassesPanel)
 local Router = require(Ui.Router)
 local Text = require(Ui.Text)
 local Theme = require(Ui.Theme)
+local TutorialCard = require(Ui.TutorialCard)
 
 local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
@@ -47,6 +51,8 @@ type BarButton = {
 	stroke: UIStroke,
 	glyph: Frame,
 	caption: TextLabel,
+	ring: Frame, -- rehberin istediği düğmenin çevresinde atan halka
+	ringStroke: UIStroke,
 	hovered: boolean,
 }
 
@@ -76,6 +82,9 @@ local POP_GAP = 0.15 -- bilgi hapı "pıt"ları arasında en az bu kadar saniye
 local INCOME_WINDOW = 60 -- dakikalık gelir: son bu kadar saniyede kazanılanların toplamı
 local INCOME_REFRESH = 1 -- gelir yazısı en çok bu kadar saniyede bir yenilenir (eski kazançlar düşsün)
 local SHELL_SMALL = 0.96 -- panel bu ölçekten açılır, bu ölçeğe kapanır
+local PULSE_PERIOD = 1.4 -- rehber halkasının bir atışı (sn)
+local PULSE_GROW = 14 -- halka daireden bu kadar piksel büyüyerek söner
+local PULSE_START = 0.15 -- halkanın başlangıç saydamlığı
 local VEIL = 0.8 -- panel açıkken haritanın üstündeki örtünün saydamlığı
 
 local LocalPlayer = Players.LocalPlayer
@@ -83,6 +92,7 @@ local LocalPlayer = Players.LocalPlayer
 local connections: { RBXScriptConnection } = {}
 local storeConnection: { disconnect: () -> () }? = nil
 local pickerConnection: { disconnect: () -> () }? = nil
+local tutorialConnection: { disconnect: () -> () }? = nil
 local entries: { [string]: Entry } = {}
 local barButtons: { [string]: BarButton } = {}
 local earnings: { Earning } = {} -- kendi araçlarının son kazançları (en eski başta)
@@ -110,6 +120,8 @@ local hasMoney = false
 local lastPop = -1
 local hintTarget: string? = nil -- ipucunun önerdiği panel (balona dokununca açılır)
 local hintArg: string? = nil
+local pulseTarget: string? = nil -- rehberin istediği çubuk düğmesi (halka atar); rehber yoksa nil
+local pulseShown: string? = nil -- halkası şu an görünen düğme
 local incomeClock = 0
 
 -- Panel kodundaki bir hata bütün arayüzü düşürmesin: yakala, uyar, devam et
@@ -296,9 +308,18 @@ local function renderHint(state: Types.PlayerState?)
 	if not hint then
 		return
 	end
-	local text, target, arg = hintFor(state)
+	-- ilk dakika rehberi sürüyorsa balon yerine rehber kartı: panel ya da hat seçimi açıkken o da gizlenir
+	local free = openId == nil and not LinePicker.isActive()
+	local step = TutorialCard.update(state, free)
+	local text: string?, target: string?, arg: string? = nil, nil, nil
+	if step > 0 then
+		target, arg = TutorialFlow.target(step)
+	else
+		text, target, arg = hintFor(state)
+	end
 	hintTarget, hintArg = target, arg
-	hint.Visible = text ~= nil and openId == nil and not LinePicker.isActive()
+	pulseTarget = if step > 0 and free then target else nil
+	hint.Visible = text ~= nil and free
 	if text then
 		hint.Text = text
 		Components.fitText(hint, hintWidth, HINT_PAD_X, HINT_PAD_Y, HINT_MIN_HEIGHT)
@@ -306,6 +327,25 @@ local function renderHint(state: Types.PlayerState?)
 	for id, entry in barButtons do
 		paintBarButton(entry, id == target)
 	end
+end
+
+-- Rehberin istediği düğmenin halkası: daireden büyüyerek söner, sonra baştan (her karede; yalnız rehber sürerken)
+local function renderPulse()
+	local target = pulseTarget
+	if target ~= pulseShown then
+		for id, entry in barButtons do
+			entry.ring.Visible = id == target
+		end
+		pulseShown = target
+	end
+	local entry = if target then barButtons[target] else nil
+	if not entry then
+		return
+	end
+	local phase = (os.clock() % PULSE_PERIOD) / PULSE_PERIOD
+	local size = BAR_CIRCLE + PULSE_GROW * phase
+	entry.ring.Size = UDim2.fromOffset(size, size)
+	entry.ringStroke.Transparency = PULSE_START + (1 - PULSE_START) * phase
 end
 
 local function buildBarButton(id: string, order: number, parent: Frame)
@@ -319,6 +359,19 @@ local function buildBarButton(id: string, order: number, parent: Frame)
 	button.LayoutOrder = order
 	local scale = Instance.new("UIScale")
 	scale.Parent = button
+
+	-- rehber halkası: dairenin merkezinde, yalnız rehberin istediği düğmede görünür (renderPulse)
+	local ring = Instance.new("Frame")
+	ring.Name = "Halka"
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.new(0.5, 0, 0, BAR_CIRCLE / 2)
+	ring.Size = UDim2.fromOffset(BAR_CIRCLE, BAR_CIRCLE)
+	ring.BackgroundTransparency = 1
+	ring.BorderSizePixel = 0
+	ring.Visible = false
+	Components.corner(ring, UDim.new(1, 0))
+	local ringStroke = Components.stroke(ring, 2, Theme.Colors.accent)
+	ring.Parent = button
 
 	local circle = Instance.new("Frame")
 	circle.Name = "Daire"
@@ -348,6 +401,8 @@ local function buildBarButton(id: string, order: number, parent: Frame)
 		stroke = stroke,
 		glyph = glyph,
 		caption = caption,
+		ring = ring,
+		ringStroke = ringStroke,
 		hovered = false,
 	}
 	button.MouseEnter:Connect(function()
@@ -756,10 +811,7 @@ local function openPanel(id: string, arg: string?)
 		Components.tween(dim, Theme.Tween.fade, { BackgroundTransparency = VEIL })
 	end
 	slideBar(false)
-	local hint = hintButton
-	if hint then
-		hint.Visible = false
-	end
+	renderHint(Store.get()) -- ipucu balonu ve rehber kartı panel açıkken gizli
 end
 
 local function onState(state: Types.PlayerState)
@@ -816,8 +868,12 @@ function Hud.init()
 	local barFrame = bar
 	if barFrame then
 		LinePicker.mount(barFrame, gui)
+		TutorialCard.mount(barFrame, gui) -- ilk dakika rehberi: ipucu balonunun yerinde
 	end
 	pickerConnection = LinePicker.changed.connect(onPickerChanged)
+	tutorialConnection = TutorialCard.changed.connect(function()
+		renderHint(Store.get()) -- "Atla": kart kapandı, balon ve çubuk eski hâline döner
+	end)
 
 	register(GalleryPanel)
 	register(LinesPanel)
@@ -908,6 +964,9 @@ function Hud.start()
 				incomeClock = 0
 				renderIncome()
 			end
+			if pulseTarget or pulseShown then
+				renderPulse()
+			end
 		end)
 	)
 end
@@ -927,7 +986,15 @@ function Hud.destroy()
 		pickerSubscription.disconnect()
 	end
 	pickerConnection = nil
+	local tutorialSubscription = tutorialConnection
+	if tutorialSubscription then
+		tutorialSubscription.disconnect()
+	end
+	tutorialConnection = nil
 	LinePicker.destroy()
+	TutorialCard.destroy()
+	pulseTarget = nil
+	pulseShown = nil
 	local gui = screen
 	if gui then
 		gui:Destroy()

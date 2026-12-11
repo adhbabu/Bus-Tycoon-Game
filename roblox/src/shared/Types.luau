@@ -3,6 +3,9 @@
 
 -- ---------------------------------------------------------------- kayıt (DataStore; yalnız sunucu)
 
+-- İlk dakika rehberi (Util/TutorialFlow): "active" sürüyor, "done" bitti, "skipped" atlandı
+export type TutorialStatus = "active" | "done" | "skipped"
+
 export type SavedBus = {
 	id: string, -- oyuncu içinde benzersiz ("b12")
 	model: string, -- Config.BUSES[].id
@@ -23,6 +26,7 @@ export type Profile = {
 	nextId: number, -- araç ve hat kimlikleri için sayaç
 	buses: { SavedBus },
 	lines: { SavedLine },
+	tutorial: TutorialStatus, -- ömür boyu (ileride rebirth'te de korunur); v2'de eklendi
 }
 
 -- ---------------------------------------------------------------- istemciye giden durum (State)
@@ -57,6 +61,8 @@ export type PlayerState = {
 	passes: { [string]: boolean }, -- Config.GAME_PASSES[].key → sahip mi
 	buses: { BusInfo },
 	lines: { LineInfo },
+	tutorial: TutorialStatus, -- ilk dakika rehberinin durumu
+	tutorialStep: number, -- rehber sürüyorsa sıradaki adım (1..4, gerçek durumdan), sürmüyorsa 0
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)

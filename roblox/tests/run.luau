@@ -8,6 +8,7 @@ local Economy = require("../src/shared/Util/Economy")
 local Format = require("../src/shared/Util/Format")
 local CityCodec = require("../src/shared/Util/CityCodec")
 local PathFinder = require("../src/shared/Util/PathFinder")
+local TutorialFlow = require("../src/shared/Util/TutorialFlow")
 local City = require("../src/shared/Data/Istanbul")
 
 -- Sunucudaki veri parçaları (base64 dizgeleri): Graph1…, Land1…, Build1…
@@ -153,6 +154,75 @@ do
 	for _, pass in Config.GAME_PASSES do
 		check(`pass {pass.key} english`, pass.nameEn ~= "" and pass.descriptionEn ~= "")
 	end
+end
+
+-- ---------------------------------------------------------------- İlk dakika rehberi (TutorialFlow)
+do
+	-- adım gerçek durumdan: otobüs → hat → atama → ilk gelir
+	check("tutorial step 1: no bus", TutorialFlow.step(0, 0, 0) == 1)
+	check("tutorial step 1: line but no bus", TutorialFlow.step(0, 2, 0) == 1)
+	check("tutorial step 2: bus, no line", TutorialFlow.step(1, 0, 0) == 2)
+	check("tutorial step 3: bus and line, idle", TutorialFlow.step(1, 1, 0) == 3)
+	check("tutorial step 4: bus on a line", TutorialFlow.step(2, 1, 1) == 4)
+	check("tutorial step NaN safe", TutorialFlow.step(0 / 0, 0 / 0, 0 / 0) == 1)
+	check("tutorial steps count", TutorialFlow.STEPS == 4)
+	check(
+		"tutorial visible step only while active",
+		TutorialFlow.visibleStep("active", 1, 0, 0) == 2
+			and TutorialFlow.visibleStep("done", 1, 0, 0) == 0
+			and TutorialFlow.visibleStep("skipped", 0, 0, 0) == 0
+	)
+
+	-- kayıttan durum: geçerli değer korunur; eksik/bozuksa ilerlemesi olan eski oyuncu bitirmiş sayılır
+	check("tutorial status keeps active", TutorialFlow.status("active", true) == "active")
+	check("tutorial status keeps done", TutorialFlow.status("done", false) == "done")
+	check("tutorial status keeps skipped", TutorialFlow.status("skipped", false) == "skipped")
+	check("tutorial legacy with progress → done", TutorialFlow.status(nil, true) == "done")
+	check("tutorial legacy without progress → active", TutorialFlow.status(nil, false) == "active")
+	check("tutorial bad value → derived", TutorialFlow.status(42, false) == "active")
+	check("tutorial bad string → derived", TutorialFlow.status("DONE", true) == "done")
+
+	-- ödül yalnız active → done geçişinde: ikinci gelir, atlanmış ya da bitmiş rehber ödül vermez
+	local status, reward = TutorialFlow.complete("active")
+	check("tutorial complete rewards once", status == "done" and reward == true)
+	local again, rewardAgain = TutorialFlow.complete(status)
+	check("tutorial complete twice no reward", again == "done" and rewardAgain == false)
+	local skippedDone, skippedReward = TutorialFlow.complete("skipped")
+	check("tutorial complete after skip no reward", skippedDone == "skipped" and skippedReward == false)
+	local skipped, changed = TutorialFlow.skip("active")
+	check("tutorial skip", skipped == "skipped" and changed == true)
+	local doneSkip, doneChanged = TutorialFlow.skip("done")
+	check("tutorial skip after done ignored", doneSkip == "done" and doneChanged == false)
+
+	-- adımın düğmesi: galeri → haritada yeni hat → hatlar → (bekleme) yok
+	local t1, a1 = TutorialFlow.target(1)
+	local t2, a2 = TutorialFlow.target(2)
+	local t3, a3 = TutorialFlow.target(3)
+	local t4, a4 = TutorialFlow.target(4)
+	check("tutorial target 1", t1 == "gallery" and a1 == nil)
+	check("tutorial target 2", t2 == "lines" and a2 == "new")
+	check("tutorial target 3", t3 == "lines" and a3 == nil)
+	check("tutorial target 4", t4 == nil and a4 == nil)
+	check("tutorial target 0", TutorialFlow.target(0) == nil)
+
+	-- başlangıç ödülü küçük (başlangıç parasının %10–50'si) ve ilk dolmuş + kısa hattan sonra ikinci dolmuşa yeter
+	local starterReward = Config.TUTORIAL_REWARD
+	local cheapest = math.huge
+	for _, bus in Config.BUSES do
+		if not bus.pass then
+			cheapest = math.min(cheapest, bus.price)
+		end
+	end
+	check(
+		"tutorial reward small",
+		starterReward >= Config.START_MONEY * 0.1 and starterReward <= Config.START_MONEY * 0.5,
+		tostring(starterReward)
+	)
+	check(
+		"tutorial reward buys a second bus",
+		Config.START_MONEY - cheapest - Economy.lineFee(rules, 400) + starterReward >= cheapest,
+		tostring(starterReward)
+	)
 end
 
 -- ---------------------------------------------------------------- RoadGraph

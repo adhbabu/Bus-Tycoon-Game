@@ -13,6 +13,7 @@ local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local Net = require(Shared:WaitForChild("Net"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Types = require(Shared:WaitForChild("Types"))
+local TutorialFlow = require(Shared:WaitForChild("Util"):WaitForChild("TutorialFlow"))
 
 local Signal = require(script.Parent.Parent.Ui.Signal)
 
@@ -142,6 +143,17 @@ local function normalize(raw: any): Types.PlayerState?
 		end
 	end
 	local upgrade = raw.nextUpgradeCost
+	-- ilk dakika rehberi: bozuk durum "bitti" sayılır (kart görünmez), adım 1..STEPS aralığında
+	local tutorial: Types.TutorialStatus = "done"
+	if raw.tutorial == "active" then
+		tutorial = "active"
+	elseif raw.tutorial == "skipped" then
+		tutorial = "skipped"
+	end
+	local tutorialStep = 0
+	if tutorial == "active" then
+		tutorialStep = math.clamp(math.floor(num(raw.tutorialStep, 1)), 1, TutorialFlow.STEPS)
+	end
 	return {
 		money = num(raw.money, 0),
 		totalEarned = num(raw.totalEarned, 0),
@@ -153,6 +165,8 @@ local function normalize(raw: any): Types.PlayerState?
 		passes = passes,
 		buses = buses,
 		lines = lines,
+		tutorial = tutorial,
+		tutorialStep = tutorialStep,
 	}
 end
 

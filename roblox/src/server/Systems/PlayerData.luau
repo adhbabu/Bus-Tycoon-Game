@@ -7,6 +7,8 @@
 -- Canlı sunucuda yükleme başarısızsa oyuncu atılır: varsayılan profille oynatmak gerçek kaydı ezer.
 -- Şehir değiştiyse (ör. eski ızgara kasabasından gerçek haritaya geçiş) durağı artık olmayan kayıtlı hatlar
 -- yüklemede düşer, araçları garaja alınır; oyuncuya bildirilir ve hat başına ruhsatın sabit bedeli iade edilir.
+-- Sürüm 2: ilk dakika rehberinin durumu (Profile.tutorial). Otobüsü ya da hattı olan eski oyuncu rehberi bitirmiş
+-- sayılır (başlangıç ödülü verilmez); hiçbir şeyi olmayan eski kayıt rehbere baştan başlar.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -18,11 +20,12 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
+local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 
 local STORE_NAME = "OtobusImparatoru_v1"
-local CURRENT_VERSION = 1
+local CURRENT_VERSION = 2
 local LOCK_EXPIRE = Config.AUTOSAVE_SECONDS * 3 -- bu kadar yenilenmeyen kilit bayattır (çöken sunucu)
 local LOAD_ATTEMPTS = 5
 local LOCK_ATTEMPTS = 6 -- kilit doluysa bekleme turu (her biri LOCK_WAIT sn)
@@ -51,6 +54,8 @@ PlayerData.loaded = Signal.new() :: Signal.Signal<Player, Types.Profile>
 PlayerData.removing = Signal.new() :: Signal.Signal<Player>
 --- Para ya da profil değişti (State kirli işaretler).
 PlayerData.changed = Signal.new() :: Signal.Signal<Player>
+--- Seferden gelir kazanıldı: (player, miktar). addMoney(..., earned = true) ateşler (Tutorial ilk geliri dinler).
+PlayerData.earned = Signal.new() :: Signal.Signal<Player, number>
 
 local store: DataStore? = nil
 local isStudio = RunService:IsStudio()
@@ -70,6 +75,7 @@ local function defaultProfile(): Types.Profile
 		nextId = 1,
 		buses = {},
 		lines = {},
+		tutorial = "active", -- yeni oyuncu ilk dakika rehberine başlar
 	}
 end
 
@@ -90,12 +96,19 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 		nextId = profile.nextId,
 		buses = buses,
 		lines = lines,
+		tutorial = profile.tutorial,
 	}
 end
 
 -- Sürüm geçişleri: [n] = vn → vn+1. Yeni alan eklerken CURRENT_VERSION artar ve buraya bir adım yazılır.
 local MIGRATIONS: { [number]: (any) -> any } = {
-	-- [1] = function(data) data.yeniAlan = 0 return data end,
+	-- v1 → v2: ilk dakika rehberi. Otobüsü ya da hattı olan eski oyuncu rehberi bitirmiş sayılır (ödülsüz).
+	[1] = function(data: any): any
+		local hasBuses = typeof(data.buses) == "table" and next(data.buses) ~= nil
+		local hasLines = typeof(data.lines) == "table" and next(data.lines) ~= nil
+		data.tutorial = TutorialFlow.status(nil, hasBuses or hasLines)
+		return data
+	end,
 }
 
 local function migrate(data: any): any
@@ -184,6 +197,8 @@ local function sanitize(raw: any): (Types.Profile, number)
 	if dropped > 0 then
 		profile.money = math.min(profile.money + dropped * Config.LINE_BASE_FEE, MAX_MONEY)
 	end
+	-- bozuk ya da eksik alan: ilerlemesi olan oyuncu bitirmiş sayılır (geçişle aynı kural)
+	profile.tutorial = TutorialFlow.status(data.tutorial, #profile.buses > 0 or #profile.lines > 0)
 	return profile, dropped
 end
 
@@ -491,6 +506,9 @@ function PlayerData.addMoney(player: Player, amount: number, earned: boolean?): 
 		profile.totalEarned = math.min(profile.totalEarned + value, MAX_MONEY)
 	end
 	PlayerData.changed.fire(player)
+	if earned then
+		PlayerData.earned.fire(player, value)
+	end
 	return true
 end
 
@@ -523,6 +541,7 @@ function PlayerData.reset(player: Player): boolean
 	profile.nextId = fresh.nextId
 	profile.buses = fresh.buses
 	profile.lines = fresh.lines
+	profile.tutorial = fresh.tutorial -- QA: rehber yeniden denenebilsin (rebirth bunu yapmamalı: rehber ömür boyu)
 	PlayerData.changed.fire(player)
 	return true
 end

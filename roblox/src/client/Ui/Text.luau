@@ -83,6 +83,19 @@ local TR = {
 		assignBus = "İpucu: Hatlar ▸ Araç ekle ile otobüsünü hatta çıkar.",
 	}),
 
+	-- İlk dakika rehberi (Ui/TutorialCard): adım kartı ve bitiş bildirimi. steps sırası TutorialFlow adımlarıyla aynı.
+	Tutorial = table.freeze({
+		step = "Adım {n}/{total}",
+		skip = "Atla",
+		steps = table.freeze({
+			"Galeri'den ilk otobüsünü al.",
+			"Hatlar ▸ Yeni hat: haritada iki durağa dokun.",
+			"Hatlar ▸ Araç ekle: otobüsünü hatta çıkar.",
+			"Otobüsün durağa varınca ilk bilet parası kasana girer.",
+		}),
+		done = "Tebrikler, ilk seferin tamam! Başlangıç ödülü: +{amount}",
+	}),
+
 	Gallery = table.freeze({
 		title = "Otobüs Galerisi",
 		capacity = "{n} yolcu",
@@ -233,6 +246,18 @@ local EN: Texts = {
 		buyFirst = "Tip: buy your first minibus in the Gallery!",
 		openLine = "Tip: Lines ▸ New line: tap two stops on the map.",
 		assignBus = "Tip: Lines ▸ Add bus sends your bus out on the line.",
+	}),
+
+	Tutorial = table.freeze({
+		step = "Step {n}/{total}",
+		skip = "Skip",
+		steps = table.freeze({
+			"Buy your first bus in the Gallery.",
+			"Lines ▸ New line: tap two stops on the map.",
+			"Lines ▸ Add bus: send your bus out on the line.",
+			"Your first fare comes in when the bus reaches a stop.",
+		}),
+		done = "Well done, your first trip paid off! Starter bonus: +{amount}",
 	}),
 
 	Gallery = table.freeze({

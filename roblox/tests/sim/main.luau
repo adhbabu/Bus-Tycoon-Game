@@ -346,6 +346,73 @@ local function lastState()
 	return entry and entry[1]
 end
 
+-- Sunucudaki canlı oyuncu kaydı (istemciye gitmeyen alanlar ve kesin para hesabı için)
+local function serverProfile(who)
+	local module = Systems and Systems:FindFirstChild("PlayerData")
+	local profile = nil
+	if module then
+		runIn("server", "PlayerData okundu", function()
+			profile = Sim.require("server", module).get(who)
+		end)
+	end
+	return profile
+end
+
+-- İstemci arayüzünde (PlayerGui) adı verilen ilk öğe
+local function guiNamed(name)
+	return playerGui and playerGui:FindFirstChild(name, true)
+end
+
+-- Alt çubuğun düğmesi ve rehber halkası görünüyor mu
+local function barButton(id)
+	local barFrame = guiNamed("AltCubuk")
+	local tray = barFrame and barFrame:FindFirstChild("Dugmeler")
+	return tray and tray:FindFirstChild(id)
+end
+local function pulsing(id)
+	local button = barButton(id)
+	local ring = button and button:FindFirstChild("Halka")
+	return ring ~= nil and ring.Visible == true
+end
+
+local clickInput = {
+	UserInputType = Types.Enum.UserInputType.MouseButton1,
+	UserInputState = Types.Enum.UserInputState.End,
+	Position = vec3(960, 540, 0),
+	KeyCode = Types.Enum.KeyCode.Unknown,
+	Delta = vec3(0, 0, 0),
+}
+local function click(instance)
+	if instance then
+		Sim.fire(instance, "Activated", clickInput, 1)
+		Sim.advance(0.5)
+	end
+end
+
+-- İstemcinin metinleri (Ui/Text) ve para biçimi: beklenen yazılar oyunun kendi tablosundan
+local clientText, clientFormat = nil, nil
+do
+	local scripts = player:FindFirstChild("PlayerScripts")
+	local module = scripts and scripts:FindFirstChild("Text", true)
+	if module and module.ClassName == "ModuleScript" and Shared then
+		runIn("client", "istemci metinleri", function()
+			clientText = Sim.require("client", module)
+			clientFormat = Sim.require("client", Shared.Util.Format)
+		end)
+	end
+end
+
+-- Rehber kartı ve adım yazısı doğru mu ("Adım n/4")
+local function cardShows(step)
+	local card = guiNamed("Rehber")
+	local label = card and card:FindFirstChild("Adim", true)
+	if not card or not label or not clientText then
+		return false, "kart yok"
+	end
+	local expected = clientText.fill(clientText.Tutorial.step, { n = step, total = 4 })
+	return card.Visible == true and label.Text == expected, `görünür={card.Visible} "{label.Text}"`
+end
+
 if remotes then
 	section("Oyun akışı")
 	local errorsBefore = #Sim.errors
@@ -383,6 +450,47 @@ if remotes then
 		stopB = stopB or byDistance[2]
 		print(`  hat: {stopA.name} ↔ {stopB.name}`)
 
+		-- ilk dakika rehberi: yeni oyuncu 1. adımda; kart görünür, ipucu balonu gizli, galeri düğmesi halka atar
+		check(
+			"rehber: yeni oyuncu 1. adımda",
+			state.tutorial == "active" and state.tutorialStep == 1,
+			`{state.tutorial} adım {state.tutorialStep}`
+		)
+		check("rehber kartı 1. adımı gösteriyor", cardShows(1))
+		local hint = guiNamed("Ipucu")
+		check("ipucu balonu rehber kartıyla aynı anda görünmüyor", hint ~= nil and hint.Visible == false)
+		check("rehber: galeri düğmesi halka atıyor", pulsing("gallery") and not pulsing("lines"))
+		local card = guiNamed("Rehber")
+		click(barButton("gallery"))
+		check("panel açıkken rehber kartı gizli", card ~= nil and card.Visible == false)
+		click(guiNamed("Kapat"))
+		check("panel kapanınca rehber kartı geri geldi", cardShows(1))
+
+		local cheapest = nil
+		for _, bus in Config.BUSES do
+			if not bus.pass and (not cheapest or bus.price < cheapest.price) then
+				cheapest = bus
+			end
+		end
+		local moneyBefore = state.money
+		send("BuyBus", cheapest.id)
+		state = lastState()
+		check(`araç alındı ({cheapest.id})`, #state.buses == 1, `{#state.buses} araç`)
+		check("araç parası düştü", state.money == moneyBefore - cheapest.price, `{moneyBefore} → {state.money}`)
+		check("rehber: otobüs alınınca 2. adım", state.tutorialStep == 2, `adım {state.tutorialStep}`)
+		check("rehber kartı 2. adımı gösteriyor", cardShows(2))
+		check("rehber: hatlar düğmesi halka atıyor", pulsing("lines") and not pulsing("gallery"))
+
+		-- karttaki cümle haritada yeni hat seçimini açar; seçim sürerken kart gizli, bitince geri gelir
+		local picker = guiNamed("HatSecici")
+		click(card and card:FindFirstChild("Mesaj"))
+		check(
+			"rehber cümlesi hat seçimini açtı, kart gizli",
+			picker ~= nil and picker.Visible == true and card.Visible == false
+		)
+		click(guiNamed("Iptal"))
+		check("hat seçimi bitince rehber kartı geri geldi", picker ~= nil and picker.Visible == false and cardShows(2))
+
 		send("PreviewLine", stopA.id, stopB.id)
 		local preview = inbox.LinePreview[#inbox.LinePreview]
 		preview = preview and preview[1]
@@ -397,31 +505,61 @@ if remotes then
 			print(`  önizleme: {math.floor(preview.length)} birim, ruhsat {preview.fee} TL, bilet {preview.fare} TL`)
 		end
 
-		local moneyBefore = state.money
+		moneyBefore = state.money
 		send("CreateLine", stopA.id, stopB.id)
 		state = lastState()
 		check("hat açıldı", #state.lines == 1, `{#state.lines} hat`)
 		check("ruhsat parası düştü", state.money < moneyBefore, `{moneyBefore} → {state.money}`)
+		local lineFee = moneyBefore - state.money
 		check("hat güzergâhı istemciye geldi", #inbox.LineRoute >= 1)
-
-		local cheapest = nil
-		for _, bus in Config.BUSES do
-			if not bus.pass and (not cheapest or bus.price < cheapest.price) then
-				cheapest = bus
-			end
-		end
-		moneyBefore = state.money
-		send("BuyBus", cheapest.id)
-		state = lastState()
-		check(`araç alındı ({cheapest.id})`, #state.buses == 1, `{#state.buses} araç`)
-		check("araç parası düştü", state.money == moneyBefore - cheapest.price, `{moneyBefore} → {state.money}`)
+		local firstLine = state.lines[1]
+		check(
+			"yeni hat garajdaki aracı kendiliğinden aldı",
+			#state.buses == 1 and firstLine ~= nil and state.buses[1].line == firstLine.id
+		)
+		check("rehber: araç hatta, 4. adım", state.tutorialStep == 4, `adım {state.tutorialStep}`)
 
 		if #state.buses >= 1 and #state.lines >= 1 then
 			local busId, lineId = state.buses[1].id, state.lines[1].id
+			send("AssignBus", busId, "")
+			state = lastState()
+			check("rehber: araç garaja çekilince 3. adım", state.tutorialStep == 3, `adım {state.tutorialStep}`)
+			check("rehber kartı 3. adımı gösteriyor", cardShows(3))
 			moneyBefore = state.money
 			local legsBefore = #inbox.BusLeg
+			local earnedBefore = #inbox.Earned
 			send("AssignBus", busId, lineId)
-			Sim.advance(360)
+			state = lastState()
+			check("rehber: Araç ekle ile 4. adım", state.tutorialStep == 4, `adım {state.tutorialStep}`)
+			check("rehber: 4. adımda vurgulanacak düğme yok", not pulsing("gallery") and not pulsing("lines"))
+
+			-- ilk sefer gelirine kadar saniye saniye: rehber biter, kutlama bildirimi görünür
+			local waited = 0
+			while waited < 300 and lastState().tutorial == "active" do
+				Sim.advance(1)
+				waited += 1
+			end
+			state = lastState()
+			check(
+				"rehber: ilk sefer geliriyle bitti",
+				state.tutorial == "done" and state.tutorialStep == 0 and #inbox.Earned > earnedBefore,
+				`{state.tutorial} adım {state.tutorialStep}, {waited} sn, {#inbox.Earned - earnedBefore} gelir`
+			)
+			if clientText and clientFormat then
+				local expected =
+					clientText.fill(clientText.Tutorial.done, { amount = clientFormat.money(Config.TUTORIAL_REWARD) })
+				local toasts = guiNamed("Bildirimler")
+				local found = false
+				for _, item in (if toasts then toasts:GetDescendants() else {}) do
+					if item.Name == "Toast" and item.Text == expected then
+						found = true
+					end
+				end
+				check("rehber bitince kutlama bildirimi", found, expected)
+			end
+			check("rehber bitince kart gizli", card ~= nil and card.Visible == false)
+			print(`  rehber: ilk gelir {waited} sn sonra, ödül {Config.TUTORIAL_REWARD} TL`)
+			Sim.advance(math.max(360 - waited, 1))
 			state = lastState()
 			local legs = #inbox.BusLeg - legsBefore
 			print(
@@ -430,6 +568,19 @@ if remotes then
 			check("araç hatta çalışıyor (BusLeg geldi)", legs >= 2, `{legs} ayak`)
 			check("sefer geliri geldi (Earned)", #inbox.Earned >= 1, `{#inbox.Earned} olay`)
 			check("para arttı", state.money > moneyBefore, `{moneyBefore} → {state.money}`)
+
+			-- kesin hesap (sunucu kaydı): para = başlangıç − araç − ruhsat + sefer gelirleri + ödül (tam bir kez)
+			send("SkipTutorial", "fazla", 1) -- bitmiş rehberde atlama hiçbir şeyi değiştirmez
+			local profile = serverProfile(player)
+			check("rehber kayıtta bitti olarak kaldı", profile ~= nil and profile.tutorial == "done")
+			if profile then
+				local extra = profile.money - (Config.START_MONEY - cheapest.price - lineFee + profile.totalEarned)
+				check(
+					"başlangıç ödülü tam bir kez verildi",
+					extra == Config.TUTORIAL_REWARD,
+					`{extra} (beklenen {Config.TUTORIAL_REWARD})`
+				)
+			end
 			local leg = inbox.BusLeg[#inbox.BusLeg]
 			leg = leg and leg[1]
 			if leg then
@@ -471,6 +622,7 @@ if remotes then
 	send("DeleteLine", "h999")
 	send("SellBus", string.rep("a", 500))
 	send("PreviewLine", 0 / 0, math.huge)
+	send("SkipTutorial", { "tablo" }, 0 / 0)
 	send("Cheat", "money", 1e12)
 	check("geçersiz istekler hata üretmedi", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 	local after = lastState()
@@ -773,9 +925,97 @@ do
 		check("para korundu", math.abs(state.money - before.money) < 1, `{before.money} → {state.money}`)
 		check("hatlar korundu", #state.lines == #before.lines, `{#before.lines} → {#state.lines}`)
 		check("araçlar korundu", #state.buses == #before.buses, `{#before.buses} → {#state.buses}`)
+		check(
+			"rehber bitmiş olarak kaldı",
+			state.tutorial == "done" and state.tutorialStep == 0,
+			`{state.tutorial} adım {state.tutorialStep}`
+		)
 	end
 	Sim.removePlayer(again)
 	Sim.advance(2)
+
+	-- ilk dakika rehberini atlamak: ödülsüz kapanır, kayda yazılır, yeniden girişte de kapalı kalır
+	inbox.State = {}
+	local fresh = Sim.addPlayer("Yeni", 1003, "en-us")
+	Sim.localPlayer = fresh
+	Sim.advance(3)
+	send("RequestSync")
+	state = lastState()
+	check(
+		"rehber: başka yeni oyuncu da 1. adımda",
+		state ~= nil and state.tutorial == "active" and state.tutorialStep == 1,
+		state and `{state.tutorial} adım {state.tutorialStep}`
+	)
+	send("SkipTutorial")
+	state = lastState()
+	check(
+		"rehber atlandı",
+		state ~= nil and state.tutorial == "skipped" and state.tutorialStep == 0,
+		state and `{state.tutorial} adım {state.tutorialStep}`
+	)
+	check(
+		"atlayana ödül verilmedi",
+		state ~= nil and state.money == Config.START_MONEY,
+		state and tostring(state.money)
+	)
+	Sim.removePlayer(fresh)
+	Sim.advance(3)
+	inbox.State = {}
+	local back = Sim.addPlayer("Yeni", 1003, "en-us")
+	Sim.localPlayer = back
+	Sim.advance(3)
+	send("RequestSync")
+	state = lastState()
+	check(
+		"rehber atlaması kayıtta kaldı (yeniden giriş)",
+		state ~= nil and state.tutorial == "skipped" and state.tutorialStep == 0,
+		state and `{state.tutorial} adım {state.tutorialStep}`
+	)
+	Sim.removePlayer(back)
+	Sim.advance(2)
+
+	-- eski kayıt (v1, rehber alanı yok): otobüsü olan oyuncu rehberi bitirmiş sayılır, boş kayıt rehbere başlar
+	local legacyStore = Sim.stores["OtobusImparatoru_v1"]
+	check("kayıt deposu bulundu", legacyStore ~= nil)
+	if legacyStore then
+		legacyStore["u_1004"] = {
+			data = {
+				version = 1,
+				money = 7000,
+				totalEarned = 1200,
+				garageLevel = 1,
+				nextId = 2,
+				buses = { { id = "b1", model = "dolmus" } },
+				lines = {},
+			},
+		}
+		legacyStore["u_1005"] = {
+			data = { version = 1, money = 4000, totalEarned = 0, garageLevel = 1, nextId = 1, buses = {}, lines = {} },
+		}
+		local cases = {
+			{ id = 1004, expected = "done", money = 7000 },
+			{ id = 1005, expected = "active", money = 4000 },
+		}
+		for _, case in cases do
+			local legacy = Sim.addPlayer("Eski" .. case.id, case.id, "tr-tr")
+			Sim.advance(2)
+			local profile = serverProfile(legacy)
+			check(
+				`eski kayıt (v1) yüklendi, rehber: {case.expected}`,
+				profile ~= nil and profile.tutorial == case.expected and profile.money == case.money,
+				profile and `{profile.tutorial}, para {profile.money}`
+			)
+			Sim.removePlayer(legacy)
+			Sim.advance(2)
+		end
+		local record = legacyStore["u_1004"]
+		check(
+			"eski kayıt yeni sürümle yazıldı",
+			record ~= nil and record.data.version >= 2 and record.data.tutorial == "done",
+			record and `v{record.data.version} {tostring(record.data.tutorial)}`
+		)
+	end
+
 	Sim.close()
 	check("kayıt ve kapanışta hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end

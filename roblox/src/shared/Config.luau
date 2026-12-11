@@ -33,6 +33,9 @@ Config.CURRENCY = "TL"
 Config.START_MONEY = 5000
 Config.AUTOSAVE_SECONDS = 60
 Config.SELL_REFUND = 0.5 -- satılan aracın fiyatının geri dönen payı
+-- İlk dakika rehberini bitirene bir kez verilen başlangıç ödülü (başlangıç parasının %30'u): ilk dolmuş ve ruhsattan
+-- artan parayla birlikte ikinci dolmuşu hemen almaya yeter (tests/run.luau denetler)
+Config.TUTORIAL_REWARD = 1500
 
 -- Araçlar: fiyat sırasıyla (galeri bu sırayla gösterir)
 Config.BUSES = table.freeze({

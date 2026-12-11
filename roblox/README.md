@@ -12,6 +12,11 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
 * **Görünüm:** sade, renkli bir toplu taşıma haritası. Kara krem, deniz açık mavi, parklar soluk yeşil, yollar
   beyaz. Yapılar soluk "kâğıt maket" tonundadır. Canlı renk yalnızca oyuncunun hatlarında ve otobüslerindedir.
   Bütün renkler ve görünüm sabitleri tek dosyadadır: `src/shared/Style.luau`.
+* **İlk dakika rehberi:** yeni oyuncu alt çubuğun üstünde dört adımlık küçük bir kart görür: otobüs al, hat aç,
+  otobüsü hatta çıkar, ilk bileti bekle. Adım oyuncunun gerçek durumundan ilerler, gereken çubuk düğmesi vurgulanır.
+  İlk sefer geliriyle rehber biter ve bir kez başlangıç ödülü verilir (`Config.TUTORIAL_REWARD`). "Atla" rehberi
+  ödülsüz kapatır. Durum kayıttadır (`Profile.tutorial`, kayıt sürümü 2); otobüsü ya da hattı olan eski oyuncular
+  rehberi bitirmiş sayılır.
 * **Robux:** üç oyun geçişi vardır: **2x Gelir**, **Altın VIP Otobüs** ve **Büyük Garaj** (`Config.GAME_PASSES`).
 
 Kod bir [Rojo](https://rojo.space) projesidir. Harita, yollar, binalar, duraklar, garajlar ve otobüsler açılışta
@@ -23,9 +28,9 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 |---|---|---|
 | `src/shared` | ReplicatedStorage/Shared | Türler, ayarlar (`Config`), görünüm (`Style`), şehir sabitleri (`City`), İstanbul verisi (`Data/`), yol bulma, ekonomi, otobüs modelleri |
 | `src/server/World` | ServerScriptService/Server/World | Şehri kuranlar: düz harita zemini ve deniz (`Terrain`), yollar, köprüler, garajlar, duraklar, ünlü yapılar, binalar, ağaçlar, ışık |
-| `src/server/Systems` | ServerScriptService/Server/Systems | Kayıt (DataStore oturum kilidi), garajlar, hatlar, filo, yolcular, otobüs simülasyonu, geçişler |
+| `src/server/Systems` | ServerScriptService/Server/Systems | Kayıt (DataStore oturum kilidi), garajlar, hatlar, filo, yolcular, otobüs simülasyonu, geçişler, ilk dakika rehberi |
 | `src/client/Controllers` | StarterPlayerScripts/Client | Kamera, haritada durak seçimi, hat şeritleri, otobüs ve durak çizimi, kazanç efektleri, ana arayüz |
-| `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, geçişler), hat kurma akışı, tema, metinler |
+| `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, geçişler), hat kurma akışı, rehber kartı, tema, metinler |
 | `tests/run.luau` | — | Saf testler (Roblox'suz): ekonomi, yol ağı, şehir verisi |
 | `tests/sim` | — | Sahte Roblox (`Roblox.luau`) üstünde sunucu ve istemcinin baştan sona denemesi (`main.luau`) |
 | `tools/` | — | Şehir verisi üretici, sahte Roblox paketleyici, harita resmi çizici, Open Cloud yardımcısı |

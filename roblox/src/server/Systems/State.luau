@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
+local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
@@ -41,6 +42,7 @@ function State.build(player: Player): Types.PlayerState?
 
 	local buses: { Types.BusInfo } = table.create(#profile.buses)
 	local perLine: { [string]: number } = {}
+	local assigned = 0 -- bir hatta atanmış araç (ilk dakika rehberinin adımı için)
 	for _, bus in profile.buses do
 		local status, passengers = BusSim.status(player, bus.id)
 		local info: Types.BusInfo = {
@@ -54,6 +56,7 @@ function State.build(player: Player): Types.PlayerState?
 		local lineId = bus.line
 		if lineId then
 			perLine[lineId] = (perLine[lineId] or 0) + 1
+			assigned += 1
 		end
 	end
 
@@ -80,6 +83,8 @@ function State.build(player: Player): Types.PlayerState?
 		passes = GamePasses.all(player),
 		buses = buses,
 		lines = lines,
+		tutorial = profile.tutorial,
+		tutorialStep = TutorialFlow.visibleStep(profile.tutorial, #profile.buses, #profile.lines, assigned),
 	}
 	return state
 end
