@@ -2,8 +2,9 @@
 """
 Roblox sürümünün şehir verisi: şehrin city.bytes dosyasından ve OpenFreeMap vektör döşemelerinden (veri ©
 OpenStreetMap katkıcıları, ODbL) Roblox'un okuyacağı Luau modüllerini üretir. Şehir listesi roblox/tools/roblox_cities.py:
-İstanbul gerçek oyunun haritasından (Assets/StreamingAssets/Cities/istanbul/city.bytes), Berlin, Paris, Londra ve Roma
-roblox/tools/build_world_city.py'nin önbelleğe (Tools/.cache/roblox-cities/<kimlik>/city.bytes) ürettiği dosyadan.
+Türkiye'nin on şehri gerçek oyunun haritasından (Assets/StreamingAssets/Cities/<kimlik>/city.bytes; durak adlarındaki
+birkaç düzeltme roblox_cities.STOP_NAMES'te), Berlin, Paris, Londra ve Roma roblox/tools/build_world_city.py'nin önbelleğe
+(Tools/.cache/roblox-cities/<kimlik>/city.bytes) ürettiği dosyadan.
 
 Ölçek: 1 stud = 8 metre. Dünya: X doğu, Z güney (kuzey −Z); şehir merkezi (0, 0).
 
@@ -18,7 +19,8 @@ Yol ağı sadeleştirilir: oyunun 128 bin düğümlü ağı (çift şeritli yoll
 (iskelet), tek çizgili ~sade bir ağa döner; kısa çıkmazlar budanır, en büyük bağlı parça kalır. Duraklar en yakın yola
 oturtulur (gerekirse kenar bölünür). Garaj yerleri: ana yol kenarında, boş arazide, birbirinden uzak noktalar.
 
-Kullanım: python3 roblox/tools/build_city_data.py [--city istanbul|berlin|paris|london|rome] [--preview önizleme.png]
+Kullanım: python3 roblox/tools/build_city_data.py [--city <kimlik>] [--preview önizleme.png]   (kimlikler: roblox_cities.py;
+          varsayılan istanbul; Türkiye: ankara, izmir, antalya, bursa, konya, adana, gaziantep, kayseri, samsun)
           (Avrupa şehirlerinde önce: python3 roblox/tools/build_world_city.py <kimlik>)
 Gereksinim: mapbox-vector-tile, Pillow, numpy, scikit-image; döşemeler Tools/.cache/tiles önbelleğinde yoksa internet.
 """
@@ -49,11 +51,13 @@ ROAD_WIDTH_PX = {0: 5, 1: 4, 2: 3}  # iskelet öncesi çizim kalınlığı (1 px
 SPUR_PX = 12  # bundan kısa çıkmazlar budanır
 SIMPLIFY = 2.2  # Douglas–Peucker toleransı (stud)
 PLOT_WIDTH, PLOT_DEPTH, PLOT_OFFSET = 32, 46, 27  # garaj arsası (yol boyunca × derinlik) ve merkezinin yola uzaklığı
+BRIDGE_SIDE = 6  # köprü yan sınaması: kenarın ortasından yola dik bu kadar (stud) iki yanda da su aranır
 
-CITY_MODULE = rc.MODULE  # istanbul → Istanbul, berlin → Berlin, paris → Paris, london → London, rome → Rome
+CITY_MODULE = rc.MODULE  # istanbul → Istanbul, izmir → Izmir, …, berlin → Berlin, rome → Rome
 # Bütçe: oyunun parça bütçeleri İstanbul ölçeğine göre (aşılırsa uyarı yazılır)
 BUDGET = {"cols": 1260, "rows": 700, "nodes": 13665, "edges": 17455, "graph": 2, "land": 3, "build": 4}
 STOP_RANGE = (60, 110)
+STOP_NAME_MAX = 26
 
 
 def read_city(cid, folder):
@@ -546,6 +550,8 @@ def main():
     module = CITY_MODULE[cid]
 
     name, bounds_m, stops, landmarks, nodes, edges = read_city(cid, rc.source_dir(cid))
+    fixes = rc.STOP_NAMES.get(cid, {})  # Unity verisindeki durak adı düzeltmeleri (None: durak atılır)
+    stops = [(fixes.get(stop[0], stop[0]),) + tuple(stop[1:]) for stop in stops if fixes.get(stop[0], stop[0])]
     grid = Grid(bounds_m)
     print(f"{name}: {grid.width}×{grid.height} stud, {grid.cols}×{grid.rows} hücre")
 
@@ -562,12 +568,18 @@ def main():
     print(f"yol ağı: {len(graph_nodes)} düğüm, {len(graph_edges)} kenar; durak oturtma en çok {worst:.1f} stud")
     assert len(graph_nodes) < 65536
 
-    # köprü: iki ucu ve ortası suyun üstünde
+    # köprü: ortası suyun üstünde; yeni şehirlerde (roblox_cities.BRIDGE_SIDE_CHECK) yola dik iki yanı da suda olmalı
+    side_check = cid in rc.BRIDGE_SIDE_CHECK
     flags = []
     for a, b, k in graph_edges:
         ax, az = graph_nodes[a]
         bx, bz = graph_nodes[b]
-        over = cell_class(grid, land, (ax + bx) / 2, (az + bz) / 2) == 6
+        mx, mz = (ax + bx) / 2, (az + bz) / 2
+        over = cell_class(grid, land, mx, mz) == 6
+        if over and side_check:
+            length = math.hypot(bx - ax, bz - az) or 1.0
+            nx, nz = -(bz - az) / length * BRIDGE_SIDE, (bx - ax) / length * BRIDGE_SIDE
+            over = cell_class(grid, land, mx + nx, mz + nz) == 6 and cell_class(grid, land, mx - nx, mz - nz) == 6
         flags.append(k | (4 if over else 0))
     by_class = collections.Counter(k for _a, _b, k in graph_edges)
     print("kenar sınıfları:", dict(by_class), "köprü:", sum(1 for f in flags if f & 4))
@@ -656,6 +668,7 @@ def main():
         over.append(f"durak {len(snapped)} ∉ {STOP_RANGE}")
     if len(depots) != DEPOTS:
         over.append(f"garaj {len(depots)} ≠ {DEPOTS}")
+    over += [f"durak adı {stop_name!r}" for stop_name, _w, _n in snapped if not 1 <= len(stop_name) <= STOP_NAME_MAX]
     print("bütçe: " + ("UYGUN" if not over else "AŞILDI: " + ", ".join(over)))
 
     if args.preview:
