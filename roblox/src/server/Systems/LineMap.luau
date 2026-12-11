@@ -53,8 +53,8 @@ end
 
 -- Sahibin güncel hatlarını yayımlananla karşılaştırır: değişenler ve kalkanlar (yoksa nil)
 local function diff(owner: Player): LineMapCodec.Owner?
-	local lines = latest[owner] or {}
-	local before = published[owner] or {}
+	local lines: { Types.LineInfo } = latest[owner] or {}
+	local before: { [string]: Published } = published[owner] or {}
 	local after: { [string]: Published } = {}
 	local routes: { LineMapCodec.Route } = {}
 	for _, line in lines do

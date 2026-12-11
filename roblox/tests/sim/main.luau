@@ -1029,8 +1029,8 @@ if remotes then
 					runIn("client", "komşu aracın konumu", function()
 						local position = Sim.require("client", busRenderer).position(busKey)
 						if position then
-							local found, _, _, _, _, _, distance =
-								Sim.require("client", lineRendererModule).snap(key, position.X, position.Z, 0)
+							local found, _, _, _, _, _, distance = Sim.require("client", lineRendererModule)
+								.snap(key, position.X, position.Z, 0)
 							samples += 1
 							if found and distance < 0.05 then
 								onRibbon += 1

@@ -446,13 +446,11 @@ do
 	local empty = LineMapCodec.decode(LineMapCodec.encode({ positions = {}, owners = {} }))
 	check("linemap empty message", empty ~= nil and #empty.positions == 0 and #empty.owners == 0)
 	-- 0,25 ızgarasına oturmayan ve aralık dışı konumlar yuvarlanır / kırpılır (yol ağı düğümleri ızgaradadır)
-	local clamped = LineMapCodec.decode(
-		LineMapCodec.encode({ positions = { 3, 9000, 0.3, 4, -9000, -0.1 }, owners = {} })
-	)
+	local clamped =
+		LineMapCodec.decode(LineMapCodec.encode({ positions = { 3, 9000, 0.3, 4, -9000, -0.1 }, owners = {} }))
 	check(
 		"linemap position clamp",
-		clamped ~= nil
-			and sameNodes(clamped.positions, { 3, 8191.75, 0.25, 4, -8192, 0 }),
+		clamped ~= nil and sameNodes(clamped.positions, { 3, 8191.75, 0.25, 4, -8192, 0 }),
 		clamped and table.concat(clamped.positions :: { any }, ",") or "nil"
 	)
 
