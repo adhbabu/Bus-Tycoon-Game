@@ -443,10 +443,8 @@ do
 	local list = { info("a", "active"), info("b", "claimed"), info("c", "done"), info("d", "done") }
 	check("goals pending", Goals.pending(list) == 2)
 	check("goals newlyDone first state", #Goals.newlyDone(nil, list) == 0)
-	local newly = Goals.newlyDone(
-		{ info("a", "active"), info("b", "active"), info("c", "done"), info("d", "active") },
-		list
-	)
+	local newly =
+		Goals.newlyDone({ info("a", "active"), info("b", "active"), info("c", "done"), info("d", "active") }, list)
 	check("goals newlyDone", table.concat(newly, ",") == "d", table.concat(newly, ","))
 	local order = {}
 	for _, goal in Goals.sorted(list) do
@@ -463,18 +461,12 @@ do
 		check(`goal {goal.id} unique`, not seen[goal.id])
 		seen[goal.id] = true
 		check(`goal {goal.id} id valid`, #goal.id <= 24 and string.match(goal.id, "^[%w_]+$") ~= nil)
-		check(
-			`goal {goal.id} sane`,
-			goal.target > 0 and goal.reward > 0 and goal.reward == math.floor(goal.reward)
-		)
+		check(`goal {goal.id} sane`, goal.target > 0 and goal.reward > 0 and goal.reward == math.floor(goal.reward))
 		local probe = stats({ [goal.stat] = goal.target })
 		check(`goal {goal.id} stat known`, Goals.value(goal, probe) == goal.target, goal.stat)
 		local previous = lastByStat[goal.stat]
 		if previous then
-			check(
-				`goal {goal.id} harder pays more`,
-				goal.target > previous.target and goal.reward > previous.reward
-			)
+			check(`goal {goal.id} harder pays more`, goal.target > previous.target and goal.reward > previous.reward)
 		end
 		lastByStat[goal.stat] = { target = goal.target, reward = goal.reward }
 	end

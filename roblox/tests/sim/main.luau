@@ -760,6 +760,7 @@ if remotes then
 		rising = rising and daily.amounts[day] > daily.amounts[day - 1]
 	end
 	check("günlük ödül: yedi gün, artan tutarlar", rising, table.concat(daily.amounts, ","))
+	print(`  {ownTrips} sefer, {carried} yolcu; günlük ödüller: {table.concat(daily.amounts, " / ")} TL`)
 	local popup = guiNamed("GunlukOdul")
 	check("rehber bitince günlük ödül kartı açıldı", popup ~= nil and popup.Visible == true)
 	local hint = guiNamed("Ipucu")
@@ -1519,7 +1520,8 @@ do
 				and againProfile.stats.passengers >= carriedBefore
 				and carriedBefore > 0
 				and againProfile.daily.claims == claimsBefore,
-			againProfile and `{carriedBefore} → {againProfile.stats.passengers} yolcu, seri {againProfile.daily.claims}`
+			againProfile
+				and `{carriedBefore} → {againProfile.stats.passengers} yolcu, seri {againProfile.daily.claims}`
 		)
 	end
 	Sim.removePlayer(again)
