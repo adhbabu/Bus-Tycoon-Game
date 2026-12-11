@@ -179,10 +179,7 @@ local function apply(state: Types.PlayerState)
 end
 
 local function watchLand(land: Instance)
-	table.insert(
-		connections,
-		land.ChildAdded:Connect(paintLand)
-	)
+	table.insert(connections, land.ChildAdded:Connect(paintLand))
 end
 
 --- Bölge kilitli mi (bu oyuncu için; denemeler ve kartlar okur). Şehir sunucusunda hep false.

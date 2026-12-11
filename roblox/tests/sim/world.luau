@@ -340,7 +340,11 @@ return function()
 	if ready and home and remotes and lockedCity then
 		-- şehir hapı ve yol lejantı
 		local pill = guiNamed("SehirAdi")
-		check("şehir hapı: Dünya Haritası · ×1,5", pill and pill.Text == "Dünya Haritası · ×1,5", pill and pill.Text)
+		check(
+			"şehir hapı: Dünya Haritası · ×1,5",
+			pill and pill.Text == "Dünya Haritası · ×1,5",
+			pill and pill.Text
+		)
 		local legend = guiNamed("Lejant")
 		check(
 			"yol lejantı: otoyol, ana yol, feribot, kilitli",
@@ -473,7 +477,7 @@ return function()
 		check(
 			"hat seçici: kilitli şehir için kilit yazısı",
 			openButton ~= nil
-				and string.find(openButton.Text, lockedCity.name, 1, true) ~= nil
+				and string.find(openButton.Text, clientCity.stopById(lockedCity.id).name, 1, true) ~= nil
 				and string.find(openButton.Text, "rebirth", 1, true) ~= nil,
 			openButton and openButton.Text
 		)
@@ -513,6 +517,14 @@ return function()
 			Router.close()
 		end)
 		Sim.advance(0.5)
+
+		-- istemcinin gördüğü dünya (soluk bölgeler, şehir simgeleri): "V" önekli döküm (CI sim-regions-client.txt.gz)
+		Dump.parts(Sim, workspace, function(line)
+			print("V" .. line)
+		end)
+		Dump.city(City, function(line)
+			print("V" .. line)
+		end)
 
 		-- rebirth paneli: sıradaki rebirth yeni bölge seçtirir
 		runIn("client", "rebirth paneli", function()
@@ -683,7 +695,11 @@ return function()
 		)
 		check("kart kapandı", CityScreen.mode() == "hidden", CityScreen.mode())
 		local pill = guiNamed("SehirAdi")
-		check("şehir hapı: Dünya Haritası · ×2,0", pill and pill.Text == "Dünya Haritası · ×2,0", pill and pill.Text)
+		check(
+			"şehir hapı: Dünya Haritası · ×2,0",
+			pill and pill.Text == "Dünya Haritası · ×2,0",
+			pill and pill.Text
+		)
 		if Style then
 			local land = map and map:FindFirstChild("Land")
 			local dim = 0
@@ -695,7 +711,10 @@ return function()
 			local locks = workspace:FindFirstChild("ClientRegionLocks")
 			local anchor = locks and locks:FindFirstChild("Kilit_china")
 			local tag = anchor and anchor:FindFirstChild("KilitTabelasi")
-			check("Çin açıldı: kara olağan, kilit tabelası kalktı", dim == 0 and tag ~= nil and tag.Enabled == false)
+			check(
+				"Çin açıldı: kara olağan, kilit tabelası kalktı",
+				dim == 0 and tag ~= nil and tag.Enabled == false
+			)
 		end
 	end
 

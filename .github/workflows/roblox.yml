@@ -111,8 +111,9 @@ jobs:
             # dünya haritasının parça dökümü ("W" önekli satırlar) resim için ayrı dosyaya
             if [ "$city" = world ]; then
               grep -E '^W(P|CS|CD|CL)\|' ../boot.out | sed 's/^W//' | gzip -9 > ../sim-regions-world.txt.gz || true
+              grep -E '^V(P|CS|CD|CL)\|' ../boot.out | sed 's/^V//' | gzip -9 > ../sim-regions-client.txt.gz || true
             fi
-            grep -v -E '^W(P|CS|CD|CL)\|' ../boot.out >> ../sim.log
+            grep -v -E '^[WV](P|CS|CD|CL)\|' ../boot.out >> ../sim.log
             if ! grep -q '^SONUÇ: BAŞARILI' ../boot.out; then code=1; echo "şehir açılışı düştü: $city" >> ../sim.log; fi
           done
           echo "çıkış kodu: $code" >> ../sim.log
@@ -157,7 +158,7 @@ jobs:
           SIM_STATUS: ${{ steps.sim.outcome }}
         run: |
           out=$(mktemp -d)
-          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log sim.log sim-world.txt.gz sim-showcase.txt.gz sim-regions-world.txt.gz; do
+          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log sim.log sim-world.txt.gz sim-showcase.txt.gz sim-regions-world.txt.gz sim-regions-client.txt.gz; do
             if [ -f "$file" ]; then cp "$file" "$out/"; fi
           done
           if [ -s stylua.patch ]; then cp stylua.patch "$out/"; fi

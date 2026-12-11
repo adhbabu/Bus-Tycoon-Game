@@ -163,6 +163,9 @@ local function report()
 		warn("[Harita] şehir klasörü gelmedi")
 		return
 	end
+	if City.IS_WORLD then
+		return -- dünya haritasının kenar profili yok: haritanın dışı düz deniz
+	end
 	local text = city:GetAttribute(Outskirts.ATTRIBUTE)
 	local waited = 0
 	while typeof(text) ~= "string" and waited < WAIT_PROFILE and alive do

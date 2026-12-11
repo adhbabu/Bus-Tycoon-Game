@@ -85,22 +85,26 @@ local function build(content: Frame)
 	add(scroll, nextOrder(), Text.Qa.rebirthReady, "primary", function()
 		Store.send("Cheat", "run")
 	end)
-	add(scroll, nextOrder(), Text.Qa.rebirthNow, "primary", function()
+	local rebirthNow = add(scroll, nextOrder(), Text.Qa.rebirthNow, "primary", function()
 		Store.send("Cheat", "rebirth")
-	end).instance.Name = "Admin_Rebirth"
-	add(scroll, nextOrder(), Text.Qa.unlockAll, "primary", function()
+	end)
+	rebirthNow.instance.Name = "Admin_Rebirth"
+	local unlockAll = add(scroll, nextOrder(), Text.Qa.unlockAll, "primary", function()
 		Store.send("Cheat", "unlock")
-	end).instance.Name = "Admin_Bolgeler"
-	add(scroll, nextOrder(), Text.Qa.goWorld, "secondary", function()
+	end)
+	unlockAll.instance.Name = "Admin_Bolgeler"
+	local goWorld = add(scroll, nextOrder(), Text.Qa.goWorld, "secondary", function()
 		Store.send("Cheat", "world")
-	end).instance.Name = "Admin_Dunya"
+	end)
+	goWorld.instance.Name = "Admin_Dunya"
 	-- şehir listesi: "Şehre git…" açar/kapar; her başlangıç şehri bir düğme (ızgarada hemen altında)
 	local cityButtons: { TextButton } = {}
-	add(scroll, nextOrder(), Text.Qa.goCity, "secondary", function()
+	local goCity = add(scroll, nextOrder(), Text.Qa.goCity, "secondary", function()
 		for _, button in cityButtons do
 			button.Visible = not button.Visible
 		end
-	end).instance.Name = "Admin_Sehirler"
+	end)
+	goCity.instance.Name = "Admin_Sehirler"
 	for _, id in Cities.START do
 		local label = Text.fill(Text.Qa.goCityItem, { city = Cities.name(id, Text.lang) })
 		local button = add(scroll, nextOrder(), label, "ghost", function()
