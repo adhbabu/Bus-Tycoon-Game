@@ -88,7 +88,7 @@ local function makeTile(index: number, parent: Frame): Tile
 	frame.Size = UDim2.new(1 / CYCLE, -TILE_GAP, 1, 0)
 	frame.LayoutOrder = index
 	Components.corner(frame, Theme.RADIUS_SMALL)
-	local stroke = Components.stroke(frame, 2, Theme.Colors.accent)
+	local stroke = Components.stroke(frame, 2, Theme.Colors.gold)
 	stroke.Transparency = if index == CYCLE then 0 else 1 -- 7. gün: en büyük ödül
 
 	local day = Components.scaledLabel(Text.fill(Text.Daily.day, { n = index }), Theme.Fonts.bold, 7, 12)
@@ -274,14 +274,16 @@ function Rewards.mount(screen: ScreenGui)
 	card.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = card
+	Components.accentBar(card, Theme.Colors.gold) -- üst kenarda altın neon şerit
 
-	local title = Components.label(Text.Daily.title, Theme.Fonts.title, 20, Theme.Colors.text)
+	local title = Components.label(Text.Daily.title, Theme.Fonts.title, 20, Theme.Colors.money)
+	Components.textStroke(title, 1.5)
 	title.Name = "Baslik"
 	title.Position = UDim2.fromOffset(PAD, PAD)
 	title.Size = UDim2.new(1, -(PAD * 2 + CLOSE_SIZE + 8), 0, TITLE_HEIGHT)
 	title.Parent = card
 
-	local close = Components.roundButton("", dismiss)
+	local close = Components.roundButton("", dismiss, Theme.Colors.danger)
 	close.Name = "OdulKapat" -- panelin "Kapat" düğmesiyle karışmasın
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.new(1, -(PAD - 4), 0, PAD - 4)
@@ -309,7 +311,7 @@ function Rewards.mount(screen: ScreenGui)
 	local strip = Rewards.strip(STRIP_HEIGHT)
 	strip.frame.Parent = card
 
-	local claim = Components.button(Text.Daily.title, "primary", onClaim)
+	local claim = Components.button(Text.Daily.title, "gold", onClaim)
 	claim.instance.Name = "Al"
 	claim.instance.Parent = card
 

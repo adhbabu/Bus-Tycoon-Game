@@ -511,6 +511,11 @@ function StopCard.mount(playerGui: Instance, hudItems: { GuiObject }?)
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 	local frame = Components.card("DurakKarti")
+	local glow = frame:FindFirstChildOfClass("UIStroke")
+	if glow then
+		local edge = glow :: UIStroke
+		edge.Color = Theme.Colors.info -- durak kartı camgöbeği parlar (bilgi)
+	end
 	frame.Size = UDim2.fromOffset(WIDTH, HEIGHT)
 	frame.Active = true -- karta dokunmak haritaya geçmesin
 	frame.Visible = false
@@ -536,13 +541,15 @@ function StopCard.mount(playerGui: Instance, hudItems: { GuiObject }?)
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.fromScale(1, 0)
 	close.Size = UDim2.fromOffset(HEADER, HEADER)
-	close.BackgroundColor3 = Theme.Colors.creamDark
+	close.BackgroundColor3 = Theme.Colors.danger
 	close.BorderSizePixel = 0
-	close.Font = Theme.Fonts.bold
-	close.TextSize = 18
-	close.TextColor3 = Theme.Colors.text
+	close.Font = Theme.Fonts.title
+	close.TextSize = 20
+	close.TextColor3 = Theme.Colors.white
 	close.Text = Text.Close
 	Components.corner(close, UDim.new(1, 0))
+	Components.stroke(close, 2, Components.shade(Theme.Colors.danger, 0.45))
+	Components.gloss(close)
 	close.Activated:Connect(function()
 		StopCard.close()
 	end)

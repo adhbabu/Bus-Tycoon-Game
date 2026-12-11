@@ -69,8 +69,8 @@ end
 
 local function paintRow(row: Row, on: boolean)
 	row.state.Text = if on then Text.Sound.on else Text.Sound.off
-	row.state.TextColor3 = if on then Theme.Colors.money else Theme.Colors.textSoft
-	row.track.BackgroundColor3 = if on then Theme.Colors.money else Theme.Colors.disabled
+	row.state.TextColor3 = if on then Theme.Colors.buy else Theme.Colors.textSoft
+	row.track.BackgroundColor3 = if on then Theme.Colors.buy else Theme.Colors.disabled
 	local x = if on then TRACK_WIDTH - KNOB - 3 else 3
 	Components.tween(row.knob, Theme.Tween.fast, { Position = UDim2.new(0, x, 0.5, 0) })
 end
@@ -117,7 +117,7 @@ local function makeRow(key: Key, label: string, order: number, parent: Frame): R
 	track.AnchorPoint = Vector2.new(1, 0.5)
 	track.Position = UDim2.new(1, -10, 0.5, 0)
 	track.Size = UDim2.fromOffset(TRACK_WIDTH, TRACK_HEIGHT)
-	track.BackgroundColor3 = Theme.Colors.money
+	track.BackgroundColor3 = Theme.Colors.buy
 	track.BorderSizePixel = 0
 	Components.corner(track, UDim.new(1, 0))
 	track.Parent = button
@@ -129,7 +129,7 @@ local function makeRow(key: Key, label: string, order: number, parent: Frame): R
 	knob.Parent = track
 
 	button.MouseEnter:Connect(function()
-		button.BackgroundColor3 = Components.shade(Theme.Colors.creamDark, 0.04)
+		button.BackgroundColor3 = Components.tint(Theme.Colors.creamDark, 0.06)
 	end)
 	button.MouseLeave:Connect(function()
 		button.BackgroundColor3 = Theme.Colors.creamDark
@@ -219,6 +219,7 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	frame.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
+	Components.accentBar(frame, Theme.Colors.info) -- üst kenarda camgöbeği neon şerit
 
 	local title = Components.label(Text.Sound.title, Theme.Fonts.title, 17, Theme.Colors.text)
 	title.Name = "Baslik"

@@ -1,7 +1,8 @@
 --!strict
 -- Mağaza: Config.GAME_PASSES kartları. Sahipse "Sahipsin ✓"; id 0 ise "Yakında"; değilse Robux satın alma
 -- penceresi açılır. Geçişi sunucu doğrular ve yeni State yollar (istemci yalnız pencereyi açar).
--- Kartlar sade: geçişin simgesi açık renkli bir dairede, yanında ad, açıklama ve fiyat.
+-- Kartlar: geçişin simgesi dönen gökkuşağı kenarlı koyu bir dairede, yanında ad, açıklama ve fiyat; satın alma düğmesi
+-- "pass" biçeminde (pembe, gökkuşağı kenar, parıltı).
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -71,6 +72,7 @@ local function makeCard(pass: Config.GamePass, order: number, parent: ScrollingF
 	icon.BackgroundColor3 = Theme.Colors.creamDark
 	Components.corner(icon, UDim.new(1, 0))
 	Components.padding(icon, 10)
+	Components.rainbow(Components.stroke(icon, 3, Theme.Colors.white)) -- geçişler: dönen gökkuşağı kenar
 	icon.Parent = frame
 
 	local info = Instance.new("Frame")
@@ -101,7 +103,7 @@ local function makeCard(pass: Config.GamePass, order: number, parent: ScrollingF
 	price.Visible = false
 	price.Parent = info
 
-	local button = Components.button(Text.Passes.buy, "primary", function()
+	local button = Components.button(Text.Passes.buy, "pass", function()
 		onBuy(pass)
 	end)
 	button.instance.AnchorPoint = Vector2.new(1, 0.5)
@@ -133,7 +135,7 @@ local function refresh(state: Types.PlayerState?)
 			card.button.setEnabled(false)
 		else
 			card.button.setText(Text.Passes.buy)
-			card.button.setStyle("primary")
+			card.button.setStyle("pass")
 			card.button.setEnabled(state ~= nil)
 		end
 	end

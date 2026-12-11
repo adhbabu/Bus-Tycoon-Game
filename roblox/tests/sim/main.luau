@@ -749,6 +749,120 @@ if remotes then
 		click(guiNamed("Kapat"))
 		check("panel kapanınca rehber kartı geri geldi", cardShows(1))
 
+		-- neon arayüz: altın para hapı (madeni para, sayı yazı tipi, yazı çizgisi, gelir çipi), renkli çubuk düğmeleri,
+		-- kalın düğmeler, renkli panel başlığı ve 44 px kırmızı kapat, oyunbaz yazı tipi yalnız ASCII yazıda, dar ekranda
+		-- (390 px) çubuk sığıyor ve düğmeler yine ≥ 44 px
+		do
+			local hudGui = playerGui and playerGui:FindFirstChild("OtobusHud")
+			local function fontName(node)
+				local font = node.Font
+				return if font then tostring(font.Name or font) else ""
+			end
+			local function childOf(node, class)
+				for _, child in (if node then node:GetChildren() else {}) do
+					if child.ClassName == class then
+						return child
+					end
+				end
+				return nil
+			end
+			local moneyPill = guiNamed("Bilgi")
+			local moneyText = moneyPill and moneyPill:FindFirstChild("Para")
+			check(
+				"para hapı: madeni para, sayı yazı tipi, yazı çizgisi, gelir çipi",
+				moneyPill ~= nil
+					and moneyPill:FindFirstChild("MadeniPara") ~= nil
+					and moneyPill:FindFirstChild("GelirCipi") ~= nil
+					and moneyText ~= nil
+					and fontName(moneyText) == "FredokaOne"
+					and string.sub(moneyText.Text, 1, 1) == "$"
+					and moneyText:FindFirstChild("YaziCizgisi") ~= nil,
+				moneyText and `{moneyText.Text} {fontName(moneyText)}`
+			)
+			local componentsModule = player:FindFirstChild("PlayerScripts")
+				and player.PlayerScripts:FindFirstChild("Components", true)
+			local target = nil
+			if componentsModule then
+				runIn("client", "para hedefi okundu", function()
+					target = Sim.require("client", componentsModule).moneyTarget()
+				end)
+			end
+			check("Components.moneyTarget para hapının madeni parasını veriyor", target ~= nil, tostring(target))
+			local colors, painted = {}, 0
+			for _, id in { "gallery", "lines", "fleet", "garage", "goals", "passes", "rebirth" } do
+				local circle = barButton(id) and barButton(id):FindFirstChild("Daire")
+				if circle and childOf(circle, "UIStroke") and childOf(circle, "UIGradient") then
+					painted += 1
+					colors[circle.BackgroundColor3:ToHex()] = true
+				end
+			end
+			local distinct = 0
+			for _ in colors do
+				distinct += 1
+			end
+			check("alt çubuk: 7 düğme kendi renginde, kenarlı ve parlak", painted == 7 and distinct == 7, `{painted}/{distinct}`)
+			local thick, buttons, asciiOnly, playful = 0, 0, true, 0
+			for _, node in (if playerGui then playerGui:GetDescendants() else {}) do
+				local class = node.ClassName
+				if class == "TextButton" and node:FindFirstChild("YaziCizgisi") then
+					buttons += 1
+					local edge = nil
+					for _, child in node:GetChildren() do
+						if child.ClassName == "UIStroke" and child.Name ~= "YaziCizgisi" then
+							edge = child
+						end
+					end
+					if edge and edge.Thickness >= 2 and childOf(node, "UIGradient") and childOf(node, "UIScale") then
+						thick += 1
+					end
+				end
+				if (class == "TextLabel" or class == "TextButton") and fontName(node) == "FredokaOne" then
+					playful += 1
+					if string.find(node.Text, "[\128-\255]") then
+						asciiOnly = false
+						print(`  ASCII dışı yazı oyunbaz yazı tipinde: {node:GetFullName()} "{node.Text}"`)
+					end
+				end
+			end
+			check("kalın düğmeler: ≥ 2 px kenar, yazı çizgisi, renk geçişi, basma ölçeği", buttons > 0 and thick == buttons, `{thick}/{buttons}`)
+			check("oyunbaz yazı tipi yalnız ASCII yazılarda (Türkçe harfler Builder Sans'ta)", playful > 0 and asciiOnly, tostring(playful))
+			local shell = hudGui and hudGui:FindFirstChild("Panel")
+			local header = shell and shell:FindFirstChild("Baslik")
+			local closeButton = header and header:FindFirstChild("Kapat")
+			local headerTitle = header and header:FindFirstChild("Yazi")
+			check(
+				"panel başlığı renkli şerit, başlıkta yazı çizgisi, kapat 44 px",
+				header ~= nil
+					and header.BackgroundTransparency == 0
+					and headerTitle ~= nil
+					and headerTitle:FindFirstChild("YaziCizgisi") ~= nil
+					and closeButton ~= nil
+					and closeButton.Size.X.Offset >= 44
+					and closeButton.Size.Y.Offset >= 44
+			)
+			local tray = guiNamed("AltCubuk") and guiNamed("AltCubuk"):FindFirstChild("Dugmeler")
+			local fit = tray and childOf(tray, "UIScale")
+			local galleryButton = barButton("gallery")
+			if hudGui and fit and galleryButton then
+				local oldSize = hudGui.AbsoluteSize
+				hudGui.AbsoluteSize = Types.vec2(390, 844)
+				Sim.advance(0.1)
+				local width = tray.Parent.Size.X.Offset * fit.Scale
+				local itemW = galleryButton.Size.X.Offset * fit.Scale
+				local itemH = galleryButton.Size.Y.Offset * fit.Scale
+				check(
+					"dikey telefonda (390 px) çubuk ekrana sığıyor, düğmeler ≥ 44 px",
+					width <= 390 - 16 + 0.5 and itemW >= 44 and itemH >= 44,
+					`ölçek {fit.Scale} en {width} düğme {itemW}×{itemH}`
+				)
+				hudGui.AbsoluteSize = oldSize
+				Sim.advance(0.1)
+				check("geniş ekranda çubuk tam boy", fit.Scale == 1, tostring(fit.Scale))
+			else
+				check("çubuk sığdırma ölçeği kuruldu", false)
+			end
+		end
+
 		local cheapest = nil
 		for _, bus in Config.BUSES do
 			if not bus.pass and (not cheapest or bus.price < cheapest.price) then
