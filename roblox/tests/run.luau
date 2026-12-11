@@ -23,6 +23,8 @@ local Cities = require("../src/shared/Cities")
 local Rebirth = require("../src/shared/Util/Rebirth")
 local Matchmaking = require("../src/shared/Util/Matchmaking")
 local RegionLoader = require("../src/shared/Util/RegionLoader")
+local Traffic = require("../src/shared/Util/Traffic")
+local Confetti = require("../src/shared/Util/Confetti")
 
 -- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
 -- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
@@ -763,6 +765,38 @@ do
 	check("config goal rewards bounded", tooBig == 0)
 end
 
+-- ---------------------------------------------------------------- yol arabaları (Traffic) ve konfeti (Confetti)
+do
+	-- en çok 15 araba, yalnız yakın görünümde (600 stud'dan uzakta hiç), dünya haritasında hiç
+	local most = 0
+	for distance = 0, 7000, 10 do
+		most = math.max(most, Traffic.count(distance, false))
+		if distance > 600 and Traffic.count(distance, false) ~= 0 then
+			most = math.huge
+		end
+	end
+	check("traffic at most 15 cars, none beyond 600 studs", Traffic.MAX == 15 and most == 15, tostring(most))
+	check("traffic far limit ~600", Traffic.FAR == 600 and Traffic.count(601, false) == 0)
+	check("traffic near full", Traffic.count(120, false) == 15 and Traffic.count(Traffic.NEAR, false) == 15)
+	check("traffic thins with distance", Traffic.count(600, false) >= 1 and Traffic.count(600, false) < 15)
+	check("traffic none on world map", Traffic.count(120, true) == 0 and Traffic.count(400, true) == 0)
+	check("traffic nan distance", Traffic.count(0 / 0, false) == 0)
+	check("traffic radius bounded", Traffic.radius(100) >= 60 and Traffic.radius(600) <= 260)
+	-- yassı: tepesi yol + 0,1, en alçak hat şeridinin üst yüzü (yol + 0,12) altında
+	check("traffic cars flat, below line ribbons", Traffic.HEIGHT > 0 and Traffic.HEIGHT < 0.12)
+
+	-- konfeti yalnız rebirth ve yeni bölgede; ilk durumda ve başka değişikliklerde yok
+	local function progress(count: number, regions: { string })
+		return { rebirth = { count = count, regions = regions } }
+	end
+	check("confetti not on first state", not Confetti.fires(nil, progress(1, { "europe" })))
+	check("confetti on rebirth", Confetti.fires(progress(0, {}), progress(1, { "europe" })))
+	check("confetti on rebirth, same regions", Confetti.fires(progress(2, { "europe" }), progress(3, { "europe" })))
+	check("confetti on region unlock", Confetti.fires(progress(1, { "europe" }), progress(1, { "europe", "china" })))
+	check("confetti not without big moment", not Confetti.fires(progress(1, { "europe" }), progress(1, { "europe" })))
+	check("confetti short and light", Confetti.DURATION >= 1 and Confetti.DURATION <= 2 and Confetti.COUNT <= 40)
+end
+
 -- ---------------------------------------------------------------- Sesler (Sounds) ve ayarlar (Settings)
 do
 	local EFFECTS = { "tap", "open", "close", "purchase", "cash", "arrival", "fanfare", "error" }
@@ -813,7 +847,17 @@ do
 		tostring(Sounds.MUSIC_LENGTH)
 	)
 	check("sounds music quiet", Sounds.MUSIC_VOLUME > 0 and Sounds.MUSIC_VOLUME <= 0.5)
-	check("sounds cash gap ~0.4 s", near(Sounds.MIN_GAPS["cash"] or 0, 0.4, 0.05))
+	check("sounds cash gap ~0.6 s", near(Sounds.MIN_GAPS["cash"] or 0, 0.6, 0.05))
+	-- gelir sesinin perdesi: 1 ± CASH_PITCH (küçük), öbür efektler hep 1
+	check("sounds cash pitch small", Sounds.CASH_PITCH > 0 and Sounds.CASH_PITCH <= 0.08)
+	check(
+		"sounds cash pitch range",
+		near(Sounds.pitch("cash", 0), 1 - Sounds.CASH_PITCH)
+			and near(Sounds.pitch("cash", 1), 1 + Sounds.CASH_PITCH)
+			and near(Sounds.pitch("cash", 0.5), 1)
+			and near(Sounds.pitch("cash", 7), 1 + Sounds.CASH_PITCH)
+	)
+	check("sounds other effects fixed pitch", Sounds.pitch("tap", 0) == 1 and Sounds.pitch("fanfare", 1) == 1)
 
 	-- varlık adresi: 0 ya da bozuk numara → nil (ses kurulmaz)
 	check("sounds uri zero", Sounds.uri(0) == nil and Sounds.uri(-5) == nil and Sounds.uri(1.5) == nil)

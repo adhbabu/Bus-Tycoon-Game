@@ -1547,6 +1547,7 @@ Methods.TextBox = {
 -- Her Play Sim.soundLog'a yazılır (deneme hangi parçanın, hangi sesle çaldığını okur).
 Sim.audioLengths = {} :: { [string]: number }
 Sim.soundLog = {} :: { any }
+Sim.bulkMoves = 0 -- workspace:BulkMoveTo çağrısı (deneme kare başına en çok bir çağrı bekler)
 
 local function soundBounds(self)
 	local length = Sim.audioLengths[self._p.SoundId or ""] or 1
@@ -1600,6 +1601,7 @@ Methods.Sound = {
 			start = start,
 			stop = stop,
 			volume = self.Volume,
+			speed = self.PlaybackSpeed or 1,
 			looped = self.Looped == true,
 			at = now,
 		})
@@ -1774,6 +1776,20 @@ Methods.Workspace = {
 	end,
 	GetPartsInPart = function()
 		return {}
+	end,
+	-- toplu taşıma: her parçaya kendi CFrame'i (istemcinin yol arabaları kare başına kullanır)
+	BulkMoveTo = function(_, parts, cframes)
+		if type(parts) ~= "table" or type(cframes) ~= "table" then
+			error("BulkMoveTo: parça ve CFrame listesi bekleniyordu", 2)
+		end
+		Sim.bulkMoves += 1
+		for index, part in parts do
+			local frame = cframes[index]
+			if frame == nil then
+				error("BulkMoveTo: CFrame listesi parça listesinden kısa", 2)
+			end
+			part.CFrame = frame
+		end
 	end,
 	FindPartOnRayWithIgnoreList = function()
 		return nil

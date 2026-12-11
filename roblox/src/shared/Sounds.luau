@@ -38,7 +38,7 @@ Sounds.MIN_GAPS = table.freeze({
 	open = 0.08,
 	close = 0.08,
 	purchase = 0.15,
-	cash = 0.4, -- gelir "dinn"i: art arda seferlerde en çok 0,4 sn'de bir
+	cash = 0.6, -- gelir "dinn"i: art arda seferlerde en çok 0,6 sn'de bir
 	arrival = 0.5,
 	fanfare = 0.8,
 	error = 0.25,
@@ -52,6 +52,17 @@ Sounds.MUSIC_FADE_OUT = 0.8 -- müzik kapatılırken (sn)
 Sounds.HEAT_TAU = 3
 Sounds.HEAT_STEP = 0.15 -- ısının her birimi sesi bu kadar kısar
 Sounds.MIN_SCALE = 0.4 -- en kısık hâl (sesin oranı)
+
+-- Gelir "dinn"inin perdesi her çalışta biraz oynar (art arda gelenler aynı ses gibi duyulmasın): hız 1 ± bu kadar
+Sounds.CASH_PITCH = 0.05
+
+--- Efektin çalma hızı (Sound.PlaybackSpeed; perde). roll: 0..1 arası rastgele sayı. Yalnız "cash" oynar, öbürleri 1.
+function Sounds.pitch(name: string, roll: number): number
+	if name ~= "cash" then
+		return 1
+	end
+	return 1 + (math.clamp(roll, 0, 1) * 2 - 1) * Sounds.CASH_PITCH
+end
 
 -- <bolgeler: tools/make_sounds.py yazar>
 Sounds.SPRITE_LENGTH = 7.441

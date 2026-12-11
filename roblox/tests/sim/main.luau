@@ -275,6 +275,43 @@ if World then
 	end)
 end
 
+-- sıradan yapılar: kâğıt grisi değil, hafif pastel (duvar) ve yumuşak kiremit (çatı) renginde; ama soluk kalır
+-- (HSV doygunluğu en çok 0,45, parlaklık en az 0,6; neon ya da cam yok)
+do
+	local buildingsFolder = city and city:FindFirstChild("Buildings")
+	local total, tinted, loud, tile, shiny = 0, 0, 0, 0, 0
+	for _, part in (if buildingsFolder then buildingsFolder:GetDescendants() else {}) do
+		if Sim.isA(part.ClassName, "BasePart") then
+			total += 1
+			local color = part.Color
+			local high, low = math.max(color.R, color.G, color.B), math.min(color.R, color.G, color.B)
+			local saturation = if high > 0 then (high - low) / high else 0
+			if saturation > 0.12 then
+				tinted += 1
+			end
+			if saturation > 0.45 or high < 0.6 then
+				loud += 1
+			end
+			if part.Name == "Roof" and color.R > color.G + 0.1 and color.R > color.B + 0.15 then
+				tile += 1
+			end
+			if part.Material == Types.Enum.Material.Neon or part.Material == Types.Enum.Material.Glass then
+				shiny += 1
+			end
+		end
+	end
+	check(
+		"yapılar hafif renkli (kâğıt grisi değil): en az %20'si pastel, kiremit çatılar var",
+		total > 0 and tinted >= total * 0.2 and tile > 0,
+		`{tinted}/{total} renkli, {tile} kiremit çatı`
+	)
+	check(
+		"yapı renkleri soluk kalır (parlak / koyu yok, neon ve cam yok)",
+		loud == 0 and shiny == 0,
+		`{loud} canlı, {shiny} parlak`
+	)
+end
+
 -- ---------------------------------------------------------------- garaj binası (seviyeye göre büyür)
 -- World/Depots her garajın avlusuna "Building" modeli kurar (Level niteliği). Bina arsadan (yol boyunca ±16, içeri
 -- ±23) taşmamalı, otobüs boyundan (BUS_CLEAR) alçak parçası park bölmelerine (her park yerinin ±5 × ±2,15'i)
@@ -2479,6 +2516,127 @@ if remotes then
 	Dump.parts(Sim, workspace, showcase)
 	Dump.terrain(Sim, showcase)
 	Dump.city(City, showcase)
+
+	-- yollarda az sayıda süs araba (istemci): uzak görünümde yok; yakında en çok 15, bakılan yerin çevresinde, yassı
+	-- (bütün hat şeritlerinin altında), soluk düz renk, sabit / çarpışmasız / sorgusuz / gölgesiz; havuz büyümez; kare
+	-- başına en çok bir BulkMoveTo. Yakın görünümdeki arabalar vitrin dökümüne eklenir (resimde görünsünler).
+	local trafficModule = scripts and scripts:FindFirstChild("Traffic", true)
+	if check("araba denetleyicisi yüklendi", trafficModule ~= nil and cameraModule ~= nil) then
+		local TrafficApi, CameraApi, Rules = nil, nil, nil
+		runIn("client", "araba modülleri", function()
+			TrafficApi = Sim.require("client", trafficModule)
+			CameraApi = Sim.require("client", cameraModule)
+			Rules = Sim.require("client", Shared.Util.Traffic)
+		end)
+		local function traffic()
+			local active, pooled, pieces = 0, 0, 0
+			runIn("client", "arabalar sayıldı", function()
+				active, pooled, pieces = TrafficApi.stats()
+			end)
+			return active, pooled, pieces
+		end
+		local fx0, fz0, distance0 = hub.x, hub.z, 1500
+		runIn("client", "kamera okundu", function()
+			fx0, fz0 = CameraApi.focus()
+			distance0 = CameraApi.distance()
+		end)
+		local farCars = traffic()
+		check(
+			"uzak görünümde araba yok",
+			distance0 <= Rules.FAR or farCars == 0,
+			`{farCars} araba, uzaklık {distance0}`
+		)
+		runIn("client", "kamera arabalara yaklaştı", function()
+			CameraApi.focusOn(hub.x, hub.z, 420)
+		end)
+		Sim.advance(3)
+		local nearCars, pooled, pieces = traffic()
+		print(`  arabalar: {nearCars} araba, havuzda {pooled}, dizinde {pieces} yol parçası`)
+		check("yol dizini kuruldu", pieces > 1000, `{pieces} parça`)
+		check("yakında arabalar yolda (en çok 15)", nearCars > 0 and nearCars <= 15, `{nearCars} araba`)
+		local trafficFolder = workspace:FindFirstChild("ClientTraffic")
+		local loose, glowing, high, far, carTop = 0, 0, 0, 0, -math.huge
+		local fx, fz, distance = hub.x, hub.z, 420
+		runIn("client", "kamera okundu", function()
+			fx, fz = CameraApi.focus()
+			distance = CameraApi.distance()
+		end)
+		local reach = Rules.radius(distance) * Rules.DESPAWN_SLACK + 12
+		-- başka oyuncuların en alçak şeridinin üst yüzü (kendi şeritleri daha yüksek)
+		local ribbonTop = City.ROAD_Y + 0.12
+		local linesFolder = workspace:FindFirstChild("ClientLines")
+		for _, folder in (if linesFolder then linesFolder:GetChildren() else {}) do
+			if folder.Name ~= "Onizleme" then
+				for _, part in folder:GetChildren() do
+					if part.Name == "Serit" then
+						ribbonTop = math.min(ribbonTop, part.Position.Y + part.Size.Y / 2)
+					end
+				end
+			end
+		end
+		local carParts = if trafficFolder then trafficFolder:GetChildren() else {}
+		for _, part in carParts do
+			if not part.Anchored or part.CanCollide or part.CanQuery or part.CanTouch or part.CastShadow then
+				loose += 1
+			end
+			if part.Material ~= Types.Enum.Material.SmoothPlastic or part:FindFirstChildWhichIsA("Light") then
+				glowing += 1
+			end
+			local top = part.Position.Y + part.Size.Y / 2
+			carTop = math.max(carTop, top)
+			if top >= ribbonTop then
+				high += 1
+			end
+			local dx, dz = part.Position.X - fx, part.Position.Z - fz
+			if math.sqrt(dx * dx + dz * dz) > reach then
+				far += 1
+			end
+		end
+		check(
+			"arabalar süs: sabit, çarpışmasız, sorgusuz, dokunmasız, gölgesiz",
+			#carParts == nearCars and loose == 0,
+			`{loose}/{#carParts}`
+		)
+		check("arabalar düz SmoothPlastic, ışıksız", glowing == 0, `{glowing} parlak`)
+		check(
+			"arabalar bütün hat şeritlerinin altında",
+			high == 0,
+			string.format("tepe yol + %.3f, şerit tepesi yol + %.3f", carTop - City.ROAD_Y, ribbonTop - City.ROAD_Y)
+		)
+		check("arabalar bakılan yerin çevresinde", far == 0, `{far} araba {math.floor(reach)} stud'dan uzakta`)
+		local carPart = carParts[1]
+		local before = carPart and carPart.Position
+		local moves = Sim.bulkMoves
+		Sim.advance(1)
+		local after = carPart and carPart.Position
+		check(
+			"arabalar ilerliyor, kare başına en çok bir BulkMoveTo",
+			before ~= nil and after ~= nil and (after - before).Magnitude > 2 and Sim.bulkMoves - moves <= 30,
+			`{Sim.bulkMoves - moves} çağrı / 30 kare`
+		)
+		Dump.parts(Sim, workspace, function(line)
+			if string.find(line, "^P|ClientTraffic") then
+				showcase(line)
+			end
+		end)
+		Sim.advance(10)
+		local laterCars, laterPooled = traffic()
+		check(
+			"araba havuzu büyümüyor (en çok 15 örnek)",
+			laterPooled <= Rules.MAX and laterPooled >= pooled and laterCars > 0,
+			`{pooled} → {laterPooled} örnek, {laterCars} araba`
+		)
+		runIn("client", "kamera uzaklaştı", function()
+			CameraApi.focusOn(hub.x, hub.z, Rules.FAR + 150)
+		end)
+		Sim.advance(1.5)
+		local goneCars = traffic()
+		check("kamera 600 stud'dan uzakken araba yok", goneCars == 0, `{goneCars} araba`)
+		runIn("client", "vitrin kamerasına dönüldü", function()
+			CameraApi.focusOn(fx0, fz0, distance0)
+		end)
+		Sim.advance(1)
+	end
 	if World and #sampleDepots > 0 then
 		runIn("server", "garaj vitrini kalktı", function()
 			for _, index in sampleDepots do
@@ -2504,6 +2662,47 @@ if remotes then
 		codec = Sim.require("client", Shared.Util.LineMapCodec)
 		style = Sim.require("client", Shared.Style)
 	end)
+	-- hat renkleri canlı ve ayrı: gri / kahve yok (HSV doygunluğu ve parlaklığı ≥ 0,6), iki renk birbirine yakın değil;
+	-- kendi hatları 1,2–1,3 kat kalın; başka oyuncunun soluk tonu renkli kalır (Style.mute'tan doygun)
+	if style then
+		local function hsv(color)
+			local high, low = math.max(color.R, color.G, color.B), math.min(color.R, color.G, color.B)
+			return (if high > 0 then (high - low) / high else 0), high
+		end
+		local dull, closest, faint = {}, math.huge, {}
+		for index, color in style.lines do
+			local saturation, value = hsv(color)
+			if saturation < 0.6 or value < 0.6 then
+				table.insert(dull, `{index}`)
+			end
+			local soft = hsv(style.muteLine(color))
+			if soft < 0.3 or soft <= hsv(style.mute(color)) then
+				table.insert(faint, `{index}`)
+			end
+			for other = index + 1, #style.lines do
+				local second = style.lines[other]
+				local dr, dg, db = color.R - second.R, color.G - second.G, color.B - second.B
+				closest = math.min(closest, math.sqrt(dr * dr + dg * dg + db * db))
+			end
+		end
+		check(
+			"hat renkleri canlı (gri / kahve yok) ve birbirinden ayrı",
+			#style.lines == 12 and #dull == 0 and closest > 0.15,
+			`soluk: {table.concat(dull, ",")}; en yakın iki renk {string.format("%.2f", closest)}`
+		)
+		check(
+			"başka oyuncunun hat tonu renkli (Style.muteLine, Style.mute'tan doygun)",
+			#faint == 0,
+			table.concat(faint, ",")
+		)
+		check(
+			"kendi hatları 1,2–1,3 kat kalın, başkalarınınki kendi hatlarından ince",
+			style.LINE_OWN_SCALE >= 1.2
+				and style.LINE_OWN_SCALE <= 1.3
+				and style.LINE_OTHER_SCALE / style.LINE_OWN_SCALE < 0.6,
+			`{style.LINE_OWN_SCALE} / {style.LINE_OTHER_SCALE}`
+		)
+	end
 	local function sendAs(who, name, ...)
 		local remote = remotes:FindFirstChild(name)
 		if not remote then
@@ -2618,7 +2817,7 @@ if remotes then
 		end
 		local otherWidth, otherTop, colorOk = nil, -math.huge, ribbon ~= nil and record ~= nil
 		if ribbon and record then
-			local expected = style.mute(style.lineColor(record.color))
+			local expected = style.muteLine(style.lineColor(record.color))
 			for _, part in ribbon:GetChildren() do
 				if part.Name == "Serit" then
 					otherWidth = otherWidth or part.Size.X
@@ -2632,8 +2831,25 @@ if remotes then
 			end
 		end
 		local ratio = if ownWidth and otherWidth then otherWidth / ownWidth else 0
-		check("komşunun şeridi ince (kendi şeridin ~%55'i)", ratio > 0.5 and ratio < 0.6, `oran {ratio}`)
-		check("komşunun şeridi soluk renkte (Style.mute)", colorOk)
+		local wantedRatio = style.LINE_OTHER_SCALE / style.LINE_OWN_SCALE
+		check(
+			"komşunun şeridi ince (kendi şeridin ~%44'ü; kendi hatların 1,25 kat kalın)",
+			math.abs(ratio - wantedRatio) < 0.04 and ratio < 0.6,
+			`oran {ratio}`
+		)
+		check("komşunun şeridi soluk renkte (Style.muteLine)", colorOk)
+		-- soluk ama renkli: gri değil (HSV doygunluğu ≥ 0,3), kendi rengininkinden açık
+		local tinted, tintDetail = false, "şerit yok"
+		if record then
+			local base = style.lineColor(record.color)
+			local soft = style.muteLine(base)
+			local high, low = math.max(soft.R, soft.G, soft.B), math.min(soft.R, soft.G, soft.B)
+			local saturation = if high > 0 then (high - low) / high else 0
+			local brighter = soft.R + soft.G + soft.B > base.R + base.G + base.B
+			tinted = saturation >= 0.3 and brighter
+			tintDetail = string.format("doygunluk %.2f", saturation)
+		end
+		check("komşunun şeridi renkli (gri değil), kendi renginden açık", tinted, tintDetail)
 		check("komşunun şeridi kendi hatlarının altında", otherTop < ownTop, `üst yüz {otherTop} / {ownTop}`)
 		local state = lastState()
 		for _, line in (if state then state.lines else {}) do
@@ -2917,23 +3133,54 @@ if remotes then
 			check('hata bildiriminde "error" çaldı', playedSince(mark, "error"), table.concat(namesSince(mark), ","))
 		end
 
-		-- gelir "dinn"i: 0,1 sn arayla 12 gelir olayı → en çok 0,4 sn'de bir çalar, art arda geldikçe kısılır
+		-- gelir "dinn"i: 0,1 sn arayla 18 gelir olayı → en çok 0,6 sn'de bir çalar, art arda geldikçe kısılır, perdesi
+		-- biraz oynar; "+$" yazısı biraz büyük ve para yeşili
 		local earnedRemote = remotes:FindFirstChild("Earned")
 		if earnedRemote then
 			mark = #Sim.soundLog
-			for _ = 1, 12 do
+			for _ = 1, 18 do
 				Sim.run("server", function()
 					earnedRemote:FireClient(player, { key = "1001:deneme", amount = 50, x = 0, z = 0 })
 				end)
 				Sim.advance(0.1)
 			end
-			local volumes = {}
+			local volumes, speeds, pitched, otherSpeed = {}, {}, true, true
 			for _, item in effectsSince(mark) do
 				if item.name == "cash" then
 					table.insert(volumes, item.volume)
+					table.insert(speeds, string.format("%.6f", item.speed))
+					pitched = pitched and math.abs(item.speed - 1) <= Sounds.CASH_PITCH + 1e-9
+				elseif item.speed ~= 1 then
+					otherSpeed = false
 				end
 			end
-			check("gelir sesi seyreltildi (1,2 sn'de 2–4 kez)", #volumes >= 2 and #volumes <= 4, `{#volumes} kez`)
+			check("gelir sesi seyreltildi (1,8 sn'de 2–4 kez)", #volumes >= 2 and #volumes <= 4, `{#volumes} kez`)
+			check(
+				"gelir sesinin perdesi hafifçe oynar (hız 1 ± 0,05), öbür efektler 1",
+				pitched and otherSpeed and #speeds >= 2 and speeds[1] ~= speeds[2],
+				table.concat(speeds, ", ")
+			)
+			local effectsFolder = workspace:FindFirstChild("ClientEffects")
+			local floaterSize, floaterColor, floaterText = nil, nil, nil
+			for _, part in (if effectsFolder then effectsFolder:GetChildren() else {}) do
+				local board = part.Name == "KazancYazisi" and part:FindFirstChild("Yazi")
+				local label = board and board:FindFirstChild("Tutar")
+				if board and label and board.Enabled then
+					floaterSize, floaterColor, floaterText = board.Size, label.TextColor3, label.Text
+				end
+			end
+			local green = Types.Color3.fromRGB(0x22, 0xA0, 0x6B) -- Theme.Colors.money
+			check(
+				'kendi "+$" yazısı 1,3 kat (156×34 px) ve para yeşili',
+				floaterSize ~= nil
+					and floaterSize.X.Offset == 156
+					and floaterSize.Y.Offset == 34
+					and floaterColor ~= nil
+					and math.abs(floaterColor.R - green.R) < 1e-6
+					and math.abs(floaterColor.G - green.G) < 1e-6
+					and math.abs(floaterColor.B - green.B) < 1e-6,
+				`{tostring(floaterText)} {tostring(floaterSize)} {tostring(floaterColor)}`
+			)
 			local inRange = true
 			for _, volume in volumes do
 				if volume > Sounds.VOLUMES.cash + 1e-9 or volume < Sounds.VOLUMES.cash * Sounds.MIN_SCALE - 1e-9 then
@@ -3238,8 +3485,31 @@ if remotes and Systems then
 			profile.rebirths == 0 and confirm ~= nil and confirm.Text == clientText.Rebirth.confirm,
 			confirm and confirm.Text
 		)
+		-- konfeti yalnız büyük anlarda: buraya dek (otobüs, hat, garaj, durak, hedef, günlük ödül…) hiç atılmadı
+		local confettiModule = player:FindFirstChild("PlayerScripts")
+		confettiModule = confettiModule and confettiModule:FindFirstChild("Confetti", true)
+		local function confetti()
+			local shown, pooled, bursts = 0, 0, -1
+			if confettiModule then
+				runIn("client", "konfeti sayıldı", function()
+					shown, pooled, bursts = Sim.require("client", confettiModule).stats()
+				end)
+			end
+			return shown, pooled, bursts
+		end
+		local _, _, burstsBefore = confetti()
+		check("rebirth'ten önce hiç konfeti atılmadı", burstsBefore == 0, `{burstsBefore} patlama`)
 		click(confirm)
 		Sim.advance(1)
+		local shownNow, pooledNow, burstsNow = confetti()
+		check(
+			"rebirth'te kısa konfeti (tek patlama, en çok 28 parça)",
+			burstsNow == 1 and shownNow > 0 and shownNow <= 28 and pooledNow <= 28,
+			`{burstsNow} patlama, {shownNow} parça görünür, havuzda {pooledNow}`
+		)
+		Sim.advance(1.5)
+		local shownLater = confetti()
+		check("konfeti 2 sn içinde bitti", shownLater == 0, `{shownLater} parça görünür`)
 		profile = serverProfile(player)
 		check(
 			"rebirth yapıldı: 1 rebirth, Avrupa açıldı",

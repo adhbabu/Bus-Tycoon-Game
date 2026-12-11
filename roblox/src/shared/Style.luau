@@ -39,20 +39,21 @@ Style.map = table.freeze({
 	hazeWater = hex("#C8DCE9"),
 })
 
--- Hat renkleri (sırayla verilir; hepsi krem zeminde ve birbirinden kolay ayrılır)
+-- Hat renkleri (sırayla verilir; hepsi canlı, krem zeminde ve birbirinden kolay ayrılır: gri ya da kahve yok).
+-- İlk ikisi ve yeşil arayüzde de kullanılır (vurgu, bilgi, para), onlar değişmez.
 Style.lines = table.freeze({
 	hex("#E8505B"), -- mercan kırmızı
 	hex("#2D7DD2"), -- gök mavi
-	hex("#F5B323"), -- altın sarı
+	hex("#F2A60D"), -- altın sarı
 	hex("#22A06B"), -- yaprak yeşil
-	hex("#8E5CD9"), -- menekşe
-	hex("#F07D2E"), -- turuncu
-	hex("#14A3A3"), -- deniz yeşili
-	hex("#D9468F"), -- pembe
-	hex("#6B7A8F"), -- arduvaz
-	hex("#9C6B3F"), -- kahve
-	hex("#86B82F"), -- fıstık
-	hex("#4B57C9"), -- çivit
+	hex("#9A5AE6"), -- menekşe
+	hex("#F5721F"), -- turuncu
+	hex("#0AA6A6"), -- deniz yeşili
+	hex("#E03A8C"), -- pembe
+	hex("#1AA6EA"), -- açık mavi
+	hex("#C42FB0"), -- eflatun
+	hex("#7DBA1E"), -- fıstık
+	hex("#2E3DB8"), -- çivit
 } :: { Color3 }) -- Config.MAX_LINES (12) kadar: bir oyuncunun hatları hep ayrı renkte
 
 --- n. hattın rengi (1'den başlar; liste biterse başa döner).
@@ -71,6 +72,20 @@ function Style.mute(color: Color3): Color3
 	local function channel(value: number): number
 		local flat = grey + (value - grey) * MUTE_SATURATION
 		return math.clamp(flat + (1 - flat) * MUTE_LIFT, 0, 1)
+	end
+	return Color3.new(channel(color.R), channel(color.G), channel(color.B))
+end
+
+local LINE_MUTE_SATURATION = 0.8 -- başka oyuncunun şeridi: rengin çoğu kalır
+local LINE_MUTE_LIFT = 0.3
+
+--- Başka oyuncunun hat rengi: Style.mute'tan hafif; tonu ve doygunluğun çoğu kalır (renkli görünür, gri değil),
+--- biraz açılır. Kendi hatlarından daha soluk ve ince çizilir (LineRenderer.setOther).
+function Style.muteLine(color: Color3): Color3
+	local grey = color.R * 0.3 + color.G * 0.59 + color.B * 0.11
+	local function channel(value: number): number
+		local flat = grey + (value - grey) * LINE_MUTE_SATURATION
+		return math.clamp(flat + (1 - flat) * LINE_MUTE_LIFT, 0, 1)
 	end
 	return Color3.new(channel(color.R), channel(color.G), channel(color.B))
 end
@@ -101,7 +116,9 @@ Style.LINE_WIDTH_MIN = 1.4 -- en yakın görünümde şerit eni (stud)
 Style.LINE_WIDTH_PER_STUD = 0.0034 -- kamera uzaklığının bu kesri kadar en
 Style.LINE_WIDTH_MAX = 24
 Style.LINE_LIFT = 0.12 -- yol yüzeyinin bu kadar üstünde
--- Başka oyuncuların hatları: kendi hatlarının bu kesri kadar ince, rengi Style.mute ile soluk (hep altta çizilir)
+Style.LINE_OWN_SCALE = 1.25 -- kendi hatları bu kat kalın (haritada en belirgin şey)
+-- Başka oyuncuların hatları: temel enin bu kesri kadar (kendi hatlarının %44'ü), rengi Style.muteLine ile soluk
+-- (hep altta çizilir)
 Style.LINE_OTHER_SCALE = 0.55
 Style.STOP_SIZE_PER_STUD = 0.0085 -- durak simgesinin çapı = kamera uzaklığı × bu (şeridin ~2,5 katı)
 Style.STOP_SIZE_MIN = 3.4

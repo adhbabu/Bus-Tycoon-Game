@@ -3,8 +3,9 @@
 -- ünlü mekânlar, binalar, ağaçlar) ve diğer sistemlere garaj / durak bilgisini verir. Bütün parçalar
 -- workspace.City altında (Roblox arazisi kullanılmaz). Klasörün "Outskirts" niteliği haritanın kenar profilidir
 -- (Shared.Util.Outskirts): istemci haritanın çevresine kenar halkasını bundan kurar. Her aşama kendi pcall'ında:
--- biri bozulursa ötekiler yine kurulur. Son aşama "maket" boyamasıdır: yapılar, simgeler, ağaçlar ve garajlar soluk
--- tonlara çekilir (Style.mute), sahnede canlı renk hatlara ve otobüslere kalır. Klasör kurulum bitince dünyaya
+-- biri bozulursa ötekiler yine kurulur. Son aşama "maket" boyamasıdır: simgeler, ağaçlar ve garajlar soluk
+-- tonlara çekilir (Style.mute), sıradan yapılar kâğıt tonuna yarı yarıya (hafif pastel renk kalır); sahnede canlı
+-- renk hatlara ve otobüslere kalır. Klasör kurulum bitince dünyaya
 -- girer (boşta kurmak hızlıdır); kurulum birkaç kare beklediği için init() bekleyebilir.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,8 +38,9 @@ local MUTED = { "Bridges", "Depots", "Stops", "Landmarks", "Buildings", "Trees" 
 local KEEP_COLOR = { Ring = true, Plaza = true } -- durak simgesi (Style renkleriyle kurulur)
 
 -- Maket boyası: renkleri soluklaştırır, parlayan / cam malzemeyi düz yapar, ışıkları söndürür (gece yok)
--- Sıradan yapılar kâğıt tonuna çekilir (0..1: ne kadar); hat şeritleri haritada öne çıksın.
-local PAPER: { [string]: number } = { Buildings = 0.8 }
+-- Sıradan yapılar Style.mute yerine yalnız kâğıt tonuna yarı yarıya çekilir (0..1: ne kadar): duvarlar soluk pastel,
+-- çatılar yumuşak kiremit / deniz yeşili kalır ama krem haritada sakin görünür; hat şeritleri yine öne çıkar.
+local PAPER: { [string]: number } = { Buildings = 0.5 }
 
 local function maquette(city: Instance)
 	for _, name in MUTED do
@@ -50,8 +52,8 @@ local function maquette(city: Instance)
 		for _, descendant in folder:GetDescendants() do
 			if descendant:IsA("BasePart") then
 				if not KEEP_COLOR[descendant.Name] then
-					local color = Style.mute(descendant.Color)
-					descendant.Color = if paper then color:Lerp(Style.map.building, paper) else color
+					local color = descendant.Color
+					descendant.Color = if paper then color:Lerp(Style.map.building, paper) else Style.mute(color)
 				end
 				local material = descendant.Material
 				if material == Enum.Material.Neon or material == Enum.Material.Glass then

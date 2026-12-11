@@ -360,6 +360,18 @@ return function()
 	local LinePicker = clientModule("LinePicker")
 	local MapPicker = clientModule("MapPicker")
 	local Router = clientModule("Router")
+	local TrafficApi = clientModule("Traffic")
+	local ConfettiApi = clientModule("Confetti")
+	local function confettiBursts()
+		local bursts = -1
+		if ConfettiApi then
+			runIn("client", "konfeti sayıldı", function()
+				local _, _, count = ConfettiApi.stats()
+				bursts = count
+			end)
+		end
+		return bursts
+	end
 	local Style = nil
 	runIn("server", "Style", function()
 		Style = Sim.require("server", Shared.Style)
@@ -636,9 +648,27 @@ return function()
 
 	-- Rebirth (Avrupa zaten açık): bölge seçim kartı → Çin → yer seçim kartı → dünya haritası
 	if home and remotes and Progress then
+		-- dünya haritasında yol arabası yok (yakın görünümde de)
+		local cars, pooledCars = -1, -1
+		if TrafficApi and Camera then
+			runIn("client", "dünya arabaları", function()
+				Camera.focusOn(City.STOPS[1].x, City.STOPS[1].z, 350)
+			end)
+			Sim.advance(1.5)
+			runIn("client", "dünya arabaları sayıldı", function()
+				cars, pooledCars = TrafficApi.stats()
+			end)
+		end
+		check(
+			"dünya haritasında yol arabası yok",
+			cars == 0 and pooledCars == 0 and workspace:FindFirstChild("ClientTraffic") == nil,
+			`{cars} araba, {pooledCars} örnek`
+		)
+		local burstsBefore = confettiBursts()
 		home.runEarned = 10 ^ 9
 		Sim.fireServerAs(visitor, remotes:FindFirstChild("Rebirth"))
 		Sim.advance(2)
+		check("rebirth'te konfeti (bir patlama)", burstsBefore >= 0 and confettiBursts() == burstsBefore + 1)
 		check(
 			"rebirth sonrası bölge seçimi bekleniyor",
 			home.rebirths == 2 and home.pick == "region" and not PlayerData.isSettled(visitor),
@@ -703,6 +733,11 @@ return function()
 			"Çin seçildi (karttan)",
 			home.pick == "travel" and table.concat(home.regions, ",") == "europe,china",
 			table.concat(home.regions, ",")
+		)
+		check(
+			"yeni bölge açılınca konfeti (açık bölgeyi yeniden seçmek atmaz)",
+			burstsBefore >= 0 and confettiBursts() == burstsBefore + 2,
+			`{confettiBursts() - burstsBefore} patlama`
 		)
 
 		-- yer seçim kartı: şehirlerarası (dünya haritası) ve öbekler

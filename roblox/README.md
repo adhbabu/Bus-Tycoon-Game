@@ -11,8 +11,15 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 * **Kamera:** oyuncunun karakteri yoktur. Kuş bakışı 3B harita kamerası vardır: kaydırma, yakınlaştırma, döndürme
   ve eğme. Fare, dokunmatik ekran ve oyun kolu desteklenir.
 * **Görünüm:** sade, renkli bir toplu taşıma haritası. Kara krem, deniz açık mavi, parklar soluk yeşil, yollar
-  beyaz. Yapılar soluk "kâğıt maket" tonundadır. Canlı renk yalnızca oyuncunun hatlarında ve otobüslerindedir.
-  Bütün renkler ve görünüm sabitleri tek dosyadadır: `src/shared/Style.luau`.
+  beyaz. Simge yapılar ve ağaçlar soluk "kâğıt maket" tonundadır; sıradan binalar kâğıt tonuna yarı yarıya çekilir
+  (duvarlar hafif pastel, çatılar yumuşak kiremit). Canlı renk hatlarda ve otobüslerdedir: 12 canlı hat rengi (gri ya
+  da kahve yok), kendi hatların 1,25 kat kalın (`Style.LINE_OWN_SCALE`). Bütün renkler ve görünüm sabitleri tek
+  dosyadadır: `src/shared/Style.luau`.
+* **Küçük canlılık:** yakın görünümde (kamera 600 stud'dan yakın) yollarda en çok 15 soluk renkli, yassı süs araba
+  gezer (yalnız istemcide, hat şeritlerinin altında, dünya haritasında yok; `Controllers/Traffic.luau`,
+  `Util/Traffic.luau`). Kendi seferinin "+$" yazısı biraz büyük ve para yeşilidir. Yalnız rebirth'te ve yeni bölge
+  açılınca ekranda 1,8 sn'lik kısa bir konfeti patlar (`Controllers/Confetti.luau`, `Util/Confetti.luau`); başka
+  hiçbir eylem konfeti atmaz.
 * **Harita kenarı:** şehir oynanan alanın sınırında kesilmez. Sunucu haritanın kenar profilini (dört kenarda kara,
   yeşil ve deniz koşuları, kenar boyunca yapı yoğunluğu, sınıra değen yollar; ~2 KB) şehir klasörünün `Outskirts`
   niteliğine yazar; her istemci bundan haritanın çevresine yalnız kendi ekranında bir kenar halkası kurar
@@ -22,8 +29,8 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   azalır, renkler ufka doğru hafif bir pusa yaklaşır. Halka süstür (çarpışma, sorgu, gölge
   yok; ~1 300 parça, en çok 2 500). Kamera odağı harita sınırına ekranda görünen yarı genişliğin %80'inden çok
   yaklaşmaz, uzaklaştıkça merkeze çekilir: kenardaki garajlarda da ilk görünümde ham kenar ya da köşe çıkmaz.
-* **Ortak harita:** başka oyuncuların hatları da haritada görünür ama açıkça ikincildir: kendi hatlarının ~%55'i
-  kadar ince, rengi soluk, hep kendi hatlarının altında. Onların otobüsleri de bu soluk şeritlerin üstünden gider.
+* **Ortak harita:** başka oyuncuların hatları da haritada görünür ama açıkça ikincildir: kendi hatlarının ~%44'ü
+  kadar ince, rengi soluk ama renkli (`Style.muteLine`), hep kendi hatlarının altında. Onların otobüsleri de bu soluk şeritlerin üstünden gider.
   Sunucu hatları `LineMap` olayıyla küçük bir buffer olarak yollar: güzergâh yol ağının düğüm numaralarıdır, bir
   düğümün konumu her oyuncuya yalnız bir kez gider (`src/shared/Util/LineMapCodec.luau`, `Systems/LineMap.luau`).
   Katılan oyuncu herkesin hatlarını alır, sonra yalnız değişenler gelir; çıkan oyuncunun hatları kalkar. İstemci en
@@ -84,8 +91,8 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   kalan sunucunun bu alanı bilmeden silmemesi için arttı: eski sunucu v5 kaydını yüklemez) ve tur başınadır: rebirth
   `StopUpgrades.reset` / `StopUpgrade.reset` ile sıfırlar.
 * **Sesler:** sakin, döngüde çalan bir arka plan müziği (80 sn; kısık sesle yavaşça açılır) ve kısa efektler:
-  düğmeye dokunuş, panel açılıp kapanması, satın alma, sefer geliri "dinn"i (en çok 0,4 sn'de bir, sıklaştıkça
-  kısılır), yeni hatta durak çanı, hedef ya da rehber bitince kısa kutlama, hata. Bütün efektler tek ses
+  düğmeye dokunuş, panel açılıp kapanması, satın alma, sefer geliri "dinn"i (en çok 0,6 sn'de bir, sıklaştıkça
+  kısılır, perdesi her çalışta biraz oynar), yeni hatta durak çanı, hedef ya da rehber bitince kısa kutlama, hata. Bütün efektler tek ses
   dosyasındadır; istemci parçayı `Sound.PlaybackRegion` ile çalar (`src/shared/Sounds.luau`,
   `Controllers/SoundController.luau`). Harita düğmelerinin altındaki hoparlör düğmesi küçük bir kart açar: müzik ve
   efektler ayrı ayrı açılıp kapanır. Seçim kayıttadır (`SetSetting`, `Profile.settings`, kayıt sürümü 4) ve ömür

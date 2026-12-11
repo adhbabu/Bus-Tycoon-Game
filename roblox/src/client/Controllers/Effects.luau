@@ -1,11 +1,11 @@
 --!strict
--- Kazanç efektleri: Earned gelince seferin bittiği yerde yavaşça yükselip silinen küçük, düz "+X" yazısı (1,6 sn;
--- parçacık ve parlama yok). Kendi araçların: hattın renginde (Style.lineColorFor), ince beyaz konturlu. Başkalarınınki:
--- daha küçük ve soluk, yalnız kameranın baktığı yere yakınsa ve harita çok uzaktan görülmüyorsa. Hattı bilinmeyen
--- kazanç yeşil (Style.lines[4]). Yazılar ekranda hep aynı boydadır (piksel ölçülü BillboardGui); başlangıç kayması
--- ve yükselme kameraya göre yukarı doğrudur ve kamera uzaklığıyla ölçeklenir ki her yakınlıkta ve eğimde aynı
--- görünsün. Yazılar havuzdan gelir (görünmez sabit parça + BillboardGui); aynı anda en çok 24 tane. Para kartındaki
--- "pıt"ı Hud kendi dinler.
+-- Kazanç efektleri: Earned gelince seferin bittiği yerde yavaşça yükselip silinen düz "+X" yazısı (1,6 sn;
+-- parçacık ve parlama yok). Kendi araçların: biraz büyük (156×34 px), para yeşili (Theme.Colors.money), ince beyaz
+-- konturlu; kısa "dinn"i SoundController çalar. Başkalarınınki: küçük ve soluk mürekkep, yalnız kameranın baktığı
+-- yere yakınsa ve harita çok uzaktan görülmüyorsa. Yazılar ekranda hep aynı boydadır (piksel ölçülü
+-- BillboardGui); başlangıç kayması ve yükselme kameraya göre yukarı doğrudur ve kamera uzaklığıyla ölçeklenir ki
+-- her yakınlıkta ve eğimde aynı görünsün. Yazılar havuzdan gelir (görünmez sabit parça + BillboardGui); aynı anda
+-- en çok 24 tane. Para kartındaki "pıt"ı Hud kendi dinler.
 -- Garaj binası bir üst seviyeye büyüyünce (yalnız sahibinin ekranında): garajın üstünde yükselip silinen büyük
 -- "<bina> açıldı!" yazısı ve yerde yayılıp kaybolan iki altın halka (2,6 sn; fanfarı SoundController çalar).
 
@@ -24,6 +24,7 @@ local Types = require(Shared:WaitForChild("Types"))
 local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
 local Text = require(script.Parent.Parent.Ui.Text)
+local Theme = require(script.Parent.Parent.Ui.Theme)
 
 local Effects = {}
 
@@ -50,7 +51,8 @@ local LABEL_DISTANCE = 20000 -- en uzak görünümde de çizilsin
 local OTHER_ZOOM = 1760 -- kamera bundan uzaksa başkalarının kazancı gösterilmez
 local OTHER_RATIO = 0.4 -- başkalarının kazancı: bakılan noktaya kamera uzaklığı × bu kadar yakınsa (≈ ekran)
 local OTHER_MIN = 330
-local OWN_SIZE = UDim2.fromOffset(120, 26)
+local OWN_SIZE = UDim2.fromOffset(156, 34) -- eski 120×26'nın 1,3 katı
+local OWN_COLOR = Theme.Colors.money -- para yeşili
 local OTHER_SIZE = UDim2.fromOffset(84, 18)
 local OTHER_FADE = 0.25 -- başkalarının yazısı bu kadar saydam başlar
 local UNKNOWN_COLOR = Style.map.ink
@@ -143,25 +145,6 @@ local function acquire(): Floater?
 	local floater = create(parent)
 	table.insert(pool, floater)
 	return floater
-end
-
--- Kendi aracının hattının rengi (araç anahtarı "<UserId>:<busId>"); bilinmiyorsa yeşil
-local function colorOf(key: string): Color3
-	local state = Store.get()
-	local busId = string.match(key, ":(.+)$")
-	if not state or not busId then
-		return UNKNOWN_COLOR
-	end
-	for _, bus in state.buses do
-		if bus.id == busId then
-			local line = bus.line
-			if line and line ~= "" then
-				return Style.lineColorFor(line)
-			end
-			break
-		end
-	end
-	return UNKNOWN_COLOR
 end
 
 local function show(amount: number, x: number, z: number, own: boolean, color: Color3)
@@ -323,7 +306,7 @@ local function onEarned(raw: any)
 		return
 	end
 	if Store.isOwnKey(key) then
-		show(amount, x, z, true, colorOf(key))
+		show(amount, x, z, true, OWN_COLOR)
 		return
 	end
 	local distance = Camera.distance()

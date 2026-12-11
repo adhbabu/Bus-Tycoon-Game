@@ -17,7 +17,8 @@
 -- köşe yuvarlama kaydırılmış noktalarda yapılır (kıvrımlar düzgün kalır).
 -- Güzergâh gelince, değişince ya da gidince demet bir sonraki karede bir kez yeniden hesaplanır: yeni güzergâh hemen
 -- kurulur, demetteki yeri değişen öbür şeritler kare başına birer birer.
--- Genişlik kamera uzaklığıyla orantılıdır (Style.LINE_WIDTH_*; ekranda hep aşağı yukarı aynı kalınlık).
+-- Genişlik kamera uzaklığıyla orantılıdır (Style.LINE_WIDTH_*; ekranda hep aşağı yukarı aynı kalınlık); kendi hatları
+-- bunun Style.LINE_OWN_SCALE katıdır.
 -- Yakınlaşma ~%15 değişince kare başına bir şerit yeniden kurulur (yay yarıçapı da enle değişir; demetteki şeridin
 -- aralığı da değiştiğinden noktaları yeniden kaydırılıp sadeleştirilir, demette olmayanınki olduğu gibi kalır).
 -- Renk: Style.lineColorFor(hat kimliği) (harita, otobüs ve arayüz aynı rengi gösterir). Hatlar kavşaklarda kesişir
@@ -25,9 +26,9 @@
 -- oturur, üst yüzleri farklı yüksekliktedir); sıradan yükseklikten başka bir şey türetilmez.
 -- setPreview: hat açılırken koyu, yarı saydam ve biraz daha ince önizleme şeridi (demete girmez).
 -- setOther: başka oyuncuların hatları (Controllers/OtherLines verir; anahtar "<UserId>:<hat>", kendi hat kimlikleriyle
--- çakışmaz). Bunlar açıkça ikincildir: kendi şeridin Style.LINE_OTHER_SCALE'i kadar ince, rengi Style.mute ile
--- soluk; hepsi kendi en alçak şeridinden incedir, üst yüzleri hep kendi hatlarının altında kalır
--- (workspace.ClientLines.Diger). Kendi hatlarıyla demetlenmez, yalnız kendi aralarında demet olur. Hat başına parça
+-- çakışmaz). Bunlar açıkça ikincildir: temel enin Style.LINE_OTHER_SCALE'i kadar (kendi şeridinden ince), rengi
+-- Style.muteLine ile soluk ama renkli; hepsi kendi en alçak şeridinden incedir, üst yüzleri hep kendi hatlarının
+-- altında kalır (workspace.ClientLines.Diger). Kendi hatlarıyla demetlenmez, yalnız kendi aralarında demet olur. Hat başına parça
 -- sınırı daha düşüktür; yeni gelenler kare başına birkaç tane kurulur.
 -- snap: araç çizici otobüsleri hatlarının şeridine oturtmak için en yakın şerit noktasını sorar (başka oyuncunun
 -- aracı için o oyuncunun soluk şeridi).
@@ -104,7 +105,7 @@ local LAYER_STEP = 0.025 -- yükseklik sırası başına ek kalınlık (üst yü
 local JOINT_LIFT = 0.004 -- diskler şerit parçalarının kıl payı üstünde
 local SLOT_COUNT = #Style.lines -- bir oyuncunun en çok hat sayısı kadar sıra
 local PREVIEW_SLOT = SLOT_COUNT + 2 -- önizleme bütün hatlardan yüksek (hep üstte görünür)
-local PREVIEW_SCALE = 0.8 -- önizleme gerçek hattan biraz ince
+local PREVIEW_SCALE = Style.LINE_OWN_SCALE * 0.8 -- önizleme gerçek hattan biraz ince
 local PREVIEW_TRANSPARENCY = 0.35
 -- Başka oyuncuların şeritleri: kalınlık 0,06 … 0,116 (OTHER_LAYERS katman); kendi en alçak şeridi 0,145 kalınlıkta,
 -- yani üst yüzleri hep kendi hatlarının altında kalır (diskler de)
@@ -533,7 +534,7 @@ local function newRibbon(
 		pending = false,
 		restacked = false,
 		reach = 0,
-		color = if other then Style.mute(color) else color,
+		color = if other then Style.muteLine(color) else color,
 		transparency = transparency,
 		thickness = thickness,
 		y = BOTTOM_Y + thickness / 2,
@@ -681,7 +682,7 @@ local function onRoute(lineId: any, points: any)
 	else
 		local slot = slotFor(lineId)
 		slots[slot] = lineId
-		ribbon = newRibbon(lineId, Style.lineColorFor(lineId), 0, slot, 1)
+		ribbon = newRibbon(lineId, Style.lineColorFor(lineId), 0, slot, Style.LINE_OWN_SCALE)
 		ribbons[lineId] = ribbon
 	end
 	ribbon.flat = flat
@@ -835,7 +836,7 @@ function LineRenderer.setOther(key: string, flat: { number }?, color: Color3?)
 		ribbon = existing
 		if existing.base ~= base then
 			ribbon.base = base
-			ribbon.color = Style.mute(base)
+			ribbon.color = Style.muteLine(base)
 			for _, part in ribbon.segments do
 				part.Color = ribbon.color
 			end

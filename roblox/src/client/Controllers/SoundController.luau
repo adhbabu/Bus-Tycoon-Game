@@ -2,8 +2,8 @@
 -- Sesler (istemci): kısa efektler ve sakin arka plan müziği. Varlıklar ve efekt bölgeleri Shared/Sounds'ta.
 --   * Efektler tek bir dosyadadır ("sprite"); her çalış havuzdan bir Sound alır ve dosyanın yalnız o parçasını çalar
 --     (PlaybackRegionsEnabled + PlaybackRegion). Aynı anda çalan her efekt için ayrı Sound (en çok 8; dolarsa en eski
---     susar). Her efektin bir sıklık kapısı vardır (Sounds.throttle): gelir "dinn"i en çok 0,4 sn'de bir çalar ve
---     art arda geldikçe kısılır; seyrekleşince tam sese döner.
+--     susar). Her efektin bir sıklık kapısı vardır (Sounds.throttle): gelir "dinn"i en çok 0,6 sn'de bir çalar,
+--     art arda geldikçe kısılır, seyrekleşince tam sese döner; perdesi her çalışta biraz oynar (Sounds.pitch).
 --   * Müzik ilk durum gelince (ayarlar bilinince) kısık sesle, yavaşça açılır ve döngüde çalar.
 --   * Ayarlar (müzik, efektler) kayıttadır (Profile.settings; SetSetting isteği). Oyuncu değiştirince ses hemen
 --     uyar; sunucunun onayı (yeni State) en çok 3 sn beklenir, gelmezse kayıttaki değere dönülür.
@@ -54,6 +54,7 @@ local RELEASE_PAD = 0.05 -- bölge bittikten sonra Sound bu kadar sn daha meşgu
 local MUSIC_DELAY = 1.5 -- ilk durumdan sonra müzik bu kadar bekleyip açılır
 local PENDING_TIME = 3 -- yerel seçim, sunucunun onayı gelene kadar bu kadar sn geçerli
 local DEFAULT_GAP = 0.05
+local random = Random.new()
 local FANFARE_DELAY = 0.55 -- eylem sesinden sonra kutlama (ikisi üst üste binmesin)
 
 --- Ayarlar (müzik/efektler) değişince ateşlenir: Ui/SoundMenu düğmeleri yeniler.
@@ -258,8 +259,10 @@ local function playNow(name: string, scale: number)
 	sound.PlaybackRegion = NumberRange.new(region.start, region.stop)
 	sound.TimePosition = region.start -- Play, betiğin son verdiği konumdan başlar
 	sound.Volume = (Sounds.VOLUMES[name] or 0.3) * scale
+	local speed = Sounds.pitch(name, random:NextNumber())
+	sound.PlaybackSpeed = speed -- gelir sesinde perde biraz oynar; havuzdaki öbür efektlerde 1
 	sound:Play()
-	task.delay(region.stop - region.start + RELEASE_PAD, function()
+	task.delay((region.stop - region.start) / speed + RELEASE_PAD, function()
 		if voice.token == token then
 			voice.busy = false
 		end
