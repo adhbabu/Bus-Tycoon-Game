@@ -1569,6 +1569,28 @@ do
 	end
 	check("outskirts ground has no gaps", gaps == 0, `{gaps}`)
 	check("outskirts ground has no overlaps", overlaps == 0, `{overlaps}`)
+	-- uzakta yalnız geniş biçimler kalır: kuzey şeridinde sınıf değişimleri dışa doğru azalır (çizgi çizgi uzanmaz)
+	local function kindAt(x: number, z: number): string
+		for _, piece in ground do
+			if math.abs(x - piece.x) < piece.sx / 2 and math.abs(z - piece.z) < piece.sz / 2 then
+				return piece.kind
+			end
+		end
+		return ""
+	end
+	local function changes(out: number): number
+		local count, last = 0, kindAt(bounds.minX, bounds.minZ - out)
+		for x = bounds.minX + 16, bounds.maxX, 16 do
+			local kind = kindAt(x, bounds.minZ - out)
+			if kind ~= last then
+				count += 1
+				last = kind
+			end
+		end
+		return count
+	end
+	local nearChanges, farChanges = changes(100), changes(2300)
+	check("outskirts far bands are simpler", farChanges < nearChanges, `{nearChanges} → {farChanges}`)
 	check("outskirts fade ends", Outskirts.fade(0) == 0 and Outskirts.fade(reach) == 1)
 	check(
 		"outskirts fade grows",

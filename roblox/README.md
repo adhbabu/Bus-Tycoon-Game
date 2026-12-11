@@ -17,8 +17,9 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   yeşil ve deniz koşuları, kenar boyunca yapı yoğunluğu, sınıra değen yollar; ~2 KB) şehir klasörünün `Outskirts`
   niteliğine yazar; her istemci bundan haritanın çevresine yalnız kendi ekranında bir kenar halkası kurar
   (`src/shared/Util/Outskirts.luau`, `Controllers/Backdrop.luau`): kara, park ve deniz dışarı sürer (kıyılar bant
-  bant kıvrılır), yollar dışarıda incelerek zemine karışır, kenarın yapılı yerlerinde ve yol boylarında seyrek alçak
-  bloklar uzaklaştıkça azalır, renkler ufka doğru hafif bir pusa yaklaşır. Halka süstür (çarpışma, sorgu, gölge
+  bant kıvrılır; uzakta dar kalan şeritler dil gibi incelip biter, yalnız geniş biçimler ufka uzanır), yollar
+  dışarıda incelerek zemine karışır, kenarın yapılı yerlerinde ve yol boylarında seyrek alçak bloklar uzaklaştıkça
+  azalır, renkler ufka doğru hafif bir pusa yaklaşır. Halka süstür (çarpışma, sorgu, gölge
   yok; ~1 600 parça, en çok 2 500). Kamera odağı harita sınırına ekranda görünen yarı genişliğin %80'inden çok
   yaklaşmaz, uzaklaştıkça merkeze çekilir: kenardaki garajlarda da ilk görünümde ham kenar ya da köşe çıkmaz.
 * **Ortak harita:** başka oyuncuların hatları da haritada görünür ama açıkça ikincildir: kendi hatlarının ~%55'i
