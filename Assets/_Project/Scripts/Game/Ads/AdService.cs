@@ -23,6 +23,25 @@ namespace BusTycoon.Game
         /// <summary>Geçiş reklamları arasında en az bu kadar süre (gerçek saniye).</summary>
         public const float InterstitialCooldownSeconds = 180f;
 
+        /// <summary>Reklam ayarlarını değiştirme penceresi (AdMob/UMP: Avrupa'da izin geri alınabilmeli).</summary>
+        public interface IPrivacyOptions
+        {
+            bool PrivacyOptionsRequired { get; }
+            void ShowPrivacyOptions(Action done);
+        }
+
+        /// <summary>Gerçek reklam sağlayıcısı (Android mağaza derlemesinde AdMob kendini buraya kaydeder; yoksa null).</summary>
+        public static Func<IProvider> ProviderFactory;
+
+        /// <summary>Ayarlarda "Reklam gizlilik seçenekleri" düğmesi gösterilsin mi.</summary>
+        public static bool PrivacyOptionsRequired => provider is IPrivacyOptions options && options.PrivacyOptionsRequired;
+
+        public static void ShowPrivacyOptions(Action done)
+        {
+            if (provider is IPrivacyOptions options) options.ShowPrivacyOptions(done);
+            else done?.Invoke();
+        }
+
         static IProvider provider;
         static float lastInterstitialAt = float.NegativeInfinity;
 

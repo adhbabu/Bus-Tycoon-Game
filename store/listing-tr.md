@@ -10,7 +10,7 @@ Karakter sınırları kontrol edildi (`python3` ile sayıldı; Türkçe harfler 
 | **Tanıtım metni** (App Store, sürüm onayı gerekmeden değişir) | 170 | Yeni: ihale işleri! Okulların, fabrikaların ve şirketlerin servis tekliflerini pazarlıkla kabul et, 7 yeni servis aracıyla işleri yürüt. |
 | **Anahtar kelimeler** (App Store, virgülle) | 100 | dolmuş,otobüs,tycoon,strateji,yönetim,simülasyon,şirket,ekonomi,ulaşım,istanbul,harita,filo,servis |
 | **Kategori** | — | Play: Oyun ▸ Strateji · App Store: Oyunlar ▸ Strateji (ikincil: Simülasyon) |
-| **Fiyat** | — | Ücretsiz · reklam yok · isteğe bağlı küçük dükkan (₺19,99–₺49,99; bkz. DUKKAN.md) |
+| **Fiyat** | — | Ücretsiz · Android'de reklam var (ödüllü + geçiş) · isteğe bağlı küçük dükkan (₺19,99–₺49,99; bkz. DUKKAN.md) |
 | **Bu sürümde yenilikler** | 4000 | İhale işleri geldi: okullar, fabrikalar, şirketler, oteller ve hastaneler servis teklifi gönderir; kabul et, reddet ya da pazarlık yap. 7 yeni servis aracı, galeri 3 bölüm (şehir içi, şehirlerarası, servis). Para artık her saniye kasaya akar, hat gelirleri arttı. |
 
 > App Store'da anahtar kelimelerde uygulama adında geçen kelimeleri tekrar etmek gerekmez; yer açmak için
@@ -74,7 +74,7 @@ Direksiyonda sen değilsin — şirketi sen yönetiyorsun!
 Kasanda 400 milyon liraya ulaş ve Otobüs İmparatoru ol! Ama dikkat: kasan 30 gün üst üste eksi kalırsa iflas edersin.
 
 • İnternet gerekmez, tamamen çevrimdışı
-• Reklam yok; isteğe bağlı küçük dükkan: görünüm paketleri, şehir lisansı, sermaye
+• Reklamlar: izlersen bekleme süresi biter; isteğe bağlı küçük dükkan: görünüm paketleri, şehir lisansı, sermaye
 • Oyun otomatik kaydedilir
 
 Şehir haritaları: © OpenStreetMap katkıcıları (ODbL), OpenMapTiles · Ülke haritası: Natural Earth · Şehir verisi: GeoNames (CC BY 4.0)

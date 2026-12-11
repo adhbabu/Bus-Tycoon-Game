@@ -1,0 +1,26 @@
+{
+    "name": "BusTycoon.Ads",
+    "rootNamespace": "BusTycoon.Game",
+    "references": [
+        "BusTycoon.Game"
+    ],
+    "includePlatforms": [
+        "Android"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "BT_ADMOB"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.google.ads.mobile",
+            "expression": "11.0.0",
+            "define": "BT_ADMOB"
+        }
+    ],
+    "noEngineReferences": false
+}
