@@ -12,18 +12,26 @@ const { chromium } = require('playwright');
 
 const repo = path.dirname(__dirname);
 const read = (p) => fs.readFileSync(path.join(repo, p), 'utf8').replace(/<!--[\s\S]*?-->/, '');
-const emblem = read('Tools/logo/emblem.svg');
+// Mağaza görsellerinde taç yok: yalnız otobüs, şehir silueti ve yol.
+const emblem = read('Tools/logo/emblem.svg').replace(/<!-- taç -->\s*<g>[\s\S]*?<\/g>/, '');
+if (emblem.includes('url(#gold)" stroke="#A8661A"')) throw new Error('taç kaldırılamadı');
+// Taç gidince boşalan üst kısmı doldurmak için otobüs biraz büyütülüp yukarı alınır.
+const emblemNoCrown = emblem
+  .replace('<!-- aynalar -->', '<g transform="translate(256 262) scale(1.12) translate(-256 -283)">')
+  .replace('</svg>', '</g></svg>')
+  .replace('<ellipse cx="256" cy="408" rx="132" ry="14"', '<ellipse cx="256" cy="410" rx="150" ry="15"');
 const wordmark = read('Tools/logo/wordmark.svg');
 const mapJpg = fs.readFileSync(path.join(repo, 'Assets/StreamingAssets/Map/map.jpg')).toString('base64');
 
 // Tam kare simge: çerçeveyi kaldır, arka planı ve kırpmayı bütün kareye yay, içeriği biraz büyüt.
-const squareIcon = emblem
+const squareIcon = emblemNoCrown
   .replace('<rect x="16" y="16" width="480" height="480" rx="116" fill="url(#rim)"/>', '')
   .replace('<rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg)"/>', '<rect width="512" height="512" fill="url(#bg)"/>')
   .replace('<rect x="24" y="24" width="464" height="464" rx="108"/>', '<rect width="512" height="512"/>')
-  .replace('viewBox="0 0 512 512"', 'viewBox="20 20 472 472"');
-if (squareIcon === emblem || !squareIcon.includes('viewBox="20 20 472 472"')) throw new Error('emblem.svg beklenen biçimde değil');
+  .replace('viewBox="0 0 512 512"', 'viewBox="22 30 468 468"');
+if (squareIcon === emblemNoCrown || !squareIcon.includes('viewBox="22 30 468 468"')) throw new Error('emblem.svg beklenen biçimde değil');
 
+const SCALE = 4; // 4 kat büyük çizilir; Tools/sharpen_art.py küçültüp netleştirir
 const page = (w, h, body) => `<!doctype html><html><head><meta charset="utf-8"><style>
   html,body{margin:0;width:${w}px;height:${h}px;overflow:hidden;background:#0A151B}
   svg{display:block}
@@ -40,13 +48,13 @@ const featureHtml = page(1024, 500, `
     <div style="font:500 21px Inter,sans-serif;color:#7FD6C4;text-align:center;margin-top:14px">221 şehir · 36 ülke · dolmuştan VIP'e</div>
   </div>
   <div style="position:absolute;right:58px;top:50px;width:400px;height:400px;filter:drop-shadow(0 18px 30px rgba(0,0,0,.6))">
-    ${emblem.replace('width="512" height="512"', 'width="400" height="400"')}
+    ${emblemNoCrown.replace('width="512" height="512"', 'width="400" height="400"')}
   </div>`);
 
 (async () => {
   const browser = await chromium.launch();
   const shot = async (html, w, h, out) => {
-    const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: SCALE });
     await p.setContent(html);
     await p.evaluate(() => document.fonts.ready);
     await p.screenshot({ path: out, omitBackground: false });
@@ -58,5 +66,6 @@ const featureHtml = page(1024, 500, `
   await shot(iconHtml.replace('width:1024px;height:1024px', 'width:512px;height:512px').replace('width="1024" height="1024"', 'width="512" height="512"'), 512, 512, out('store/google-play/icon-512.png'));
   await shot(featureHtml, 1024, 500, out('store/google-play/feature-graphic.png'));
   await browser.close();
+  require('child_process').execFileSync('python3', [path.join(__dirname, 'sharpen_art.py')], { stdio: 'inherit' });
   console.log('Mağaza görselleri güncellendi.');
 })();
