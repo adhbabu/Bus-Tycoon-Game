@@ -13,9 +13,11 @@ thumbnail-1920x1080.jpg (en-1'in kopyası).
 Her şey koddan çizilir, dışarıdan resim kullanılmaz:
   * Arka planlar: render_sim.py'nin aynı dökümden çizdiği gerçek harita görünümleri (hat şeritleri, duraklar,
     otobüsler, köprüler, simge yapılar). Renkler biraz canlandırılır, kenarlara derinlik bulanıklığı eklenir.
-  * Büyük otobüsler: src/shared/Models/BusModels.luau'daki altı modelin parça parça Python kopyası (aynı ölçüler,
-    aynı renkler; Config.BUSES ve Models/Palette). Kendi küçük z-tamponlu çizicisiyle, kalın çizgi ve yumuşak
-    ışıkla çizilir. BusModels.luau değişirse aşağıdaki BUS_BUILDERS da güncellenmelidir.
+  * Büyük otobüsler: src/shared/Models/BusModels.luau'daki altı modelin parça parça Python kopyası (aynı ölçüler;
+    Config.BUSES ve Models/Palette). Kendi küçük z-tamponlu çizicisiyle, kalın çizgi ve yumuşak ışıkla çizilir.
+    BusModels.luau değişirse aşağıdaki BUS_BUILDERS da güncellenmelidir. Filo sırası (3. görsel) oyundaki renkleri
+    gösterir; simgedeki ve kapaklardaki büyük otobüsler daha davetkâr bir renk düzeniyle (LIVERIES) boyanır.
+  * Para dolarla gösterilir ($ simgeli altın paralar, "+$2.5K", TR "+$2.500").
   * Yazı: depodaki Inter ExtraBold (Assets/_Project/Resources/BusTycoon/Fonts, SIL OFL). Kalın koyu dış çizgi,
     alttan kabartma gölgesi, renk geçişli dolgu.
   * Görsellerde yalnız oyunda olan şeyler vardır; "yakında" gelecek özellikler açıkça YAKINDA/SOON diye yazılır.
@@ -301,11 +303,34 @@ BUS_BUILDERS = {"dolmus": build_dolmus, "midibus": build_midibus, "sehir": build
                 "koruklu": build_koruklu, "elektrik": build_elektrik, "vip_altin": build_vip}
 
 
-def build_bus(model_id):
+# Kapaktaki büyük otobüslerin renk düzenleri (oyundaki gövde renginin yerine): güneşli sarı-turuncu gövde,
+# altta sıcak turuncu bant, beyaz şerit ve beyaz tavan ünitesi; küçük otobüs için turkuaz.
+LIVERIES = {
+    "sunny": {"body": "#FFB81C", "band": "#F07A1E", "stripe": "#FFFFFF", "roof": "#FFFFFF"},
+    "teal": {"body": "#1FC3B4"},
+}
+
+
+def _lower_band(m, length, color, height=1.45):
+    """Gövdenin alt kısmına (tekerlek hizası) yanlarda ve önde/arkada renkli bant."""
+    half, y = length / 2, BUS_BOTTOM + height / 2
+    m.pair("Band", (0.1, height, length - 0.2), BUS_WIDTH / 2 + 0.03, y, 0, color)
+    for z in (-half - 0.03, half + 0.03):
+        m.add("Band", (BUS_WIDTH - 0.1, height, 0.06), (0, y, z), color)
+
+
+def build_bus(model_id, livery=None):
     for ident, length, color in BUSES:
         if ident == model_id:
             m = Model()
-            BUS_BUILDERS[ident](m, length, hex_rgb(color))
+            scheme = LIVERIES[livery] if livery else {}
+            BUS_BUILDERS[ident](m, length, hex_rgb(scheme.get("body", color)))
+            recolor = {"Stripe": scheme.get("stripe"), "RoofUnit": scheme.get("roof")}
+            for part in m.parts:
+                if recolor.get(part["name"]):
+                    part["color"] = hex_rgb(recolor[part["name"]])
+            if "band" in scheme:
+                _lower_band(m, length, hex_rgb(scheme["band"]))
             return m
     raise KeyError(model_id)
 
@@ -466,7 +491,11 @@ def render_model(model, yaw=35.0, pitch=16.0, fov=30.0, size=(1200, 900), ss=3, 
     top = float(high[1])
     ao = 0.80 + 0.20 * _smoothstep(0.0, top * 0.45, ybuf)
     base = colors[fidx]
-    rgb = base * (lit * ao)[..., None]
+    shade = (lit * ao)[..., None]
+    rgb = base * shade
+    # gölgedeki yüzler yalnız kararmasın, doygunlaşsın: sarı gövde gölgede hardal değil altın-turuncu kalır
+    grey = rgb.mean(axis=-1, keepdims=True)
+    rgb = grey + (rgb - grey) * (1.0 + 1.3 * np.clip(1.0 - shade, 0, 1))
     # cam: gökyüzü yansıması ve çapraz parıltı şeritleri
     is_glass = glass[fidx] & covered
     sky = np.array([120, 170, 205], dtype=np.float32)
@@ -708,7 +737,7 @@ def sparkle(r, color=(255, 252, 230), glow=(255, 220, 90)):
 
 
 def coin(r, squash=1.0, angle=0.0):
-    """Altın para: kalın kenar, iç halka, ortada ₺ (oyunun para birimi TL)."""
+    """Altın para: kalın kenar, iç halka, ortada $ (mağaza görsellerinde para dolarla gösterilir)."""
     s = 3
     R = r * s
     size = int(R * 2.6)
@@ -727,7 +756,7 @@ def coin(r, squash=1.0, angle=0.0):
               width=max(2, int(R * 0.09)))
     glyph = Image.new("L", (size, size), 0)
     fnt = font(R * 1.0)
-    ImageDraw.Draw(glyph).text((c, c + R * 0.02), "₺", font=fnt, fill=255, anchor="mm")
+    ImageDraw.Draw(glyph).text((c, c + R * 0.02), "$", font=fnt, fill=255, anchor="mm")
     glyph = glyph.resize((size, max(1, int(size * squash))), Image.LANCZOS)
     g2 = Image.new("L", (size, size), 0)
     g2.paste(glyph, (0, int((size - glyph.height) / 2)))
@@ -751,13 +780,13 @@ def banknote(w, angle):
                         outline=(206, 246, 196, 255), width=3 * s)
     cx, cy, rr = o + W_ / 2, o + H_ / 2, H_ * 0.28
     d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=(206, 246, 196, 255))
-    d.text((cx, cy), "₺", font=font(rr * 1.4), fill=(48, 140, 70, 255), anchor="mm")
+    d.text((cx, cy), "$", font=font(rr * 1.4), fill=(48, 140, 70, 255), anchor="mm")
     img = img.resize((img.width // s, img.height // s), Image.LANCZOS)
     return img.rotate(angle, resample=Image.BICUBIC, expand=True)
 
 
 def money_pop(text, size, color):
-    """Oyundaki kazanç yazısı gibi (+2.5K TL): hat renginde, beyaz kalın kenarlı."""
+    """Oyundaki kazanç yazısı gibi (+$2.5K): hat renginde, beyaz kalın kenarlı."""
     light = tuple(min(255, int(c * 0.75 + 255 * 0.25)) for c in color)
     return chunky(text, size, top=light, bottom=color, outline=INK, inner=WHITE, ow=0.12, depth=0.06, shadow=0.35)
 
@@ -921,11 +950,11 @@ def contact_shadow(width, height=None, alpha=0.55):
 _bus_cache = {}
 
 
-def hero_bus(model_id, width, yaw=38.0, pitch=13.0, fov=32.0, outline=5.0, line=1.1, flip=False):
-    key = (model_id, yaw, pitch, fov, outline, line)
+def hero_bus(model_id, width, yaw=38.0, pitch=13.0, fov=32.0, outline=5.0, line=1.1, flip=False, livery=None):
+    key = (model_id, livery, yaw, pitch, fov, outline, line)
     if key not in _bus_cache:
-        _bus_cache[key] = render_model(build_bus(model_id), yaw=yaw, pitch=pitch, fov=fov, size=(1500, 1100), ss=2,
-                                       line=line, outline=outline)
+        _bus_cache[key] = render_model(build_bus(model_id, livery), yaw=yaw, pitch=pitch, fov=fov, size=(1500, 1100),
+                                       ss=2, line=line, outline=outline)
     img = _bus_cache[key]
     img = img.resize((int(width), int(img.height * width / img.width)), Image.LANCZOS)
     return img.transpose(Image.FLIP_LEFT_RIGHT) if flip else img
@@ -975,7 +1004,7 @@ TEXT = {
     "en": {
         "icon": ["BUS", "EMPIRE"],
         "t1_small": "BUILD YOUR", "t1_big": "BUS EMPIRE!", "t1_badge": [("NEW", 0.30), ("UPDATE!", 0.24)],
-        "pops": ["+2.5K TL", "+850 TL", "+1.2K TL", "+640 TL", "+3K TL"],
+        "pops": ["+$2.5K", "+$850", "+$1.2K", "+$640", "+$3K"],
         "t2": ["REAL CITY MAP!"], "t2_ribbon": "ISTANBUL",
         "t2_chip": "110 STOPS · BRIDGES · LANDMARKS",
         "landmarks": {"Galata Kulesi": "Galata Tower", "Ayasofya": "Hagia Sophia", "Kız Kulesi": "Maiden's Tower",
@@ -987,15 +1016,15 @@ TEXT = {
         "t5": ["DAILY REWARDS", "& GOALS!"],
         "daily_title": "Daily reward", "daily_streak": "Streak: 7/7", "day": "Day {n}",
         "goals_title": "Goals", "goals_done": "Completed: 2/12",
-        "goals": [("Buy your first bus", None, "+500 TL"), ("Open your first line", None, "+500 TL"),
-                  ("Carry 100 passengers", (72, 100), "+1,000 TL"), ("Run 3 lines", (2, 3), "+2,500 TL")],
+        "goals": [("Buy your first bus", None, "+$500"), ("Open your first line", None, "+$500"),
+                  ("Carry 100 passengers", (72, 100), "+$1,000"), ("Run 3 lines", (2, 3), "+$2,500")],
         "soon_badge": [("SOON!", 0.34)], "soon": "REBIRTH +50% · NEW CITIES",
         "thousands": ",",
     },
     "tr": {
         "icon": ["OTOBÜS", "İMPARATORU"],
         "t1_small": "OTOBÜS", "t1_big": "İMPARATORU OL!", "t1_badge": [("YENİ!", 0.40)],
-        "pops": ["+2,5 B TL", "+850 TL", "+1,2 B TL", "+640 TL", "+3 B TL"],
+        "pops": ["+$2.500", "+$850", "+$1.200", "+$640", "+$3.000"],
         "t2": ["GERÇEK ŞEHİR", "HARİTASI!"], "t2_ribbon": "İSTANBUL",
         "t2_chip": "110 DURAK · KÖPRÜLER · ÜNLÜ YAPILAR",
         "landmarks": {"Galata Kulesi": "Galata Kulesi", "Ayasofya": "Ayasofya", "Kız Kulesi": "Kız Kulesi",
@@ -1007,8 +1036,8 @@ TEXT = {
         "t5": ["GÜNLÜK ÖDÜLLER", "VE HEDEFLER!"],
         "daily_title": "Günlük ödül", "daily_streak": "Seri: 7/7", "day": "{n}. gün",
         "goals_title": "Hedefler", "goals_done": "Tamamlanan: 2/12",
-        "goals": [("İlk otobüsünü al", None, "+500 TL"), ("İlk hattını aç", None, "+500 TL"),
-                  ("100 yolcu taşı", (72, 100), "+1.000 TL"), ("3 hat aç", (2, 3), "+2.500 TL")],
+        "goals": [("İlk otobüsünü al", None, "+$500"), ("İlk hattını aç", None, "+$500"),
+                  ("100 yolcu taşı", (72, 100), "+$1.000"), ("3 hat aç", (2, 3), "+$2.500")],
         "soon_badge": [("YAKINDA!", 0.30)], "soon": "REBIRTH +%50 · YENİ ŞEHİRLER",
         "thousands": ".",
     },
@@ -1031,8 +1060,8 @@ def thumb_title(world, cache, lang):
     base = render_background(world, "title", cache)
     base = vignette(depth_blur(grade(base), top=0.30, bottom=0.0, radius=5), 0.55, (24, 34, 110)).convert("RGBA")
     base.alpha_composite(sky_haze(base.size, 470, alpha=0.88))
-    dolmus = hero_bus("dolmus", 450, yaw=30, pitch=12)
-    city = hero_bus("sehir", 920, yaw=40, pitch=12)
+    dolmus = hero_bus("dolmus", 450, yaw=30, pitch=12, livery="teal")
+    city = hero_bus("sehir", 920, yaw=40, pitch=12, livery="sunny")
     spots = [(dolmus, 400, 1015), (city, 1420, 1040)]
     title_box = (250, 30, 1720, 440)
     # kazanç yazıları haritada çalışan otobüslerin üstünde (oyundaki gibi hat renginde)
@@ -1159,7 +1188,7 @@ BUS_PRICES = {"dolmus": 2500, "midibus": 9000, "sehir": 30000, "koruklu": 90000,
 
 def money_text(value, lang):
     sep = TEXT[lang]["thousands"]
-    return "{:,}".format(value).replace(",", sep) + " TL"
+    return "$" + "{:,}".format(value).replace(",", sep)  # EN "$2,500", TR "$2.500"
 
 
 def price_tag(text, size=34, top=(255, 255, 255), bottom=(232, 238, 248), fill=(34, 160, 107)):
@@ -1257,9 +1286,9 @@ def thumb_together(world, cache, lang):
     base.alpha_composite(sky_haze(base.size, 420, alpha=0.85))
     other = {p["color"] for lid in OTHER_LINES["together"] for p in line_parts(world, lid)}
     title_box = (250, 20, 1670, 500)  # başlık + kurdele (kazanç yazısı 46 px yukarı çıkar)
-    red = hero_bus("sehir", 520, yaw=34, pitch=12)
+    city = hero_bus("sehir", 520, yaw=34, pitch=12, livery="sunny")
     elec = hero_bus("elektrik", 520, yaw=-34, pitch=12)
-    spots = [(red, 330, 1040), (elec, 1590, 1040)]
+    spots = [(city, 330, 1040), (elec, 1590, 1040)]
     money_pops(base, world, "together", t["pops"], avoid=[title_box] + [bus_box(b, x, y) for b, x, y in spots],
                size=46, skip_colors=other)
     own = line_point(world, "together", "h8", (960, 600))
@@ -1334,8 +1363,11 @@ def daily_card(lang, width=700, height=430):
         else:
             c = coin(17 if day < 7 else 23, 1.0)
             put(img, c, x + tile_w / 2, y0 + 68)
-        plain_text(d, (x + tile_w / 2, y0 + 122), "{:,}".format(amount).replace(",", t["thousands"]), 22, text_col,
-                   anchor="mm")
+        amount_text = money_text(amount, lang)
+        amount_size = 22
+        while amount_size > 14 and d.textlength(amount_text, font=font(amount_size)) > tile_w - 14:
+            amount_size -= 1  # "$6,000" dar kutuya sığsın
+        plain_text(d, (x + tile_w / 2, y0 + 122), amount_text, amount_size, text_col, anchor="mm")
     # bugün: ödülü al düğmesi (oyundaki "Ödülü al · +tutar")
     claim = ("Claim · +" if lang == "en" else "Ödülü al · +") + money_text(DAILY_REWARDS[today - 1], lang)
     btn = price_tag(claim, 36, fill=(34, 160, 107))
@@ -1412,7 +1444,7 @@ def ribbon_path(draw, points, color, width, ink=INK):
     draw.line(points, fill=color + (255,), width=width, joint="curve")
 
 
-def icon(lang, model_id="sehir", size=512, yaw=36, bus_width=440, bus_cx=None, bus_bottom=490):
+def icon(lang, model_id="sehir", livery="sunny", size=512, yaw=36, bus_width=440, bus_cx=None, bus_bottom=490):
     t = TEXT[lang]
     s = 2
     S = size * s
@@ -1442,7 +1474,7 @@ def icon(lang, model_id="sehir", size=512, yaw=36, bus_width=440, bus_cx=None, b
     # para ve parıltılar
     scatter(img, [("coin", 58, 262, 24, 20), ("coin", 462, 228, 22, -30), ("spark", 470, 300, 15, 0),
                   ("spark", 44, 190, 13, 0), ("coin", 40, 470, 20, 50), ("coin", 476, 470, 20, -20)])
-    bus = hero_bus(model_id, bus_width, yaw=yaw, pitch=13, outline=6.0, line=1.2)
+    bus = hero_bus(model_id, bus_width, yaw=yaw, pitch=13, outline=6.0, line=1.2, livery=livery)
     place_bus(img, bus, bus_cx or size / 2 + 8, bus_bottom, shadow=0.6)
     # başlık: iki satır, üstte
     lines = t["icon"]
