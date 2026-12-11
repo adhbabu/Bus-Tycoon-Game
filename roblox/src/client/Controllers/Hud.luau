@@ -19,6 +19,7 @@ local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Admin = require(Shared:WaitForChild("Util"):WaitForChild("Admin"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local TutorialFlow = require(Shared:WaitForChild("Util"):WaitForChild("TutorialFlow"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -928,16 +929,18 @@ function Hud.init()
 	register(GaragePanel)
 	register(GoalsPanel)
 	register(PassesPanel)
-	if RunService:IsStudio() then
+	-- yönetici düğmesi ve paneli yalnız Studio'da ya da oyunun sahibinde kurulur (başkasında hiç oluşmaz);
+	-- bu yalnız görünüş: komutları her istekte sunucu denetler (Systems/Cheats)
+	if Admin.allowed(LocalPlayer.UserId, Admin.place()) then
 		register(CheatPanel)
-		local qa = Components.button(Text.Bar.qa, "secondary", function()
+		local admin = Components.button(Text.Bar.qa, "secondary", function()
 			Router.open(CheatPanel.id)
 		end)
-		qa.instance.Name = "QA"
-		qa.instance.AnchorPoint = Vector2.new(1, 0)
-		qa.instance.Position = UDim2.new(1, -12, 0, 12)
-		qa.instance.Size = UDim2.fromOffset(64, 36)
-		qa.instance.Parent = gui
+		admin.instance.Name = "Yonetici"
+		admin.instance.AnchorPoint = Vector2.new(1, 0)
+		admin.instance.Position = UDim2.new(1, -12, 0, 12)
+		admin.instance.Size = UDim2.fromOffset(84, 36)
+		admin.instance.Parent = gui
 	end
 
 	Router.bind(openPanel, function()

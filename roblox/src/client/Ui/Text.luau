@@ -76,7 +76,7 @@ local TR = {
 		garage = "Garaj",
 		goals = "Hedefler",
 		passes = "Mağaza",
-		qa = "QA",
+		qa = "Yönetici",
 	}),
 
 	Hints = table.freeze({
@@ -244,18 +244,20 @@ local TR = {
 	}),
 
 	Qa = table.freeze({
-		title = "QA (yalnız Studio)",
+		title = "Yönetici paneli",
 		money = "+{n}",
+		fill = "Kasayı doldur",
 		levelMax = "Garaj en üst",
 		levelMin = "Garaj 1. seviye",
 		pass = "Geçiş aç/kapa: {name}",
+		allPasses = "Bütün geçişler açık",
 		night = "Gece görünümü",
 		day = "Gündüz görünümü",
 		auto = "Saat: otomatik",
 		nextDay = "Günlük ödül: ertesi gün",
 		reset = "Kaydı sıfırla",
 		resetConfirm = "Sıfırla? Tekrar dokun",
-		note = "Bu komutlar yalnız Studio'da çalışır (sunucu denetler).",
+		note = "Yalnız oyunun sahibi (ve Studio) kullanabilir; her komutu sunucu denetler.",
 	}),
 }
 
@@ -287,7 +289,7 @@ local EN: Texts = {
 		garage = "Garage",
 		goals = "Goals",
 		passes = "Store",
-		qa = "QA",
+		qa = "Admin",
 	}),
 
 	Hints = table.freeze({
@@ -449,18 +451,20 @@ local EN: Texts = {
 	}),
 
 	Qa = table.freeze({
-		title = "QA (Studio only)",
+		title = "Admin panel",
 		money = "+{n}",
+		fill = "Fill to max",
 		levelMax = "Garage max",
 		levelMin = "Garage level 1",
 		pass = "Toggle pass: {name}",
+		allPasses = "All passes on",
 		night = "Night view",
 		day = "Day view",
 		auto = "Clock: automatic",
 		nextDay = "Daily reward: next day",
 		reset = "Reset save",
 		resetConfirm = "Reset? Tap again",
-		note = "These commands only work in Studio (the server checks).",
+		note = "Only the game owner (and Studio) can use these; the server checks every command.",
 	}),
 }
 

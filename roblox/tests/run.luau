@@ -13,6 +13,7 @@ local DailyReward = require("../src/shared/Util/DailyReward")
 local Goals = require("../src/shared/Util/Goals")
 local LineMapCodec = require("../src/shared/Util/LineMapCodec")
 local Settings = require("../src/shared/Util/Settings")
+local Admin = require("../src/shared/Util/Admin")
 local Sounds = require("../src/shared/Sounds")
 local City = require("../src/shared/Data/Istanbul")
 
@@ -59,6 +60,7 @@ check("thousands 999", Format.thousands(999) == "999")
 check("thousands 1000", Format.thousands(1000) == "1.000")
 check("thousands 1234567", Format.thousands(1234567) == "1.234.567")
 check("thousands negative", Format.thousands(-12500) == "-12.500")
+check("thousands money cap", Format.thousands(1e15) == "1.000.000.000.000.000", Format.thousands(1e15))
 check("money", Format.money(12500) == "12.500 TL")
 check("compact small", Format.compact(950) == "950 TL", Format.compact(950))
 check("compact thousands", Format.compact(12500) == "12,5 B TL", Format.compact(12500))
@@ -636,6 +638,26 @@ do
 	check("settings apply non-boolean", not Settings.apply(live, "sfx", 0) and live.sfx == true)
 	check("settings apply sfx", Settings.apply(live, "sfx", false) and live.sfx == false and live.music == false)
 	check("settings keys", #Settings.KEYS == 2)
+end
+
+-- ---------------------------------------------------------------- Yönetici yetkisi (Admin)
+do
+	local OWNER = 12013472490
+	local live: Admin.Place = { studio = false, creatorIsUser = true, creatorId = OWNER }
+	local group: Admin.Place = { studio = false, creatorIsUser = false, creatorId = 777 }
+	local studio: Admin.Place = { studio = true, creatorIsUser = false, creatorId = 0 }
+	check("admin owner listed", Admin.OWNER_IDS[OWNER] == true)
+	check("admin owner allowed live", Admin.allowed(OWNER, live))
+	check("admin owner allowed even if group-owned", Admin.allowed(OWNER, group))
+	check("admin other ids denied", not Admin.allowed(1001, live) and not Admin.allowed(OWNER + 1, live))
+	check(
+		"admin bad ids denied",
+		not Admin.allowed(0, live) and not Admin.allowed(-1, live) and not Admin.allowed(0 / 0, live)
+	)
+	check("admin user creator allowed", Admin.allowed(42, { studio = false, creatorIsUser = true, creatorId = 42 }))
+	check("admin group creator id denied", not Admin.allowed(777, group))
+	check("admin unpublished denied", not Admin.allowed(0, { studio = false, creatorIsUser = true, creatorId = 0 }))
+	check("admin studio allowed", Admin.allowed(1001, studio) and Admin.allowed(-1, studio))
 end
 
 -- ---------------------------------------------------------------- RoadGraph
