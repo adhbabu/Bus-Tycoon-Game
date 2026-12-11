@@ -3354,10 +3354,7 @@ if remotes and Systems then
 		)
 		check("hata kartında iki düğme", guiNamed("TekrarDene") ~= nil and guiNamed("BuradaKal") ~= nil)
 		check("başarısız ışınlanma kaydedilmedi", #Sim.teleports == teleportsBefore)
-		check(
-			"ışınlanma hatası bildirildi",
-			notified(Strings.fill(Strings.tr.TravelFailed, { city = "Dünya Haritası" }))
-		)
+		check("ışınlanma hatası bildirildi", notified(Strings.tr.TravelFailedWorld))
 		local reservation = Sim.reservations[1]
 		local servers = Sim.stores["DataStore:OtobusImparatoru_servers:global"]
 		local record = reservation and servers and servers["ps_" .. reservation.privateId]
