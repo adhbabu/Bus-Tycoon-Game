@@ -111,7 +111,7 @@ namespace BusTycoon.Game
             }
             if (logoEmblem != null && logoWordmark != null)
             {
-                // Logo: taçlı otobüs rozeti + "OTOBÜS İMPARATORU" yazısı yan yana
+                // Logo: otobüs rozeti (taçsız, mağaza simgesiyle aynı) + "OTOBÜS İMPARATORU" yazısı yan yana
                 float size = mascotHeight * 1.12f;
                 VisualElement lockup = Ui.El("bt-row bt-menu__logo", parent);
                 lockup.pickingMode = PickingMode.Ignore;
