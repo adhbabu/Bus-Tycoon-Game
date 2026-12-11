@@ -1,4 +1,5 @@
 # Üretilmiş veri (tools/build_city_data.py): biçimlendirilmez
 src/shared/Data/
 src/server/Data/
+src/server/RegionData/
 tests/sim/gen/
