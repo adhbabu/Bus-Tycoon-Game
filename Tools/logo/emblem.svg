@@ -1,4 +1,4 @@
-<!-- Oyun logosu amblemi (taçlı otobüs rozeti). Oyundaki PNG: Resources/BusTycoon/UI/logo_emblem.png (384 px). -->
+<!-- Logo amblemi kaynağı (taç dahil). Oyundaki ve mağazadaki görsellerde taç yok, Tools/render_logo_art.js kaldırır. Oyundaki PNG: Resources/BusTycoon/UI/logo_emblem.png (384 px). -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <radialGradient id="bg" cx="50%" cy="34%" r="70%">

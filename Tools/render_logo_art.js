@@ -4,6 +4,7 @@
 //   store/app-store/AppIcon-1024.png       1024×1024  App Store simgesi (saydamlık yok)
 //   store/google-play/icon-512.png          512×512   Google Play simgesi
 //   store/google-play/feature-graphic.png  1024×500   Google Play öne çıkan görsel
+//   Assets/_Project/Resources/BusTycoon/UI/logo_emblem.png  384×384  oyundaki giriş ekranı rozeti (saydam, taçsız)
 // Simge tam kare çizilir (altın çerçeve ve köşe yuvarlatma yok): mağaza ve telefon kendi maskesini uygular.
 // Kullanım: node Tools/render_logo_art.js   (Playwright + Chromium gerekir)
 const fs = require('fs');
@@ -39,6 +40,10 @@ const page = (w, h, body) => `<!doctype html><html><head><meta charset="utf-8"><
 
 const iconHtml = page(1024, 1024, squareIcon.replace(/width="512" height="512"/, 'width="1024" height="1024"'));
 
+// Oyundaki giriş ekranı rozeti: altın çerçeveli, taçsız (mağaza simgesiyle aynı otobüs), saydam arka plan.
+const emblemHtml = page(384, 384, emblemNoCrown.replace('width="512" height="512"', 'width="384" height="384"'))
+  .replace('background:#0A151B', 'background:transparent');
+
 const featureHtml = page(1024, 500, `
   <div style="position:absolute;inset:0;background:url(data:image/jpeg;base64,${mapJpg}) 60% 62%/1500px auto;filter:blur(1.5px) brightness(.42) saturate(.8)"></div>
   <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 75% 45%,rgba(42,85,96,.55),rgba(10,21,27,.2) 45%,rgba(6,13,17,.85) 100%)"></div>
@@ -53,11 +58,11 @@ const featureHtml = page(1024, 500, `
 
 (async () => {
   const browser = await chromium.launch();
-  const shot = async (html, w, h, out) => {
+  const shot = async (html, w, h, out, transparent = false) => {
     const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: SCALE });
     await p.setContent(html);
     await p.evaluate(() => document.fonts.ready);
-    await p.screenshot({ path: out, omitBackground: false });
+    await p.screenshot({ path: out, omitBackground: transparent });
     await p.close();
   };
   const out = (p) => path.join(repo, p);
@@ -65,6 +70,7 @@ const featureHtml = page(1024, 500, `
   fs.copyFileSync(out('Assets/_Project/Art/AppIcon.png'), out('store/app-store/AppIcon-1024.png'));
   await shot(iconHtml.replace('width:1024px;height:1024px', 'width:512px;height:512px').replace('width="1024" height="1024"', 'width="512" height="512"'), 512, 512, out('store/google-play/icon-512.png'));
   await shot(featureHtml, 1024, 500, out('store/google-play/feature-graphic.png'));
+  await shot(emblemHtml, 384, 384, out('Assets/_Project/Resources/BusTycoon/UI/logo_emblem.png'), true);
   await browser.close();
   require('child_process').execFileSync('python3', [path.join(__dirname, 'sharpen_art.py')], { stdio: 'inherit' });
   console.log('Mağaza görselleri güncellendi.');
