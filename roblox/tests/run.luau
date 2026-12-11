@@ -309,6 +309,17 @@ check("trip income", Economy.tripIncome(rules, 400, 12, 1) == 192)
 check("trip income doubled", Economy.tripIncome(rules, 400, 12, 2) == 384)
 check("trip income never negative", Economy.tripIncome(rules, 400, -5, 1) == 0)
 check("line fee", Economy.lineFee(rules, 400) == 500)
+-- araçsız oyuncu: ruhsattan sonra geçişsiz en ucuz araç alınabilmeli (rebirth sonrası $5.000 ile kilitlenmesin)
+check("starter price city = minibus", Config.starterPrice("city") == 2500)
+check("starter price world = regional coach", Config.starterPrice("world") == 3500)
+do
+	local world = Config.forMap("world")
+	local long = Economy.lineFee(world, 3400) -- Madrid–Berlin kadar
+	local short = Economy.lineFee(world, 2000)
+	check("long world line strands a fleetless run", Economy.strandsFleet(Config.START_MONEY, long, 0, 3500))
+	check("short world line leaves a coach", not Economy.strandsFleet(Config.START_MONEY, short, 0, 3500))
+	check("owning a bus never strands", not Economy.strandsFleet(Config.START_MONEY, long, 1, 3500))
+end
 
 do
 	local boarded, taken = Economy.board(rules, 12, 0)

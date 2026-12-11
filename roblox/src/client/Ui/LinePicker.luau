@@ -111,6 +111,10 @@ local function blockReason(state: Types.PlayerState?, a: string, b: string, curr
 		if state.money < current.fee then
 			return Text.Lines.noMoney
 		end
+		-- aracı yokken ruhsat ilk aracın parasını yemesin (sunucu da denetler)
+		if Economy.strandsFleet(state.money, current.fee, #state.buses, Config.starterPrice(City.KIND)) then
+			return Text.Lines.busFirst
+		end
 	end
 	return nil
 end

@@ -128,12 +128,17 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
     Paris–Berlin seferi ~75 sn. Aynı oyun süresinde dünya turunun kazancı son şehir turununkinin ~1,8–2,6 katı
     (20–60. dakika; rebirth çarpanından ayrı; `tests/run.luau` denetler). Etkin haritanın kuralları `Shared/Rules`.
   * Garajdan hattın şehrine karayolu yoksa (başka kıta) koç hattın ilk şehrinde başlar.
+  * Dünya sunucusu en çok 8 oyuncu alır (`Travel.WORLD_MAX`: herkesin açık olduğu Avrupa'daki garaj sayısı); fazlası
+    kilitli bölgede garaj alırdı. Aracı olmayan oyuncu, ruhsattan sonra geçişsiz en ucuz aracı (`Config.starterPrice`:
+    şehirde $2.500, dünyada $3.500) alamayacağı hattı açamaz (`Economy.strandsFleet`; sunucu ve hat seçici): rebirth
+    sonrası $5.000 ile dünyada ~2 500 stud'dan uzun ilk hat oyuncuyu ertesi günün ödülüne dek kilitlerdi. Yönetici
+    yolculuğunda (şehir ↔ dünya) o haritada çalışmayan araçlar yüklemede satılır (satış bedeli iade).
   * İstemci: şehir simgeleri kıta ölçeğinde büyür (`Style.stopSize`, 6–110 stud); şehir yazıları bölgesindeki
     sırasına göre bantlanır (~1 700 stud'dan yakında hepsi, ~3 800'e dek her bölgenin ilk 12'si, ~7 000'e dek ilk 6'sı,
     uzakta ilk 3'ü). Kilitli bölgenin karası, şehir lekeleri ve durak simgeleri yalnız o oyuncunun ekranında soluk
     gri, şehirlerinin ortasında "🔒 Çin · Rebirth ile açılır" tabelası (yakın görünümde gizli;
     `Controllers/RegionShade.luau`). Şehir kartı nüfusu ve bölgeyi yazar ("9,9 Mn nüfus · Avrupa"), kilitli şehirde
-    yükseltme yerine kilit; hat seçici kilitli şehre "rebirth ile açılır" der. Sol üstte şehir hapı
+    yükseltme yerine kilit, bekleyen yolcu ve yoğunluk yazmaz; hat seçici kilitli şehre "rebirth ile açılır" der. Sol üstte şehir hapı
     "Dünya Haritası · ×2,0" (çarpan hep bir ondalıklı) ve altında yol lejantı (otoyol, ana yol, feribot, kilitli;
     `Ui/WorldLegend.luau`).
 * **Rebirth:** alt çubuktaki **Rebirth** paneli (ya da üstteki şehir hapı) bu turun sefer kazancını eşiğe göre

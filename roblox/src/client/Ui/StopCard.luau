@@ -267,6 +267,12 @@ local function render()
 		end
 	end
 	if locked then
+		-- kilitli bölgenin şehri: haritada bekleyen noktası ve sayısı gizli, kart da göstermez
+		waiting.Text = ""
+		busy.Text = ""
+		for _, dot in busyDots do
+			dot.BackgroundColor3 = BUSY_OFF
+		end
 		button.setText(Text.Stops.lockedRegion)
 		button.setEnabled(false)
 	end

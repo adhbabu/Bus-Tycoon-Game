@@ -36,8 +36,17 @@ local STORE_ATTEMPTS = 3
 local CLAIM_ATTEMPTS = 3
 local GOING_TIMEOUT = 45 -- ışınlanma bu kadar saniyede bitmediyse başarısız sayılır
 local DEFAULT_MAX = 16 -- yeni ayrılmış sunucunun ilk nabzına kadar varsayılan en çok oyuncu
+-- Dünya sunucusu en çok herkesin açık olan ilk bölgesindeki (Avrupa) garaj sayısı kadar oyuncu alır: fazlası kilitli
+-- bölgede (Çin, Japonya…) garaj alırdı, kamera oraya inerdi. tests/sim/world.luau bunu garaj listesiyle denetler.
+local WORLD_MAX = 8
+
+--- Bu türde bir sunucunun en çok oyuncusu (MaxPlayers'tan ayrı: matchmaking listesindeki üst sınır)
+local function capacityOf(kind: string, depots: number): number
+	return math.min(Players.MaxPlayers, if kind == "world" then WORLD_MAX else depots)
+end
 
 local Travel = {}
+Travel.WORLD_MAX = WORLD_MAX
 
 local busy: { [Player]: boolean } = {} -- yolculuk hazırlanıyor (aynı anda ikinci istek yok)
 local attempts: { [Player]: number } = {} -- bu yolculuktaki ışınlanma denemesi
@@ -144,9 +153,9 @@ local function reserveServer(cityId: string): string?
 		warn(`[Travel] sunucu kaydı deposu açılamadı: {store}`)
 		return nil
 	end
+	local destination = Cities.get(cityId)
+	local kind = if destination then destination.kind else "city"
 	local written = retry("sunucu kaydı yazılamadı", STORE_ATTEMPTS, function(): boolean
-		local destination = Cities.get(cityId)
-		local kind = if destination then destination.kind else "city"
 		store:SetAsync(Matchmaking.recordKey(privateId), Matchmaking.record(cityId, code, os.time(), kind))
 		return true
 	end)
@@ -156,7 +165,7 @@ local function reserveServer(cityId: string): string?
 	-- ötekiler de buraya katılabilsin: gelen oyuncuyla birlikte açık sunucu olarak ilan edilir
 	local map = openMap(cityId)
 	if map then
-		local max = math.min(Players.MaxPlayers, DEFAULT_MAX)
+		local max = capacityOf(kind, DEFAULT_MAX)
 		local now = os.time()
 		local entry = Matchmaking.server(code, 1, max, now)
 		entry.claimed = now -- gelen oyuncu yolda: sunucunun ilk nabzı onu saymadan silmesin
@@ -273,7 +282,10 @@ function fail(player: Player, cityId: string)
 		return
 	end
 	TravelState.set(player, "failed", cityId, stay)
-	State.notify(player, Strings.fill(Strings.of(player).TravelFailed, { city = cityName(player, cityId) }), "error")
+	local failed = if cityId == Cities.WORLD
+		then Strings.of(player).TravelFailedWorld
+		else Strings.fill(Strings.of(player).TravelFailed, { city = cityName(player, cityId) })
+	State.notify(player, failed, "error")
 	State.markDirty(player)
 end
 
@@ -285,7 +297,8 @@ function Travel.send(player: Player, cityId: string)
 	end
 	if cityId == City.ID then
 		TravelState.clear(player)
-		if PlayerData.settle(player) then
+		-- dünya haritasında garaj alınınca WorldWelcome zaten çıkar (Garages): ikinci karşılama yok
+		if PlayerData.settle(player) and not City.IS_WORLD then
 			State.notify(
 				player,
 				Strings.fill(Strings.of(player).CityWelcome, { city = cityName(player, cityId) }),
@@ -399,7 +412,7 @@ local function heartbeatLoop()
 	end)
 	while not closing do
 		local count = #Players:GetPlayers()
-		local max = math.min(Players.MaxPlayers, #City.DEPOTS)
+		local max = capacityOf(City.KIND, #City.DEPOTS)
 		-- UpdateAsync: yeni yer tutan (yoldaki) oyuncular canlı sayıyla silinmesin (Matchmaking.beat)
 		local ok, err = pcall(function()
 			map:UpdateAsync(info.privateId, function(old: any): any

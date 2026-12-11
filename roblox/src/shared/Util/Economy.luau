@@ -60,6 +60,12 @@ function Economy.upgradeCost(rules: Rules, level: number): number?
 	return if nextLevel then nextLevel.cost else nil
 end
 
+--- Aracı olmayan oyuncu bu ruhsatı öderse ilk aracını alamaz mı? Silinen hat iade edilmez, satılacak araç yoktur:
+--- rebirth sonrası $5.000 ile uzun hat (dünyada ~2 500 stud üstü) açan oyuncu ertesi günün ödülüne dek kilitlenirdi.
+function Economy.strandsFleet(money: number, fee: number, buses: number, starterPrice: number): boolean
+	return buses <= 0 and money - fee < starterPrice
+end
+
 --- Satılan aracın geri dönen bedeli.
 function Economy.sellValue(rules: Rules, price: number): number
 	return math.floor(math.max(price, 0) * rules.SELL_REFUND)

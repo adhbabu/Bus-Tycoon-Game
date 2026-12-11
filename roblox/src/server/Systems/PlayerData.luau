@@ -35,6 +35,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
 local DailyReward = require(ReplicatedStorage.Shared.Util.DailyReward)
+local Economy = require(ReplicatedStorage.Shared.Util.Economy)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
 local Goals = require(ReplicatedStorage.Shared.Util.Goals)
 local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
@@ -219,11 +220,14 @@ end
 
 -- Kayıttan gelen veriyi temiz bir profile çevirir (bozuk alanlar varsayılana döner). İkinci değer: durağı artık
 -- şehirde olmadığı için düşen hat sayısı (bu hatlara atanmış araçlar garaja alınır, sabit ruhsat bedeli iade edilir).
+local function kindOf(home: string): string
+	local destination = Cities.get(home)
+	return if destination then destination.kind else "city"
+end
+
 -- Kapanan hat başına iade: o haritanın sabit ruhsat ücreti (dünya haritasında şehirlerarası değer)
 local function lineRefund(home: string): number
-	local destination = Cities.get(home)
-	local rules = Config.forMap(if destination then destination.kind else "city")
-	return rules.LINE_BASE_FEE
+	return Config.forMap(kindOf(home)).LINE_BASE_FEE
 end
 
 local function sanitize(raw: any): (Types.Profile, number)
@@ -239,6 +243,10 @@ local function sanitize(raw: any): (Types.Profile, number)
 	profile.regions = Cities.sanitizeRegions(data.regions)
 	profile.runEarned = math.floor(finiteNumber(data.runEarned, 0, 0, MAX_MONEY))
 	profile.pick = Rebirth.pick(data.pick)
+	-- seçilecek bölge kalmadıysa bölge kartı boş kalırdı (yalnız elle düzenlenmiş kayıtta): yer seçimine geçer
+	if profile.pick == "region" and #Cities.regionChoices(profile.regions) == 0 then
+		profile.pick = "travel"
+	end
 	local cityId = data.cityId
 	profile.cityId = if typeof(cityId) == "string" and Cities.canVisit(cityId, profile.regions)
 		then cityId
@@ -274,6 +282,9 @@ local function sanitize(raw: any): (Types.Profile, number)
 	end
 
 	local busIds: { [string]: boolean } = {}
+	-- başka haritanın aracı (yönetici yolculuğu şehir ↔ dünya): satılmış sayılır, satış bedeli iade edilir
+	local kind = kindOf(home)
+	local sold = 0
 	if typeof(data.buses) == "table" then
 		for _, bus in data.buses do
 			if #profile.buses >= MAX_BUSES then
@@ -281,7 +292,10 @@ local function sanitize(raw: any): (Types.Profile, number)
 			end
 			if typeof(bus) == "table" and validId(bus.id) and not busIds[bus.id] then
 				local model = bus.model
-				if typeof(model) == "string" and Config.busModel(model) then
+				local known = if typeof(model) == "string" then Config.busModel(model) else nil
+				if known and not Config.fitsMap(known, kind) then
+					sold += Economy.sellValue(Config.forMap(kind), known.price)
+				elseif known then
 					busIds[bus.id] = true
 					local line: string? = nil
 					if typeof(bus.line) == "string" and lineIds[bus.line] then
@@ -294,8 +308,8 @@ local function sanitize(raw: any): (Types.Profile, number)
 			end
 		end
 	end
-	if dropped > 0 then
-		profile.money = math.min(profile.money + dropped * lineRefund(home), MAX_MONEY)
+	if dropped > 0 or sold > 0 then
+		profile.money = math.min(profile.money + dropped * lineRefund(home) + sold, MAX_MONEY)
 	end
 	-- bozuk ya da eksik alan: ilerlemesi olan oyuncu bitirmiş sayılır (geçişle aynı kural)
 	profile.tutorial = TutorialFlow.status(data.tutorial, #profile.buses > 0 or #profile.lines > 0)

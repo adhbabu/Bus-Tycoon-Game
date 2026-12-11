@@ -344,12 +344,12 @@ local function fill(state: Types.PlayerState, nextMode: Mode)
 		w.subtitle.Text = if start then Text.City.startSubtitle else Text.City.nextSubtitle
 		fillPlaces(state)
 	elseif nextMode == "going" then
-		w.title.Text = Text.City.going
 		local target = if city.target ~= "" then city.target else city.home
+		w.title.Text = if target == Cities.WORLD then Text.City.goingWorld else Text.City.going
 		w.subtitle.Text = cityText(Text.City.goingTo, target)
 	else
 		local target = if city.target ~= "" then city.target else city.home
-		w.title.Text = cityText(Text.City.failed, target)
+		w.title.Text = if target == Cities.WORLD then Text.City.failedWorld else cityText(Text.City.failed, target)
 		w.subtitle.Text = Text.City.failedHint
 		addButton(Text.City.retry, "primary", "TekrarDene", function()
 			choose(target)

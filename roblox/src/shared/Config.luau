@@ -332,6 +332,18 @@ function Config.fitsMap(model: BusModel, kind: string): boolean
 	return table.find(Config.models(kind), model) ~= nil
 end
 
+--- Haritada geçişsiz alınabilen en ucuz aracın fiyatı (şehirde dolmuş $2.500, dünyada bölgesel otobüs $3.500). Aracı
+--- olmayan oyuncu hat ruhsatından sonra en az bu kadar parayla kalmalı (Lines, LinePicker; Economy.strandsFleet).
+function Config.starterPrice(kind: string): number
+	local cheapest = math.huge
+	for _, model in Config.models(kind) do
+		if model.pass == nil and model.price < cheapest then
+			cheapest = model.price
+		end
+	end
+	return if cheapest == math.huge then 0 else cheapest
+end
+
 --- Haritanın oyun kuralları: şehirde Config'in kendisi; dünya haritasında araç listesi (BUSES = COACHES), bilet, ruhsat,
 --- yolcu gelişi, durakta bekleme ve durak yükseltmesi bedelleri Config.WORLD'den. Sistemler ekonomiyi bununla okur
 --- (Shared/Rules: etkin haritanın kuralları).

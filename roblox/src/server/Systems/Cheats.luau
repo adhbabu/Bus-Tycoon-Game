@@ -15,7 +15,8 @@
 --   unlock          : bütün bölgeleri aç (bölge seçimi bekliyorsa nerede oynayacağını seçmeye geçer)
 --   world           : dünya haritası sunucusuna git (hiç bölge yoksa Avrupa açılır)
 --   city <kimlik>   : o şehrin sunucusuna git (Cities kimliği: başlangıç şehri ya da "world")
--- Başka yere giderken araçlar garaja çekilir; eski haritanın hatları varılan sunucuda kapanır (ruhsat iade edilir).
+-- Başka yere giderken araçlar garaja çekilir; eski haritanın hatları varılan sunucuda kapanır (ruhsat iade edilir),
+-- o haritada çalışmayan araçlar (şehir ↔ dünya) satılır (PlayerData.sanitize).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -31,6 +32,7 @@ local GamePasses = require(script.Parent.GamePasses)
 local PlayerData = require(script.Parent.PlayerData)
 local Progress = require(script.Parent.Progress)
 local State = require(script.Parent.State)
+local StopUpgrades = require(script.Parent.StopUpgrades)
 local Travel = require(script.Parent.Travel)
 
 local DEFAULT_MONEY = 100000
@@ -183,6 +185,7 @@ local function onCheat(player: Player, rawCommand: unknown, rawValue: unknown)
 	elseif command == "reset" then
 		BusSim.clearPlayer(player)
 		if PlayerData.reset(player) then
+			StopUpgrades.reset(player) -- oyuncunun durak havuzları da (Passengers)
 			State.notify(player, "Yönetici: profil sıfırlandı", "info")
 			log(player, "profil sıfırlandı")
 			PlayerData.settle(player) -- seçim kartındaysa bu şehirde sürer

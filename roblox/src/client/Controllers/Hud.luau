@@ -363,7 +363,7 @@ local function hintFor(state: Types.PlayerState?): (string?, string?, string?)
 		return nil, nil, nil
 	end
 	if #state.buses == 0 then
-		return Text.Hints.buyFirst, "gallery", nil
+		return if City.IS_WORLD then Text.Hints.buyFirstWorld else Text.Hints.buyFirst, "gallery", nil
 	end
 	if #state.lines == 0 then
 		return Text.Hints.openLine, "lines", "new"

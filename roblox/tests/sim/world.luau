@@ -89,7 +89,7 @@ return function()
 			stopLevels = {},
 			nextId = 1,
 			tutorial = "done",
-			buses = {},
+			buses = { { id = "o9", model = "dolmus" } },
 			lines = {},
 			cityId = "world",
 			rebirths = 1,
@@ -186,6 +186,22 @@ return function()
 		end
 	end
 	check("16 garaj kuruldu", #City.DEPOTS == 16 and depotCount == 16, `{depotCount}`)
+	-- dünya sunucusunun oyuncu sınırı: Avrupa'daki garaj sayısı (fazlası kilitli bölgede garaj alırdı)
+	local firstRegionDepots = 0
+	for _, depot in City.DEPOTS do
+		if depot.region == Cities.FIRST_REGION then
+			firstRegionDepots += 1
+		end
+	end
+	local Travel
+	runIn("server", "Travel", function()
+		Travel = Sim.require("server", serverRoot.Systems.Travel)
+	end)
+	check(
+		"dünya sunucusu sınırı = Avrupa garajları",
+		Travel ~= nil and Travel.WORLD_MAX == firstRegionDepots and firstRegionDepots == 8,
+		`{Travel and Travel.WORLD_MAX} / {firstRegionDepots}`
+	)
 	local function emit(line)
 		print("W" .. line)
 	end
@@ -213,7 +229,11 @@ return function()
 	-- Açık dünya sunucuları listesinde nabız
 	local open = Sim.memory["OtobusImparatoru_open_world"]
 	local entry = open and open[privateId]
-	check("açık dünya sunucuları listesinde nabız var", entry ~= nil and entry.value.code == code, entry and "var")
+	check(
+		"açık dünya sunucuları listesinde nabız var (en çok 8 oyuncu)",
+		entry ~= nil and entry.value.code == code and entry.value.max == 8,
+		entry and `{entry.value.players}/{entry.value.max}`
+	)
 
 	-- Oyuncu yerleşir; garajı açtığı bölgede (Avrupa)
 	local errorsBefore = #Sim.errors
@@ -231,6 +251,24 @@ return function()
 	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
 	local home = PlayerData.home(visitor)
 	if check("oyun istekleri hazır", remotes ~= nil and home ~= nil and Config ~= nil) then
+		-- eski haritanın aracı (yönetici yolculuğu): kayıttaki dolmuş dünyada satılmış sayılır
+		local refund = math.floor(Config.BUSES[1].price * Config.SELL_REFUND)
+		check(
+			"başka haritanın aracı satıldı, bedeli iade edildi",
+			#home.buses == 0 and home.money == 200000 + refund,
+			`{#home.buses} araç, {home.money}`
+		)
+		-- rebirth sonrası taze tur: araçsız $5.000 ile uzun hat (Madrid–Berlin) ilk koçun parasını yerdi → reddedilir
+		local savedMoney = home.money
+		home.money = Config.START_MONEY
+		Sim.fireServerAs(visitor, remotes:FindFirstChild("CreateLine"), "madrid", "berlin")
+		Sim.advance(1.5)
+		check(
+			"araçsızken ilk koçu alamayacak kadar pahalı hat reddedildi",
+			#home.lines == 0 and home.money == Config.START_MONEY,
+			`{#home.lines} hat, {home.money}`
+		)
+		home.money = savedMoney
 		-- şehir otobüsü dünyada satılmaz; koç alınır
 		Sim.fireServerAs(visitor, remotes:FindFirstChild("BuyBus"), Config.BUSES[1].id)
 		Sim.advance(1)
@@ -482,6 +520,13 @@ return function()
 			"kilitli şehrin kartı: rebirth ile açılır",
 			upgrade ~= nil and upgrade.Text == Text.Stops.lockedRegion and upgrade:GetAttribute("Kilitli") == true,
 			upgrade and upgrade.Text
+		)
+		local waitingCard = guiNamed("DurakKartiEkrani")
+		local waitingLabel = waitingCard and waitingCard:FindFirstChild("Bekleyen", true)
+		check(
+			"kilitli şehrin kartı bekleyen yolcu yazmaz",
+			waitingLabel ~= nil and waitingLabel.Text == "",
+			waitingLabel and waitingLabel.Text
 		)
 		runIn("client", "şehir kartı kapandı", function()
 			StopCard.close()

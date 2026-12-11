@@ -174,6 +174,11 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 		return
 	end
 	local fee = Economy.lineFee(RULES, length)
+	-- aracı yokken ruhsat ilk aracın parasını yemesin (silinen hat iade edilmez: oyuncu kilitlenirdi)
+	if Economy.strandsFleet(profile.money, fee, #profile.buses, Config.starterPrice(City.KIND)) then
+		State.notify(player, Strings.of(player).LineBusFirst, "error")
+		return
+	end
 	if not PlayerData.spend(player, fee) then
 		State.notify(
 			player,
