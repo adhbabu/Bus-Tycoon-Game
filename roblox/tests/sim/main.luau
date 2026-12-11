@@ -1575,7 +1575,7 @@ if remotes then
 		"State ayarları taşıyor",
 		synced ~= nil and synced.settings ~= nil and synced.settings.music == true and synced.settings.sfx == true
 	)
-	check("satırlar \"Açık\" gösteriyor", rowShows(musicRow, true) and rowShows(effectsRow, true))
+	check('satırlar "Açık" gösteriyor', rowShows(musicRow, true) and rowShows(effectsRow, true))
 	check("hoparlör simgesi: ses", speakerGlyph() == "sound", tostring(speakerGlyph()))
 	if musicUri and music then
 		Sim.advance(Sounds.MUSIC_FADE_IN + 1)
@@ -1592,23 +1592,39 @@ if remotes then
 		local mark = #Sim.soundLog
 		click(cover)
 		check("örtüye dokununca kart kapandı", menu.Visible == false and cover.Visible == false)
-		check("kart kapanırken \"close\" çaldı", playedSince(mark, "close"), table.concat(namesSince(mark), ","))
+		check('kart kapanırken "close" çaldı', playedSince(mark, "close"), table.concat(namesSince(mark), ","))
 		mark = #Sim.soundLog
 		click(speaker)
 		check(
-			"kart açılırken \"open\" çaldı (dokunuş sesi ayrıca çalmadı)",
+			'kart açılırken "open" çaldı (dokunuş sesi ayrıca çalmadı)',
 			playedSince(mark, "open") and not playedSince(mark, "tap"),
 			table.concat(namesSince(mark), ",")
 		)
 
-		-- panel açılınca ses kartı sessizce kapanır; panelin açılış ve kapanış sesleri
+		-- panel açılınca ses kartı sessizce kapanır; panelin açılış ve kapanış sesleri (önceki bölümlerden açık
+		-- kalan panel varsa önce kapanır: açık paneli yeniden açmak onu kapatır)
+		local clientScripts = player:FindFirstChild("PlayerScripts")
+		local routerModule = clientScripts and clientScripts:FindFirstChild("Router", true)
+		local openRoute = nil
+		if routerModule then
+			runIn("client", "Router okundu", function()
+				openRoute = Sim.require("client", routerModule).current()
+			end)
+		end
+		if openRoute ~= nil then
+			click(guiNamed("Kapat"))
+			Sim.advance(0.5)
+			if not menu.Visible then
+				click(speaker)
+			end
+		end
 		mark = #Sim.soundLog
 		click(barButton("goals"))
 		check("panel açılınca ses kartı kapandı", menu.Visible == false)
-		check("panel açılırken \"open\" çaldı", playedSince(mark, "open"), table.concat(namesSince(mark), ","))
+		check('panel açılırken "open" çaldı', playedSince(mark, "open"), table.concat(namesSince(mark), ","))
 		mark = #Sim.soundLog
 		click(guiNamed("Kapat"))
-		check("panel kapanırken \"close\" çaldı", playedSince(mark, "close"), table.concat(namesSince(mark), ","))
+		check('panel kapanırken "close" çaldı', playedSince(mark, "close"), table.concat(namesSince(mark), ","))
 
 		-- sunucunun hata bildirimi
 		local notifyModule = Lib and Lib:FindFirstChild("Notify")
@@ -1618,7 +1634,7 @@ if remotes then
 				Sim.require("server", notifyModule).send(player, "deneme", "error")
 			end)
 			Sim.advance(0.5)
-			check("hata bildiriminde \"error\" çaldı", playedSince(mark, "error"), table.concat(namesSince(mark), ","))
+			check('hata bildiriminde "error" çaldı', playedSince(mark, "error"), table.concat(namesSince(mark), ","))
 		end
 
 		-- gelir "dinn"i: 0,1 sn arayla 12 gelir olayı → en çok 0,4 sn'de bir çalar, art arda geldikçe kısılır
@@ -1637,17 +1653,10 @@ if remotes then
 					table.insert(volumes, item.volume)
 				end
 			end
-			check(
-				"gelir sesi seyreltildi (1,2 sn'de 2–4 kez)",
-				#volumes >= 2 and #volumes <= 4,
-				`{#volumes} kez`
-			)
+			check("gelir sesi seyreltildi (1,2 sn'de 2–4 kez)", #volumes >= 2 and #volumes <= 4, `{#volumes} kez`)
 			local inRange = true
 			for _, volume in volumes do
-				if
-					volume > Sounds.VOLUMES.cash + 1e-9
-					or volume < Sounds.VOLUMES.cash * Sounds.MIN_SCALE - 1e-9
-				then
+				if volume > Sounds.VOLUMES.cash + 1e-9 or volume < Sounds.VOLUMES.cash * Sounds.MIN_SCALE - 1e-9 then
 					inRange = false
 				end
 			end
@@ -1670,7 +1679,7 @@ if remotes then
 		check("efektler kapandı (kayıtta)", settingsNow.sfx == false and settingsNow.music == true)
 		local stateNow = lastState()
 		check("State'te efektler kapalı", stateNow ~= nil and stateNow.settings.sfx == false)
-		check("efekt satırı \"Kapalı\" gösteriyor", rowShows(effectsRow, false))
+		check('efekt satırı "Kapalı" gösteriyor', rowShows(effectsRow, false))
 		check("efekt grubu kısıldı", effectsGroup ~= nil and effectsGroup.Volume == 0)
 		if notifyModule then
 			runIn("server", "hata bildirimi yollandı", function()
@@ -1704,8 +1713,11 @@ if remotes then
 				`çalıyor={tostring(music.IsPlaying)} ses={music.Volume}`
 			)
 		end
-		check("SoundController müziği susmuş sayıyor", soundController ~= nil and not soundController.musicPlaying())
-		check("müzik satırı \"Kapalı\" gösteriyor", rowShows(musicRow, false))
+		check(
+			"SoundController müziği susmuş sayıyor",
+			soundController ~= nil and not soundController.musicPlaying()
+		)
+		check('müzik satırı "Kapalı" gösteriyor', rowShows(musicRow, false))
 		check("iki ses kapalıyken hoparlör simgesi çarpılı", speakerGlyph() == "mute", tostring(speakerGlyph()))
 
 		-- efektleri yeniden aç: kısa bir dokunuş sesi onaylar; müzik kapalı kalır (yeniden giriş denetimi için)
@@ -1714,7 +1726,11 @@ if remotes then
 		Sim.advance(0.5)
 		settingsNow = serverSettings()
 		check("efektler yeniden açıldı (kayıtta)", settingsNow.sfx == true and settingsNow.music == false)
-		check("efektler açılınca dokunuş sesi çaldı", playedSince(mark, "tap"), table.concat(namesSince(mark), ","))
+		check(
+			"efektler açılınca dokunuş sesi çaldı",
+			playedSince(mark, "tap"),
+			table.concat(namesSince(mark), ",")
+		)
 		check("efekt grubu açıldı", effectsGroup ~= nil and effectsGroup.Volume == 1)
 		check("hoparlör simgesi yeniden: ses", speakerGlyph() == "sound", tostring(speakerGlyph()))
 		check("müzik kapalı kaldı", music == nil or music.IsPlaying == false)
@@ -2056,7 +2072,12 @@ do
 		}
 		local settingCases = {
 			{ id = 1007, music = true, sfx = true, title = "eski kayıt (v3) ses ayarları açık yüklendi" },
-			{ id = 1008, music = false, sfx = true, title = "bozuk ses ayarı varsayılana döndü, geçerli olan korundu" },
+			{
+				id = 1008,
+				music = false,
+				sfx = true,
+				title = "bozuk ses ayarı varsayılana döndü, geçerli olan korundu",
+			},
 		}
 		for _, case in settingCases do
 			local who = Sim.addPlayer("Eski" .. case.id, case.id, "tr-tr")
