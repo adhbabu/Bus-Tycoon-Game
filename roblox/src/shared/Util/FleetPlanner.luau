@@ -27,7 +27,7 @@
 
 export type Model = {
 	id: string,
-	price: number, -- TL
+	price: number, -- oyun parası ($)
 	capacity: number, -- yolcu
 	speed: number, -- stud/sn
 	pass: string?, -- yalnız bu geçişle satın alınır
@@ -77,7 +77,7 @@ export type Plan = {
 	assign: { string }, -- garajdan hatta çıkacak otobüsler (kimlik)
 	buy: { string }, -- satın alınacak modeller (her otobüs için bir kimlik)
 	release: { string }, -- garaja dönecek otobüsler (kimlik)
-	cost: number, -- satın alma bedeli (TL)
+	cost: number, -- satın alma bedeli ($)
 	limit: Limit?, -- talep karşılanamıyorsa nedeni
 }
 
@@ -167,7 +167,7 @@ function FleetPlanner.busesFor(rules: Rules, demand: number, perBus: number): nu
 	return math.clamp(math.ceil(need / perBus - EPS), 1, maxPerLine(rules))
 end
 
---- Bir park yerinin değeri (TL): garajın bir sonraki seviyesinde kazanılan park yeri başına bedel. En üst seviyede
+--- Bir park yerinin değeri ($): garajın bir sonraki seviyesinde kazanılan park yeri başına bedel. En üst seviyede
 --- son büyütmenin bedeli.
 function FleetPlanner.slotValue(rules: Rules, garageLevel: number): number
 	local levels = rules.GARAGE_LEVELS

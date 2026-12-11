@@ -98,7 +98,7 @@ local function limitText(player: Player, limit: FleetPlanner.Limit): string
 	return texts.LimitMoney
 end
 
--- Uygulanan planın özeti: "Kadıköy – Moda hattında artık 4 otobüs çalışıyor (1 garajdan · 2 yeni: 18.000 TL)."
+-- Uygulanan planın özeti: "Kadıköy – Moda hattında artık 4 otobüs çalışıyor (1 garajdan · 2 yeni: $18.000)."
 local function summary(player: Player, name: string, plan: FleetPlanner.Plan): string
 	local texts = Strings.of(player)
 	local lang = Strings.lang(player)
