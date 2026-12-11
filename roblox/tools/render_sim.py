@@ -235,14 +235,18 @@ def ground_texture(world):
 
 
 # ---------------------------------------------------------------- tepeden genel görünüm
-def render_overview(world, path, scale):
+def render_overview(world, path, scale, pad=0.0):
+    """Tepeden genel görünüm. pad > 0 ise harita sınırının dışında her yönde bu kadar stud daha çizilir (harita
+    dışındaki parçalar, ör. deniz ve istemcinin kenar halkası, görünsün)."""
     min_x, min_z, cols, rows, cell = world.grid if world.grid else (-2520, -1256, 1260, 627, 4)
-    width, height = int(cols * cell * scale), int(rows * cell * scale)
+    inner = (int(cols * cell * scale), int(rows * cell * scale))
+    offset = int(round(pad * scale))
+    width, height = inner[0] + 2 * offset, inner[1] + 2 * offset
+    image = Image.new("RGB", (width, height), EMPTY)
     if world.grid:
-        image = Image.fromarray(ground_texture(world), "RGB").resize((width, height), Image.LANCZOS)
-    else:
-        image = Image.new("RGB", (width, height), EMPTY)
+        image.paste(Image.fromarray(ground_texture(world), "RGB").resize(inner, Image.LANCZOS), (offset, offset))
     draw = ImageDraw.Draw(image, "RGBA")
+    min_x, min_z = min_x - offset / scale, min_z - offset / scale
 
     def to_px(x, z):
         return ((x - min_x) * scale, (z - min_z) * scale)
@@ -449,6 +453,7 @@ def main():
     parser.add_argument("dump")
     parser.add_argument("out")
     parser.add_argument("--scale", type=float, default=0.6, help="genel görünümde piksel/birim")
+    parser.add_argument("--pad", type=float, default=0.0, help="genel görünümde harita dışına taşma (stud)")
     parser.add_argument("--views", default="", help="yalnız bu görünümler (virgülle)")
     parser.add_argument("--at", default="", help="ek görünüm: ad:x:z:uzaklık[:eğim[:yön]]")
     parser.add_argument("--size", default="1600x900", help="görünüm resmi boyutu (GENxYÜK)")
@@ -459,7 +464,7 @@ def main():
     print("parça: %d, arazi satırı: %d, durak: %d" % (len(world.parts), len(world.rows), len(world.stops)))
     wanted = set(filter(None, args.views.split(",")))
     if not wanted or "overview" in wanted:
-        size = render_overview(world, os.path.join(args.out, "overview.png"), args.scale)
+        size = render_overview(world, os.path.join(args.out, "overview.png"), args.scale, args.pad)
         print("overview.png %dx%d" % size)
     views = default_views(world)
     for item in filter(None, args.at.split(",")):
