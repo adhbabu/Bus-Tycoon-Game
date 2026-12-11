@@ -190,7 +190,6 @@ function World.init()
 	finish(city, started)
 end
 
-
 -- Yedek park yerleri (Depots yoksa ya da bozuksa): arsada 5 × 5, burunlar yola dönük, ön sıra yola en yakın.
 local function fallbackSlots(index: number): { CFrame }
 	local depot = City.depot(index) or City.DEPOTS[1]

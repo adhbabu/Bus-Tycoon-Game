@@ -150,7 +150,7 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 		State.notify(player, Strings.of(player).LineSameStop, "error")
 		return
 	end
-	local lang = Strings.lang(player)
+	local lang: Strings.Lang = Strings.lang(player)
 	-- dünya haritası: iki şehir de oyuncunun açtığı bölgelerde olmalı
 	if City.IS_WORLD then
 		for _, stop in { stopA, stopB } do

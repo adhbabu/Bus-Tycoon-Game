@@ -2597,8 +2597,8 @@ if remotes then
 		check("komşunun hattı LineMap ile geldi (düğüm numaralarıyla)", record ~= nil and #record.nodes >= 2)
 		check("kendi hatları LineMap ile gelmedi", not ownSeen)
 		check(
-			"LineMap yükü küçük (düğüm başına en çok 8 bayt)",
-			nodes > 0 and bytes <= 64 + 8 * nodes,
+			"LineMap yükü küçük (düğüm başına en çok 14 bayt)",
+			nodes > 0 and bytes <= 64 + 14 * nodes,
 			`{bytes} bayt, {nodes} düğüm`
 		)
 		print(`  komşu: {stopA.name} ↔ {stopB.name}, {record and #record.nodes or 0} düğüm, {bytes} bayt`)

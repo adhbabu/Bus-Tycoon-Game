@@ -137,7 +137,11 @@ return function()
 			leaked += 1
 		end
 	end
-	check("istemciye beş bölge özeti gidiyor", metaCount == 5 and leaked == 0, `{metaCount} özet, {leaked} başka veri`)
+	check(
+		"istemciye beş bölge özeti gidiyor",
+		metaCount == 5 and leaked == 0,
+		`{metaCount} özet, {leaked} başka veri`
+	)
 	local clientCity
 	runIn("client", "istemcide dünya modülü", function()
 		clientCity = Sim.require("client", Shared.City)
@@ -188,7 +192,11 @@ return function()
 		end
 	end
 	print(`  dünyanın parçası: {worldParts} (bütün dünyada {stats.parts})`)
-	check(`dünyanın parçası {PART_BUDGET}'in altında`, worldParts > 3000 and worldParts <= PART_BUDGET, `{worldParts}`)
+	check(
+		`dünyanın parçası {PART_BUDGET}'in altında`,
+		worldParts > 3000 and worldParts <= PART_BUDGET,
+		`{worldParts}`
+	)
 	check("bütün parçalar sabit (Anchored)", stats.unanchored == 0)
 	check(
 		"parçalar ±25 000 stud içinde",
@@ -205,7 +213,11 @@ return function()
 	local errorsBefore = #Sim.errors
 	local visitor = Sim.addPlayer("Gezgin", VISITOR, "tr-tr")
 	Sim.advance(3)
-	check("oyuncu dünyada yerleşti", PlayerData.isSettled(visitor) and Sim.kicked[visitor] == nil, Sim.kicked[visitor])
+	check(
+		"oyuncu dünyada yerleşti",
+		PlayerData.isSettled(visitor) and Sim.kicked[visitor] == nil,
+		Sim.kicked[visitor]
+	)
 	local garageIndex = if Garages then Garages.indexOf(visitor) else nil
 	local garage = garageIndex and City.depot(garageIndex)
 	check("garajı Avrupa'da", garage ~= nil and garage.region == "europe", garage and garage.name)

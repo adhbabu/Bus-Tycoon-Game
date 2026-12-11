@@ -206,7 +206,10 @@ function RegionLoader.graph(data: buffer, meta: Meta): Graph
 			zs[i] = minZ + buffer.readu16(data, at + 2) / 4
 			at += 4
 		end
-		assert(a >= 1 and a <= nodeCount and b >= 1 and b <= nodeCount, "RegionLoader.graph: kenar ucu düğüm dışında")
+		assert(
+			a >= 1 and a <= nodeCount and b >= 1 and b <= nodeCount,
+			"RegionLoader.graph: kenar ucu düğüm dışında"
+		)
 		table.insert(edges, { a = a, b = b, flags = flags, xs = xs, zs = zs })
 	end
 	assert(at == buffer.len(data), "RegionLoader.graph: veri boyu tutmuyor")

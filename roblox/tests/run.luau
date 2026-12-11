@@ -1992,6 +1992,9 @@ do
 	-- Kayıttaki her şehrin verisi var ve geçerli
 	local checked: { [string]: CityCheck } = {}
 	for _, destination in Cities.LIST do
+		if destination.kind == "world" then
+			continue -- dünya haritasının verisi bölgelerde (RegionLoader denemeleri)
+		end
 		local data = CITY_DATA[destination.folder]
 		check(`{destination.id} data folder`, data ~= nil, destination.folder)
 		if data then
