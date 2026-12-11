@@ -519,7 +519,7 @@ return function()
 
 		-- yönetici paneli (yalnız sahip): rebirth, bölgeler, dünya, şehir listesi
 		local admin = guiNamed("Yonetici")
-		check("sahibe yönetici düğmesi kuruldu", admin ~= nil)
+		check("sahibe yönetici düğmesi kuruldu (44 px)", admin ~= nil and admin.Size.Y.Offset >= 44)
 		click(admin)
 		local cityToggle = guiNamed("Admin_Sehirler")
 		local istanbulButton = guiNamed("Admin_Sehir_istanbul")

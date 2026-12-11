@@ -1041,7 +1041,7 @@ function Hud.init()
 		admin.instance.Name = "Yonetici"
 		admin.instance.AnchorPoint = Vector2.new(1, 0)
 		admin.instance.Position = UDim2.new(1, -12, 0, 12)
-		admin.instance.Size = UDim2.fromOffset(84, 36)
+		admin.instance.Size = UDim2.fromOffset(84, 44) -- telefonda 44 px dokunma hedefi
 		admin.instance.Parent = gui
 	end
 
