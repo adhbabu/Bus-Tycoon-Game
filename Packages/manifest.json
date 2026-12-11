@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.google.ads.mobile": "https://github.com/googleads/googleads-mobile-unity.git?path=packages/com.google.ads.mobile#v11.6.0",
     "com.unity.inputsystem": "1.20.1",
     "com.unity.modules.androidjni": "1.0.0",
     "com.unity.modules.animation": "1.0.0",

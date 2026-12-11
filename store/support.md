@@ -20,7 +20,7 @@ Evet. Oyun her 7 günde bir, uygulamadan çıkarken ve arka plana alınınca oto
 cihazınızda (web sürümünde tarayıcınızda) tutulur.
 
 **İnternet gerekiyor mu?**
-Oynamak için gerekmez; mobil uygulama çevrimdışı çalışır. Reklam yoktur. İsteğe bağlı küçük dükkandan
+Oynamak için gerekmez; mobil uygulama çevrimdışı çalışır. Android sürümünde reklam vardır (ödüllü reklam izlersen bekleme biter). İsteğe bağlı küçük dükkandan
 (görünüm paketleri, şehir lisansı, sermaye) alışveriş yaparken cihazınızın mağazası (App Store / Google Play)
 internete bağlanır.
 
@@ -41,7 +41,7 @@ Questions, bug reports and suggestions: [adhntpl@gmail.com](mailto:adhntpl@gmail
 * **Opening a route:** tap a city on the map, then the destination city, and press **HATTI AÇ** (open route).
 * **Ticket price:** select a route ▸ **Fiyat** (price) tab; the green "ideal zone" marks the most profitable range.
 * **Saving:** the game saves automatically every 7 days, on exit and when sent to the background — only on your device.
-* **Internet:** not needed to play; the mobile app works offline. No ads. The optional small shop (looks packs,
+* **Internet:** not needed to play; the mobile app works offline. The Android version shows ads (watch a rewarded ad to skip a wait). The optional small shop (looks packs,
   city license, capital) uses your device's store (App Store / Google Play) when you buy something.
 * **Restore purchases:** Shop ▸ **Satın alımları geri yükle** brings back one-time packs (looks, supporter) on the
   same store account.

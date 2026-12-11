@@ -19,11 +19,15 @@ namespace BusTycoon.Game
 
         void InitAds()
         {
-            // Android mağaza derlemesinde AdMob (G4); geliştirmede ?reklam=test ile sahte reklam; web'de reklam yok
+            // Android mağaza derlemesinde AdMob (BusTycoon.Ads); geliştirmede ?reklam=test ile sahte reklam; web'de reklam yok
             if (LaunchOptions.Get("reklam") == "test")
             {
                 testAds = new TestAdProvider();
                 AdService.SetProvider(testAds);
+            }
+            else if (Application.platform == RuntimePlatform.Android && AdService.ProviderFactory != null)
+            {
+                AdService.SetProvider(AdService.ProviderFactory());
             }
         }
 

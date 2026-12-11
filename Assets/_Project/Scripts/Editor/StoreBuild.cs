@@ -24,6 +24,10 @@ namespace BusTycoon.EditorTools
         public const string Version = "1.1.0";                                // kullanıcıya görünen sürüm
         public const int BuildNumber = 1;                                     // HER yüklemede 1 artırın (bulutta otomatik)
 
+        /// <summary>AdMob uygulama kimliği (admob.google.com ▸ Uygulamalar ▸ Uygulama ayarları). Reklam birimleri:
+        /// Assets/_Project/Scripts/Ads/AdMobIds.cs. Gerçek kimlik gelene kadar Google'ın test uygulama kimliği.</summary>
+        public const string AdMobAndroidAppId = "ca-app-pub-3940256099942544~3347511713";
+
         public const string IconPath = "Assets/_Project/Art/AppIcon.png";
         public const string ScenePath = "Assets/_Project/Scenes/Main.unity";
         public const string AndroidOutput = "Builds/Android/OtobusImparatoru.aab";
@@ -178,6 +182,8 @@ namespace BusTycoon.EditorTools
             if (args.TryGetValue("androidTargetSdkVersion", out string sdk) && TryParseSdkVersion(sdk, out var sdkVersion))
                 PlayerSettings.Android.targetSdkVersion = sdkVersion;
 
+            if (!ApplyAdMobAppId()) return false;
+
             bool signed = ApplyKeystore(args);
             if (!signed && appBundle)
             {
@@ -190,6 +196,38 @@ namespace BusTycoon.EditorTools
             Debug.Log($"[Mağaza] Android {(appBundle ? "App Bundle" : "APK")} derleniyor " +
                       $"(versionCode {PlayerSettings.Android.bundleVersionCode}, hedef API {PlayerSettings.Android.targetSdkVersion}) → {output}");
             return Build(BuildTarget.Android, BuildTargetGroup.Android, output);
+        }
+
+        /// <summary>
+        /// AdMob uygulama kimliğini Google Mobile Ads eklentisinin ayar dosyasına yazar (eklenti kimliksiz Android
+        /// derlemesini durdurur). Eklenti kurulu değilse (paket çıkarılmışsa) bir şey yapmaz.
+        /// </summary>
+        static bool ApplyAdMobAppId()
+        {
+            Type settingsType = null;
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                settingsType = assembly.GetType("GoogleMobileAds.Editor.GoogleMobileAdsSettings", false);
+                if (settingsType != null) break;
+            }
+            if (settingsType == null)
+            {
+                Debug.Log("[Mağaza] Google Mobile Ads eklentisi yok: reklamsız derleniyor.");
+                return true;
+            }
+            const System.Reflection.BindingFlags Static = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            var settings = settingsType.GetMethod("LoadInstance", Static)?.Invoke(null, null) as UnityEngine.Object;
+            var appId = settingsType.GetProperty("GoogleMobileAdsAndroidAppId");
+            if (settings == null || appId == null)
+            {
+                Debug.LogError("[Mağaza] Google Mobile Ads ayarları okunamadı (eklenti sürümü değişmiş olabilir).");
+                return false;
+            }
+            appId.SetValue(settings, StoreSettings.AdMobAndroidAppId);
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Mağaza] AdMob uygulama kimliği: {StoreSettings.AdMobAndroidAppId}");
+            return true;
         }
 
         /// <summary>

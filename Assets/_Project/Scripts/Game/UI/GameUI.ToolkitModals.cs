@@ -124,6 +124,8 @@ namespace BusTycoon.Game
                     if (GameAudio.Enabled) GameAudio.Play(Sfx.Notify); // açılınca örnek ses
                 });
             CheckRow(body, "Gün sonu kazanç yazıları (hatların üstünde)", IncomeLabelsEnabled, () => IncomeLabelsEnabled = !IncomeLabelsEnabled);
+            if (AdService.PrivacyOptionsRequired)
+                ModalButton(body, "Reklam gizlilik seçenekleri", () => AdService.ShowPrivacyOptions(() => tkModalDirty = true));
 
             string current = GraphicsQuality.Label(GraphicsQuality.Current);
             Ui.Text("bt-caps bt-modal__caption", GraphicsQuality.IsAuto ? $"GÖRÜNTÜ KALİTESİ · OTOMATİK: {Fmt.Upper(current)}" : "GÖRÜNTÜ KALİTESİ", UiWeight.Bold, body);

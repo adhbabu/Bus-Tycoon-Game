@@ -79,6 +79,17 @@ jobs:
         with:
           large-packages: false
 
+      # Reklamlar yalnız Android'de (BusTycoon.Ads); reklam paketi iOS derlemesine girmesin.
+      - name: Reklam paketini iOS derlemesinden çıkar
+        run: |
+          python3 - <<'PY'
+          import json
+          path = "Packages/manifest.json"
+          manifest = json.load(open(path))
+          manifest["dependencies"].pop("com.google.ads.mobile", None)
+          json.dump(manifest, open(path, "w"), indent=2)
+          PY
+
       - name: Unity Library önbelleği
         uses: actions/cache@v4
         with:
