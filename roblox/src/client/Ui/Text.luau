@@ -269,7 +269,6 @@ local TR = {
 		needLine = "Önce buradan bir hat geçir",
 		max = "En üst seviye ✓",
 		loading = "…",
-		close = "Kapat",
 	}),
 
 	-- Harita düğmelerindeki hoparlör ve açılan küçük ses menüsü (Ui/SoundMenu); seçim kayda yazılır
@@ -513,7 +512,6 @@ local EN: Texts = {
 		needLine = "Run a line through here first",
 		max = "Top level ✓",
 		loading = "…",
-		close = "Close",
 	}),
 
 	Sound = table.freeze({

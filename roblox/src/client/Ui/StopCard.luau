@@ -469,7 +469,7 @@ function StopCard.mount(playerGui: Instance)
 	chips.Parent = frame
 	local empty = Components.label(Text.Stops.noLines, Theme.Fonts.body, 13, Theme.Colors.textSoft)
 	empty.Name = "HatYok"
-	empty.Size = UDim2.new(1, 0, 1, 0)
+	empty.Size = UDim2.fromScale(1, 1)
 	empty.Visible = false
 	empty.Parent = chips
 

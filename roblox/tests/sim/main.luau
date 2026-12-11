@@ -1609,6 +1609,63 @@ if remotes then
 				local profile = serverProfile(player)
 				return profile and profile.stopLevels[stopId] or 0
 			end
+			-- Kartın arayüz ağacı "UI|" satırlarıyla sim.log'a yazılır (kartın resmini çizmek için; dünya dökümüne
+			-- girmez): yol, sınıf, görünür, sıra, boyut, konum, çapa, renkler, yazı.
+			local function hexOf(color)
+				if typeof(color) ~= "Color3" and type(color) ~= "table" then
+					return "-"
+				end
+				local function byte(value)
+					return math.clamp(math.floor((value or 0) * 255 + 0.5), 0, 255)
+				end
+				return string.format("%02x%02x%02x", byte(color.R), byte(color.G), byte(color.B))
+			end
+			local function dumpCard(tag)
+				local frame = card()
+				if not frame then
+					return
+				end
+				local sx, sy = screenOf(stop.x, stop.z)
+				print(
+					`UI|{tag}|#|{frame.Position.X.Offset},{frame.Position.Y.Offset}|{math.floor(sx)},{math.floor(sy + 36)}`
+				)
+				local nodes = { frame }
+				for _, node in frame:GetDescendants() do
+					table.insert(nodes, node)
+				end
+				for _, node in nodes do
+					local class = node.ClassName
+					if class == "Frame" or class == "TextLabel" or class == "TextButton" then
+						local path = {}
+						local walk = node
+						while walk and walk ~= frame do
+							table.insert(path, 1, walk.Name)
+							walk = walk.Parent
+						end
+						local size, position, anchor = node.Size, node.Position, node.AnchorPoint
+						local isText = class ~= "Frame"
+						local text = if isText then string.gsub(node.Text, "[|\n]", " ") else ""
+						local fields = {
+							"UI",
+							tag,
+							if #path > 0 then table.concat(path, "/") else ".",
+							class,
+							tostring(node.Visible ~= false),
+							tostring(node.LayoutOrder or 0),
+							`{size.X.Scale},{size.X.Offset},{size.Y.Scale},{size.Y.Offset}`,
+							`{position.X.Scale},{position.X.Offset},{position.Y.Scale},{position.Y.Offset}`,
+							`{anchor.X},{anchor.Y}`,
+							hexOf(node.BackgroundColor3),
+							tostring(node.BackgroundTransparency or 0),
+							if isText then hexOf(node.TextColor3) else "-",
+							if isText then tostring(node.TextSize) else "0",
+							if isText then tostring(node.Font) else "-",
+							text,
+						}
+						print(table.concat(fields, "|"))
+					end
+				end
+			end
 
 			-- 1) haritada durağa dokun: kart açılır, sayıları sunucudan
 			runIn("client", "kamera durağa", function()
@@ -1680,6 +1737,7 @@ if remotes then
 					`durak {math.floor(sx)},{math.floor(sy + 36)} kart {left},{top}`
 				)
 				check("kartı açık durağın çevresinde halka", focusRing() ~= nil and focusRing().Parent ~= nil)
+				dumpCard("acik")
 			end
 
 			-- 2) boş haritaya dokunmak ve Esc kartı kapatır
@@ -1790,6 +1848,7 @@ if remotes then
 			end
 			check("yükseltme bildirimi (TR)", toasted, expectedToast)
 			check("en üst seviyede düğme kapalı", cardPart("Yukselt").Text == clientText.Stops.max)
+			dumpCard("seviye3")
 			upgradedStop = stop.id
 
 			-- 5) geçersiz istekler: para ve seviyeler değişmez
