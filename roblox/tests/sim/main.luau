@@ -1763,26 +1763,40 @@ if remotes then
 					`kart {phone.Position.Y.Offset} + {phone.Size.Y.Offset}`
 				)
 				dumpCard("telefon")
-				-- Hud'un para hapı kartın yerine düşerse kart onun yanına kayar (sahte dünyada yerleşim hesaplanmaz:
-				-- hapın ekrandaki yeri elle, kartın şimdiki yerini örtecek biçimde verilir; Hud ekranı 36 px aşağıda)
-				local pill = guiNamed("ParaKarti")
-				if pill then
+				-- Hud'un para hapı kartın yerine düşerse kart onun yanına kayar, harita düğmelerinin de altına girmez
+				-- (sahte dünyada yerleşim hesaplanmaz: hapın ekrandaki yeri elle, kartın şimdiki yerini örtecek biçimde
+				-- verilir; harita düğmeleri telefondaki gerçek yerinde, sağ kenarda ortada. Hud ekranı 36 px aşağıda)
+				local pill, stack = guiNamed("ParaKarti"), guiNamed("HaritaDugmeleri")
+				if pill and stack then
 					local oldPosition, oldSize = pill.AbsolutePosition, pill.AbsoluteSize
+					local oldStackPosition, oldStackSize = stack.AbsolutePosition, stack.AbsoluteSize
 					local px, py = phone.Position.X.Offset, phone.Position.Y.Offset
 					pill.AbsolutePosition = Types.vec2(math.max(px - 20, 0), py - 36)
 					pill.AbsoluteSize = Types.vec2(160, 90)
+					local stackHeight = stack.Size.Y.Offset
+					stack.AbsolutePosition = Types.vec2(844 - 12 - stack.Size.X.Offset, (390 - 36 - stackHeight) / 2)
+					stack.AbsoluteSize = Types.vec2(stack.Size.X.Offset, stackHeight)
 					Sim.advance(0.2)
 					local moved = card()
 					local cx, cy = moved.Position.X.Offset, moved.Position.Y.Offset
 					local cw, ch = moved.Size.X.Offset, moved.Size.Y.Offset
-					local ax, ay = pill.AbsolutePosition.X, pill.AbsolutePosition.Y + 36
-					local clear = cx >= ax + 160 or cx + cw <= ax or cy >= ay + 90 or cy + ch <= ay
+					local function clearOf(item)
+						local ax, ay = item.AbsolutePosition.X, item.AbsolutePosition.Y + 36
+						local aw, ah = item.AbsoluteSize.X, item.AbsoluteSize.Y
+						return cx >= ax + aw or cx + cw <= ax or cy >= ay + ah or cy + ch <= ay
+					end
 					check(
-						"telefonda kart para hapının altına girmiyor (yanına kayar, ekranda kalır)",
-						clear and cx >= 10 and cx + cw <= 844 - 10 and cy >= 52 and cy + ch <= 390 - 82,
-						`kart {cx},{cy} hap {ax},{ay}`
+						"telefonda kart para hapının ve harita düğmelerinin altına girmiyor (yanına kayar, ekranda kalır)",
+						clearOf(pill)
+							and clearOf(stack)
+							and cx >= 10
+							and cx + cw <= 844 - 10
+							and cy >= 52
+							and cy + ch <= 390 - 82,
+						`kart {cx},{cy} hap {pill.AbsolutePosition} düğmeler {stack.AbsolutePosition} (Hud)`
 					)
 					pill.AbsolutePosition, pill.AbsoluteSize = oldPosition, oldSize
+					stack.AbsolutePosition, stack.AbsoluteSize = oldStackPosition, oldStackSize
 				end
 				camera.ViewportSize = wide
 				Sim.advance(0.2)

@@ -909,9 +909,9 @@ function Hud.init()
 	gui.DisplayOrder = 10
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-	local info = buildInfo(gui)
+	local info: GuiObject = buildInfo(gui)
 	buildBar(gui)
-	local mapButtons = buildMapButtons(gui)
+	local mapButtons: GuiObject = buildMapButtons(gui)
 	buildShell(gui)
 
 	-- hat seçim kartı çubuğun üstüne oturur (çubukla birlikte kayar)

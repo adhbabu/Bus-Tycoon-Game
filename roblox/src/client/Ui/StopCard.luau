@@ -255,34 +255,76 @@ local function request(stopId: string)
 	Store.send("InspectStop", stopId)
 end
 
--- Kart (x, y, WIDTH × height) bir Hud öğesine değiyorsa onun sağına, soluna, altına ya da üstüne (ekranda kalan en
--- yakın yere) kayar. Hud'un ekranı üst çubuğun altından başlar (IgnoreGuiInset yok): konumuna üst boşluk eklenir.
+-- Kart (x, y, WIDTH × height) Hud öğelerine (para hapı, harita düğmeleri) değiyorsa ekranda kalan, hiçbirine
+-- değmeyen en yakın yere kayar. Adaylar her öğenin sağı/solu ile altı/üstünün birleşimleridir; öğeler birlikte
+-- denetlenir (birinden kaçarken öbürünün altına girilmez). Hiçbir aday temiz değilse öğelerle en az örtüşen seçilir.
+-- Hud'un ekranı üst çubuğun altından başlar (IgnoreGuiInset yok): konumuna üst boşluk eklenir.
+local boxes: { number } = {} -- her öğe için sol, üst, sağ, alt (her karede yeniden doldurulur)
+local spotsX: { number } = {}
+local spotsY: { number } = {}
+
+-- Kartın (x, y) konumunda Hud öğeleriyle örtüştüğü alan (piksel²)
+local function overlapAt(x: number, y: number, height: number): number
+	local total = 0
+	for index = 1, #boxes, 4 do
+		local w = math.min(x + WIDTH, boxes[index + 2]) - math.max(x, boxes[index])
+		local h = math.min(y + height, boxes[index + 3]) - math.max(y, boxes[index + 1])
+		if w > 0 and h > 0 then
+			total += w * h
+		end
+	end
+	return total
+end
+
 local function clearOfHud(x: number, y: number, height: number, viewport: Vector2): (number, number)
 	if #avoid == 0 then
 		return x, y
 	end
+	table.clear(boxes)
 	local inset = GuiService:GetGuiInset()
-	local maxX = viewport.X - EDGE - WIDTH
-	local maxY = math.max(viewport.Y - BOTTOM_SAFE - height, TOP_SAFE)
 	for _, item in avoid do
 		if item.Parent and item.Visible then
 			local position, size = item.AbsolutePosition, item.AbsoluteSize
-			local left, top = position.X + inset.X - AVOID_GAP, position.Y + inset.Y - AVOID_GAP
-			local right, bottom = left + size.X + 2 * AVOID_GAP, top + size.Y + 2 * AVOID_GAP
-			if x < right and x + WIDTH > left and y < bottom and y + height > top then
-				local bestX, bestY, best = x, y, math.huge
-				for _, spot in { { right, y }, { left - WIDTH, y }, { x, bottom }, { x, top - height } } do
-					local sx, sy = spot[1], spot[2]
-					local distance = math.abs(sx - x) + math.abs(sy - y)
-					if sx >= EDGE and sx <= maxX and sy >= TOP_SAFE and sy <= maxY and distance < best then
-						bestX, bestY, best = sx, sy, distance
-					end
-				end
-				x, y = bestX, bestY
+			if size.X > 0 and size.Y > 0 then
+				local left, top = position.X + inset.X - AVOID_GAP, position.Y + inset.Y - AVOID_GAP
+				table.insert(boxes, left)
+				table.insert(boxes, top)
+				table.insert(boxes, left + size.X + 2 * AVOID_GAP)
+				table.insert(boxes, top + size.Y + 2 * AVOID_GAP)
 			end
 		end
 	end
-	return x, y
+	local bestOverlap = overlapAt(x, y, height)
+	if bestOverlap == 0 then
+		return x, y
+	end
+	table.clear(spotsX)
+	table.clear(spotsY)
+	table.insert(spotsX, x)
+	table.insert(spotsY, y)
+	for index = 1, #boxes, 4 do
+		table.insert(spotsX, boxes[index + 2]) -- sağı
+		table.insert(spotsX, boxes[index] - WIDTH) -- solu
+		table.insert(spotsY, boxes[index + 3]) -- altı
+		table.insert(spotsY, boxes[index + 1] - height) -- üstü
+	end
+	local maxX = math.max(viewport.X - EDGE - WIDTH, EDGE)
+	local maxY = math.max(viewport.Y - BOTTOM_SAFE - height, TOP_SAFE)
+	local bestX, bestY, bestDistance = x, y, 0
+	for _, sx in spotsX do
+		if sx >= EDGE and sx <= maxX then
+			for _, sy in spotsY do
+				if sy >= TOP_SAFE and sy <= maxY then
+					local covered = overlapAt(sx, sy, height)
+					local distance = math.abs(sx - x) + math.abs(sy - y)
+					if covered < bestOverlap or (covered == bestOverlap and distance < bestDistance) then
+						bestX, bestY, bestOverlap, bestDistance = sx, sy, covered, distance
+					end
+				end
+			end
+		end
+	end
+	return bestX, bestY
 end
 
 -- Kartı durağın ekrandaki yerine koyar (her kare; yalnız yer değişince yazar)
