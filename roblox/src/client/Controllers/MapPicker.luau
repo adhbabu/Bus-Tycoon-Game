@@ -202,7 +202,7 @@ end
 
 -- Durak simgesinin çapı (StopVisuals ile aynı ölçü)
 local function symbolSize(): number
-	return math.clamp(Camera.distance() * Style.STOP_SIZE_PER_STUD, Style.STOP_SIZE_MIN, Style.STOP_SIZE_MAX)
+	return Style.stopSize(Camera.distance(), City.IS_WORLD)
 end
 
 -- Seçim yarıçapı (stud): PICK_PIXELS kadar ekran pikseli, en az simgenin kendisi

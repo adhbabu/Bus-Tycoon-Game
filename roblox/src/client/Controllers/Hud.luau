@@ -10,7 +10,8 @@
 -- kartı kapatınca hemen geri gelir; Esc / oyun kolunda geri de kartı kapatır). Alınacak bir ödül varsa (günlük ödül
 -- ya da tamamlanan hedef) çubuktaki Hedefler düğmesinin köşesinde küçük bir rozet yanar.
 -- Şirket hapının altında bu sunucunun şehri ve (rebirth yapıldıysa) kalıcı gelir çarpanı durur; dokununca Rebirth
--- paneli açılır. Rebirth eşiği aşılınca çubuktaki Rebirth düğmesinde rozet yanar. Oyuncu kendi şehrinde değilse
+-- paneli açılır ("Dünya Haritası · ×2,0"; çarpan hep bir ondalıklı). Dünya haritasında altında küçük bir yol lejantı
+-- durur (Ui/WorldLegend). Rebirth eşiği aşılınca çubuktaki Rebirth düğmesinde rozet yanar. Oyuncu kendi şehrinde değilse
 -- (seçim kartı ya da yolculuk) ekranın ortasında şehir kartı açılır (Ui/CityScreen): o sırada panel kapanır,
 -- rehber, ödül kartı ve ipucu balonu gizlenir.
 -- Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
@@ -26,6 +27,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cities = require(Shared:WaitForChild("Cities"))
+local City = require(Shared:WaitForChild("City"))
 local Admin = require(Shared:WaitForChild("Util"):WaitForChild("Admin"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local TutorialFlow = require(Shared:WaitForChild("Util"):WaitForChild("TutorialFlow"))
@@ -52,6 +54,7 @@ local StopCard = require(Ui.StopCard)
 local Text = require(Ui.Text)
 local Theme = require(Ui.Theme)
 local TutorialCard = require(Ui.TutorialCard)
+local WorldLegend = require(Ui.WorldLegend)
 
 local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
@@ -175,6 +178,12 @@ local function companyText(state: Types.PlayerState?): string
 	return Text.fill(Text.Company, { name = name })
 end
 
+-- Kalıcı çarpan hep bir ondalıkla: 2 → "2,0" (en: "2.0"), 1.5 → "1,5"
+local function multiplierText(value: number): string
+	local text = string.format("%.1f", math.floor(value * 10 + 0.5) / 10)
+	return if Text.lang == "en" then text else (string.gsub(text, "%.", ","))
+end
+
 local function renderMoney(state: Types.PlayerState?)
 	local label, value, company = moneyLabel, moneyValue, companyLabel
 	if not label or not value or not company then
@@ -187,7 +196,7 @@ local function renderMoney(state: Types.PlayerState?)
 		local name = if id ~= "" then Cities.name(id, Text.lang) else Text.Loading
 		local multiplier = if state then state.rebirth.multiplier else 1
 		city.Text = if multiplier > 1
-			then Text.fill(Text.City.pillMultiplier, { city = name, m = Format.decimal(multiplier) })
+			then Text.fill(Text.City.pillMultiplier, { city = name, m = multiplierText(multiplier) })
 			else Text.fill(Text.City.pill, { city = name })
 	end
 	if not state then
@@ -318,6 +327,12 @@ local function buildInfo(parent: ScreenGui): Frame
 	end)
 	cityPill.Parent = holder
 	cityLabel = cityText
+
+	if City.IS_WORLD then
+		local legend = WorldLegend.new()
+		legend.LayoutOrder = 4
+		legend.Parent = holder
+	end
 
 	local value = Instance.new("NumberValue")
 	value.Name = "GosterilenPara"

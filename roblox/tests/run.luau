@@ -1294,6 +1294,47 @@ do
 	check("world after europe", Cities.canVisit("world", { "europe" }))
 	check("cannot visit unknown", not Cities.canVisit("mars", { "europe" }) and not Cities.canVisit(7, { "europe" }))
 	check("world is not a start city", not Cities.isStart("world"))
+
+	-- Seçim kartının öbekleri: Türkiye, Dünya, Avrupa (+ şehirlerarası dünya haritası)
+	check("groups order", table.concat(Cities.GROUPS, ",") == "turkey,world,europe")
+	local grouped: { [string]: number } = {}
+	for _, id in Cities.START do
+		local group = Cities.group(id)
+		grouped[group] = (grouped[group] or 0) + 1
+		check(`group {id} known`, table.find(Cities.GROUPS, group) ~= nil)
+	end
+	check("group counts", grouped.turkey == 10 and grouped.europe == 4 and grouped.world == 4)
+	check(
+		"group samples",
+		Cities.group("istanbul") == "turkey"
+			and Cities.group("paris") == "europe"
+			and Cities.group("tokyo") == "world"
+			and Cities.group("world") == "intercity"
+	)
+
+	-- Bölge seçim kartının küçük haritası (RegionSketch): bölge verisiyle aynı sınırlar ve şehir sayısı
+	local RegionSketch = require("../src/shared/RegionSketch")
+	for _, region in Cities.REGIONS do
+		local sketch = RegionSketch[region.id]
+		local meta = REGION_DATA[region.folder].meta
+		check(`sketch {region.id} exists`, sketch ~= nil)
+		if sketch then
+			check(
+				`sketch {region.id} bounds`,
+				sketch.minX == meta.minX
+					and sketch.minZ == meta.minZ
+					and sketch.maxX == meta.maxX
+					and sketch.maxZ == meta.maxZ
+			)
+			check(`sketch {region.id} cities`, sketch.cities == #meta.cities, `{sketch.cities} / {#meta.cities}`)
+			local inside = #sketch.dots >= 2 * 8 and #sketch.dots % 2 == 0
+			for i = 1, #sketch.dots, 2 do
+				local x, z = sketch.dots[i], sketch.dots[i + 1]
+				inside = inside and x >= sketch.minX and x <= sketch.maxX and z >= sketch.minZ and z <= sketch.maxZ
+			end
+			check(`sketch {region.id} dots inside`, inside)
+		end
+	end
 end
 
 -- ---------------------------------------------------------------- Rebirth

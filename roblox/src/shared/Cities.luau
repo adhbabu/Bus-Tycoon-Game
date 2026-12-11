@@ -385,6 +385,26 @@ function Cities.available(unlocked: { string }): { string }
 	return list
 end
 
+--- Seçim kartındaki öbek: "turkey" (Türkiye'nin şehirleri), "europe" (Avrupa'nın sokak ölçeğindeki şehirleri),
+--- "world" (öteki dünya şehirleri), "intercity" (dünya haritası). Bilinmeyen kimlik "world".
+export type Group = "turkey" | "europe" | "world" | "intercity"
+Cities.GROUPS = table.freeze({ "turkey", "world", "europe" } :: { Group }) -- kart sırası
+local EUROPE_CITIES = table.freeze({ berlin = true, paris = true, london = true, rome = true } :: { [string]: boolean })
+function Cities.group(id: string): Group
+	local destination = byId[id]
+	if not destination then
+		return "world"
+	end
+	if destination.kind == "world" then
+		return "intercity"
+	elseif destination.country == "Türkiye" then
+		return "turkey"
+	elseif EUROPE_CITIES[id] then
+		return "europe"
+	end
+	return "world"
+end
+
 --- Oyuncu bu yere gidebilir mi (açtığı bölgelere göre)?
 function Cities.canVisit(id: unknown, unlocked: { string }): boolean
 	if typeof(id) ~= "string" or not byId[id] then

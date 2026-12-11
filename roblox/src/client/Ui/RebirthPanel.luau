@@ -1,6 +1,7 @@
 --!strict
--- Rebirth paneli: kalıcı gelir çarpanı (şimdiki → rebirth sonrası), bu turun kazancının eşiğe ilerlemesi, açılacak
--- bölge, sıfırlananlar ve kalanlar, iki adımlı onaylı "Rebirth yap" düğmesi (ilk dokunuş "Emin misin?", birkaç
+-- Rebirth paneli: kalıcı gelir çarpanı (şimdiki → rebirth sonrası), bu turun kazancının eşiğe ilerlemesi, rebirth'in
+-- açacağı yer (küçük dünya kartında açık bölgeler yeşil, açılacak ya da seçilebilecekler mercan: ilk rebirth "Avrupa
+-- haritası açılır", sonrakiler "Yeni bölge seç"), sıfırlananlar ve kalanlar, iki adımlı onaylı "Rebirth yap" düğmesi (ilk dokunuş "Emin misin?", birkaç
 -- saniye içinde ikinci dokunuş isteği yollar). Eşiği, çarpanı ve sıfırlamayı sunucu belirler (Systems/Progress);
 -- istemci yalnız ister. Rebirth olunca panel kapanır ve seçim kartı açılır (Ui/CityScreen).
 
@@ -12,6 +13,7 @@ local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Components = require(script.Parent.Components)
+local RegionMap = require(script.Parent.RegionMap)
 local Router = require(script.Parent.Router)
 local Text = require(script.Parent.Text)
 local Theme = require(script.Parent.Theme)
@@ -25,12 +27,16 @@ type Widgets = {
 	bar: Components.Progress,
 	status: TextLabel,
 	unlock: TextLabel,
+	unlockHint: TextLabel,
+	map: RegionMap.Map,
 	button: Components.Button,
 }
 
 local PAD = 14
 local CONFIRM_SECONDS = 4
 local BUTTON_HEIGHT = 48
+local MAP_WIDTH = 132
+local MAP_HEIGHT = 58
 
 local widgets: Widgets? = nil
 local confirmUntil = 0
@@ -128,7 +134,7 @@ local function build(content: Frame)
 	head.Parent = scroll
 
 	-- ilerleme kutusu
-	local progress = box("Ilerleme", 2, 104)
+	local progress = box("Ilerleme", 2, 84)
 	local progressLabel = Components.label("", Theme.Fonts.bold, 15, Theme.Colors.text)
 	progressLabel.Name = "Kazanc"
 	progressLabel.Position = UDim2.fromOffset(PAD, 10)
@@ -143,20 +149,34 @@ local function build(content: Frame)
 	status.Position = UDim2.fromOffset(PAD, 58)
 	status.Size = UDim2.new(1, -PAD * 2, 0, 18)
 	status.Parent = progress
-	local unlock = Components.label("", Theme.Fonts.bold, 14, Theme.Colors.info)
-	unlock.Name = "Bolge"
-	unlock.Position = UDim2.fromOffset(PAD, 78)
-	unlock.Size = UDim2.new(1, -PAD * 2, 0, 18)
-	unlock.Parent = progress
 	progress.Parent = scroll
 
-	infoBox("Sifirlananlar", 3, Text.Rebirth.resetsTitle, Text.Rebirth.resets).Parent = scroll
-	infoBox("Kalanlar", 4, Text.Rebirth.keepsTitle, Text.Rebirth.keeps).Parent = scroll
+	-- rebirth'in açacağı yer: küçük dünya kartı, başlık ve açıklama
+	local world = box("Dunya", 3, MAP_HEIGHT + 24)
+	local map = RegionMap.new("Harita", MAP_WIDTH, MAP_HEIGHT)
+	map.frame.Position = UDim2.fromOffset(10, 12)
+	map.frame.Parent = world
+	local left = MAP_WIDTH + 22
+	local unlock = Components.scaledLabel("", Theme.Fonts.title, 12, 16)
+	unlock.Name = "Bolge"
+	unlock.TextColor3 = Theme.Colors.text
+	unlock.Position = UDim2.fromOffset(left, 10)
+	unlock.Size = UDim2.new(1, -(left + PAD), 0, 22)
+	unlock.Parent = world
+	local unlockHint = wrapped("", Theme.Fonts.body, 13, Theme.Colors.textSoft)
+	unlockHint.Name = "BolgeAciklama"
+	unlockHint.Position = UDim2.fromOffset(left, 34)
+	unlockHint.Size = UDim2.new(1, -(left + PAD), 1, -40)
+	unlockHint.Parent = world
+	world.Parent = scroll
+
+	infoBox("Sifirlananlar", 4, Text.Rebirth.resetsTitle, Text.Rebirth.resets).Parent = scroll
+	infoBox("Kalanlar", 5, Text.Rebirth.keepsTitle, Text.Rebirth.keeps).Parent = scroll
 
 	local button = Components.button(Text.Rebirth.button, "primary", onRebirth)
 	button.instance.Name = "RebirthYap"
 	button.instance.Size = UDim2.new(1, -8, 0, BUTTON_HEIGHT)
-	button.instance.LayoutOrder = 5
+	button.instance.LayoutOrder = 6
 	button.instance.Parent = scroll
 
 	widgets = {
@@ -166,6 +186,8 @@ local function build(content: Frame)
 		bar = bar,
 		status = status,
 		unlock = unlock,
+		unlockHint = unlockHint,
+		map = map,
 		button = button,
 	}
 end
@@ -193,13 +215,25 @@ local function refresh(state: Types.PlayerState?)
 		w.status.Text = Text.fill(Text.Rebirth.left, { left = Format.money(math.max(info.required - info.earned, 0)) })
 		w.status.TextColor3 = Theme.Colors.textSoft
 	end
-	if info.nextRegion ~= "" then
-		w.unlock.Text = Text.fill(Text.Rebirth.unlock, { region = Cities.regionName(info.nextRegion, Text.lang) })
-	elseif #info.regionChoices > 0 then
-		w.unlock.Text = Text.fill(Text.Rebirth.unlockPick, { regions = regionNames(info.regionChoices) })
-	else
-		w.unlock.Text = Text.Rebirth.unlockNone
+	local states: { [string]: RegionMap.State } = {}
+	for _, id in info.regions do
+		states[id] = "open"
 	end
+	if info.nextRegion ~= "" then
+		states[info.nextRegion] = "focus"
+		w.unlock.Text = Text.fill(Text.Rebirth.unlock, { region = Cities.regionName(info.nextRegion, Text.lang) })
+		w.unlockHint.Text = Text.Rebirth.unlockHint
+	elseif #info.regionChoices > 0 then
+		for _, id in info.regionChoices do
+			states[id] = "focus"
+		end
+		w.unlock.Text = Text.Rebirth.unlockPick
+		w.unlockHint.Text = Text.fill(Text.Rebirth.unlockPickHint, { regions = regionNames(info.regionChoices) })
+	else
+		w.unlock.Text = Text.Rebirth.mapTitle
+		w.unlockHint.Text = Text.Rebirth.unlockNone
+	end
+	w.map.paint(states)
 	local enabled = info.ready and Store.playing(state)
 	w.button.setEnabled(enabled)
 	if not enabled then

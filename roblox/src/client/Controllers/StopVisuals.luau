@@ -13,6 +13,9 @@
 -- yazdığı StopName / Waiting nitelikleri). Sonradan eklenen ve kaldırılan duraklar da izlenir.
 -- Kalabalık olmasın diye kamera uzaklığına göre (bant değişince, her kare değil): ~1650'den uzakta yalnız
 -- kalabalık durakların (ağırlık ≥ 0,8) yazısı, ~1980'den yakında ünlü mekânların adları görünür.
+-- Dünya haritasında duraklar şehirlerdir: simge kıta ölçeğinde büyür (Style.stopSize), yazılar bölgesindeki sırasına
+-- göre (nüfus ağırlığı) bantlanır: ~1 700'den yakında hepsi, ~3 800'e dek her bölgenin ilk 12'si, ~7 000'e dek ilk
+-- 6'sı, daha uzakta ilk 3'ü. Kilitli bölgenin şehri (rebirth ile açılır) soluk: gri halka, gri daire, soluk yazı.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -52,6 +55,9 @@ type StopEntry = {
 	color: Color3, -- halka rengi
 	interchange: boolean, -- oyuncunun iki ya da daha çok hattı uğruyor
 	hovered: boolean, -- seçerken imlecin altında
+	region: string, -- dünya haritası: şehrin bölgesi ("" şehirde)
+	rank: number, -- dünya haritası: bölgesinde ağırlık sırası (1 en kalabalık; şehirde 1)
+	locked: boolean, -- dünya haritası: bölgesi oyuncuya kilitli (soluk çizilir)
 	size: number, -- uygulanan simge çapı
 	angle: number, -- uygulanan nokta sırası yönü
 	alive: boolean,
@@ -107,6 +113,43 @@ local FONT_BOLD = Enum.Font.BuilderSansBold
 local INK = Style.map.ink
 local SOFT_INK = Style.map.ink:Lerp(Style.map.stop, 0.3) -- ikincil yazı
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekseni yerel X)
+local WORLD = City.IS_WORLD
+-- Dünya haritasında yazı bantları: kamera bu uzaklıktan yakınsa bölgesinde ilk `rank` şehrin yazısı görünür
+local WORLD_BANDS = table.freeze({
+	{ distance = 1700, rank = math.huge },
+	{ distance = 3800, rank = 12 },
+	{ distance = 7000, rank = 6 },
+	{ distance = math.huge, rank = 3 },
+})
+local LOCKED_RING = Style.world.lockedUrban
+local LOCKED_DISC = Style.world.locked
+local LOCKED_INK = SOFT_INK:Lerp(Style.world.locked, 0.35)
+
+-- Dünya haritası: her şehrin bölgesindeki ağırlık sırası (yazı bantları)
+local ranks: { [string]: number } = {}
+if WORLD then
+	local byRegion: { [string]: { City.Stop } } = {}
+	for _, stop in City.STOPS do
+		local key = stop.region or ""
+		local list = byRegion[key]
+		if not list then
+			list = {}
+			byRegion[key] = list
+		end
+		table.insert(list, stop)
+	end
+	for _, list in byRegion do
+		table.sort(list, function(a: City.Stop, b: City.Stop): boolean
+			if a.weight ~= b.weight then
+				return a.weight > b.weight
+			end
+			return a.id < b.id
+		end)
+		for index, stop in list do
+			ranks[stop.id] = index
+		end
+	end
+end
 
 local stops: { [Instance]: StopEntry } = {}
 local byId: { [string]: StopEntry } = {}
@@ -123,6 +166,8 @@ local showLandmarks = true
 local symbolSize = Style.STOP_SIZE_MIN -- geçerli simge çapı (yakınlaşmaya göre)
 local dotAngle = 0 -- nokta sırasının yönü: kameranın sağı (XZ düzleminde açı)
 local hoveredId: string? = nil
+local worldBand = 1 -- dünya haritasında geçerli yazı bandı (WORLD_BANDS sırası)
+local unlocked: { [string]: boolean } = {} -- dünya haritası: oyuncunun açtığı bölgeler
 
 local function waitingOf(model: Model): number
 	local value = model:GetAttribute("Waiting")
@@ -167,7 +212,7 @@ end
 
 -- Yakınlaşmaya göre simge çapı (durak seçilirken biraz büyük)
 local function wantedSize(): number
-	local size = math.clamp(Camera.distance() * Style.STOP_SIZE_PER_STUD, Style.STOP_SIZE_MIN, Style.STOP_SIZE_MAX)
+	local size = Style.stopSize(Camera.distance(), WORLD)
 	return if MapPicker.isEnabled() then size * PICK_GROW else size
 end
 
@@ -327,15 +372,39 @@ local function updateSign(entry: StopEntry)
 	end
 end
 
+-- Tabela görünsün mü: şehirde yakın bantta hepsi, uzakta kalabalıklar; dünyada bölgesindeki sırası banda göre
+local function labelShown(entry: StopEntry): boolean
+	if WORLD then
+		return entry.rank <= WORLD_BANDS[worldBand].rank
+	end
+	return showAll or entry.big
+end
+
+-- Kilitli bölgenin şehri soluk (dünya haritası); açılınca olağan renklerine döner
+local function paintLock(entry: StopEntry)
+	local ring, disc, name = entry.ring, entry.disc, entry.nameLabel
+	if ring then
+		ring.Color = if entry.locked then LOCKED_RING else entry.color
+	end
+	if disc then
+		disc.Color = if entry.locked then LOCKED_DISC else Style.map.stop
+	end
+	if name then
+		name.TextColor3 = if entry.locked then LOCKED_INK else INK
+	end
+	entry.model:SetAttribute("Kilitli", entry.locked) -- denemeler okur
+end
+
 -- Simgenin iki yassı parçası ve üstündeki tabela
 local function buildSymbol(entry: StopEntry, folder: Folder)
-	local ring = flatPart("Halka", entry.color)
-	local disc = flatPart("Durak", Style.map.stop)
+	local ring = flatPart("Halka", if entry.locked then LOCKED_RING else entry.color)
+	local disc = flatPart("Durak", if entry.locked then LOCKED_DISC else Style.map.stop)
 
 	local billboard = makeBillboard("DurakYazisi", disc, SIGN_SIZE)
-	billboard.Enabled = showAll or entry.big
+	billboard.Enabled = labelShown(entry)
 	-- ad en altta (simgenin hemen üstünde); bekleyen sayısı adın üstünde, daha küçük ve soluk
-	local name = makeLabel("Ad", if entry.big then FONT_BOLD else FONT, if entry.big then 14 else 13, INK)
+	local nameColor = if entry.locked then LOCKED_INK else INK
+	local name = makeLabel("Ad", if entry.big then FONT_BOLD else FONT, if entry.big then 14 else 13, nameColor)
 	name.AnchorPoint = Vector2.new(0.5, 1)
 	name.Position = UDim2.new(0.5, 0, 1, -LABEL_GAP)
 	name.Size = UDim2.new(1, 0, 0, NAME_HEIGHT)
@@ -371,6 +440,7 @@ local function setup(entry: StopEntry, x: number, z: number)
 	entry.interchange = info ~= nil and info.count >= 2
 	entry.level = levels[entry.stopId] or 0
 	buildSymbol(entry, folder)
+	paintLock(entry)
 	syncHalo(entry)
 	local model = entry.model
 	local waitingChanged = model:GetAttributeChangedSignal("Waiting"):Connect(function()
@@ -422,10 +492,14 @@ local function attach(instance: Instance)
 		color = INK,
 		interchange = false,
 		hovered = false,
+		region = if def and def.region then def.region else "",
+		rank = ranks[key] or 1,
+		locked = false,
 		size = 0,
 		angle = 0,
 		alive = true,
 	}
+	entry.locked = WORLD and entry.region ~= "" and not unlocked[entry.region]
 	stops[instance] = entry
 	byId[key] = entry
 
@@ -500,7 +574,17 @@ local function onState(state: Types.PlayerState)
 	end
 	served = fresh
 	levels = state.stopLevels
+	local open: { [string]: boolean } = {}
+	for _, id in state.rebirth.regions do
+		open[id] = true
+	end
+	unlocked = open
 	for _, entry in stops do
+		local locked = WORLD and entry.region ~= "" and not open[entry.region]
+		if locked ~= entry.locked then
+			entry.locked = locked
+			paintLock(entry)
+		end
 		local info = fresh[entry.stopId]
 		local ringColor = if info then info.color else INK
 		local interchange = info ~= nil and info.count >= 2
@@ -509,7 +593,7 @@ local function onState(state: Types.PlayerState)
 			entry.color, entry.interchange, entry.level = ringColor, interchange, level
 			local ring = entry.ring
 			if ring then
-				ring.Color = ringColor
+				ring.Color = if entry.locked then LOCKED_RING else ringColor
 				syncHalo(entry)
 				layout(entry)
 			end
@@ -573,12 +657,31 @@ end
 -- Kamera uzaklığına göre hangi yazıların görüneceği; yalnız bant değişince iş yapar (force: ilk kurulum)
 local function refreshBands(force: boolean)
 	local distance = Camera.distance()
+	if WORLD then
+		-- yakın bantta kalırken sınırın biraz ötesine dek kalır (titremesin)
+		local band = #WORLD_BANDS
+		for index, entry in WORLD_BANDS do
+			if within(distance, entry.distance, worldBand <= index) then
+				band = index
+				break
+			end
+		end
+		if band ~= worldBand or force then
+			worldBand = band
+			for _, entry in stops do
+				local billboard = entry.billboard
+				if billboard then
+					billboard.Enabled = labelShown(entry)
+				end
+			end
+		end
+	end
 	local all = within(distance, FAR_BAND, showAll)
 	if all ~= showAll or force then
 		showAll = all
 		for _, entry in stops do
 			local billboard = entry.billboard
-			if billboard then
+			if billboard and not WORLD then
 				billboard.Enabled = all or entry.big
 			end
 		end

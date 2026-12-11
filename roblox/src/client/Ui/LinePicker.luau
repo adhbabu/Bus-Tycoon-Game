@@ -4,7 +4,8 @@
 -- önizlemesi (uzunluk, ruhsat, bilet, en ucuz araçla tahmini sefer geliri) ve "Hattı aç". Seçim sürerken
 -- MapPicker açıktır, güzergâh şeridini LineRenderer çizer. Kartı Hud kurar (mount) ve yönetir (start / cancel).
 -- Kart sade: beyaz, ince çizgili; solunda küçük bir güzergâh simgesi (iki durak noktası, haritadaki A/B renkleri)
--- seçilen durakları doldurarak adımı gösterir.
+-- seçilen durakları doldurarak adımı gösterir. Dünya haritasında duraklar şehirlerdir; kilitli bölgenin şehrine
+-- hat açılamaz: düğme "<şehir> kilitli: rebirth ile açılır" yazar.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -94,6 +95,14 @@ local function blockReason(state: Types.PlayerState?, a: string, b: string, curr
 	end
 	if #state.lines >= Config.MAX_LINES then
 		return Text.fill(Text.Lines.tooMany, { max = Config.MAX_LINES })
+	end
+	-- dünya haritası: iki uç da açık bölgelerde olmalı (sunucu da denetler)
+	for _, id in { a, b } do
+		local stop = City.stopById(id)
+		local region = if stop then stop.region else nil
+		if region and region ~= "" and table.find(state.rebirth.regions, region) == nil then
+			return Text.fill(Text.Lines.locked, { city = Store.stopName(id) })
+		end
 	end
 	if current then
 		if not current.ok then

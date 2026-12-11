@@ -3220,6 +3220,18 @@ if remotes and Systems then
 		click(rebirthButton)
 		local confirm = guiNamed("RebirthYap")
 		check("rebirth paneli açıldı", confirm ~= nil)
+		-- ilk rebirth Avrupa haritasını açar: küçük dünya kartında Avrupa vurgulu, öbürleri kilitli
+		local unlockLabel = guiNamed("Bolge")
+		local unlockMap = unlockLabel and unlockLabel.Parent:FindFirstChild("Harita")
+		check(
+			"rebirth paneli: Avrupa haritası açılır",
+			unlockLabel ~= nil
+				and unlockLabel.Text == "Avrupa haritası açılır"
+				and unlockMap ~= nil
+				and unlockMap:FindFirstChild("europe"):GetAttribute("Durum") == "focus"
+				and unlockMap:FindFirstChild("china"):GetAttribute("Durum") == "locked",
+			unlockLabel and unlockLabel.Text
+		)
 		click(confirm)
 		check(
 			"ilk dokunuş onay istiyor (rebirth henüz yok)",

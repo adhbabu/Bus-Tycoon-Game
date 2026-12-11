@@ -10,12 +10,15 @@
 -- gider, kart açılmaz.
 -- Kart kendi ScreenGui'sindedir (IgnoreGuiInset: kamera ekran noktası doğrudan kullanılır), Hud'un altında durur;
 -- Hud'un sol üstteki para hapıyla ve sağdaki harita düğmeleriyle çakışırsa en kısa yoldan yanlarına kayar.
+-- Dünya haritasında durak bir şehirdir: adın altında nüfusu ve bölgesi ("9,9 Mn nüfus · Avrupa") yazar; kilitli
+-- bölgenin şehrinde yükseltme düğmesi "🔒 Kilitli bölge: rebirth ile açılır" olur.
 
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cities = require(Shared:WaitForChild("Cities"))
 local City = require(Shared:WaitForChild("City"))
 local Rules = require(Shared:WaitForChild("Rules"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
@@ -79,6 +82,7 @@ local noLinesLabel: TextLabel? = nil
 local levelLabel: TextLabel? = nil
 local gainLabel: TextLabel? = nil
 local linesTitleLabel: TextLabel? = nil
+local cityInfoLabel: TextLabel? = nil -- dünya haritası: nüfus ve bölge
 local upgradeButton: Components.Button? = nil
 local connections: { RBXScriptConnection } = {}
 local subscriptions: { Signal.Connection } = {}
@@ -197,6 +201,19 @@ local function render()
 	end
 	name.Text = stopName(stopId)
 	renderLines(state, stopId)
+	local stop = City.stopById(stopId)
+	local region = if stop then stop.region else nil
+	local cityInfo = cityInfoLabel
+	if cityInfo and stop and region then
+		cityInfo.Text = Text.fill(Text.Stops.cityInfo, {
+			pop = Format.short(stop.pop or 0),
+			region = Cities.regionName(region, Text.lang),
+		})
+	end
+	local locked = City.IS_WORLD
+		and region ~= nil
+		and region ~= ""
+		and (state == nil or table.find(state.rebirth.regions, region) == nil)
 	local max = StopUpgrade.maxLevel(RULES)
 	if not data or data.stop ~= stopId then
 		waiting.Text = Text.Stops.loading
@@ -249,6 +266,11 @@ local function render()
 			button.setEnabled(not pending and money >= cost)
 		end
 	end
+	if locked then
+		button.setText(Text.Stops.lockedRegion)
+		button.setEnabled(false)
+	end
+	button.instance:SetAttribute("Kilitli", locked) -- denemeler okur
 end
 
 local function request(stopId: string)
@@ -519,6 +541,17 @@ function StopCard.mount(playerGui: Instance, hudItems: { GuiObject }?)
 		StopCard.close()
 	end)
 	close.Parent = header
+	if City.IS_WORLD then
+		-- şehrin nüfusu ve bölgesi adın altında
+		title.Size = UDim2.new(1, -(HEADER + 4), 0, 25)
+		local cityInfo = Components.scaledLabel("", Theme.Fonts.body, 10, 13)
+		cityInfo.Name = "SehirBilgisi"
+		cityInfo.TextColor3 = Theme.Colors.textSoft
+		cityInfo.Position = UDim2.fromOffset(0, 26)
+		cityInfo.Size = UDim2.new(1, -(HEADER + 4), 0, 16)
+		cityInfo.Parent = header
+		cityInfoLabel = cityInfo
+	end
 
 	local waiting = Components.scaledLabel("", Theme.Fonts.bold, 11, 14)
 	waiting.Name = "Bekleyen"
@@ -666,6 +699,7 @@ function StopCard.destroy()
 	nameLabel, waitingLabel, busyLabel = nil, nil, nil
 	chipRow, noLinesLabel, levelLabel, gainLabel = nil, nil, nil, nil
 	linesTitleLabel = nil
+	cityInfoLabel = nil
 	upgradeButton = nil
 	compact = false
 	table.clear(busyDots)

@@ -106,6 +106,17 @@ Style.LINE_OTHER_SCALE = 0.55
 Style.STOP_SIZE_PER_STUD = 0.0085 -- durak simgesinin çapı = kamera uzaklığı × bu (şeridin ~2,5 katı)
 Style.STOP_SIZE_MIN = 3.4
 Style.STOP_SIZE_MAX = 58
+-- Dünya haritasında duraklar şehirlerdir: kamera 320–11 000 stud, simge en uzakta da ekranda aynı boyda kalır
+Style.WORLD_STOP_SIZE_MIN = 6
+Style.WORLD_STOP_SIZE_MAX = 110
+
+--- Durak simgesinin çapı (stud) kamera uzaklığına göre; StopVisuals ve MapPicker aynı ölçüyü kullanır.
+function Style.stopSize(distance: number, world: boolean): number
+	if world then
+		return math.clamp(distance * Style.STOP_SIZE_PER_STUD, Style.WORLD_STOP_SIZE_MIN, Style.WORLD_STOP_SIZE_MAX)
+	end
+	return math.clamp(distance * Style.STOP_SIZE_PER_STUD, Style.STOP_SIZE_MIN, Style.STOP_SIZE_MAX)
+end
 
 -- Kamera: tepeden, dik açılı, dar görüş açısı (harita gibi düz görünür). Uzaklıklar bu açıya göre: en uzakta
 -- bütün şehir (≈ 5 040 stud genişlik) ekrana sığar.

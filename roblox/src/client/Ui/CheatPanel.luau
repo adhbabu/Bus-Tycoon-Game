@@ -1,7 +1,8 @@
 --!strict
 -- Yönetici paneli: yalnız Studio'da ya da oyunun sahibinde kurulur (Hud, Util/Admin kuralıyla); yetkiyi yine her
 -- istekte sunucu denetler (Systems/Cheats). Sunucu komutları: money, maxmoney, level, pass, passes, day, run,
--- rebirth, unlock, world, city <kimlik>, reset.
+-- rebirth, unlock, world, city <kimlik>, reset. "Şehre git…" düğmesi şehir listesini açıp kapar (her başlangıç şehri bir
+-- düğme); dünya ve bölge komutları ayrı düğmelerdir (Hemen rebirth, Bütün bölgeleri aç, Dünya Haritası'na git).
 -- Gece/gündüz düğmeleri yalnız bu istemcinin ışık görünümünü zorlar (DayNight.setOverride).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -86,16 +87,29 @@ local function build(content: Frame)
 	end)
 	add(scroll, nextOrder(), Text.Qa.rebirthNow, "primary", function()
 		Store.send("Cheat", "rebirth")
-	end)
+	end).instance.Name = "Admin_Rebirth"
 	add(scroll, nextOrder(), Text.Qa.unlockAll, "primary", function()
 		Store.send("Cheat", "unlock")
-	end)
+	end).instance.Name = "Admin_Bolgeler"
 	add(scroll, nextOrder(), Text.Qa.goWorld, "secondary", function()
 		Store.send("Cheat", "world")
-	end)
-	add(scroll, nextOrder(), Text.Qa.goHome, "secondary", function()
-		Store.send("Cheat", "city", Cities.DEFAULT)
-	end)
+	end).instance.Name = "Admin_Dunya"
+	-- şehir listesi: "Şehre git…" açar/kapar; her başlangıç şehri bir düğme (ızgarada hemen altında)
+	local cityButtons: { TextButton } = {}
+	add(scroll, nextOrder(), Text.Qa.goCity, "secondary", function()
+		for _, button in cityButtons do
+			button.Visible = not button.Visible
+		end
+	end).instance.Name = "Admin_Sehirler"
+	for _, id in Cities.START do
+		local label = Text.fill(Text.Qa.goCityItem, { city = Cities.name(id, Text.lang) })
+		local button = add(scroll, nextOrder(), label, "ghost", function()
+			Store.send("Cheat", "city", id)
+		end)
+		button.instance.Name = `Admin_Sehir_{id}`
+		button.instance.Visible = false
+		table.insert(cityButtons, button.instance)
+	end
 	add(scroll, nextOrder(), Text.Qa.night, "secondary", function()
 		setNight(true)
 	end)

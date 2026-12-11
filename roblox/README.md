@@ -128,6 +128,14 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
     Paris–Berlin seferi ~75 sn. Aynı oyun süresinde dünya turunun kazancı son şehir turununkinin ~1,8–2,6 katı
     (20–60. dakika; rebirth çarpanından ayrı; `tests/run.luau` denetler). Etkin haritanın kuralları `Shared/Rules`.
   * Garajdan hattın şehrine karayolu yoksa (başka kıta) koç hattın ilk şehrinde başlar.
+  * İstemci: şehir simgeleri kıta ölçeğinde büyür (`Style.stopSize`, 6–110 stud); şehir yazıları bölgesindeki
+    sırasına göre bantlanır (~1 700 stud'dan yakında hepsi, ~3 800'e dek her bölgenin ilk 12'si, ~7 000'e dek ilk 6'sı,
+    uzakta ilk 3'ü). Kilitli bölgenin karası, şehir lekeleri ve durak simgeleri yalnız o oyuncunun ekranında soluk
+    gri, şehirlerinin ortasında "🔒 Çin · Rebirth ile açılır" tabelası (yakın görünümde gizli;
+    `Controllers/RegionShade.luau`). Şehir kartı nüfusu ve bölgeyi yazar ("9,9 Mn nüfus · Avrupa"), kilitli şehirde
+    yükseltme yerine kilit; hat seçici kilitli şehre "rebirth ile açılır" der. Sol üstte şehir hapı
+    "Dünya Haritası · ×2,0" (çarpan hep bir ondalıklı) ve altında yol lejantı (otoyol, ana yol, feribot, kilitli;
+    `Ui/WorldLegend.luau`).
 * **Rebirth:** alt çubuktaki **Rebirth** paneli (ya da üstteki şehir hapı) bu turun sefer kazancını eşiğe göre
   gösterir. Eşik `Config.REBIRTH_BASE` ($400 B, olağan oyunla ~1 saat), her rebirth'te `REBIRTH_GROWTH` (×3) katı.
   * İki adımlı onaydan sonra para, otobüsler, hatlar, garaj seviyesi ve durak yükseltmeleri sıfırlanır; bırakılan
@@ -139,8 +147,16 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   * Korunanlar: geçişler, ayarlar, rehber, günlük seri, toplam kazanç, yolcu sayacı, hedefler.
   * Ardından oyuncu nerede oynayacağını seçer: başlangıç şehirlerinden biri ya da (en az bir bölge açıksa) dünya
     haritası.
+  * Arayüz: Rebirth paneli rebirth'in açacağı yeri küçük bir dünya kartıyla gösterir (ilk rebirth "Avrupa haritası
+    açılır", sonrakiler "Yeni bölge seç"). Bölge seçim kartında Avrupa dışındaki her bölge bir satırdır: bölgenin
+    dünyadaki yerini gösteren küçük harita (`Ui/RegionMap.luau`, `Shared/RegionSketch.luau`: sınırlar ve en kalabalık
+    şehirler; `tools/region_sketch.py` üretir), ad, "🔒 Kilitli · 36 şehir" ya da "✓ Açık"; satıra dokunup alttaki
+    "Çin bölgesini aç" ile onaylanır. Yer seçim kartında en üstte "Şehirlerarası: 🌍 Dünya Haritası · 2 bölge",
+    altında şehirler öbek öbek (Türkiye, Dünya, Avrupa; `Cities.group`) iki sütunlu ızgarada. Kartlar 844×390 ve
+    390×844 ekranlara sığar, bütün düğmeler en az 44 px.
   * Yönetici paneli (yalnız sahip; `Systems/Cheats.luau`): `rebirth` (eşiksiz), `unlock` (bütün bölgeler), `world`
-    (dünya sunucusuna git), `city <kimlik>`.
+    (dünya sunucusuna git), `city <kimlik>`. Panelde düğmeleri: Hemen rebirth, Bütün bölgeleri aç, Dünya Haritası'na
+    git, Şehre git… (başlangıç şehirlerinin listesini açar).
   * Kurallar `Util/Rebirth.luau`'da, sunucu tarafı `Systems/Progress.luau`'da. Kayıt sürümü 6: `cityId`,
     `rebirths`, `regions`, `runEarned`, `pick` (`"region"`: bölge seçimi bekliyor; v5 → v6 geçişi). Dünya
     haritasının oyuncusunun `cityId`'si `"world"`, hatları bölge şehirlerinin kimlikleriyle. Eski oyuncular İstanbul'daki ilerlemesiyle sürer, durak
