@@ -437,7 +437,7 @@ local function fit(
 			extra:Destroy()
 		end
 	end
-	local make = maker or makePart
+	local make: (Ribbon, string, boolean) -> Part = if maker then maker else makePart
 	while #list < wanted do
 		table.insert(list, make(ribbon, name, disc))
 	end

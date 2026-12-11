@@ -4184,7 +4184,11 @@ do
 	local haze = lighting:FindFirstChildOfClass("Atmosphere")
 	check(
 		"parlama (BloomEffect) yalnız neonu tutar",
-		bloom ~= nil and bloom.Intensity >= 0.8 and bloom.Intensity <= 1.2 and bloom.Threshold >= 0.8 and bloom.Size >= 16,
+		bloom ~= nil
+			and bloom.Intensity >= 0.8
+			and bloom.Intensity <= 1.2
+			and bloom.Threshold >= 0.8
+			and bloom.Size >= 16,
 		if bloom then `şiddet {bloom.Intensity}, eşik {bloom.Threshold}, boy {bloom.Size}` else "yok"
 	)
 	check(
@@ -4208,7 +4212,12 @@ do
 	)
 	-- neon ayrıntılar: kurucuların ve neon aşamasının parçaları; maket boyası yok (yapı gövdeleri doygun ve çeşitli)
 	local function hexOfColor(color)
-		return string.format("%02x%02x%02x", math.floor(color.R * 255 + 0.5), math.floor(color.G * 255 + 0.5), math.floor(color.B * 255 + 0.5))
+		return string.format(
+			"%02x%02x%02x",
+			math.floor(color.R * 255 + 0.5),
+			math.floor(color.G * 255 + 0.5),
+			math.floor(color.B * 255 + 0.5)
+		)
 	end
 	local cityRoot = workspace:FindFirstChild("City")
 	local neonByGroup = {}
