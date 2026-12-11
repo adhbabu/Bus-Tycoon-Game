@@ -396,12 +396,33 @@ return function()
 		local cityModels = cityFolder and cityFolder:FindFirstChild("Stops")
 		local lockedModel = cityModels and cityModels:FindFirstChild(lockedCity.id)
 		local parisModel = cityModels and cityModels:FindFirstChild("paris")
+		local symbols = workspace:FindFirstChild("ClientStops")
+		local function dotsOf(stopId)
+			local count = 0
+			for _, part in (symbols and symbols:GetChildren() or {}) do
+				if part.Name == "Bekleyen" and part:GetAttribute("Durak") == stopId then
+					count += 1
+				end
+			end
+			return count
+		end
+		local function waitingAt(model)
+			local value = model and model:GetAttribute("Waiting")
+			return if typeof(value) == "number" then math.floor(value) else 0
+		end
 		check(
 			"kilitli bölgenin şehri soluk çiziliyor",
 			lockedModel ~= nil
 				and lockedModel:GetAttribute("Kilitli") == true
 				and parisModel ~= nil
 				and parisModel:GetAttribute("Kilitli") == false
+		)
+		local lockedWaiting, parisWaiting = waitingAt(lockedModel), waitingAt(parisModel)
+		local lockedDots, parisDots = dotsOf(lockedCity.id), dotsOf("paris")
+		check(
+			"kilitli bölgenin şehrinde bekleyen noktası yok, Paris'te bekleyene göre",
+			lockedDots == 0 and parisDots == math.min(6, math.ceil(parisWaiting / 8)),
+			`kilitli {lockedWaiting} bekleyen/{lockedDots} nokta, Paris {parisWaiting}/{parisDots}`
 		)
 
 		-- şehir yazıları: uzakta her bölgenin ilk birkaç şehri, yakında hepsi

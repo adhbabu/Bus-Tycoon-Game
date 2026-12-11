@@ -15,7 +15,8 @@
 -- kalabalık durakların (ağırlık ≥ 0,8) yazısı, ~1980'den yakında ünlü mekânların adları görünür.
 -- Dünya haritasında duraklar şehirlerdir: simge kıta ölçeğinde büyür (Style.stopSize), yazılar bölgesindeki sırasına
 -- göre (nüfus ağırlığı) bantlanır: ~1 700'den yakında hepsi, ~3 800'e dek her bölgenin ilk 12'si, ~7 000'e dek ilk
--- 6'sı, daha uzakta ilk 3'ü. Kilitli bölgenin şehri (rebirth ile açılır) soluk: gri halka, gri daire, soluk yazı.
+-- 6'sı, daha uzakta ilk 3'ü. Kilitli bölgenin şehri (rebirth ile açılır) soluk: gri halka, gri daire, soluk yazı,
+-- bekleyen noktası ve sayısı yok.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -321,7 +322,8 @@ local function syncDots(entry: StopEntry)
 		return
 	end
 	local dots = entry.dots
-	local wanted = math.min(MAX_DOTS, math.ceil(waitingOf(entry.model) / PER_DOT))
+	-- kilitli bölgenin şehrinde bekleyen noktaları çizilmez (orada hat açılamaz)
+	local wanted = if entry.locked then 0 else math.min(MAX_DOTS, math.ceil(waitingOf(entry.model) / PER_DOT))
 	if #dots == wanted then
 		return
 	end
@@ -332,7 +334,9 @@ local function syncDots(entry: StopEntry)
 		end
 	end
 	while #dots < wanted do
-		table.insert(dots, flatPart("Bekleyen", INK))
+		local dot = flatPart("Bekleyen", INK)
+		dot:SetAttribute("Durak", entry.stopId) -- denemeler okur
+		table.insert(dots, dot)
 	end
 	layout(entry)
 	for _, part in dots do
@@ -368,7 +372,7 @@ local function updateSign(entry: StopEntry)
 	if countLabel then
 		local waiting = waitingOf(entry.model)
 		countLabel.Text = `{Text.Icons.people} {waiting}`
-		countLabel.Visible = waiting > 0
+		countLabel.Visible = waiting > 0 and not entry.locked
 	end
 end
 
@@ -393,6 +397,8 @@ local function paintLock(entry: StopEntry)
 		name.TextColor3 = if entry.locked then LOCKED_INK else INK
 	end
 	entry.model:SetAttribute("Kilitli", entry.locked) -- denemeler okur
+	updateSign(entry)
+	syncDots(entry)
 end
 
 -- Simgenin iki yassı parçası ve üstündeki tabela
