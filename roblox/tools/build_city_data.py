@@ -2,8 +2,10 @@
 """
 Roblox sürümünün şehir verisi: şehrin city.bytes dosyasından ve OpenFreeMap vektör döşemelerinden (veri ©
 OpenStreetMap katkıcıları, ODbL) Roblox'un okuyacağı Luau modüllerini üretir. Şehir listesi roblox/tools/roblox_cities.py:
-İstanbul gerçek oyunun haritasından (Assets/StreamingAssets/Cities/istanbul/city.bytes), Berlin, Paris, Londra ve Roma
-roblox/tools/build_world_city.py'nin önbelleğe (Tools/.cache/roblox-cities/<kimlik>/city.bytes) ürettiği dosyadan.
+Türkiye'nin on şehri gerçek oyunun haritasından (Assets/StreamingAssets/Cities/<kimlik>/city.bytes; durak adlarındaki
+birkaç düzeltme roblox_cities.STOP_NAMES'te, 60'ın altında duraklı şehirlerin Roblox'a özel ek durakları
+roblox_cities.EXTRA_STOPS), Avrupa ve dünya şehirleri roblox/tools/build_world_city.py'nin önbelleğe
+(Tools/.cache/roblox-cities/<kimlik>/city.bytes) ürettiği dosyadan.
 
 Ölçek: 1 stud = 8 metre. Dünya: X doğu, Z güney (kuzey −Z); şehir merkezi (0, 0).
 
@@ -17,10 +19,15 @@ Biçimler shared/Util/CityCodec.luau ile aynı (testler: tests/run.luau).
 Yol ağı sadeleştirilir: oyunun 128 bin düğümlü ağı (çift şeritli yollar, bağlantı kolları) kalın çizilip inceltilir
 (iskelet), tek çizgili ~sade bir ağa döner; kısa çıkmazlar budanır, en büyük bağlı parça kalır. Duraklar en yakın yola
 oturtulur (gerekirse kenar bölünür); oturduğu yol noktası suyun üstündeyse (göl kıyısındaki yer adı, iskele) durak
-atılır. Garaj yerleri: ana yol kenarında, boş arazide, birbirinden uzak noktalar.
+atılır (yeni şehirlerde, roblox_cities.REFINED: en yakın karadaki yol noktasına oturur). Garaj yerleri: ana yol
+kenarında, boş arazide, birbirinden uzak noktalar.
 
-Kullanım: python3 roblox/tools/build_city_data.py [--city istanbul|berlin|paris|london|rome] [--preview önizleme.png]
-          (Avrupa şehirlerinde önce: python3 roblox/tools/build_world_city.py <kimlik>)
+Kenar bayrağı: yol sınıfı (0 ana, 1 ara, 2 mahalle) | 4 köprü (ortası suyun üstünde; yeni şehirlerde yola dik iki yanı da
+suda) | 8 su altı tüneli (yeni şehirlerde; yol ağında kalır, çizilmez).
+
+Kullanım: python3 roblox/tools/build_city_data.py [--city <kimlik>] [--preview önizleme.png]   (kimlikler: roblox_cities.py;
+          varsayılan istanbul)
+          (Avrupa ve dünya şehirlerinde önce: python3 roblox/tools/build_world_city.py <kimlik>)
 Gereksinim: mapbox-vector-tile, Pillow, numpy, scikit-image; döşemeler Tools/.cache/tiles önbelleğinde yoksa internet.
 """
 import argparse
@@ -50,11 +57,23 @@ ROAD_WIDTH_PX = {0: 5, 1: 4, 2: 3}  # iskelet öncesi çizim kalınlığı (1 px
 SPUR_PX = 12  # bundan kısa çıkmazlar budanır
 SIMPLIFY = 2.2  # Douglas–Peucker toleransı (stud)
 PLOT_WIDTH, PLOT_DEPTH, PLOT_OFFSET = 32, 46, 27  # garaj arsası (yol boyunca × derinlik) ve merkezinin yola uzaklığı
+BRIDGE_SIDE = 6  # köprü yan sınaması: kenarın ortasından yola dik bu kadar (stud) iki yanda da su aranır
+TUNNEL_WIDTH_PX = 12  # su altı tüneli çizgisinin kalınlığı (stud): sadeleşmiş yol tünelin birkaç stud yanından geçebilir
+LAND_SNAP_MAX = 120  # suyun üstüne düşen durak en çok bu kadar (stud) uzaktaki karadaki yol noktasına taşınır
+BRIDGE, TUNNEL = 4, 8  # kenar bayrakları (yol sınıfının üstünde)
 
-CITY_MODULE = rc.MODULE  # istanbul → Istanbul, berlin → Berlin, paris → Paris, london → London, rome → Rome
+CITY_MODULE = rc.MODULE  # istanbul → Istanbul, izmir → Izmir, …, berlin → Berlin, new_york → NewYork
 # Bütçe: oyunun parça bütçeleri İstanbul ölçeğine göre (aşılırsa uyarı yazılır)
 BUDGET = {"cols": 1260, "rows": 700, "nodes": 13665, "edges": 17455, "graph": 2, "land": 3, "build": 4}
 STOP_RANGE = (60, 110)
+STOP_NAME_MAX = 26
+# Ek duraklarda (roblox_cities.EXTRA_STOPS) alınmayan, tek başına genel sözcük olan mahalle adları
+# (kurum adı TOKİ de)
+GENERIC_EXTRA_NAMES = {"Anadolu", "Aşağı", "Bahar", "Çay", "Eğitim", "Hastane", "Merkez", "Orta", "Okul", "Ova", "Pazar",
+                       "Sanayi", "Selamet", "TOKİ", "Ulu", "Yeni", "Yeşil", "Yukarı"}
+# Ek durakların seçim turları: (en az aralık m, en büyük yer türü). Önce ilçe ve mahalleler 800, 600, 450 m arayla (Unity:
+# 1000 m), hedefe yine varılmadıysa şehrin kenarındaki köyler (village) 800 m arayla.
+EXTRA_PASSES = ((800, 3), (600, 3), (450, 3), (800, 4))
 MAX_ID = 24  # durak kimliğinin en uzun boyu: sunucunun Guard.MAX_ID_LENGTH'i (daha uzunu hat isteğinde düşer)
 
 
@@ -427,13 +446,14 @@ def cell_class(grid, land, x, z):
     return int(land[r, c])
 
 
-def snap_stops(grid, stops, nodes, edges):
-    """Durakları en yakın yola oturt: uç 5 studdan yakınsa o düğüm, değilse kenarı böl."""
+def snap_stops(grid, stops, nodes, edges, land=None):
+    """Durakları en yakın yola oturt: uç 5 studdan yakınsa o düğüm, değilse kenarı böl. land verilirse (yeni şehirler)
+    oturduğu nokta suyun üstüne düşen durak en yakın karadaki yol noktasına (en çok LAND_SNAP_MAX stud) taşınır."""
     result = []
     worst = 0.0
     for name, x_m, z_m, weight in stops:
         sx, sz = grid.world(x_m, z_m)
-        best = None
+        found = []
         for index, (a, b, _k) in enumerate(edges):
             ax, az = nodes[a]
             bx, bz = nodes[b]
@@ -441,15 +461,24 @@ def snap_stops(grid, stops, nodes, edges):
             length2 = dx * dx + dz * dz
             t = 0.0 if length2 < 1e-9 else max(0.0, min(1.0, ((sx - ax) * dx + (sz - az) * dz) / length2))
             px, pz = ax + dx * t, az + dz * t
-            d = math.hypot(sx - px, sz - pz)
-            if best is None or d < best[0]:
-                best = (d, index, t, px, pz)
+            found.append((math.hypot(sx - px, sz - pz), index, t, px, pz))
+        best = min(found)
+        if land is not None and cell_class(grid, land, best[3], best[4]) == 6:
+            dry = [entry for entry in sorted(found) if entry[0] <= LAND_SNAP_MAX and cell_class(grid, land, entry[3], entry[4]) != 6]
+            if dry:
+                print(f"  durak karaya taşındı: {name} ({best[0]:.0f} → {dry[0][0]:.0f} stud)")
+                best = dry[0]
         d, index, t, px, pz = best
         worst = max(worst, d)
         a, b, k = edges[index]
-        if math.hypot(px - nodes[a][0], pz - nodes[a][1]) < 5:
+
+        def usable(end):  # yakındaki uç düğüm (yeni şehirlerde: suyun üstünde değilse)
+            close = math.hypot(px - nodes[end][0], pz - nodes[end][1]) < 5
+            return close and (land is None or cell_class(grid, land, *nodes[end]) != 6)
+
+        if usable(a):
             node = a
-        elif math.hypot(px - nodes[b][0], pz - nodes[b][1]) < 5:
+        elif usable(b):
             node = b
         else:
             node = len(nodes)
@@ -458,6 +487,59 @@ def snap_stops(grid, stops, nodes, edges):
             edges.append([node, b, k])
         result.append((name, weight, node))
     return result, worst
+
+
+def extra_stops(cid, city, grid, land, layers, stops, nodes, target):
+    """Roblox'a özel ek duraklar (roblox_cities.EXTRA_STOPS): döşemelerdeki yer adlarından, Unity'nin seçimiyle aynı yer
+    türleri ve sırayla (build_city.build_stops), ama daha sık aralıkla; suyun üstündekiler, kenar payındakiler, yola
+    900 m'den uzak olanlar, durak adıyla çakışanlar ve tek başına genel sözcük olan adlar alınmaz."""
+    fixes = rc.STOP_NAMES.get(cid, {})
+    x0, z0, x1, z1 = city.bounds_m()
+    order_of = {"town": 0, "suburb": 1, "quarter": 2, "neighbourhood": 3, "village": 4}
+    road = np.array(nodes, np.float64)
+    names = {stop[0] for stop in stops}
+    candidates = []
+    for kind, parts, props in layers.get("place", []):
+        if kind != "Point" or props.get("class") not in order_of:
+            continue
+        name = props.get("name:tr") or props.get("name")
+        name = bc.NAME_FIXES.get(name, name)
+        name = fixes.get(name, name)
+        if not name or len(name) > STOP_NAME_MAX or name in GENERIC_EXTRA_NAMES:
+            continue
+        x, z = city.meters(parts[0])
+        if not (x0 + 600 < x < x1 - 600 and z0 + 600 < z < z1 - 600):
+            continue
+        if cell_class(grid, land, *grid.world(x, z)) == 6:
+            continue
+        if float(np.min(np.hypot(road[:, 0] - x, road[:, 1] - z))) > 900:
+            continue
+        candidates.append((order_of[props["class"]], props.get("rank", 30), name, x, z))
+    candidates.sort()
+    added = []
+    for spacing, max_order in EXTRA_PASSES:
+        for order, rank, name, x, z in candidates:
+            if len(stops) + len(added) >= target:
+                break
+            if order > max_order or name in names or any(math.hypot(x - s[1], z - s[2]) < spacing for s in stops + added):
+                continue
+            weight = (1.0, 0.65, 0.5, 0.4, 0.3)[order] * (1.0 - min(rank, 30) / 90)
+            added.append((name, x, z, round(weight, 3)))
+            names.add(name)
+    print(f"ek durak: {len(added)} ({', '.join(entry[0] for entry in added)})")
+    return stops + added
+
+
+def tunnel_mask(city, grid, layers):
+    """Tünel (OSM brunnel=tunnel) olan ana, ara ve mahalle yolları, 1 px = 1 stud."""
+    mask = Image.new("L", (grid.width, grid.height), 0)
+    draw = ImageDraw.Draw(mask)
+    for kind, parts, props in layers.get("transportation", []):
+        if props.get("brunnel") != "tunnel" or props.get("class") not in bc.GRAPH_CLASSES or not kind.endswith("LineString"):
+            continue
+        for line in parts:
+            draw.line([grid.px(*city.meters(g)) for g in line], fill=1, width=TUNNEL_WIDTH_PX)
+    return np.array(mask, bool)
 
 
 def pick_depots(grid, land, klass, nodes, edges, stop_nodes):
@@ -563,6 +645,9 @@ def main():
     module = CITY_MODULE[cid]
 
     name, bounds_m, stops, landmarks, nodes, edges = read_city(cid, rc.source_dir(cid))
+    fixes = rc.STOP_NAMES.get(cid, {})  # Unity verisindeki durak adı düzeltmeleri (None: durak atılır)
+    stops = [(fixes.get(stop[0], stop[0]),) + tuple(stop[1:]) for stop in stops if fixes.get(stop[0], stop[0])]
+    refined = cid in rc.REFINED
     grid = Grid(bounds_m)
     print(f"{name}: {grid.width}×{grid.height} stud, {grid.cols}×{grid.rows} hücre")
 
@@ -574,8 +659,11 @@ def main():
     buildings[land == 6] = 0
     print(f"arazi: su %{100 * (land == 6).mean():.0f}, konut %{100 * (land == 1).mean():.0f}; bina {building_count}")
 
+    if cid in rc.EXTRA_STOPS:
+        stops = extra_stops(cid, city, grid, land, layers, stops, nodes, rc.EXTRA_STOPS[cid])
+
     graph_nodes, graph_edges, klass = build_graph(grid, nodes, edges, land)
-    snapped, worst = snap_stops(grid, stops, graph_nodes, graph_edges)
+    snapped, worst = snap_stops(grid, stops, graph_nodes, graph_edges, land if refined else None)
     print(f"yol ağı: {len(graph_nodes)} düğüm, {len(graph_edges)} kenar; durak oturtma en çok {worst:.1f} stud")
     # suyun üstündeki durak atılır (oyuncu orada platformu ve yolcuyu denizde görür)
     wet = [entry for entry in snapped if cell_class(grid, land, *graph_nodes[entry[2]]) == 6]
@@ -585,15 +673,25 @@ def main():
     snapped = [entry for entry in snapped if entry not in wet]
     assert len(graph_nodes) < 65536
 
-    # köprü: iki ucu ve ortası suyun üstünde
+    # köprü: ortası suyun üstünde; yeni şehirlerde yola dik iki yanı da suda olmalı, su altı tüneli köprü sayılmaz
+    tunnels = tunnel_mask(city, grid, layers) if refined else None
     flags = []
     for a, b, k in graph_edges:
         ax, az = graph_nodes[a]
         bx, bz = graph_nodes[b]
-        over = cell_class(grid, land, (ax + bx) / 2, (az + bz) / 2) == 6
-        flags.append(k | (4 if over else 0))
+        mx, mz = (ax + bx) / 2, (az + bz) / 2
+        over = cell_class(grid, land, mx, mz) == 6
+        if over and refined:
+            ix, iz = int(mx - grid.x0), int(mz - grid.z0)
+            if 0 <= ix < grid.width and 0 <= iz < grid.height and tunnels[iz, ix]:
+                flags.append(k | TUNNEL)
+                continue
+            length = math.hypot(bx - ax, bz - az) or 1.0
+            nx, nz = -(bz - az) / length * BRIDGE_SIDE, (bx - ax) / length * BRIDGE_SIDE
+            over = cell_class(grid, land, mx + nx, mz + nz) == 6 and cell_class(grid, land, mx - nx, mz - nz) == 6
+        flags.append(k | (BRIDGE if over else 0))
     by_class = collections.Counter(k for _a, _b, k in graph_edges)
-    print("kenar sınıfları:", dict(by_class), "köprü:", sum(1 for f in flags if f & 4))
+    print("kenar sınıfları:", dict(by_class), "köprü:", sum(1 for f in flags if f & BRIDGE), "tünel:", sum(1 for f in flags if f & TUNNEL))
 
     depots = pick_depots(grid, land, klass, graph_nodes, graph_edges, [n for _name, _w, n in snapped])
 
@@ -607,7 +705,7 @@ def main():
         graph += struct.pack("<hh", round(x * 4), round(z * 4))
     for (a, b, _k), flag in zip(graph_edges, flags):
         graph += struct.pack("<HHB", a, b, flag)
-    graph_chunks = write_chunks(server_dir, "Graph", bytes(graph), "Yol ağı: u32 düğüm, u32 kenar; düğüm i16 x4, i16 z4; kenar u16 a, u16 b, u8 sınıf|köprü<<2.")
+    graph_chunks = write_chunks(server_dir, "Graph", bytes(graph), "Yol ağı: u32 düğüm, u32 kenar; düğüm i16 x4, i16 z4; kenar u16 a, u16 b, u8 sınıf|köprü<<2" + ("|tünel<<3." if refined else "."))
     land_chunks = write_chunks(server_dir, "Land", rle_rows(land, 3), "Arazi sınıfları: satır satır RLE, u16 = sınıf<<13 | uzunluk.")
     build_chunks = write_chunks(server_dir, "Build", rle_rows(buildings, 4), "Binalar: satır satır RLE, u16 = (yoğunluk | yükseklik<<2)<<12 | uzunluk.")
 
@@ -650,8 +748,12 @@ def main():
     lines.append("\t},")
     lines.append("\tdepots = {")
     stop_points = [(graph_nodes[n], stop_name) for stop_name, _w, n in snapped]
+    depot_names = set()
     for index, (node, x, z, cx, cz, dx, dz) in enumerate(depots, 1):
-        near = min(stop_points, key=lambda s: math.hypot(s[0][0] - x, s[0][1] - z))[1]
+        # yeni şehirlerde iki garaj aynı durağın adını almaz (sonraki en yakın durak)
+        free = [s for s in stop_points if s[1] not in depot_names] if refined else stop_points
+        near = min(free or stop_points, key=lambda s: math.hypot(s[0][0] - x, s[0][1] - z))[1]
+        depot_names.add(near)
         lines.append(
             f"\t\t{{ index = {index}, name = {lua_string(near)}, node = {node + 1}, x = {num(x)}, z = {num(z)}, "
             f"plotX = {num(cx)}, plotZ = {num(cz)}, dirX = {num(dx)}, dirZ = {num(dz)} }},"
@@ -676,6 +778,7 @@ def main():
         over.append(f"durak {len(snapped)} ∉ {STOP_RANGE}")
     if len(depots) != DEPOTS:
         over.append(f"garaj {len(depots)} ≠ {DEPOTS}")
+    over += [f"durak adı {stop_name!r}" for stop_name, _w, _n in snapped if not 1 <= len(stop_name) <= STOP_NAME_MAX]
     print("bütçe: " + ("UYGUN" if not over else "AŞILDI: " + ", ".join(over)))
 
     if args.preview:
@@ -696,7 +799,8 @@ def main():
         for wanted, colour, width in ((2, (250, 244, 224), 1), (1, (250, 244, 224), 2), (0, (244, 203, 114), 3)):
             for (a, b, road_class), flag in zip(graph_edges, flags):
                 if road_class == wanted:
-                    draw.line([q(*graph_nodes[a]), q(*graph_nodes[b])], fill=(200, 120, 90) if flag & 4 else colour, width=width)
+                    fill = (200, 120, 90) if flag & BRIDGE else (150, 150, 160) if flag & TUNNEL else colour
+                    draw.line([q(*graph_nodes[a]), q(*graph_nodes[b])], fill=fill, width=width)
         for _n, _w, node in snapped:
             x, y = q(*graph_nodes[node])
             draw.ellipse([x - 4, y - 4, x + 4, y + 4], fill=(244, 182, 62), outline=(58, 42, 30))

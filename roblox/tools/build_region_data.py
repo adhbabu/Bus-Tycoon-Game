@@ -1267,6 +1267,13 @@ def finish_region(built, world, areas, graph, drop, links):
             "x": x, "z": z, "pop": int(p["POP_MAX"]), "weight": city_weight(p["POP_MAX"]),
             "capital": p["FEATURECLA"] == "Admin-0 capital", "node": c["node"], "cityMap": city_map,
         })
+    # Şehrin düğümünün hücresi kara olsun: kıyı şehirlerinin (Napoli, Venedik, Xiamen) merkezi 8 stud'luk (~5 km)
+    # ızgarada denize düşebilir; o hücre şehrin ülkesine (bölgenin parçası) verilir.
+    for c in built.cities:
+        col, row = int((c["x"] - frame.min_x) // CELL), int((c["z"] - frame.min_z) // CELL)
+        if built.raster[row, col] < 2 and c["country"] in countries:
+            built.raster[row, col] = countries.index(c["country"]) + 2 + 128
+            print(f"  {c['id']}: düğümün hücresi denizdeydi, kara yapıldı")
     built.cities.sort(key=lambda c: -c["pop"])
     built.gateways = [{"id": gid, "region": other, "node": n, "x": frame.world(graph.nodes[n])[0],
                        "z": frame.world(graph.nodes[n])[1], "kind": kind} for gid, other, n, kind in gate_nodes]
@@ -1746,6 +1753,11 @@ def check_outputs():
                 break
         if row_count != rows or row_sum or len(data) % 2:
             bad.append(f"arazi {row_count} satır (beklenen {rows})")
+        else:
+            cells = np.repeat(np.array([run >> 8 for run in runs], np.uint8), [run & 255 for run in runs]).reshape(rows, cols)
+            for c in meta["cities"]:
+                if cells[int((c["z"] - meta["minZ"]) // meta["cell"]), int((c["x"] - meta["minX"]) // meta["cell"])] < 2:
+                    bad.append(f"şehir {c['id']} denizde")
         # çizgiler
         data = read_chunks(folder, "Lines", meta["lineChunks"])
         count, pos = struct.unpack_from("<I", data, 0)[0], 4

@@ -41,6 +41,99 @@ local CITY_DATA: { [string]: CityData } = {
 			require("../src/server/Data/Istanbul/Build4"),
 		},
 	},
+	Ankara = {
+		meta = require("../src/server/Data/Ankara/Meta"),
+		Graph = { require("../src/server/Data/Ankara/Graph1") },
+		Land = { require("../src/server/Data/Ankara/Land1"), require("../src/server/Data/Ankara/Land2") },
+		Build = {
+			require("../src/server/Data/Ankara/Build1"),
+			require("../src/server/Data/Ankara/Build2"),
+			require("../src/server/Data/Ankara/Build3"),
+		},
+	},
+	Izmir = {
+		meta = require("../src/server/Data/Izmir/Meta"),
+		Graph = { require("../src/server/Data/Izmir/Graph1") },
+		Land = { require("../src/server/Data/Izmir/Land1") },
+		Build = { require("../src/server/Data/Izmir/Build1"), require("../src/server/Data/Izmir/Build2") },
+	},
+	Antalya = {
+		meta = require("../src/server/Data/Antalya/Meta"),
+		Graph = { require("../src/server/Data/Antalya/Graph1") },
+		Land = { require("../src/server/Data/Antalya/Land1") },
+		Build = { require("../src/server/Data/Antalya/Build1"), require("../src/server/Data/Antalya/Build2") },
+	},
+	Bursa = {
+		meta = require("../src/server/Data/Bursa/Meta"),
+		Graph = { require("../src/server/Data/Bursa/Graph1") },
+		Land = { require("../src/server/Data/Bursa/Land1") },
+		Build = { require("../src/server/Data/Bursa/Build1") },
+	},
+	Konya = {
+		meta = require("../src/server/Data/Konya/Meta"),
+		Graph = { require("../src/server/Data/Konya/Graph1") },
+		Land = { require("../src/server/Data/Konya/Land1") },
+		Build = { require("../src/server/Data/Konya/Build1"), require("../src/server/Data/Konya/Build2") },
+	},
+	Adana = {
+		meta = require("../src/server/Data/Adana/Meta"),
+		Graph = { require("../src/server/Data/Adana/Graph1") },
+		Land = { require("../src/server/Data/Adana/Land1") },
+		Build = { require("../src/server/Data/Adana/Build1") },
+	},
+	Gaziantep = {
+		meta = require("../src/server/Data/Gaziantep/Meta"),
+		Graph = { require("../src/server/Data/Gaziantep/Graph1") },
+		Land = { require("../src/server/Data/Gaziantep/Land1") },
+		Build = { require("../src/server/Data/Gaziantep/Build1"), require("../src/server/Data/Gaziantep/Build2") },
+	},
+	Kayseri = {
+		meta = require("../src/server/Data/Kayseri/Meta"),
+		Graph = { require("../src/server/Data/Kayseri/Graph1") },
+		Land = { require("../src/server/Data/Kayseri/Land1") },
+		Build = { require("../src/server/Data/Kayseri/Build1") },
+	},
+	Samsun = {
+		meta = require("../src/server/Data/Samsun/Meta"),
+		Graph = { require("../src/server/Data/Samsun/Graph1") },
+		Land = { require("../src/server/Data/Samsun/Land1") },
+		Build = { require("../src/server/Data/Samsun/Build1") },
+	},
+	NewYork = {
+		meta = require("../src/server/Data/NewYork/Meta"),
+		Graph = { require("../src/server/Data/NewYork/Graph1") },
+		Land = { require("../src/server/Data/NewYork/Land1") },
+		Build = {
+			require("../src/server/Data/NewYork/Build1"),
+			require("../src/server/Data/NewYork/Build2"),
+			require("../src/server/Data/NewYork/Build3"),
+		},
+	},
+	Tokyo = {
+		meta = require("../src/server/Data/Tokyo/Meta"),
+		Graph = { require("../src/server/Data/Tokyo/Graph1") },
+		Land = { require("../src/server/Data/Tokyo/Land1") },
+		Build = { require("../src/server/Data/Tokyo/Build1"), require("../src/server/Data/Tokyo/Build2") },
+	},
+	Dubai = {
+		meta = require("../src/server/Data/Dubai/Meta"),
+		Graph = { require("../src/server/Data/Dubai/Graph1") },
+		Land = { require("../src/server/Data/Dubai/Land1") },
+		Build = {
+			require("../src/server/Data/Dubai/Build1"),
+			require("../src/server/Data/Dubai/Build2"),
+			require("../src/server/Data/Dubai/Build3"),
+		},
+	},
+	RioDeJaneiro = {
+		meta = require("../src/server/Data/RioDeJaneiro/Meta"),
+		Graph = { require("../src/server/Data/RioDeJaneiro/Graph1") },
+		Land = { require("../src/server/Data/RioDeJaneiro/Land1") },
+		Build = {
+			require("../src/server/Data/RioDeJaneiro/Build1"),
+			require("../src/server/Data/RioDeJaneiro/Build2"),
+		},
+	},
 	Berlin = {
 		meta = require("../src/server/Data/Berlin/Meta"),
 		Graph = { require("../src/server/Data/Berlin/Graph1") },
@@ -1083,7 +1176,20 @@ do
 	check("unknown name", Cities.name("mars", "tr") == "mars" and Cities.country("mars", "en") == "")
 	check("country", Cities.country("berlin", "tr") == "Almanya" and Cities.country("berlin", "en") == "Germany")
 
-	-- Bölgeler: her yer en çok bir bölgede, başlangıç şehri hiçbirinde; Avrupa dört şehri açar
+	-- Başlangıç şehirleri: kayıttaki bütün yerler, LIST sırasıyla (seçim kartında önce Türkiye'nin şehirleri)
+	check("start has every city", #Cities.START == #Cities.LIST, `{#Cities.START}`)
+	local turkeyDone = false
+	for index, id in Cities.START do
+		local destination = Cities.LIST[index]
+		check(`start {id} in list order`, destination ~= nil and destination.id == id)
+		local turkey = Cities.country(id, "en") == "Türkiye"
+		check(`start {id} türkiye first`, not (turkey and turkeyDone))
+		turkeyDone = turkeyDone or not turkey
+	end
+	check("start türkiye count", #Cities.START >= 10 and Cities.country(Cities.START[10], "en") == "Türkiye")
+
+	-- Bölgeler: her yer en çok bir bölgede; Avrupa dört şehri açar (bölge haritası gelene dek bu şehirler başlangıçta
+	-- da seçilebilir)
 	local owner: { [string]: string } = {}
 	for _, region in Cities.REGIONS do
 		check(`region {region.id} names`, region.name ~= "" and region.nameEn ~= "")
@@ -1091,7 +1197,6 @@ do
 		for _, id in region.destinations do
 			check(`region {region.id} has {id}`, Cities.get(id) ~= nil)
 			check(`region {region.id} {id} once`, owner[id] == nil)
-			check(`region {region.id} {id} not start`, not Cities.isStart(id))
 			owner[id] = region.id
 		end
 	end
@@ -1114,6 +1219,15 @@ do
 	check("sanitize junk", #Cities.sanitizeRegions("europe") == 0 and #Cities.sanitizeRegions(nil) == 0)
 	check("next region fresh", (Cities.nextRegion({}) or {} :: any).id == "europe")
 	check("next region done", Cities.nextRegion({ "europe" }) == nil)
+	local allStart = table.concat(Cities.START, ",")
+	check("available real start", table.concat(Cities.available({}), ",") == allStart)
+	check("available real start dedupe", table.concat(Cities.available({ "europe" }), ",") == allStart)
+	check("can visit any start", Cities.canVisit("tokyo", {}) and Cities.canVisit("berlin", {}))
+
+	-- Bölge kilidi (tek başlangıç şehriyle: başlangıçta olmayan yer ancak bölgesi açılınca seçilir)
+	local realStart = table.clone(Cities.START)
+	table.clear(Cities.START)
+	table.insert(Cities.START, "istanbul")
 	check("available fresh", table.concat(Cities.available({}), ",") == "istanbul")
 	check(
 		"available after europe",
@@ -1133,7 +1247,12 @@ do
 		table.concat(Cities.available({ "europe" }), ",") == "istanbul,paris,berlin,london,rome"
 	)
 	table.remove(Cities.START)
-	check("start restored", #Cities.START == 1 and not Cities.isStart("paris"))
+	check("start one again", #Cities.START == 1 and not Cities.isStart("paris"))
+	table.clear(Cities.START)
+	for _, id in realStart do
+		table.insert(Cities.START, id)
+	end
+	check("start restored", table.concat(Cities.START, ",") == allStart)
 end
 
 -- ---------------------------------------------------------------- Rebirth

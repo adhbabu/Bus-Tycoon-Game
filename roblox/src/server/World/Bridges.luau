@@ -45,7 +45,8 @@ local function chains(graph: CityCodec.Graph): { { number } }
 	local byNode: { [number]: { number } } = {}
 	local edges: { number } = {}
 	for edge = 1, graph.edgeCount do
-		if graph.flags[edge] >= Roads.BRIDGE then
+		local flag = graph.flags[edge]
+		if flag >= Roads.BRIDGE and flag < Roads.TUNNEL then -- su altı tüneli köprü değil (çizilmez)
 			table.insert(edges, edge)
 			for _, node in { graph.a[edge], graph.b[edge] } do
 				local list = byNode[node] or {}

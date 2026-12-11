@@ -75,6 +75,11 @@ end)
 if not bootMeta then
 	error("Şehir verisi yüklenemedi; deneme sürdürülemez")
 end
+-- Deneme tek başlangıç şehriyle yürür: yeni oyuncular seçim kartı görmeden varsayılan şehirde başlar. Gerçek başlangıç
+-- listesi (bütün şehirler) şehir açılış denemelerinde (boot.luau) sınanır; çok şehirli seçim aşağıda ("Başlangıç şehri
+-- seçimi") geçici bir ikinci şehirle denenir.
+table.clear(Cities.START)
+table.insert(Cities.START, Cities.DEFAULT)
 -- ses dosyalarının uzunlukları (gerçekte Sound.TimeLength; yüklenen dosyalarla aynı, tools/make_sounds.py yazar)
 if Sounds then
 	local spriteUri, musicUri = Sounds.uri(Sounds.SPRITE_ID), Sounds.uri(Sounds.MUSIC_ID)

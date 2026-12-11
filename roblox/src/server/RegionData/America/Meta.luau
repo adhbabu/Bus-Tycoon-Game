@@ -30,7 +30,7 @@ return table.freeze({
 		{ iso = "BHS", nameTr = "Bahamalar", nameEn = "The Bahamas", owned = false },
 	},
 	cities = {
-		{ id = "new_york", nameTr = "New York", nameEn = "New York", country = "USA", x = -11725.5, z = 810.25, pop = 19040000, weight = 0.89, capital = false, node = 1049, cityMap = "" },
+		{ id = "new_york", nameTr = "New York", nameEn = "New York", country = "USA", x = -11725.5, z = 810.25, pop = 19040000, weight = 0.89, capital = false, node = 1049, cityMap = "new_york" },
 		{ id = "los_angeles", nameTr = "Los Angeles", nameEn = "Los Angeles", country = "USA", x = -17897.5, z = 1999, pop = 12500000, weight = 0.83, capital = false, node = 1051, cityMap = "" },
 		{ id = "chicago", nameTr = "Şikago", nameEn = "Chicago", country = "USA", x = -13648.75, z = 609.25, pop = 8990000, weight = 0.78, capital = false, node = 1053, cityMap = "" },
 		{ id = "miami", nameTr = "Miami", nameEn = "Miami", country = "USA", x = -12598, z = 3323, pop = 5585000, weight = 0.7, capital = false, node = 1067, cityMap = "" },

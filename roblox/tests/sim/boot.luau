@@ -7,7 +7,8 @@
 --   printf 'return require("../boot")("berlin")\n' > tests/sim/gen/boot_case.luau && luau tests/sim/gen/boot_case.luau
 -- Denetimler: açılış hatasız; CityId niteliği ve istemciye giden tek şehir özeti; duraklar, garajlar ve simge yapılar
 -- (karada); parça bütçesi; ayrılmış sunucunun nabzı (açık sunucu listesi); bu şehrin oyuncusu yerleşir, bütün durak
--- kimlikleri istek kapısından geçer, oyuncu araç alır ve hat açar; başka şehrin oyuncusu kendi şehrine ışınlanır.
+-- kimlikleri istek kapısından geçer, oyuncu araç alır ve hat açar; yeni oyuncu başlangıç şehrini seçer (bu şehri seçince
+-- burada başlar; tek başlangıç şehri varken oraya ışınlanır).
 -- Son satır "SONUÇ: BAŞARILI" ya da "SONUÇ: BAŞARISIZ".
 
 local Sim = require("./Roblox")
@@ -19,6 +20,19 @@ local PART_BUDGET = 56000 -- şehrin parça sınırı (main.luau ile aynı)
 
 -- Durumlar: beklenen şehir ve şehrin nereden öğrenildiği (CityBoot.Info.source)
 local CASES = {
+	ankara = { city = "ankara", source = "record" },
+	izmir = { city = "izmir", source = "record" },
+	antalya = { city = "antalya", source = "record" },
+	bursa = { city = "bursa", source = "record" },
+	konya = { city = "konya", source = "record" },
+	adana = { city = "adana", source = "record" },
+	gaziantep = { city = "gaziantep", source = "record" },
+	kayseri = { city = "kayseri", source = "record" },
+	samsun = { city = "samsun", source = "record" },
+	new_york = { city = "new_york", source = "record" },
+	tokyo = { city = "tokyo", source = "record" },
+	dubai = { city = "dubai", source = "record" },
+	rio_de_janeiro = { city = "rio_de_janeiro", source = "record" },
 	berlin = { city = "berlin", source = "record" },
 	paris = { city = "paris", source = "record" },
 	london = { city = "london", source = "record" },
@@ -319,7 +333,31 @@ return function(name)
 	local newcomer = Sim.addPlayer("Yeni", NEWCOMER, "en-us")
 	Sim.advance(3)
 	local fresh = PlayerData and PlayerData.get(newcomer)
-	if case.city == Cities.DEFAULT then
+	if #Cities.START > 1 then
+		-- birden çok başlangıç şehri: yeni oyuncu seçim kartını görür (ışınlanmaz), bu şehri seçince burada başlar
+		check(
+			"yeni oyuncu başlangıç şehrini seçecek",
+			fresh ~= nil
+				and fresh.pick == "start"
+				and not PlayerData.isSettled(newcomer)
+				and #Sim.teleports == teleportsBefore,
+			fresh and fresh.pick
+		)
+		local chooseRemote = remotes and remotes:FindFirstChild("ChooseCity")
+		if chooseRemote then
+			Sim.fireServerAs(newcomer, chooseRemote, case.city)
+			Sim.advance(2)
+		end
+		check(
+			"yeni oyuncu bu şehri seçip burada başladı",
+			fresh ~= nil
+				and fresh.pick == "none"
+				and fresh.cityId == case.city
+				and PlayerData.isSettled(newcomer)
+				and #Sim.teleports == teleportsBefore,
+			fresh and `{fresh.pick} {fresh.cityId}`
+		)
+	elseif case.city == Cities.DEFAULT then
 		check("yeni oyuncu burada başladı", PlayerData.isSettled(newcomer) and #Sim.teleports == teleportsBefore)
 	else
 		local teleport = Sim.teleports[#Sim.teleports]

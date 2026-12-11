@@ -1,9 +1,10 @@
 --!strict
 -- Gidilebilecek yerlerin kaydı (saf veri + kurallar; Roblox API'si yok, CI testleri de okur).
 --
--- Her sunucu tek bir şehri çalıştırır (server/Lib/CityBoot). Oyuncu bir başlangıç şehri seçer (START); ilk
--- rebirth dünyasını Avrupa'ya açar, sonraki her rebirth sıradaki bölgeyi (REGIONS) açar. Rebirth sonrası oyuncu
--- START + açtığı bölgelerin yerleri arasından bir sonraki durağını seçer ve oraya gider.
+-- Her sunucu tek bir şehri çalıştırır (server/Lib/CityBoot). Oyuncu bir başlangıç şehri seçer (START: Türkiye'nin on
+-- şehri, dünya şehirleri ve Avrupa şehirleri); ilk rebirth dünyasını Avrupa'ya açar, sonraki her rebirth sıradaki bölgeyi
+-- (REGIONS) açar. Rebirth sonrası oyuncu START + açtığı bölgelerin yerleri arasından bir sonraki durağını seçer ve oraya
+-- gider. (Bölge haritaları henüz oynanışta yok: Avrupa'nın şehirleri şimdilik başlangıçta da seçilebilir.)
 --
 -- Kayıt geneldir: her yerin bir türü (kind) var. Bugün bütün yerler "city" (gerçek haritalı şehir; verisi
 -- server/Data/<folder>/); ileride "region" (şehirler arası bölge haritası) aynı kayda eklenir.
@@ -36,7 +37,7 @@ Cities.ATTRIBUTE = "CityId"
 --- Etkin şehrin ortak verisi (Meta modülünün kopyası) ReplicatedStorage'da bu adla durur.
 Cities.META_NAME = "CityMeta"
 
--- Bütün yerler (sıra: seçim kartlarındaki sıra)
+-- Bütün yerler (sıra: seçim kartlarındaki sıra; önce Türkiye, sonra dünya ve Avrupa şehirleri)
 local LIST: { Destination } = {
 	{
 		id = "istanbul",
@@ -46,6 +47,123 @@ local LIST: { Destination } = {
 		countryEn = "Türkiye",
 		kind = "city",
 		folder = "Istanbul",
+	},
+	{
+		id = "ankara",
+		name = "Ankara",
+		nameEn = "Ankara",
+		country = "Türkiye",
+		countryEn = "Türkiye",
+		kind = "city",
+		folder = "Ankara",
+	},
+	{
+		id = "izmir",
+		name = "İzmir",
+		nameEn = "Izmir",
+		country = "Türkiye",
+		countryEn = "Türkiye",
+		kind = "city",
+		folder = "Izmir",
+	},
+	{
+		id = "antalya",
+		name = "Antalya",
+		nameEn = "Antalya",
+		country = "Türkiye",
+		countryEn = "Türkiye",
+		kind = "city",
+		folder = "Antalya",
+	},
+	{
+		id = "bursa",
+		name = "Bursa",
+		nameEn = "Bursa",
+		country = "Türkiye",
+		countryEn = "Türkiye",
+		kind = "city",
+		folder = "Bursa",
+	},
+	{
+		id = "konya",
+		name = "Konya",
+		nameEn = "Konya",
+		country = "Türkiye",
+		countryEn = "Türkiye",
+		kind = "city",
+		folder = "Konya",
+	},
+	{
+		id = "adana",
+		name = "Adana",
+		nameEn = "Adana",
+		country = "Türkiye",
+		countryEn = "Türkiye",
+		kind = "city",
+		folder = "Adana",
+	},
+	{
+		id = "gaziantep",
+		name = "Gaziantep",
+		nameEn = "Gaziantep",
+		country = "Türkiye",
+		countryEn = "Türkiye",
+		kind = "city",
+		folder = "Gaziantep",
+	},
+	{
+		id = "kayseri",
+		name = "Kayseri",
+		nameEn = "Kayseri",
+		country = "Türkiye",
+		countryEn = "Türkiye",
+		kind = "city",
+		folder = "Kayseri",
+	},
+	{
+		id = "samsun",
+		name = "Samsun",
+		nameEn = "Samsun",
+		country = "Türkiye",
+		countryEn = "Türkiye",
+		kind = "city",
+		folder = "Samsun",
+	},
+	{
+		id = "new_york",
+		name = "New York",
+		nameEn = "New York",
+		country = "ABD",
+		countryEn = "United States",
+		kind = "city",
+		folder = "NewYork",
+	},
+	{
+		id = "tokyo",
+		name = "Tokyo",
+		nameEn = "Tokyo",
+		country = "Japonya",
+		countryEn = "Japan",
+		kind = "city",
+		folder = "Tokyo",
+	},
+	{
+		id = "dubai",
+		name = "Dubai",
+		nameEn = "Dubai",
+		country = "Birleşik Arap Emirlikleri",
+		countryEn = "United Arab Emirates",
+		kind = "city",
+		folder = "Dubai",
+	},
+	{
+		id = "rio_de_janeiro",
+		name = "Rio de Janeiro",
+		nameEn = "Rio de Janeiro",
+		country = "Brezilya",
+		countryEn = "Brazil",
+		kind = "city",
+		folder = "RioDeJaneiro",
 	},
 	{
 		id = "berlin",
@@ -94,9 +212,28 @@ for _, destination in LIST do
 	byId[destination.id] = destination
 end
 
---- Yeni oyuncunun seçebileceği başlangıç şehirleri. Tek şehir varken seçim kartı kendiliğinden geçilir.
---- (Dondurulmaz: deneme senaryosu seçim kartını sınamak için bir şehir ekleyebilir.)
-Cities.START = { "istanbul" } :: { string }
+--- Yeni oyuncunun seçebileceği başlangıç şehirleri (kayıttaki bütün şehirler, LIST sırasıyla: önce Türkiye). Tek şehir
+--- varken seçim kartı kendiliğinden geçilir. (Dondurulmaz: denemeler seçim kartını sınamak için listeyi geçici değiştirir.)
+Cities.START = {
+	"istanbul",
+	"ankara",
+	"izmir",
+	"antalya",
+	"bursa",
+	"konya",
+	"adana",
+	"gaziantep",
+	"kayseri",
+	"samsun",
+	"new_york",
+	"tokyo",
+	"dubai",
+	"rio_de_janeiro",
+	"berlin",
+	"paris",
+	"london",
+	"rome",
+} :: { string }
 
 --- Rebirth'lerin sırayla açtığı bölgeler: 1. rebirth Avrupa'yı açar, sonraki her rebirth bir sonrakini.
 Cities.REGIONS = table.freeze({

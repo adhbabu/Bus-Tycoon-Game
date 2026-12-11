@@ -9,7 +9,7 @@ export type Graph = {
 	edgeCount: number,
 	a: { number }, -- kenarın uçları (düğüm numarası, 1'den başlar)
 	b: { number },
-	flags: { number }, -- yol sınıfı (0 ana, 1 ara, 2 mahalle) | köprü << 2
+	flags: { number }, -- yol sınıfı (0 ana, 1 ara, 2 mahalle) | köprü << 2 | su altı tüneli << 3
 }
 
 local CityCodec = {}

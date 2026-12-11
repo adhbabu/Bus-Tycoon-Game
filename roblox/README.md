@@ -61,10 +61,12 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   efektler ayrı ayrı açılıp kapanır. Seçim kayıttadır (`SetSetting`, `Profile.settings`, kayıt sürümü 4) ve ömür
   boyudur (ileride rebirth'te de korunur).
 * **Robux:** üç oyun geçişi vardır: **2x Gelir**, **Altın VIP Otobüs** ve **Büyük Garaj** (`Config.GAME_PASSES`).
-* **Şehirler:** her sunucu tek bir şehir çalıştırır. Herkese açık sunucular başlangıç şehrini (İstanbul), öteki
-  şehirler (Berlin, Paris, Londra, Roma) ayrılmış sunucuları çalıştırır. Yerlerin kaydı `src/shared/Cities.luau`'dadır:
-  her yerin bir türü (`kind`: bugün hepsi `"city"`), adı (TR/EN), ülkesi ve veri klasörü vardır. Başlangıç şehirleri
-  `Cities.START`, rebirth'lerin sırayla açtığı bölgeler `Cities.REGIONS` (1. bölge Avrupa).
+* **Şehirler:** her sunucu tek bir şehir çalıştırır. Herkese açık sunucular varsayılan şehri (İstanbul), öteki
+  şehirler ayrılmış sunucuları çalıştırır: Türkiye'nin on şehri (İstanbul, Ankara, İzmir, Antalya, Bursa, Konya, Adana,
+  Gaziantep, Kayseri, Samsun), dünya şehirleri (New York, Tokyo, Dubai, Rio de Janeiro) ve Avrupa şehirleri (Berlin,
+  Paris, Londra, Roma). Yerlerin kaydı `src/shared/Cities.luau`'dadır: her yerin bir türü (`kind`: bugün hepsi
+  `"city"`), adı (TR/EN), ülkesi ve veri klasörü vardır. Başlangıç şehirleri `Cities.START` (bugün 18 şehrin hepsi,
+  seçim kartında önce Türkiye), rebirth'lerin sırayla açtığı bölgeler `Cities.REGIONS` (1. bölge Avrupa).
   * Şehir açılışta, hiçbir sistem şehir verisini istemeden önce seçilir (`src/server/Lib/CityBoot.luau`). Ayrılmış
     sunucu şehrini DataStore kaydından (`ps_<PrivateServerId>` → şehir + giriş kodu; sunucuyu ayıran, oyuncuyu
     yollamadan önce yazar; birkaç deneme) okur. Kayıt yoksa ilk oyuncunun doğrulanmış TeleportData'sına (yalnız bu
@@ -96,7 +98,7 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 | Yol | Roblox'taki yeri | İçerik |
 |---|---|---|
 | `src/shared` | ReplicatedStorage/Shared | Türler, ayarlar (`Config`), görünüm (`Style`), yer kaydı (`Cities`), etkin şehrin sabitleri (`City`), yol bulma, ekonomi, rebirth ve eşleştirme kuralları, otobüs modelleri |
-| `src/server/Data` | ServerScriptService/Server/Data | Şehirlerin verisi (İstanbul, Berlin, Paris, Londra, Roma): `Meta` (yalnız etkin şehrinki istemciye kopyalanır) ve yol ağı, arazi, bina parçaları |
+| `src/server/Data` | ServerScriptService/Server/Data | Şehirlerin verisi (18 şehir, `tools/roblox_cities.py`): `Meta` (yalnız etkin şehrinki istemciye kopyalanır) ve yol ağı, arazi, bina parçaları |
 | `src/server/World` | ServerScriptService/Server/World | Şehri kuranlar: düz harita zemini ve deniz (`Terrain`), yollar, köprüler, garajlar, duraklar, ünlü yapılar, binalar, ağaçlar, ışık |
 | `src/server/Systems` | ServerScriptService/Server/Systems | Kayıt (DataStore oturum kilidi), garajlar, hatlar, filo, yolcular, otobüs simülasyonu, geçişler, ilk dakika rehberi, günlük ödül ve hedefler, şehirler arası yolculuk, rebirth |
 | `src/client/Controllers` | StarterPlayerScripts/Client | Kamera, haritada durak seçimi, hat şeritleri, otobüs ve durak çizimi, kazanç efektleri, sesler, ana arayüz |

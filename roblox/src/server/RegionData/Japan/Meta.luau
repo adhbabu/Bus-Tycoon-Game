@@ -31,7 +31,7 @@ return table.freeze({
 		{ iso = "PRK", nameTr = "Kuzey Kore", nameEn = "North Korea", owned = false },
 	},
 	cities = {
-		{ id = "tokyo", nameTr = "Tokyo", nameEn = "Tokyo", country = "JPN", x = 18116.75, z = 1711, pop = 35676000, weight = 0.98, capital = true, node = 124, cityMap = "" },
+		{ id = "tokyo", nameTr = "Tokyo", nameEn = "Tokyo", country = "JPN", x = 18116.75, z = 1711, pop = 35676000, weight = 0.98, capital = true, node = 124, cityMap = "tokyo" },
 		{ id = "osaka", nameTr = "Osaka", nameEn = "Osaka", country = "JPN", x = 17517.25, z = 1870.75, pop = 11294000, weight = 0.81, capital = false, node = 127, cityMap = "" },
 		{ id = "yokohama", nameTr = "Yokohama", nameEn = "Yokohama", country = "JPN", x = 18095.75, z = 1754.75, pop = 3697894, weight = 0.64, capital = false, node = 126, cityMap = "" },
 		{ id = "nagoya", nameTr = "Nagoya", nameEn = "Nagoya", country = "JPN", x = 17720.75, z = 1801, pop = 3230000, weight = 0.62, capital = false, node = 132, cityMap = "" },

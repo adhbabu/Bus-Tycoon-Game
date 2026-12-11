@@ -17,7 +17,8 @@ local Parts = require(script.Parent.Parts)
 
 local Roads = {}
 
-Roads.BRIDGE = 4 -- kenar bayrağı bu ve üstüyse köprü
+Roads.BRIDGE = 4 -- kenar bayrağı bu ve üstüyse köprü ya da tünel: yol olarak çizilmez
+Roads.TUNNEL = 8 -- kenar bayrağı bu ve üstüyse su altı tüneli: yol ağında kalır, ne yol ne köprü olarak çizilir
 Roads.THICKNESS = 0.5 -- yol parçasının kalınlığı (altı zemine gömülür)
 
 local WIDTHS = { 6, 4.5, 3.2 } -- yol sınıfı + 1 → genişlik (stud)

@@ -104,7 +104,8 @@ jobs:
           grep -E '^(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | gzip -9 > ../sim-world.txt.gz || true
           grep -E '^V(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | sed 's/^V//' | gzip -9 > ../sim-showcase.txt.gz || true
           if ! grep -q '^SONUÇ: BAŞARILI' ../sim.log; then code=1; fi
-          for city in berlin paris london rome paris_teleport paris_foreign fallback; do
+          for city in ankara izmir antalya bursa konya adana gaziantep kayseri samsun new_york tokyo dubai rio_de_janeiro \
+              berlin paris london rome paris_teleport paris_foreign fallback; do
             printf 'return require("../boot")("%s")\n' "$city" > tests/sim/gen/boot_case.luau
             luau tests/sim/gen/boot_case.luau > ../boot.out 2>&1 || true
             cat ../boot.out >> ../sim.log
