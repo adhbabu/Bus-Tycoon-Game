@@ -331,7 +331,9 @@ end
 check("arayüz kuruldu (PlayerGui dolu)", guiCount > 10, `{guiCount} arayüz öğesi`)
 check(
 	"sahip olmayana yönetici düğmesi ve paneli kurulmadı",
-	playerGui ~= nil and playerGui:FindFirstChild("Yonetici", true) == nil and playerGui:FindFirstChild("qa", true) == nil
+	playerGui ~= nil
+		and playerGui:FindFirstChild("Yonetici", true) == nil
+		and playerGui:FindFirstChild("qa", true) == nil
 )
 local camera = workspace.CurrentCamera
 check("kamera betikle yönetiliyor", camera.CameraType == Types.Enum.CameraType.Scriptable, tostring(camera.CameraType))
