@@ -283,10 +283,7 @@ function Outskirts.encode(profile: Profile): string
 	end
 	local roads: { string } = {}
 	for _, road in profile.roads do
-		table.insert(
-			roads,
-			`{road.side},{fixed(road.at, 1)},{fixed(road.inset, 1)},{fixed(road.angle, 2)},{road.kind}`
-		)
+		table.insert(roads, `{road.side},{fixed(road.at, 1)},{fixed(road.inset, 1)},{fixed(road.angle, 2)},{road.kind}`)
 	end
 	table.insert(fields, table.concat(roads, ";"))
 	return table.concat(fields, "|")
@@ -681,10 +678,7 @@ function Outskirts.layout(profile: Profile, bounds: Bounds): Layout
 			local dirZ = normalZ * math.cos(heading) + tangentZ * math.sin(heading)
 			local length = SEGMENT_FIRST + SEGMENT_GROW * (j - 1)
 			local endX, endZ = x + dirX * length, z + dirZ * length
-			if
-				classAt(endX, endZ) == Outskirts.WATER
-				or classAt((x + endX) / 2, (z + endZ) / 2) == Outskirts.WATER
-			then
+			if classAt(endX, endZ) == Outskirts.WATER or classAt((x + endX) / 2, (z + endZ) / 2) == Outskirts.WATER then
 				break
 			end
 			local segmentWidth = width * (1 - ROAD_TAPER * (j - 1) / math.max(count - 1, 1))
