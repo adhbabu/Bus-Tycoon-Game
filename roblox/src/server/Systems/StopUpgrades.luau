@@ -1,5 +1,5 @@
 --!strict
--- Durak bilgi kartı ve durak yükseltmeleri (kurallar Util/StopUpgrade, sayılar Config.STOP_UPGRADES).
+-- Durak bilgi kartı ve durak yükseltmeleri (kurallar Util/StopUpgrade, sayılar Config.STOP_UPGRADES; dünya haritasında Rules).
 --   InspectStop(stopId): hız sınırı → kimlik → durak var mı → StopInfo yalnız soran oyuncuya (ortak bekleyen, kendi ek
 --   havuzu, seviye, sıradaki bedel, dakikada gelen yolcu, yoğunluk, oyuncunun hattı geçiyor mu).
 --   UpgradeStop(stopId, level): level şimdiki seviyenin bir fazlası olmalı (çift dokunuş iki kez almaz, eski kart
@@ -11,7 +11,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
-local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -22,7 +22,7 @@ local Passengers = require(script.Parent.Passengers)
 local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
 
-local RULES: StopUpgrade.Rules = Config :: any
+local RULES: StopUpgrade.Rules = Rules
 
 local StopUpgrades = {}
 

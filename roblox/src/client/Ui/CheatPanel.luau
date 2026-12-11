@@ -1,11 +1,13 @@
 --!strict
 -- Yönetici paneli: yalnız Studio'da ya da oyunun sahibinde kurulur (Hud, Util/Admin kuralıyla); yetkiyi yine her
--- istekte sunucu denetler (Systems/Cheats). Sunucu komutları: money, maxmoney, level, pass, passes, day, run, reset.
+-- istekte sunucu denetler (Systems/Cheats). Sunucu komutları: money, maxmoney, level, pass, passes, day, run,
+-- rebirth, unlock, world, city <kimlik>, reset.
 -- Gece/gündüz düğmeleri yalnız bu istemcinin ışık görünümünü zorlar (DayNight.setOverride).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cities = require(Shared:WaitForChild("Cities"))
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Types = require(Shared:WaitForChild("Types"))
@@ -81,6 +83,18 @@ local function build(content: Frame)
 	end)
 	add(scroll, nextOrder(), Text.Qa.rebirthReady, "primary", function()
 		Store.send("Cheat", "run")
+	end)
+	add(scroll, nextOrder(), Text.Qa.rebirthNow, "primary", function()
+		Store.send("Cheat", "rebirth")
+	end)
+	add(scroll, nextOrder(), Text.Qa.unlockAll, "primary", function()
+		Store.send("Cheat", "unlock")
+	end)
+	add(scroll, nextOrder(), Text.Qa.goWorld, "secondary", function()
+		Store.send("Cheat", "world")
+	end)
+	add(scroll, nextOrder(), Text.Qa.goHome, "secondary", function()
+		Store.send("Cheat", "city", Cities.DEFAULT)
 	end)
 	add(scroll, nextOrder(), Text.Qa.night, "secondary", function()
 		setNight(true)

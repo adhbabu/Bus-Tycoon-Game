@@ -93,6 +93,23 @@ local function stage(name: string, run: () -> ())
 	table.insert(timings, `{name} {seconds}`)
 end
 
+-- Kurulumu bitirir: klasör dünyaya girer, parça sayısı ve aşama süreleri yazılır.
+local function finish(city: Folder, started: number)
+	city.Parent = Workspace
+	cityFolder = city
+	state = 2
+
+	local parts = 0
+	for _, descendant in city:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			parts += 1
+		end
+	end
+	local seconds = string.format("%.2f", os.clock() - started)
+	local detail = table.concat(timings, ", ")
+	print(`[World] şehir kuruldu: {seconds} sn, {parts} parça ({detail})`)
+end
+
 --- Bütün şehri kurar; bitene kadar bekleyebilir. İkinci çağrı bir şey yapmaz (kurulum sürüyorsa bitmesini bekler).
 function World.init()
 	if state == 2 then
@@ -117,6 +134,21 @@ function World.init()
 	city.Name = "City"
 
 	stage("Atmosphere", Atmosphere.apply)
+	if City.IS_WORLD then
+		-- dünya haritası: sade harita (World/WorldMap: deniz, kara, sınırlar, otoyollar, şehirler) ve sade garajlar
+		stage("WorldMap", function()
+			local module = builder("WorldMap") :: StopsModule
+			stops = module
+			module.build(city)
+		end)
+		stage("Depots", function()
+			local module = builder("WorldDepots") :: DepotsModule
+			depots = module
+			module.build(city)
+		end)
+		finish(city, started)
+		return
+	end
 	stage("Terrain", function()
 		Terrain.build(city)
 	end)
@@ -155,20 +187,9 @@ function World.init()
 		end
 	end)
 
-	city.Parent = Workspace
-	cityFolder = city
-	state = 2
-
-	local parts = 0
-	for _, descendant in city:GetDescendants() do
-		if descendant:IsA("BasePart") then
-			parts += 1
-		end
-	end
-	local seconds = string.format("%.2f", os.clock() - started)
-	local detail = table.concat(timings, ", ")
-	print(`[World] şehir kuruldu: {seconds} sn, {parts} parça ({detail})`)
+	finish(city, started)
 end
+
 
 -- Yedek park yerleri (Depots yoksa ya da bozuksa): arsada 5 × 5, burunlar yola dönük, ön sıra yola en yakın.
 local function fallbackSlots(index: number): { CFrame }

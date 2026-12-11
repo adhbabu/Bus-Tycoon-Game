@@ -47,7 +47,7 @@ export type Settings = {
 }
 
 -- Şehir seçimi (Util/Rebirth.Pick ile aynı): "none" şehrinde oynuyor
-export type CityPick = "none" | "start" | "travel"
+export type CityPick = "none" | "start" | "region" | "travel"
 
 export type Profile = {
 	version: number,
@@ -119,8 +119,8 @@ export type CityInfo = {
 	server: string, -- bu sunucunun şehri (Cities kimliği)
 	home: string, -- oyuncunun şehri (kayıtta)
 	settled: boolean, -- oyuncu kendi şehrinde oynuyor (garajı, hatları burada)
-	pick: CityPick, -- seçim kartı: "start" başlangıç şehri, "travel" rebirth sonrası sıradaki durak
-	choices: { string }, -- seçim kartındaki şehirler (Cities kimlikleri)
+	pick: CityPick, -- seçim kartı: "start" başlangıç şehri, "region" rebirth sonrası bölge, "travel" sıradaki durak
+	choices: { string }, -- seçim kartı: şehirler ve dünya haritası (Cities kimlikleri) ya da bölgeler (pick "region")
 	travel: TravelStatus,
 	target: string, -- gidilen şehir ("" yolculuk yoksa)
 	canStay: boolean, -- yolculuk olmadıysa "burada devam et" seçeneği (yeni tur: bu sunucunun şehrini benimser)
@@ -134,8 +134,9 @@ export type RebirthInfo = {
 	required: number, -- bu turun eşiği ($)
 	earned: number, -- bu turda seferlerden kazanılan
 	ready: boolean,
-	nextRegion: string, -- rebirth'in açacağı bölge ("" hepsi açık: yeni bölgeler yakında)
+	nextRegion: string, -- rebirth'in kendiliğinden açacağı bölge (1. rebirth: Avrupa; sonra "")
 	regions: { string }, -- açılmış bölgeler
+	regionChoices: { string }, -- rebirth sonrası seçilebilecek kilitli bölgeler (boş ve nextRegion "": hepsi açık)
 }
 
 export type PlayerState = {

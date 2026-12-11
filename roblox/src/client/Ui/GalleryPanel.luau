@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local City = require(Shared:WaitForChild("City"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Types = require(Shared:WaitForChild("Types"))
 
@@ -157,7 +158,7 @@ local function build(content: Frame)
 	end
 	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
 
-	for index, model in Config.BUSES do
+	for index, model in Config.models(City.KIND) do
 		table.insert(cards, makeCard(model, index, scroll))
 	end
 	scroll.Parent = content

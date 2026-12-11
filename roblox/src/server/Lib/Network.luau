@@ -23,7 +23,8 @@ type Entry = {
 	laneLength: number,
 }
 
-local CLASS_COST = { 1, 1.15, 1.4 } -- yol sınıfı 0 ana, 1 ara, 2 mahalle
+-- yol sınıfı 0 ana, 1 ara, 2 mahalle; dünya haritasında 0 otoyol, 1 ana yol, 2 feribot (bölge üreticisinin maliyetleri)
+local CLASS_COST = if City.IS_WORLD then { 1, 1.25, 2.2 } else { 1, 1.15, 1.4 }
 local KEY_BASE = 131072 -- önbellek anahtarı: from * KEY_BASE + to (düğüm numaraları 65536'yı geçmez)
 local MAX_ROUTES = 1500 -- önbellekteki güzergâh bu sayıya varınca önbellek boşaltılır (gerekenler yeniden hesaplanır)
 local MIN_STEP = 0.05 -- bundan yakın ardışık noktalar tek nokta sayılır

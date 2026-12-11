@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 
 local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
@@ -75,7 +76,7 @@ type Yard = {
 	centreZ: number,
 }
 
-local RULES: Economy.Rules = Config :: any
+local RULES: Economy.Rules = Rules
 local REBIRTH: Rebirth.Rules = Config :: any
 local TICK = 0.1
 local SMOOTH_RADIUS = 2.5 -- köşe yuvarlama yarıçapı (harita ölçeği: 1 stud = 8 m)
@@ -428,7 +429,7 @@ local function beginDwell(bus: Bus, start: number)
 	if here and bus.line and bus.targetLine == bus.line then
 		bus.passengers = Passengers.board(here, bus.capacity, owner) -- yükselttiği durakta kendi havuzundan da
 	end
-	holdAt(bus, "dwell", start, Config.DWELL_SECONDS)
+	holdAt(bus, "dwell", start, Rules.DWELL_SECONDS)
 end
 
 -- İstenen hatta çıkılamadı (durak ya da yol yok): atama simülasyonda düşer, araç garaja döner
@@ -482,11 +483,18 @@ local function joinLine(bus: Bus, start: number)
 		else
 			local route = Network.route(depot, target)
 			if not route then
-				abandonLine(bus, start, line.a)
-				return
-			end
-			for _, point in route do
-				table.insert(waypoints, point)
+				local stop = City.stopById(line.a)
+				if not City.IS_WORLD or not stop then
+					abandonLine(bus, start, line.a)
+					return
+				end
+				-- dünya haritası: garajdan karayolu yok (başka kıta / ada); araç hattın ilk şehrinde başlar
+				bus.x, bus.z = stop.x, stop.z
+				waypoints = {}
+			else
+				for _, point in route do
+					table.insert(waypoints, point)
+				end
 			end
 		end
 	end

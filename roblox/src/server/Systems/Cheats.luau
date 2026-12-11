@@ -11,9 +11,16 @@
 --   run [miktar]    : bu turun kazancına ekle (rebirth eşiği; varsayılan: eşiğe kalan)
 --   reset           : profili varsayılana döndür, araçları kaldır
 --   day             : günlük ödül için bir gün geçmiş say (seri ve gelir sayacı bir gün geri alınır)
+--   rebirth         : eşiği beklemeden rebirth (kendi yerinde yerleşikken; bölge seçimi olağan akıştaki gibi)
+--   unlock          : bütün bölgeleri aç (bölge seçimi bekliyorsa nerede oynayacağını seçmeye geçer)
+--   world           : dünya haritası sunucusuna git (hiç bölge yoksa Avrupa açılır)
+--   city <kimlik>   : o şehrin sunucusuna git (Cities kimliği: başlangıç şehri ya da "world")
+-- Başka yere giderken araçlar garaja çekilir; eski haritanın hatları varılan sunucuda kapanır (ruhsat iade edilir).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Cities = require(ReplicatedStorage.Shared.Cities)
+local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Admin = require(ReplicatedStorage.Shared.Util.Admin)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
@@ -22,7 +29,9 @@ local Guard = require(script.Parent.Parent.Lib.Guard)
 local BusSim = require(script.Parent.BusSim)
 local GamePasses = require(script.Parent.GamePasses)
 local PlayerData = require(script.Parent.PlayerData)
+local Progress = require(script.Parent.Progress)
 local State = require(script.Parent.State)
+local Travel = require(script.Parent.Travel)
 
 local DEFAULT_MONEY = 100000
 local MAX_MONEY_STEP = 1e9
@@ -37,12 +46,40 @@ local function log(player: Player, text: string)
 	print(`[Yönetici] {player.Name} ({player.UserId}): {text}`)
 end
 
+-- Yönetici yolculuğu: kilit yok (dünya haritasına bölgesiz gidilirse Avrupa açılır); araçlar garaja çekilir.
+local function goTo(player: Player, target: string?)
+	local profile = PlayerData.get(player)
+	if not target or not profile or not Cities.get(target) then
+		return
+	end
+	if target == Cities.WORLD and #profile.regions == 0 then
+		table.insert(profile.regions, Cities.FIRST_REGION)
+	end
+	if not Cities.canVisit(target, profile.regions) then
+		return
+	end
+	profile.cityId = target
+	profile.pick = "none"
+	if target ~= City.ID then
+		BusSim.clearPlayer(player)
+		PlayerData.unsettle(player)
+	end
+	State.notify(player, `Yönetici: → {Cities.name(target, "tr")}`, "info")
+	log(player, `yolculuk → {target}`)
+	Travel.send(player, target)
+end
+
 local function onCheat(player: Player, rawCommand: unknown, rawValue: unknown)
 	if not isAuthorized(player) then
 		return
 	end
 	local command = Guard.word(rawCommand, 16)
 	if not command or not PlayerData.get(player) then
+		return
+	end
+	if command == "city" or command == "world" then
+		local target = if command == "world" then Cities.WORLD else Guard.word(rawValue, 32)
+		goTo(player, target)
 		return
 	end
 	local value: number? = nil
@@ -123,6 +160,26 @@ local function onCheat(player: Player, rawCommand: unknown, rawValue: unknown)
 		State.notify(player, `Yönetici: bu turun kazancı +{Format.money(amount)}`, "info")
 		State.markDirty(player)
 		log(player, `tur kazancı +{amount}`)
+	elseif command == "rebirth" then
+		if Progress.forceRebirth(player) then
+			log(player, "rebirth (eşiksiz)")
+		end
+	elseif command == "unlock" then
+		local profile = PlayerData.get(player)
+		if not profile then
+			return
+		end
+		for _, region in Cities.REGIONS do
+			if not table.find(profile.regions, region.id) then
+				table.insert(profile.regions, region.id)
+			end
+		end
+		if profile.pick == "region" then
+			profile.pick = "travel"
+		end
+		State.notify(player, "Yönetici: bütün bölgeler açık", "info")
+		State.markDirty(player)
+		log(player, "bütün bölgeler açıldı")
 	elseif command == "reset" then
 		BusSim.clearPlayer(player)
 		if PlayerData.reset(player) then

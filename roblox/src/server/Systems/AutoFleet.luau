@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -29,8 +30,8 @@ local Garages = require(script.Parent.Garages)
 local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
 
-local RULES: FleetPlanner.Rules = Config :: any
-local UPGRADES: StopUpgrade.Rules = Config :: any
+local RULES: FleetPlanner.Rules = Rules
+local UPGRADES: StopUpgrade.Rules = Rules
 local MAX_BUDGET = 1e15
 
 local AutoFleet = {}

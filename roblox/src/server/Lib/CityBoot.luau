@@ -1,5 +1,6 @@
 --!strict
--- Sunucunun şehri: açılışta, hiçbir sistem şehir verisini istemeden ÖNCE bir kez seçilir (init.server.luau).
+-- Sunucunun şehri: açılışta, hiçbir sistem şehir verisini istemeden ÖNCE bir kez seçilir (init.server.luau). "Şehir"
+-- burada bir yerdir: sokak ölçeğinde bir şehir ya da dünya haritası (Cities.WORLD: bütün bölgeler, ayrılmış sunucuda).
 --   - Herkese açık sunucu (PrivateServerId boş ya da sahibi olan özel sunucu): Cities.DEFAULT (İstanbul).
 --     Studio'da ServerStorage'ın "DevCityId" niteliği başka şehri açtırabilir (yalnız deneme).
 --   - Ayrılmış sunucu (Travel ayırır): şehri DataStore kaydından okunur ("ps_<PrivateServerId>", birkaç deneme);
@@ -38,9 +39,41 @@ local JOIN_POLL = 0.5
 
 local info: Info? = nil
 
+-- Sunucunun çalıştırabileceği yer: bir şehir ya da dünya haritası (Cities.WORLD)
 local function isCity(id: string): boolean
 	local destination = Cities.get(id)
-	return destination ~= nil and destination.kind == "city"
+	return destination ~= nil and (destination.kind == "city" or destination.kind == "world")
+end
+
+-- Dünya haritası: bütün bölgelerin özeti (RegionData/<Bölge>/Meta) ReplicatedStorage.RegionMeta altına kopyalanır
+-- (ortak City.luau duraklarını, garajlarını ve sınırlarını onlardan hesaplar); Graph/Land/Lines parçaları sunucuda kalır.
+local function publishWorld(): boolean
+	local regionRoot = script.Parent.Parent:FindFirstChild("RegionData")
+	if not regionRoot then
+		warn("[CityBoot] dünya: bölge verisi yok")
+		return false
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = Cities.REGION_META_NAME
+	for _, region in Cities.REGIONS do
+		local regionFolder = regionRoot:FindFirstChild(region.folder)
+		local meta = regionFolder and regionFolder:FindFirstChild("Meta")
+		if not meta or not meta:IsA("ModuleScript") then
+			warn(`[CityBoot] dünya: {region.id} bölgesinin özeti yok`)
+			folder:Destroy()
+			return false
+		end
+		local copy = meta:Clone()
+		copy.Name = region.folder
+		copy.Parent = folder
+	end
+	local old = ReplicatedStorage:FindFirstChild(Cities.REGION_META_NAME)
+	if old then
+		old:Destroy()
+	end
+	folder.Parent = ReplicatedStorage
+	ReplicatedStorage:SetAttribute(Cities.ATTRIBUTE, Cities.WORLD)
+	return true
 end
 
 -- DataStore'daki sunucu kaydı (birkaç deneme; okunamazsa nil)
@@ -102,6 +135,9 @@ local function publish(id: string): boolean
 	local destination = Cities.get(id)
 	if not destination then
 		return false
+	end
+	if destination.kind == "world" then
+		return publishWorld()
 	end
 	local dataRoot = script.Parent.Parent:WaitForChild("Data")
 	local folder = dataRoot:FindFirstChild(destination.folder)

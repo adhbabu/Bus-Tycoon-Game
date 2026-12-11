@@ -58,6 +58,7 @@ export type Name =
 	| "ClaimGoal"
 	| "SetSetting"
 	| "ChooseCity"
+	| "ChooseRegion"
 	| "Rebirth"
 	| "Cheat"
 	| "State"
@@ -88,6 +89,7 @@ local NAMES: { Name } = {
 	"ClaimGoal",
 	"SetSetting",
 	"ChooseCity",
+	"ChooseRegion",
 	"Rebirth",
 	"Cheat",
 	"State",

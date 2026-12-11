@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
@@ -18,7 +19,7 @@ local Garages = require(script.Parent.Garages)
 local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
 
-local RULES: Economy.Rules = Config :: any
+local RULES: Economy.Rules = Rules
 
 local Fleet = {}
 
@@ -45,14 +46,14 @@ local function modelName(player: Player, modelId: string): string
 	return if model then Config.busName(model, Strings.lang(player)) else modelId
 end
 
-local function stopName(stopId: string): string
+local function stopName(stopId: string, lang: string?): string
 	local stop = City.stopById(stopId)
-	return if stop then stop.name else stopId
+	return if stop then City.stopName(stop, lang or "tr") else stopId
 end
 
 --- Hattın görünen adı: "Kadıköy – Taksim".
-function Fleet.lineName(line: Types.SavedLine): string
-	return `{stopName(line.a)} – {stopName(line.b)}`
+function Fleet.lineName(line: Types.SavedLine, lang: string?): string
+	return `{stopName(line.a, lang)} – {stopName(line.b, lang)}`
 end
 
 --- Oyuncunun park yeri sayısı (geçiş dahil).
@@ -69,7 +70,7 @@ function Fleet.assign(player: Player, bus: Types.SavedBus, line: Types.SavedLine
 			player,
 			Strings.fill(
 				Strings.of(player).BusAssigned,
-				{ name = modelName(player, bus.model), line = Fleet.lineName(line) }
+				{ name = modelName(player, bus.model), line = Fleet.lineName(line, Strings.lang(player)) }
 			),
 			"success"
 		)
@@ -91,6 +92,12 @@ local function onBuyBus(player: Player, rawModel: unknown)
 	local model = Config.busModel(modelId)
 	local profile = PlayerData.home(player)
 	if not model or not profile or not Garages.indexOf(player) then
+		return
+	end
+	-- şehirde şehir otobüsleri, dünya haritasında şehirlerarası otobüsler (Config.COACHES)
+	if not Config.fitsMap(model, City.KIND) then
+		local texts = Strings.of(player)
+		State.notify(player, if City.IS_WORLD then texts.CoachOnly else texts.CityBusOnly, "error")
 		return
 	end
 	local passKey = model.pass

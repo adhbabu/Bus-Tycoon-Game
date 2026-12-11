@@ -81,12 +81,19 @@ local function onLoaded(player: Player, profile: Types.Profile)
 	if indexByPlayer[player] or player.Parent ~= Players then
 		return
 	end
-	-- ilk boş garaj: liste merkezden dışa doğru sıralıdır
+	-- ilk boş garaj: liste merkezden dışa doğru sıralıdır. Dünya haritasında oyuncunun açtığı bölgelerdeki garajlar
+	-- önce (araçlar garajdan hattına karayoluyla gider); orada yer yoksa herhangi bir boş garaj.
 	local free: City.Depot? = nil
-	for _, depot in City.DEPOTS do
-		local owner: Player? = owners[depot.index]
-		if not owner then
-			free = depot
+	for pass = 1, 2 do
+		for _, depot in City.DEPOTS do
+			local owner: Player? = owners[depot.index]
+			local preferred = pass == 2 or not City.IS_WORLD or table.find(profile.regions, depot.region or "") ~= nil
+			if not owner and preferred then
+				free = depot
+				break
+			end
+		end
+		if free then
 			break
 		end
 	end
@@ -107,7 +114,9 @@ local function onLoaded(player: Player, profile: Types.Profile)
 	Garages.showLevel(player, profile.garageLevel)
 
 	local fresh = #profile.buses == 0 and profile.runEarned == 0 -- yeni oyuncu ya da rebirth sonrası yeni tur
-	if fresh then
+	if fresh and City.IS_WORLD then
+		Notify.send(player, Strings.of(player).WorldWelcome, "info")
+	elseif fresh then
 		-- {garage}: garajın bulunduğu semt
 		Notify.send(player, Strings.fill(Strings.of(player).Welcome, { garage = free.name }), "info")
 	else

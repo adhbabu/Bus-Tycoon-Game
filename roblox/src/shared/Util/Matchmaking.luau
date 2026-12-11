@@ -3,7 +3,7 @@
 -- server/Systems/Travel.luau (TeleportService, MemoryStore, DataStore) ve server/Lib/CityBoot.luau.
 --
 -- Herkese açık sunucular varsayılan şehri (İstanbul) çalıştırır; öteki şehirler ayrılmış (reserved) sunucularda.
---   - Kayıt (DataStore, anahtar "ps_<PrivateServerId>"): { city, code, time }. Sunucuyu ayıran, oyuncuyu
+--   - Kayıt (DataStore, anahtar "ps_<PrivateServerId>"): { city, code, time, kind }. Sunucuyu ayıran, oyuncuyu
 --     yollamadan ÖNCE yazar; ayrılmış sunucu açılışta şehrini buradan okur.
 --   - Açık sunucular (MemoryStore sıralı haritası, şehir başına): anahtar PrivateServerId, değer
 --     { code, players, max, time, claimed? }. Ayrılmış sunucu nabız atar (oyuncu sayısı + süre); kayıt süresi dolunca
@@ -16,6 +16,7 @@ export type Record = {
 	city: string,
 	code: string,
 	time: number,
+	kind: string, -- "city" (sokak ölçeğinde şehir) ya da "world" (şehirlerarası dünya haritası); eski kayıtta "city"
 }
 
 export type Server = {
@@ -57,8 +58,8 @@ function Matchmaking.mapName(cityId: string): string
 end
 
 --- Yazılacak sunucu kaydı.
-function Matchmaking.record(cityId: string, code: string, now: number): Record
-	return { city = cityId, code = code, time = now }
+function Matchmaking.record(cityId: string, code: string, now: number, kind: string?): Record
+	return { city = cityId, code = code, time = now, kind = kind or "city" }
 end
 
 --- Kayıttan okunan değeri doğrular: şehir `isCity` ile bilinen bir şehir olmalı. Geçersizse nil.
@@ -74,7 +75,8 @@ function Matchmaking.readRecord(raw: unknown, isCity: (string) -> boolean): Reco
 		return nil
 	end
 	local time = if typeof(data.time) == "number" and data.time == data.time then data.time else 0
-	return { city = data.city, code = data.code, time = time }
+	local kind = if data.kind == "world" then "world" else "city"
+	return { city = data.city, code = data.code, time = time, kind = kind }
 end
 
 --- Ayrılmış sunucunun nabız değeri.

@@ -11,10 +11,12 @@
 -- burada başlar; tek başlangıç şehri varken oraya ışınlanır). Ortak sistemler bu şehrin verisiyle çalışır: kenar
 -- halkası bu şehrin kenar profilinden kurulur, garaj binası oyuncunun seviyesinde, durak yükseltmesi ve "Otobüsleri
 -- ayarla" bu şehrin duraklarında.
+-- "world" durumu dünya haritası sunucusudur (tests/sim/world.luau).
 -- Son satır "SONUÇ: BAŞARILI" ya da "SONUÇ: BAŞARISIZ".
 
 local Sim = require("./Roblox")
 local Dump = require("./Dump")
+local World = require("./world")
 local tree = require("./gen/tree")
 
 local WATER = 6 -- arazi sınıfı: su (CityStore)
@@ -46,6 +48,10 @@ local CASES = {
 }
 
 return function(name)
+	if name == "world" then
+		-- dünya haritası sunucusu ayrı denenir (tests/sim/world.luau)
+		return World()
+	end
 	local case = CASES[name]
 	if not case then
 		error(`bilinmeyen durum: {tostring(name)}`)

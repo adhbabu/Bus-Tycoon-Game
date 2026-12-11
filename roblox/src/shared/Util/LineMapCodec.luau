@@ -2,11 +2,12 @@
 -- Ortak harita hatları (saf modül; Roblox API'si yok, CI'da düz Luau ile test edilir): başka oyuncuların hatları
 -- sunucudan istemciye LineMap uzak olayıyla tek bir küçük buffer olarak gider. Güzergâh konum değil, yol ağının
 -- düğüm numaralarıdır (düğüm başına 2 bayt). İstemcinin henüz bilmediği düğümlerin konumu aynı iletide bir kez gelir
--- (düğüm başına 6 bayt) ve istemcide saklanır; sunucu her izleyiciye hangi düğümleri yolladığını tutar.
+-- (düğüm başına 10 bayt) ve istemcide saklanır; sunucu her izleyiciye hangi düğümleri yolladığını tutar.
 --
 -- Biçim (küçük uçlu):
 --   u8  FORMAT
---   u16 konum sayısı;  her biri: u16 düğüm, i16 x·4, i16 z·4  (yol ağının düğümleri 0,25 stud ızgarasında: kayıpsız)
+--   u16 konum sayısı;  her biri: u16 düğüm, i32 x·4, i32 z·4  (yol ağının düğümleri 0,25 stud ızgarasında: kayıpsız;
+--                      dünya haritası ±19 000 stud'a uzanır)
 --   u16 sahip sayısı;  her biri: f64 UserId, u8 bayrak (1: tam liste), u16 hat sayısı;
 --                      her hat: u8 kimlik boyu, kimlik, u8 renk sırası, u16 düğüm sayısı (0: hat kalktı), u16 × düğüm
 -- "Tam liste": sahibin bütün hatları bu kayıttadır, istemcide olup listede olmayanlar kalkar (ilk eşitleme; boş tam
@@ -47,11 +48,11 @@ export type Candidate = {
 
 local LineMapCodec = {}
 
-LineMapCodec.FORMAT = 1
+LineMapCodec.FORMAT = 2
 LineMapCodec.MAX_ID = 24 -- hat kimliğinin en uzun boyu (sunucunun Guard.MAX_ID_LENGTH'i ile aynı)
 LineMapCodec.MAX_NODE = 65535 -- düğüm numarası u16 (şehir verisinin kenar biçimi de u16)
 LineMapCodec.HEADER_SIZE = 5 -- biçim + konum sayısı + sahip sayısı
-LineMapCodec.POSITION_SIZE = 6
+LineMapCodec.POSITION_SIZE = 10
 
 local FULL = 1
 local SCALE = 4 -- konum × 4: yol ağı düğümleri 0,25 stud ızgarasında
@@ -65,11 +66,13 @@ local function u16(value: number): number
 	return math.clamp(math.floor(value), 0, MAX_COUNT)
 end
 
-local function i16(value: number): number
+local MAX_POSITION = 2 ^ 31 - 1
+
+local function i32(value: number): number
 	if value ~= value then
 		return 0
 	end
-	return math.clamp(math.round(value * SCALE), -32768, 32767)
+	return math.clamp(math.round(value * SCALE), -MAX_POSITION - 1, MAX_POSITION)
 end
 
 -- Gönderilecek kimlik: en çok 255 bayt (çözücü yalnız MAX_ID'ye kadarını kabul eder)
@@ -90,7 +93,7 @@ function LineMapCodec.ownerSize(owner: Owner): number
 	return size
 end
 
---- İletiyi buffer'a yazar. Aralık dışı değerler kırpılır (düğüm 0..65535, konum ±8191 stud, renk 1..255).
+--- İletiyi buffer'a yazar. Aralık dışı değerler kırpılır (düğüm 0..65535, konum ±536 milyon stud, renk 1..255).
 function LineMapCodec.encode(message: Message): buffer
 	local positionCount = math.min(#message.positions // 3, MAX_COUNT)
 	local ownerCount = math.min(#message.owners, MAX_COUNT)
@@ -107,9 +110,9 @@ function LineMapCodec.encode(message: Message): buffer
 	for i = 1, positionCount do
 		local base = i * 3 - 2
 		buffer.writeu16(data, at, u16(positions[base]))
-		buffer.writei16(data, at + 2, i16(positions[base + 1]))
-		buffer.writei16(data, at + 4, i16(positions[base + 2]))
-		at += 6
+		buffer.writei32(data, at + 2, i32(positions[base + 1]))
+		buffer.writei32(data, at + 6, i32(positions[base + 2]))
+		at += LineMapCodec.POSITION_SIZE
 	end
 	buffer.writeu16(data, at, ownerCount)
 	at += 2
@@ -165,9 +168,9 @@ function LineMapCodec.decode(raw: unknown): Message?
 			return nil
 		end
 		table.insert(positions, node)
-		table.insert(positions, buffer.readi16(data, at + 2) / SCALE)
-		table.insert(positions, buffer.readi16(data, at + 4) / SCALE)
-		at += 6
+		table.insert(positions, buffer.readi32(data, at + 2) / SCALE)
+		table.insert(positions, buffer.readi32(data, at + 6) / SCALE)
+		at += LineMapCodec.POSITION_SIZE
 	end
 	local ownerCount = buffer.readu16(data, at)
 	at += 2

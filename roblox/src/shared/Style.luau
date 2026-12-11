@@ -118,6 +118,28 @@ Style.CAMERA_DISTANCE_MAX = 6800
 Style.CAMERA_DISTANCE_DEFAULT = 900
 Style.CAMERA_DISTANCE_HOME = 650 -- oyuncunun garajına bakarken
 
+-- Dünya haritası (şehirlerarası; server/World/WorldMap): aynı sade harita dili, kıta ölçeğinde. Bölgelere ait kara krem,
+-- bölgelerin dışındaki kara biraz daha gri; otoyollar beyaz şerit, ana yollar ince, feribotlar denizde koyu mavi.
+-- Kilitli bölgeler yalnız o oyuncunun ekranında soluk (Controllers/RegionShade).
+Style.world = table.freeze({
+	land = hex("#F1ECE2"),
+	foreign = hex("#E2DDD3"),
+	sea = hex("#BCD6E6"),
+	border = hex("#BDB4A6"), -- ülke sınırı
+	regionEdge = hex("#8F8779"), -- bölgenin kenarı
+	motorway = hex("#FFFFFF"),
+	major = hex("#FBF7EF"),
+	ferry = hex("#8DB5CF"),
+	urban = hex("#E4DBCB"), -- şehrin nüfusla büyüyen lekesi
+	locked = hex("#D5D2CC"), -- kilitli bölgenin karası (istemci)
+	lockedUrban = hex("#C9C5BE"),
+})
+-- Dünya haritasında kamera: bir bölge (4 000–8 300 stud) en uzakta ekrana sığar
+Style.WORLD_CAMERA_DISTANCE_MIN = 320
+Style.WORLD_CAMERA_DISTANCE_MAX = 11000
+Style.WORLD_CAMERA_DISTANCE_DEFAULT = 3600
+Style.WORLD_CAMERA_DISTANCE_HOME = 2200
+
 -- Işık: gölgeler yumuşak ve soluk, renkler olduğu gibi görünür
 Style.light = table.freeze({
 	ambient = Color3.fromRGB(150, 150, 152),

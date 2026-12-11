@@ -94,9 +94,10 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 * **Şehirler:** her sunucu tek bir şehir çalıştırır. Herkese açık sunucular varsayılan şehri (İstanbul), öteki
   şehirler ayrılmış sunucuları çalıştırır: Türkiye'nin on şehri (İstanbul, Ankara, İzmir, Antalya, Bursa, Konya, Adana,
   Gaziantep, Kayseri, Samsun), dünya şehirleri (New York, Tokyo, Dubai, Rio de Janeiro) ve Avrupa şehirleri (Berlin,
-  Paris, Londra, Roma). Yerlerin kaydı `src/shared/Cities.luau`'dadır: her yerin bir türü (`kind`: bugün hepsi
-  `"city"`), adı (TR/EN), ülkesi ve veri klasörü vardır. Başlangıç şehirleri `Cities.START` (bugün 18 şehrin hepsi,
-  seçim kartında önce Türkiye), rebirth'lerin sırayla açtığı bölgeler `Cities.REGIONS` (1. bölge Avrupa).
+  Paris, Londra, Roma). Yerlerin kaydı `src/shared/Cities.luau`'dadır: her yerin bir türü (`kind`: `"city"` ya da
+  dünya haritası için `"world"`), adı (TR/EN), ülkesi ve veri klasörü vardır. Başlangıç şehirleri `Cities.START` (18
+  şehrin hepsi, seçim kartında önce Türkiye), rebirth'lerin açtığı bölgeler `Cities.REGIONS` (Avrupa, Doğu Avrupa,
+  Çin, Japonya, Kuzey Amerika).
   * Şehir açılışta, hiçbir sistem şehir verisini istemeden önce seçilir (`src/server/Lib/CityBoot.luau`). Ayrılmış
     sunucu şehrini DataStore kaydından (`ps_<PrivateServerId>` → şehir + giriş kodu; sunucuyu ayıran, oyuncuyu
     yollamadan önce yazar; birkaç deneme) okur. Kayıt yoksa ilk oyuncunun doğrulanmış TeleportData'sına (yalnız bu
@@ -110,16 +111,39 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
     şehri bu sunucu olmayan oyuncu "Şehrine gidiliyor…" kartıyla kendi şehrine gönderilir. Işınlanma olmazsa kart
     "Tekrar dene" ve (yeni turdaysa) "Burada devam et" sunar. Studio'da ışınlanma yoktur.
   * Yeni oyuncu başlangıç şehrini seçer; tek başlangıç şehri varken kart kendiliğinden geçilir.
+* **Dünya haritası (şehirlerarası):** tek bir ayrılmış sunucu türü (`Cities.WORLD`, kaydında `kind = "world"`; açık
+  sunucular `OtobusImparatoru_open_world`). Beş bölge (`src/server/RegionData/<Bölge>/`) gerçek yerlerinde üst üste
+  kurulur (`Util/RegionLoader.luau`: çözme, komşu bölgelerin ortak geçit düğümlerini birleştirme, ±25 000 stud):
+  ~37 bin düğümlük tek yol ağı, bölgelerin şehirleri durak (ad TR/EN, nüfus ağırlığı), büyük şehirlerin yanında 16
+  sade garaj. İstemciye yalnız bölge özetleri (`RegionMeta`, ~51 KB) gider; duraklar ondan hesaplanır.
+  * Çizim (`World/WorldMap.luau`, ~25–30 bin parça): deniz levhaları, 16 stud'luk kaba araziden dikdörtgenler
+    (bölgelere ait kara krem, öteki kara gri; `Region` niteliği), ülke sınırları ince, bölge kenarları kalın çizgi,
+    otoyollar sadeleşmiş şeritler (ana hat geniş beyaz, öteki otoyol ve ana yol ince, feribot mavi), şehirler nüfusla
+    büyüyen lekeler. Kıyı çizgisi parça bütçesi için çizilmez (kara ve deniz zaten ayrı renk). Kamera 320–11 000 stud.
+  * Oynanış: hat yalnız oyuncunun açtığı bölgelerin şehirleri arasında açılır (sunucu denetler; kayıttaki kilitli hat
+    yüklemede kapanır, ruhsat iade edilir). Yalnız şehirlerarası otobüsler (`Config.COACHES`: Bölgesel $3.500 / 18
+    kişi / 30 stud/sn, Şehirlerarası $30.000 / 46 / 36, İki Katlı $140.000 / 78 / 42) satılır; şehir otobüsleri
+    dünyada, koçlar şehirde satılmaz. Bilet `Config.WORLD` (taban $6 + stud başına $0,032: Paris–Berlin ~$76), ruhsat
+    $500 + $0,4/stud, yolcu gelişi 2/sn × şehir ağırlığı (en çok 80), durakta 4 sn; durak yükseltmeleri ×3 bedel.
+    Paris–Berlin seferi ~75 sn. Aynı oyun süresinde dünya turunun kazancı son şehir turununkinin ~1,8–2,6 katı
+    (20–60. dakika; rebirth çarpanından ayrı; `tests/run.luau` denetler). Etkin haritanın kuralları `Shared/Rules`.
+  * Garajdan hattın şehrine karayolu yoksa (başka kıta) koç hattın ilk şehrinde başlar.
 * **Rebirth:** alt çubuktaki **Rebirth** paneli (ya da üstteki şehir hapı) bu turun sefer kazancını eşiğe göre
   gösterir. Eşik `Config.REBIRTH_BASE` ($400 B, olağan oyunla ~1 saat), her rebirth'te `REBIRTH_GROWTH` (×3) katı.
   * İki adımlı onaydan sonra para, otobüsler, hatlar, garaj seviyesi ve durak yükseltmeleri sıfırlanır; bırakılan
     garajın binası kulübeye döner, oyuncunun durak havuzları boşalır.
   * Kalıcı gelir çarpanı `1 + 0,5 × rebirth` olur; yalnız sefer gelirine uygulanır (2x Gelir geçişiyle çarpılır).
-  * Sıradaki bölge açılır. Hepsi açıksa rebirth yine yapılır: "yeni bölgeler yakında".
+  * 1. rebirth Avrupa'yı kendiliğinden açar. Sonraki her rebirth'te oyuncu seçim kartından kilitli kalan bölgelerden
+    birini seçer (`ChooseRegion`; seçene dek kart açık kalır). Hepsi açıksa rebirth yine yapılır: "yeni bölgeler
+    yakında".
   * Korunanlar: geçişler, ayarlar, rehber, günlük seri, toplam kazanç, yolcu sayacı, hedefler.
-  * Ardından oyuncu bir sonraki şehrini başlangıç şehirleri + açtığı bölgelerin şehirleri arasından seçer.
+  * Ardından oyuncu nerede oynayacağını seçer: başlangıç şehirlerinden biri ya da (en az bir bölge açıksa) dünya
+    haritası.
+  * Yönetici paneli (yalnız sahip; `Systems/Cheats.luau`): `rebirth` (eşiksiz), `unlock` (bütün bölgeler), `world`
+    (dünya sunucusuna git), `city <kimlik>`.
   * Kurallar `Util/Rebirth.luau`'da, sunucu tarafı `Systems/Progress.luau`'da. Kayıt sürümü 6: `cityId`,
-    `rebirths`, `regions`, `runEarned`, `pick` (v5 → v6 geçişi). Eski oyuncular İstanbul'daki ilerlemesiyle sürer, durak
+    `rebirths`, `regions`, `runEarned`, `pick` (`"region"`: bölge seçimi bekliyor; v5 → v6 geçişi). Dünya
+    haritasının oyuncusunun `cityId`'si `"world"`, hatları bölge şehirlerinin kimlikleriyle. Eski oyuncular İstanbul'daki ilerlemesiyle sürer, durak
     yükseltmeleri (v5) korunur.
 
 Kod bir [Rojo](https://rojo.space) projesidir. Harita, yollar, binalar, duraklar, garajlar ve otobüsler açılışta

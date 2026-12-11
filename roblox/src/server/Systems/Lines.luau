@@ -4,12 +4,14 @@
 -- Yeni hatta boşta araç varsa biri kendiliğinden atanır. Hattın güzergâhı (yol ortası, düz XZ dizisi) sahibine
 -- LineRoute ile gider: hat açılınca, RequestSync'te bütün hatlar için, hat kapanınca nil. Güzergâh hep o hattı
 -- içeren State'ten SONRA yollanır: istemci güzergâhı aldığında hat durumunda zaten vardır.
+-- Dünya haritasında hat yalnız oyuncunun açtığı bölgelerin şehirleri arasında açılır (LineLocked).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -23,7 +25,7 @@ local Fleet = require(script.Parent.Fleet)
 local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
 
-local RULES: Economy.Rules = Config :: any
+local RULES: Economy.Rules = Rules
 
 local Lines = {}
 
@@ -148,6 +150,17 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 		State.notify(player, Strings.of(player).LineSameStop, "error")
 		return
 	end
+	local lang = Strings.lang(player)
+	-- dünya haritası: iki şehir de oyuncunun açtığı bölgelerde olmalı
+	if City.IS_WORLD then
+		for _, stop in { stopA, stopB } do
+			if not table.find(profile.regions, stop.region or "") then
+				local text = Strings.fill(Strings.of(player).LineLocked, { city = City.stopName(stop, lang) })
+				State.notify(player, text, "error")
+				return
+			end
+		end
+	end
 	if hasLineBetween(profile, stopA.id, stopB.id) then
 		State.notify(player, Strings.of(player).LineExists, "error")
 		return
@@ -182,7 +195,7 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 		player,
 		Strings.fill(
 			Strings.of(player).LineCreated,
-			{ a = stopA.name, b = stopB.name, fee = Format.money(fee, Strings.lang(player)) }
+			{ a = City.stopName(stopA, lang), b = City.stopName(stopB, lang), fee = Format.money(fee, lang) }
 		),
 		"success"
 	)

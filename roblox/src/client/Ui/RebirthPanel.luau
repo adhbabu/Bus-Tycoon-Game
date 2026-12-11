@@ -35,15 +35,11 @@ local BUTTON_HEIGHT = 48
 local widgets: Widgets? = nil
 local confirmUntil = 0
 
--- Bölgenin şehirleri: "Berlin, Paris, Londra, Roma"
-local function regionCities(regionId: string): string
-	local region = Cities.region(regionId)
-	if not region then
-		return ""
-	end
+-- Seçilebilecek bölgelerin adları: "Doğu Avrupa, Çin, Japonya"
+local function regionNames(ids: { string }): string
 	local names: { string } = {}
-	for _, id in region.destinations do
-		table.insert(names, Cities.name(id, Text.lang))
+	for _, id in ids do
+		table.insert(names, Cities.regionName(id, Text.lang))
 	end
 	return table.concat(names, ", ")
 end
@@ -198,10 +194,9 @@ local function refresh(state: Types.PlayerState?)
 		w.status.TextColor3 = Theme.Colors.textSoft
 	end
 	if info.nextRegion ~= "" then
-		w.unlock.Text = Text.fill(
-			Text.Rebirth.unlock,
-			{ region = Cities.regionName(info.nextRegion, Text.lang), cities = regionCities(info.nextRegion) }
-		)
+		w.unlock.Text = Text.fill(Text.Rebirth.unlock, { region = Cities.regionName(info.nextRegion, Text.lang) })
+	elseif #info.regionChoices > 0 then
+		w.unlock.Text = Text.fill(Text.Rebirth.unlockPick, { regions = regionNames(info.regionChoices) })
 	else
 		w.unlock.Text = Text.Rebirth.unlockNone
 	end

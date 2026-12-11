@@ -22,6 +22,31 @@ local Sounds = require("../src/shared/Sounds")
 local Cities = require("../src/shared/Cities")
 local Rebirth = require("../src/shared/Util/Rebirth")
 local Matchmaking = require("../src/shared/Util/Matchmaking")
+local RegionLoader = require("../src/shared/Util/RegionLoader")
+
+-- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
+-- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
+type RegionFiles = { meta: any, Graph: { string }, Land: { string }, Lines: { string } }
+local function regionFiles(folder: string, lines: number): RegionFiles
+	local root = `../src/server/RegionData/{folder}/`
+	local files: RegionFiles = {
+		meta = (require :: any)(root .. "Meta"),
+		Graph = { (require :: any)(root .. "Graph1") },
+		Land = { (require :: any)(root .. "Land1") },
+		Lines = {},
+	}
+	for i = 1, lines do
+		table.insert(files.Lines, (require :: any)(root .. `Lines{i}`))
+	end
+	return files
+end
+local REGION_DATA: { [string]: RegionFiles } = {
+	Europe = regionFiles("Europe", 1),
+	EasternEurope = regionFiles("EasternEurope", 1),
+	China = regionFiles("China", 1),
+	Japan = regionFiles("Japan", 1),
+	America = regionFiles("America", 2),
+}
 
 -- Şehirlerin verisi (oyunda ServerScriptService.Server.Data.<klasör>): Meta (yalnız etkin şehrinki istemciye gider) ve
 -- base64 parçalar Graph1…, Land1…, Build1…
@@ -272,7 +297,7 @@ do
 	check(
 		"fill rebirth",
 		Strings.fill(en.RebirthDone, { multiplier = "1.5", region = "Europe" })
-			== "Rebirth! Your permanent income multiplier is now ×1.5. Europe unlocked: pick your next city."
+			== "Rebirth! Your permanent income multiplier is now ×1.5. Europe unlocked on the World Map: pick where to play next."
 	)
 end
 
@@ -1077,11 +1102,11 @@ do
 	local empty = LineMapCodec.decode(LineMapCodec.encode({ positions = {}, owners = {} }))
 	check("linemap empty message", empty ~= nil and #empty.positions == 0 and #empty.owners == 0)
 	-- 0,25 ızgarasına oturmayan ve aralık dışı konumlar yuvarlanır / kırpılır (yol ağı düğümleri ızgaradadır)
-	local clamped =
-		LineMapCodec.decode(LineMapCodec.encode({ positions = { 3, 9000, 0.3, 4, -9000, -0.1 }, owners = {} }))
+	local raw: LineMapCodec.Message = { positions = { 3, 9000, 0.3, 4, -19000, -0.1, 5, 6e8, 0 }, owners = {} }
+	local clamped = LineMapCodec.decode(LineMapCodec.encode(raw))
 	check(
 		"linemap position clamp",
-		clamped ~= nil and sameNodes(clamped.positions, { 3, 8191.75, 0.25, 4, -8192, 0 }),
+		clamped ~= nil and sameNodes(clamped.positions, { 3, 9000, 0.25, 4, -19000, 0, 5, 536870911.75, 0 }),
 		clamped and table.concat(clamped.positions :: { any }, ",") or "nil"
 	)
 
@@ -1187,7 +1212,7 @@ do
 		check(`city {id} unique`, not seen[id])
 		seen[id] = true
 		check(`city {id} id format`, string.match(id, "^[%l_]+$") ~= nil and #id <= 32)
-		check(`city {id} kind`, destination.kind == "city" or destination.kind == "region")
+		check(`city {id} kind`, destination.kind == "city" or destination.kind == "world")
 		check(
 			`city {id} names`,
 			destination.name ~= ""
@@ -1196,7 +1221,7 @@ do
 				and destination.countryEn ~= ""
 		)
 		check(`city {id} get`, Cities.get(id) == destination)
-		check(`city {id} in start or region`, Cities.isStart(id) or Cities.regionOf(id) ~= nil)
+		check(`city {id} in start or world`, Cities.isStart(id) or destination.kind == "world")
 	end
 	check("default is start", Cities.isStart(Cities.DEFAULT) and Cities.START[1] == Cities.DEFAULT)
 	check("start not empty", #Cities.START >= 1)
@@ -1211,7 +1236,8 @@ do
 	check("country", Cities.country("berlin", "tr") == "Almanya" and Cities.country("berlin", "en") == "Germany")
 
 	-- Başlangıç şehirleri: kayıttaki bütün yerler, LIST sırasıyla (seçim kartında önce Türkiye'nin şehirleri)
-	check("start has every city", #Cities.START == #Cities.LIST, `{#Cities.START}`)
+	check("start has every city", #Cities.START == #Cities.LIST - 1, `{#Cities.START}`)
+	check("world listed last", Cities.LIST[#Cities.LIST].id == Cities.WORLD and Cities.get("world").kind == "world")
 	local turkeyDone = false
 	for index, id in Cities.START do
 		local destination = Cities.LIST[index]
@@ -1222,71 +1248,52 @@ do
 	end
 	check("start türkiye count", #Cities.START >= 10 and Cities.country(Cities.START[10], "en") == "Türkiye")
 
-	-- Bölgeler: her yer en çok bir bölgede; Avrupa dört şehri açar (bölge haritası gelene dek bu şehirler başlangıçta
-	-- da seçilebilir)
-	local owner: { [string]: string } = {}
-	for _, region in Cities.REGIONS do
+	-- Bölgeler: dünya haritasında sırayla (RegionData Meta.order), ilki Avrupa
+	for index, region in Cities.REGIONS do
 		check(`region {region.id} names`, region.name ~= "" and region.nameEn ~= "")
-		check(`region {region.id} not empty`, #region.destinations > 0)
-		for _, id in region.destinations do
-			check(`region {region.id} has {id}`, Cities.get(id) ~= nil)
-			check(`region {region.id} {id} once`, owner[id] == nil)
-			owner[id] = region.id
-		end
+		check(`region {region.id} order`, region.order == index and region.folder ~= "")
 	end
-	local europe = Cities.region("europe")
+	check("first region is europe", Cities.REGIONS[1].id == "europe" and Cities.FIRST_REGION == "europe")
 	check(
-		"europe cities",
-		europe ~= nil and table.concat(europe.destinations, ",") == "berlin,paris,london,rome",
-		if europe then table.concat(europe.destinations, ",") else "yok"
+		"region ids",
+		#Cities.REGIONS == 5
+			and Cities.region("eastern_europe") ~= nil
+			and Cities.region("china") ~= nil
+			and Cities.region("japan") ~= nil
+			and Cities.region("america") ~= nil
 	)
-	check("first region is europe", Cities.REGIONS[1].id == "europe")
 	check(
 		"region names",
 		Cities.regionName("europe", "tr") == "Avrupa" and Cities.regionName("europe", "en") == "Europe"
 	)
-	check("region of", (Cities.regionOf("paris") or {} :: any).id == "europe" and Cities.regionOf("istanbul") == nil)
+	check("region name via name()", Cities.name("japan", "en") == "Japan" and Cities.name("china", "tr") == "Çin")
 	check("region unknown", Cities.region("mars") == nil and Cities.region(3) == nil)
 
-	-- Açılan bölgeler: temizlik, sıradaki bölge, gidilebilen yerler
+	-- Açılma kuralları: 1. rebirth Avrupa'yı kendiliğinden açar; sonra oyuncu kilitli kalanlardan birini seçer
 	check("sanitize regions", table.concat(Cities.sanitizeRegions({ "europe", "mars", 3, "europe" }), ",") == "europe")
 	check("sanitize junk", #Cities.sanitizeRegions("europe") == 0 and #Cities.sanitizeRegions(nil) == 0)
 	check("next region fresh", (Cities.nextRegion({}) or {} :: any).id == "europe")
-	check("next region done", Cities.nextRegion({ "europe" }) == nil)
+	check("next region after europe", Cities.nextRegion({ "europe" }) == nil)
+	check("no choices before europe", #Cities.regionChoices({}) == 0)
+	check(
+		"choices after europe",
+		table.concat(Cities.regionChoices({ "europe" }), ",") == "eastern_europe,china,japan,america"
+	)
+	check(
+		"choices skip unlocked",
+		table.concat(Cities.regionChoices({ "europe", "japan", "eastern_europe" }), ",") == "china,america"
+	)
+	check("choices all done", #Cities.regionChoices({ "europe", "eastern_europe", "china", "japan", "america" }) == 0)
+
+	-- Gidilebilen yerler: başlangıç şehirleri + (en az bir bölge açıksa) dünya haritası
 	local allStart = table.concat(Cities.START, ",")
-	check("available real start", table.concat(Cities.available({}), ",") == allStart)
-	check("available real start dedupe", table.concat(Cities.available({ "europe" }), ",") == allStart)
+	check("available fresh", table.concat(Cities.available({}), ",") == allStart)
+	check("available with world", table.concat(Cities.available({ "europe" }), ",") == allStart .. ",world")
 	check("can visit any start", Cities.canVisit("tokyo", {}) and Cities.canVisit("berlin", {}))
-
-	-- Bölge kilidi (tek başlangıç şehriyle: başlangıçta olmayan yer ancak bölgesi açılınca seçilir)
-	local realStart = table.clone(Cities.START)
-	table.clear(Cities.START)
-	table.insert(Cities.START, "istanbul")
-	check("available fresh", table.concat(Cities.available({}), ",") == "istanbul")
-	check(
-		"available after europe",
-		table.concat(Cities.available({ "europe" }), ",") == "istanbul,berlin,paris,london,rome"
-	)
-	check("can visit start", Cities.canVisit("istanbul", {}))
-	check("cannot visit locked", not Cities.canVisit("berlin", {}))
-	check("can visit unlocked", Cities.canVisit("berlin", { "europe" }))
+	check("world locked fresh", not Cities.canVisit("world", {}))
+	check("world after europe", Cities.canVisit("world", { "europe" }))
 	check("cannot visit unknown", not Cities.canVisit("mars", { "europe" }) and not Cities.canVisit(7, { "europe" }))
-
-	-- Başlangıç seçimi: birden çok başlangıç şehri olduğunda hepsi seçilebilir (deneme için geçici ekleme)
-	table.insert(Cities.START, "paris")
-	check("start picker two cities", table.concat(Cities.available({}), ",") == "istanbul,paris")
-	check("start picker visit", Cities.isStart("paris") and Cities.canVisit("paris", {}))
-	check(
-		"start picker dedupe",
-		table.concat(Cities.available({ "europe" }), ",") == "istanbul,paris,berlin,london,rome"
-	)
-	table.remove(Cities.START)
-	check("start one again", #Cities.START == 1 and not Cities.isStart("paris"))
-	table.clear(Cities.START)
-	for _, id in realStart do
-		table.insert(Cities.START, id)
-	end
-	check("start restored", table.concat(Cities.START, ",") == allStart)
+	check("world is not a start city", not Cities.isStart("world"))
 end
 
 -- ---------------------------------------------------------------- Rebirth
@@ -1386,10 +1393,29 @@ do
 	profile.rebirths = Rebirth.MAX
 	Rebirth.apply(profile, REBIRTH, nil)
 	check("apply capped", profile.rebirths == Rebirth.MAX)
+
+	-- 2. rebirth'ten sonra bölge seçimi: yalnız kilitli bölgelerden biri, bir kez
+	profile.rebirths = 1
+	profile.regions = { "europe" }
+	Rebirth.apply(profile, REBIRTH, nil, Cities.regionChoices(profile.regions))
+	check("apply asks region", profile.pick == "region" and #profile.regions == 1)
+	local function choose(id: string): boolean
+		return Rebirth.chooseRegion(profile, id, Cities.regionChoices(profile.regions))
+	end
+	check("choose unlocked refused", not choose("europe") and profile.pick == "region")
+	check("choose unknown refused", not choose("mars") and profile.pick == "region")
+	check("choose region", choose("japan") and profile.pick == "travel")
+	check("chosen region kept", table.concat(profile.regions, ",") == "europe,japan")
+	check("choose twice refused", not choose("china") and #profile.regions == 2)
+	Rebirth.apply(profile, REBIRTH, nil, {})
+	check("apply all open travels", profile.pick == "travel")
+	check("pick region sanitized", Rebirth.pick("region") == "region" and Rebirth.pick("world") == "none")
 end
 
 -- İlk rebirth süresi: olağan oyunu (ilk otobüs, hat, garaj büyütme, filo yenileme) saniye saniye canlandıran model.
 -- İstanbul durak ağırlığı ortalamasıyla, üç hat uzunluğu ve üç karar aralığında ilk eşik 45–75 dakikada aşılmalı.
+-- Aynı model dünya haritasının kurallarıyla (Config.forMap("world"): koçlar, şehirlerarası bilet) da koşar: aynı oyun
+-- süresinde dünya turunun kazancı son şehir turununkinin 1,5–3 katı olmalı (rebirth çarpanından ayrı).
 do
 	local meta = CITY_DATA.Istanbul.meta
 	local weightSum = 0
@@ -1397,26 +1423,29 @@ do
 		weightSum += stop.weight
 	end
 	local weight = weightSum / #meta.stops
-	local models: { Config.BusModel } = {}
-	for _, model in Config.BUSES do
-		if not model.pass then
-			table.insert(models, model)
-		end
-	end
-	local target = Rebirth.requirement(Config :: any, 0)
-
 	type Bus = { model: number, line: number, leg: number, load: number, side: number }
+	-- goals: hedef ödülleri ve rehber ödülü (yeni oyuncu); target: bu kazançta dur (dakika döner); marks: bu
+	-- dakikalardaki toplam kazanç
+	type Options = { goals: boolean, target: number?, marks: { [number]: number }?, seconds: number }
 
-	local function minutesToRebirth(length: number, think: number): number
+	local function simulate(R: any, stopWeight: number, length: number, think: number, options: Options): number
+		local models: { Config.BusModel } = {}
+		for _, model in R.BUSES do
+			if not model.pass then
+				table.insert(models, model)
+			end
+		end
+		local marks = options.marks
+		local target = options.target or math.huge
 		local money = Config.START_MONEY + Config.DAILY_REWARDS[1]
 		local earned, passengers, level = 0, 0, 1
 		local lines: { { number } } = {}
 		local buses: { Bus } = {}
 		local claimed: { [number]: boolean } = {}
-		local tutorial = false
-		local fee = math.floor(Config.LINE_BASE_FEE + Config.LINE_FEE_PER_STUD * length)
-		local fare = Config.FARE_BASE + Config.FARE_PER_STUD * length
-		local opening = Config.PASSENGER_CAP * Config.WALK_UP_SHARE * weight
+		local tutorial = not options.goals
+		local fee = math.floor(R.LINE_BASE_FEE + R.LINE_FEE_PER_STUD * length)
+		local fare = R.FARE_BASE + R.FARE_PER_STUD * length
+		local opening = R.PASSENGER_CAP * R.WALK_UP_SHARE * stopWeight
 		local nextThink = 20
 		local function perLine(): { number }
 			local per = table.create(#lines, 0)
@@ -1425,10 +1454,10 @@ do
 			end
 			return per
 		end
-		for t = 1, 3 * 3600 do
+		for t = 1, options.seconds do
 			for _, line in lines do
-				line[1] = math.min(line[1] + Config.PASSENGER_RATE * weight, Config.PASSENGER_CAP)
-				line[2] = math.min(line[2] + Config.PASSENGER_RATE * weight, Config.PASSENGER_CAP)
+				line[1] = math.min(line[1] + R.PASSENGER_RATE * stopWeight, R.PASSENGER_CAP)
+				line[2] = math.min(line[2] + R.PASSENGER_RATE * stopWeight, R.PASSENGER_CAP)
 			end
 			for _, bus in buses do
 				bus.leg -= 1
@@ -1448,12 +1477,15 @@ do
 					local side = bus.side + 1
 					local waiting = line[side]
 					local taken = math.min(math.floor(waiting), model.capacity)
-					local walk = math.floor(model.capacity * Config.WALK_UP_SHARE)
+					local walk = math.floor(model.capacity * R.WALK_UP_SHARE)
 					bus.load = math.min(model.capacity, taken + walk)
 					line[side] = math.max(waiting - taken, 0)
 					bus.side = 1 - bus.side
-					bus.leg = length / model.speed + Config.DWELL_SECONDS
+					bus.leg = length / model.speed + R.DWELL_SECONDS
 				end
+			end
+			if marks and t % 60 == 0 and marks[t // 60] then
+				marks[t // 60] = earned
 			end
 			if earned >= target then
 				return t / 60
@@ -1474,7 +1506,7 @@ do
 					earned = earned,
 				}
 				for i, goal in Config.GOALS do
-					if not claimed[i] and stats[goal.stat] >= goal.target then
+					if options.goals and not claimed[i] and stats[goal.stat] >= goal.target then
 						claimed[i] = true
 						money += goal.reward
 					end
@@ -1489,7 +1521,7 @@ do
 						full = full and n >= 2
 					end
 					if #lines == 0 or (full and #lines < Config.MAX_LINES and #buses < slots) then
-						if money >= fee and (#lines == 0 or money >= fee + 2500) then
+						if money >= fee and (#lines == 0 or money >= fee + models[1].price) then
 							money -= fee
 							table.insert(lines, { opening, opening })
 							acted = true
@@ -1555,9 +1587,11 @@ do
 	end
 
 	check("istanbul average stop weight", weight > 0.3 and weight <= 1, `{weight}`)
+	local target = Rebirth.requirement(Config :: any, 0)
 	for _, length in { 400, 700, 1000 } do
 		for _, think in { 15, 30, 60 } do
-			local minutes = minutesToRebirth(length, think)
+			local options = { goals = true, target = target, seconds = 3 * 3600 }
+			local minutes = simulate(Config, weight, length, think, options)
 			check(
 				`first rebirth in 45–75 min (line {length}, think {think} s)`,
 				minutes >= 45 and minutes <= 75,
@@ -1565,6 +1599,176 @@ do
 			)
 		end
 	end
+
+	-- Dünya haritası: Avrupa'nın büyük şehirleri (ilk 10 şehrin ağırlık ortalaması), şehirlerarası hat uzunlukları
+	-- (Brüksel–Amsterdam ~460 … Paris–Berlin ~2 190 stud). Hedef ve rehber ödülü olmadan iki tur aynı koşulda.
+	local worldRules = Config.forMap("world")
+	check("world rules coaches", worldRules.BUSES == Config.COACHES and Config.forMap("city") == Config)
+	check("world fare", worldRules.FARE_BASE == Config.WORLD.FARE_BASE and worldRules.DWELL_SECONDS == 4)
+	local europe = REGION_DATA.Europe.meta
+	local weights: { number } = {}
+	for _, city in europe.cities do
+		table.insert(weights, city.weight)
+	end
+	table.sort(weights, function(a: number, b: number): boolean
+		return a > b
+	end)
+	local top = 0
+	for i = 1, 10 do
+		top += weights[i]
+	end
+	local worldWeight = top / 10
+	check("europe top-10 weight", worldWeight > 0.4 and worldWeight <= 1, `{worldWeight}`)
+	local lengths = { { 400, 600 }, { 700, 1000 }, { 1000, 2000 } }
+	for _, pair in lengths do
+		for _, think in { 15, 30, 60 } do
+			local cityMarks: { [number]: number } = { [10] = 0, [20] = 0, [30] = 0, [45] = 0, [60] = 0 }
+			local worldMarks: { [number]: number } = { [10] = 0, [20] = 0, [30] = 0, [45] = 0, [60] = 0 }
+			simulate(Config, weight, pair[1], think, { goals = false, marks = cityMarks, seconds = 3600 })
+			simulate(worldRules, worldWeight, pair[2], think, { goals = false, marks = worldMarks, seconds = 3600 })
+			for minute, cityEarned in cityMarks do
+				local ratio = worldMarks[minute] / math.max(cityEarned, 1)
+				local low = if minute <= 10 then 1.1 else 1.5
+				check(
+					`world run at {minute} min (lines {pair[1]}/{pair[2]}, think {think})`,
+					ratio >= low and ratio <= 3,
+					`×{math.floor(ratio * 100) / 100}`
+				)
+			end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- Bölge haritaları ve dünya (RegionLoader)
+do
+	local regions: { RegionLoader.Region } = {}
+	local metas: { RegionLoader.Meta } = {}
+	local lands: { buffer } = {}
+	local cityCount = 0
+	for _, region in Cities.REGIONS do
+		local files = REGION_DATA[region.folder]
+		local meta = files.meta
+		local id = region.id
+		check(`region {id} meta`, meta.id == id and meta.order == region.order and #meta.cities > 0)
+		check(
+			`region {id} chunks`,
+			#files.Graph == meta.graphChunks and #files.Land == meta.landChunks and #files.Lines == meta.lineChunks
+		)
+		local graph = RegionLoader.graph(CityCodec.decode(files.Graph), meta)
+		check(`region {id} graph`, graph.nodeCount == meta.nodeCount and #graph.edges == meta.edgeCount)
+		local inside = true
+		for i = 1, graph.nodeCount do
+			local x, z = graph.x[i], graph.z[i]
+			local inMeta = x >= meta.minX - 1 and x <= meta.maxX + 1 and z >= meta.minZ - 1 and z <= meta.maxZ + 1
+			if not inMeta or math.abs(x) > RegionLoader.LIMIT or math.abs(z) > RegionLoader.LIMIT then
+				inside = false
+			end
+		end
+		check(`region {id} nodes inside ±{RegionLoader.LIMIT}`, inside)
+		local lines = RegionLoader.lines(CityCodec.decode(files.Lines), meta)
+		check(`region {id} lines`, #lines == meta.lineCount and #lines > 0)
+		local land = CityCodec.cells(CityCodec.decode(files.Land), 8, meta.cols, meta.rows)
+		check(`region {id} land`, buffer.len(land) == meta.cols * meta.rows)
+		for _, city in meta.cities do
+			local node = city.node
+			local ok = node >= 1 and node <= graph.nodeCount and city.weight > 0 and city.weight <= 1
+			check(`region {id} city {city.id}`, ok and city.nameTr ~= "" and city.nameEn ~= "")
+		end
+		cityCount += #meta.cities
+		table.insert(regions, { meta = meta, graph = graph })
+		table.insert(metas, meta)
+		table.insert(lands, land)
+	end
+
+	-- Üst üste koyma: geçitler (iki bölgede aynı kimlik) tek düğüm olur; düğüm numaraları u16'ya sığar
+	local stacked = RegionLoader.stack(regions)
+	local expected = #REGION_DATA.EasternEurope.meta.gateways + #REGION_DATA.Japan.meta.gateways
+	check("stack merged gateways", stacked.merged == expected and expected > 0, `{stacked.merged} ≠ {expected}`)
+	check("stack fits u16", stacked.nodeCount <= 65535 and stacked.edgeCount == #stacked.a, `{stacked.nodeCount}`)
+	local edgesOk = true
+	for i = 1, stacked.edgeCount do
+		local a, b = stacked.a[i], stacked.b[i]
+		if a < 1 or b < 1 or a > stacked.nodeCount or b > stacked.nodeCount or a == b then
+			edgesOk = false
+		end
+	end
+	check("stack edges valid", edgesOk)
+	for _, gateway in REGION_DATA.Japan.meta.gateways do
+		local china = REGION_DATA.China.meta
+		for _, other in china.gateways do
+			if other.id == gateway.id then
+				local same = near(other.x, gateway.x, 0.5) and near(other.z, gateway.z, 0.5)
+				check(`gateway {gateway.id} same place`, same)
+			end
+		end
+	end
+
+	-- Dünya özeti: bütün şehirler durak (düğüm = öteleme + bölgedeki düğüm), 16 garaj, sınırlar ±25 000 içinde
+	local world = RegionLoader.world(metas, "en")
+	local worldTr = RegionLoader.world(metas, "tr")
+	check("world stops", #world.stops == cityCount, `{#world.stops}`)
+	local ids: { [string]: RegionLoader.Stop } = {}
+	local unique = true
+	for _, stop in world.stops do
+		unique = unique and ids[stop.id] == nil
+		ids[stop.id] = stop
+		local node = stop.node
+		local ok = node >= 1 and node <= stacked.nodeCount
+		check(
+			`world stop {stop.id} node`,
+			ok and near(stacked.x[node], stop.x, 0.5) and near(stacked.z[node], stop.z, 0.5)
+		)
+	end
+	check("world stop ids unique", unique)
+	check(
+		"world bounds",
+		world.minX >= -RegionLoader.LIMIT
+			and world.maxX <= RegionLoader.LIMIT
+			and world.minZ >= -RegionLoader.LIMIT
+			and world.maxZ <= RegionLoader.LIMIT
+			and world.cols * world.cell == world.maxX - world.minX
+	)
+	check("world depots", #world.depots == 16 and #worldTr.depots == 16)
+	check("world names en", ids.london ~= nil and ids.london.name == "London" and ids.paris ~= nil)
+	check("world names tr", worldTr.stops[1].name == REGION_DATA.Europe.meta.cities[1].nameTr)
+	for _, depot in world.depots do
+		local length = math.sqrt((depot.plotX - depot.x) ^ 2 + (depot.plotZ - depot.z) ^ 2)
+		check(`world depot {depot.index}`, depot.name ~= "" and depot.region ~= "" and near(length, 64, 0.01))
+	end
+
+	-- Kaba arazi: her bölgenin şehri kendi bölgesinin karasında
+	local grid = RegionLoader.coarseLand(world, metas, lands)
+	check("coarse land size", buffer.len(grid) == world.cols * world.rows)
+	for _, region in Cities.REGIONS do
+		local landed = 0
+		local meta = REGION_DATA[region.folder].meta
+		for _, city in meta.cities do
+			local column = math.floor((city.x - world.minX) / world.cell)
+			local row = math.floor((city.z - world.minZ) / world.cell)
+			if buffer.readu8(grid, row * world.cols + column) ~= RegionLoader.SEA then
+				landed += 1
+			end
+		end
+		check(`coarse land {region.id} cities on land`, landed >= #meta.cities * 0.8, `{landed}/{#meta.cities}`)
+	end
+	local rects = RegionLoader.rectangles(grid, world.cols, world.rows, RegionLoader.SEA, 120)
+	check("land rectangles within budget", #rects > 100 and #rects < 9000, `{#rects}`)
+
+	-- Şehirlerarası yol: Paris–Berlin karayoluyla (~2 190 stud), Avrupa'dan Japonya'ya yol yok
+	local finder = PathFinder.new(stacked :: any, { 1, 1.25, 2.2 })
+	local paris, berlin, tokyo = ids.paris, ids.berlin, ids.tokyo
+	if paris and berlin and tokyo then
+		local path, length = PathFinder.path(finder, paris.node, berlin.node)
+		check("paris–berlin route", path ~= nil and length > 1500 and length < 3000, `{length}`)
+		check("europe–japan no road", PathFinder.path(finder, paris.node, tokyo.node) == nil)
+	else
+		check("world has paris, berlin, tokyo", false)
+	end
+
+	-- Sadeleştirme: uçlar kalır, düz çizgi iki noktaya iner
+	local sx, sz = RegionLoader.simplify({ 0, 1, 2, 3, 3 }, { 0, 0.01, 0, 0, 5 }, 0.5)
+	check("simplify", #sx == 3 and sx[1] == 0 and sx[3] == 3 and sz[3] == 5, `{#sx}`)
+	check("polyline length", near(RegionLoader.length({ 0, 3, 3 }, { 0, 4, 10 }), 11))
 end
 
 -- ---------------------------------------------------------------- Şehir sunucusu eşleştirmesi (Matchmaking)

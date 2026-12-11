@@ -50,10 +50,12 @@ local function cityName(player: Player, id: string): string
 	return Cities.name(id, Strings.lang(player))
 end
 
--- Seçim kartındaki şehirler
+-- Seçim kartındaki şehirler (pick = "region" iken açılabilecek bölgeler)
 function Travel.choices(profile: Types.Profile): { string }
 	if profile.pick == "start" then
 		return table.clone(Cities.START)
+	elseif profile.pick == "region" then
+		return Cities.regionChoices(profile.regions) -- bölge kimlikleri (ChooseRegion)
 	elseif profile.pick == "travel" then
 		return Cities.available(profile.regions)
 	end
@@ -143,7 +145,9 @@ local function reserveServer(cityId: string): string?
 		return nil
 	end
 	local written = retry("sunucu kaydı yazılamadı", STORE_ATTEMPTS, function(): boolean
-		store:SetAsync(Matchmaking.recordKey(privateId), Matchmaking.record(cityId, code, os.time()))
+		local destination = Cities.get(cityId)
+		local kind = if destination then destination.kind else "city"
+		store:SetAsync(Matchmaking.recordKey(privateId), Matchmaking.record(cityId, code, os.time(), kind))
 		return true
 	end)
 	if not written then
@@ -329,6 +333,10 @@ end
 
 -- Profil yüklendi: seçim bekliyorsa kart (tek seçenek varsa kendiliğinden), başka şehrin oyuncusuysa yolculuk
 local function onLoaded(player: Player, profile: Types.Profile)
+	if profile.pick == "region" then
+		State.markDirty(player) -- bölge seçilene dek kart açık kalır (tek seçenek olsa da oyuncu seçer)
+		return
+	end
 	if profile.pick ~= "none" then
 		local choices = Travel.choices(profile)
 		if #choices == 1 then

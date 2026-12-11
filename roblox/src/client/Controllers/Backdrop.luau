@@ -70,7 +70,7 @@ local function build(): Folder
 			part.Material = Enum.Material.SmoothPlastic
 			part.TopSurface = Enum.SurfaceType.Smooth
 			part.BottomSurface = Enum.SurfaceType.Smooth
-			part.Color = Style.map.land
+			part.Color = if City.IS_WORLD then Style.world.sea else Style.map.land
 			part.Size = Vector3.new(xs[i + 1] - xs[i], THICKNESS, zs[j + 1] - zs[j])
 			part.CFrame = CFrame.new((xs[i] + xs[i + 1]) / 2, y, (zs[j] + zs[j + 1]) / 2)
 			part.Parent = created

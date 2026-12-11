@@ -138,6 +138,47 @@ Config.BUSES = table.freeze({
 	},
 } :: { BusModel })
 
+-- Şehirlerarası otobüsler: yalnız dünya haritasında (Cities.WORLD) satılır ve çalışır; şehirlerde Config.BUSES. Hızlıdır:
+-- olağan hat (450–2 200 stud: Paris–Brüksel 590, Paris–Londra 890, Paris–Berlin 2 190) bir seferde ~15–75 sn.
+Config.COACHES = table.freeze({
+	{
+		id = "coach_regional",
+		name = "Bölgesel Otobüs",
+		nameEn = "Regional Coach",
+		description = "Yakın şehirler arasında ekonomik sefer.",
+		descriptionEn = "Thrifty trips between nearby cities.",
+		price = 3500,
+		capacity = 18,
+		speed = 30,
+		length = 16,
+		color = "#2F7FC1",
+	},
+	{
+		id = "coach_intercity",
+		name = "Şehirlerarası Otobüs",
+		nameEn = "Intercity Coach",
+		description = "Uzun yolun konforlu emekçisi.",
+		descriptionEn = "The comfortable workhorse of long roads.",
+		price = 30000,
+		capacity = 46,
+		speed = 36,
+		length = 22,
+		color = "#D0533F",
+	},
+	{
+		id = "coach_double",
+		name = "İki Katlı Otobüs",
+		nameEn = "Double-Deck Coach",
+		description = "İki katta en çok yolcu, en yüksek hız.",
+		descriptionEn = "Two decks, the most seats and the top speed.",
+		price = 140000,
+		capacity = 78,
+		speed = 42,
+		length = 24,
+		color = "#3E9C6E",
+	},
+} :: { BusModel })
+
 -- Garaj seviyeleri: park yeri sayısı, o seviyeye çıkma bedeli (1. seviye bedelsiz) ve garaj binasının adı. Bina her
 -- seviyede büyür (World/Depots): kulübe → atölye → peronlu depo → saat kuleli istasyon → kemerli otogar → kubbeli
 -- büyük otogar. Boş garaj 1. seviyede görünür. Panel "Sonraki: <ad>" yazar.
@@ -191,6 +232,21 @@ Config.STOP_UPGRADES = table.freeze({
 Config.STOP_UPGRADE_MIN_WEIGHT = 0.2
 Config.STOP_UPGRADE_ROUND = 50
 Config.STOP_BUSY_STEP = 20 -- durak kartındaki yoğunluk: dakikada bu kadar gelen yolcu bir nokta (1..5)
+
+-- Dünya haritası (şehirlerarası): şehirler durak, hatlar otoyollarda. Rebirth çarpanının ÜSTÜNE bir basamak: aynı oyun
+-- süresinde kazanç şehirdekinin ~1,5–3 katı (tests/run.luau ekonomi modeli: 10. dk ~1,3–1,6×, 20. dk ~1,8×,
+-- 30–60. dk ~2–2,6×; ikinci rebirth eşiği ×1,5 çarpanla ~60–66 dk). Bilet mesafeyle, durağa gelen yolcu şehrin nüfus
+-- ağırlığıyla (0,1…1) artar. Config.forMap("world") bu değerleri şehir kurallarının yerine koyar.
+Config.WORLD = table.freeze({
+	FARE_BASE = 6,
+	FARE_PER_STUD = 0.032, -- Paris–Berlin (2 190 stud) bileti ~$76, Paris–Londra ~$34
+	LINE_BASE_FEE = 500,
+	LINE_FEE_PER_STUD = 0.4,
+	PASSENGER_RATE = 2, -- saniyede gelen yolcu × şehrin ağırlığı
+	PASSENGER_CAP = 80,
+	DWELL_SECONDS = 4,
+	STOP_UPGRADE_COST = 3, -- durak yükseltmesi bedelinin şehirdekine katı (yolcu akışı da daha büyük)
+})
 
 -- Gün döngüsü: bir tam gün (gerçek saniye)
 Config.DAY_SECONDS = 600
@@ -258,7 +314,52 @@ function Config.busModel(id: string): BusModel?
 			return model
 		end
 	end
+	for _, model in Config.COACHES do
+		if model.id == id then
+			return model
+		end
+	end
 	return nil
+end
+
+--- Haritanın araçları: dünya haritasında şehirlerarası otobüsler, şehirde şehir otobüsleri.
+function Config.models(kind: string): { BusModel }
+	return if kind == "world" then Config.COACHES else Config.BUSES
+end
+
+--- Bu araç bu haritada satılır ve çalışır mı?
+function Config.fitsMap(model: BusModel, kind: string): boolean
+	return table.find(Config.models(kind), model) ~= nil
+end
+
+--- Haritanın oyun kuralları: şehirde Config'in kendisi; dünya haritasında araç listesi (BUSES = COACHES), bilet, ruhsat,
+--- yolcu gelişi, durakta bekleme ve durak yükseltmesi bedelleri Config.WORLD'den. Sistemler ekonomiyi bununla okur
+--- (Shared/Rules: etkin haritanın kuralları).
+function Config.forMap(kind: string): any
+	if kind ~= "world" then
+		return Config
+	end
+	local rules: any = table.clone(Config)
+	local world = Config.WORLD
+	rules.BUSES = Config.COACHES
+	rules.FARE_BASE = world.FARE_BASE
+	rules.FARE_PER_STUD = world.FARE_PER_STUD
+	rules.LINE_BASE_FEE = world.LINE_BASE_FEE
+	rules.LINE_FEE_PER_STUD = world.LINE_FEE_PER_STUD
+	rules.PASSENGER_RATE = world.PASSENGER_RATE
+	rules.PASSENGER_CAP = world.PASSENGER_CAP
+	rules.DWELL_SECONDS = world.DWELL_SECONDS
+	local upgrades: { StopLevel } = {}
+	for _, level in Config.STOP_UPGRADES do
+		table.insert(upgrades, {
+			name = level.name,
+			nameEn = level.nameEn,
+			bonus = level.bonus,
+			cost = level.cost * world.STOP_UPGRADE_COST,
+		})
+	end
+	rules.STOP_UPGRADES = table.freeze(upgrades)
+	return table.freeze(rules)
 end
 
 --- Dil: "en" İngilizce, diğer her şey Türkçe.

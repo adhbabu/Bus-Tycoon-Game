@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Cities = require(ReplicatedStorage.Shared.Cities)
 local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
@@ -29,7 +30,7 @@ local Garages = require(script.Parent.Garages)
 local PlayerData = require(script.Parent.PlayerData)
 local Rewards = require(script.Parent.Rewards)
 
-local RULES: Economy.Rules = Config :: any
+local RULES: Economy.Rules = Rules
 local REBIRTH: Rebirth.Rules = Config :: any
 local FLUSH_INTERVAL = 0.2
 
@@ -50,6 +51,8 @@ local function cityInfo(player: Player, profile: Types.Profile, settled: boolean
 	local choices: { string } = {}
 	if profile.pick == "start" then
 		choices = table.clone(Cities.START)
+	elseif profile.pick == "region" then
+		choices = Cities.regionChoices(profile.regions)
 	elseif profile.pick == "travel" then
 		choices = Cities.available(profile.regions)
 	end
@@ -77,6 +80,7 @@ local function rebirthInfo(profile: Types.Profile): Types.RebirthInfo
 		ready = Rebirth.ready(REBIRTH, profile.rebirths, profile.runEarned),
 		nextRegion = if region then region.id else "",
 		regions = table.clone(profile.regions),
+		regionChoices = if region then {} else Cities.regionChoices(profile.regions),
 	}
 end
 

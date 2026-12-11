@@ -17,7 +17,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
-local Config = require(Shared:WaitForChild("Config"))
+local Rules = require(Shared:WaitForChild("Rules"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Net = require(Shared:WaitForChild("Net"))
 local StopUpgrade = require(Shared:WaitForChild("Util"):WaitForChild("StopUpgrade"))
@@ -34,7 +34,7 @@ local Theme = require(script.Parent.Theme)
 local MapPicker = require(script.Parent.Parent.Controllers.MapPicker)
 local Store = require(script.Parent.Parent.Controllers.Store)
 
-local RULES: StopUpgrade.Rules = Config :: any
+local RULES: StopUpgrade.Rules = Rules
 
 local WIDTH = 272
 local PAD = 12

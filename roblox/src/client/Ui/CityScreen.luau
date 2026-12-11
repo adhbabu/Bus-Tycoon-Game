@@ -3,6 +3,7 @@
 -- ortada beyaz kart. Üç hâli var:
 --   * Seçim: yeni oyuncunun başlangıç şehri ya da rebirth sonrası sıradaki şehir (PlayerState.city.choices). Her
 --     şehir bir düğme ("Berlin · Almanya"); bu sunucunun şehri "(buradasın)" diye işaretli. Dokununca ChooseCity.
+--     Rebirth sonrası bölge seçimi (pick "region"): her kilitli bölge bir düğme, dokununca ChooseRegion.
 --   * Yolculuk: "Şehrine gidiliyor…" (sunucu oyuncuyu kendi şehrinin sunucusuna ışınlıyor).
 --   * Olmadı: "X şehrine gidilemedi" + "Tekrar dene" ve yeni turdaysa "Burada devam et".
 -- Kart görünürken öbür kartlar (rehber, günlük ödül) ve ipucu balonu gizlenir; açık panel kapanır. Kararı sunucu
@@ -78,7 +79,7 @@ local function clearButtons()
 	table.clear(buttons)
 end
 
-local function choose(id: string)
+local function choose(id: string, region: boolean?)
 	if waiting then
 		return
 	end
@@ -86,7 +87,7 @@ local function choose(id: string)
 	for _, button in buttons do
 		button.setEnabled(false)
 	end
-	Store.send("ChooseCity", id)
+	Store.send(if region then "ChooseRegion" else "ChooseCity", id)
 end
 
 local function addButton(text: string, style: Components.ButtonStyle, name: string, onClick: () -> ())
@@ -123,7 +124,16 @@ local function fill(state: Types.PlayerState, nextMode: Mode)
 	waiting = false
 	clearButtons()
 	w.list.CanvasPosition = Vector2.zero
-	if nextMode == "pick" then
+	if nextMode == "pick" and city.pick == "region" then
+		-- rebirth sonrası bölge seçimi (ChooseRegion); ardından sunucu nerede oynanacağını sorar
+		w.title.Text = Text.City.regionTitle
+		w.subtitle.Text = Text.City.regionSubtitle
+		for _, id in city.choices do
+			addButton(cityText(Text.City.regionChoice, id), "secondary", `Bolge_{id}`, function()
+				choose(id, true)
+			end)
+		end
+	elseif nextMode == "pick" then
 		local start = city.pick == "start"
 		w.title.Text = if start then Text.City.startTitle else Text.City.nextTitle
 		w.subtitle.Text = if start then Text.City.startSubtitle else Text.City.nextSubtitle

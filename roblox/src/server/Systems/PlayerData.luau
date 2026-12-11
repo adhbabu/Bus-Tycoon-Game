@@ -219,6 +219,13 @@ end
 
 -- Kayıttan gelen veriyi temiz bir profile çevirir (bozuk alanlar varsayılana döner). İkinci değer: durağı artık
 -- şehirde olmadığı için düşen hat sayısı (bu hatlara atanmış araçlar garaja alınır, sabit ruhsat bedeli iade edilir).
+-- Kapanan hat başına iade: o haritanın sabit ruhsat ücreti (dünya haritasında şehirlerarası değer)
+local function lineRefund(home: string): number
+	local destination = Cities.get(home)
+	local rules = Config.forMap(if destination then destination.kind else "city")
+	return rules.LINE_BASE_FEE
+end
+
 local function sanitize(raw: any): (Types.Profile, number)
 	local profile = defaultProfile()
 	if typeof(raw) ~= "table" then
@@ -250,7 +257,12 @@ local function sanitize(raw: any): (Types.Profile, number)
 			if typeof(line) == "table" and validId(line.id) and not lineIds[line.id] then
 				local a, b = line.a, line.b
 				if typeof(a) == "string" and typeof(b) == "string" and a ~= b then
-					if CityCatalog.hasStop(home, a) and CityCatalog.hasStop(home, b) then
+					local known = CityCatalog.hasStop(home, a) and CityCatalog.hasStop(home, b)
+					-- dünya haritası: iki şehir de açılmış bölgelerde olmalı
+					if known and home == Cities.WORLD then
+						known = CityCatalog.unlocked(a, profile.regions) and CityCatalog.unlocked(b, profile.regions)
+					end
+					if known then
 						lineIds[line.id] = true
 						table.insert(profile.lines, { id = line.id :: string, a = a :: string, b = b :: string })
 					else
@@ -283,7 +295,7 @@ local function sanitize(raw: any): (Types.Profile, number)
 		end
 	end
 	if dropped > 0 then
-		profile.money = math.min(profile.money + dropped * Config.LINE_BASE_FEE, MAX_MONEY)
+		profile.money = math.min(profile.money + dropped * lineRefund(home), MAX_MONEY)
 	end
 	-- bozuk ya da eksik alan: ilerlemesi olan oyuncu bitirmiş sayılır (geçişle aynı kural)
 	profile.tutorial = TutorialFlow.status(data.tutorial, #profile.buses > 0 or #profile.lines > 0)
@@ -305,9 +317,9 @@ local function sanitize(raw: any): (Types.Profile, number)
 end
 
 -- Şehir değişince kapanan hatların bildirimi (Strings'te yok: iki dilde burada kurulur)
-local function closedLinesText(player: Player, count: number): string
+local function closedLinesText(player: Player, count: number, home: string): string
 	local lang: Strings.Lang = Strings.lang(player)
-	local refund = Format.money(count * Config.LINE_BASE_FEE, lang)
+	local refund = Format.money(count * lineRefund(home), lang)
 	if lang == "tr" then
 		return `Şehir yenilendi. Kapanan eski hat: {count} ({refund} iade edildi). Araçların garajında bekliyor.`
 	end
@@ -523,7 +535,7 @@ local function onPlayerAdded(player: Player)
 	PlayerData.loaded.fire(player, profile)
 	PlayerData.changed.fire(player)
 	if closedLines > 0 then
-		Notify.send(player, closedLinesText(player, closedLines), "info")
+		Notify.send(player, closedLinesText(player, closedLines, profile.cityId), "info")
 	end
 	PlayerData.settle(player)
 end

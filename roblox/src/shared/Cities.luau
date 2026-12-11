@@ -1,15 +1,15 @@
 --!strict
 -- Gidilebilecek yerlerin kaydı (saf veri + kurallar; Roblox API'si yok, CI testleri de okur).
 --
--- Her sunucu tek bir şehri çalıştırır (server/Lib/CityBoot). Oyuncu bir başlangıç şehri seçer (START: Türkiye'nin on
--- şehri, dünya şehirleri ve Avrupa şehirleri); ilk rebirth dünyasını Avrupa'ya açar, sonraki her rebirth sıradaki bölgeyi
--- (REGIONS) açar. Rebirth sonrası oyuncu START + açtığı bölgelerin yerleri arasından bir sonraki durağını seçer ve oraya
--- gider. (Bölge haritaları henüz oynanışta yok: Avrupa'nın şehirleri şimdilik başlangıçta da seçilebilir.)
+-- Her sunucu tek bir yeri çalıştırır (server/Lib/CityBoot): bir şehir ya da dünya haritası. Oyuncu bir başlangıç şehri
+-- seçer (START: Türkiye'nin on şehri, dünya şehirleri ve Avrupa şehirleri). İlk rebirth Avrupa'yı açar: dünya haritasında
+-- (WORLD) şehirler durak, otobüsler otoyollarda. Sonraki her rebirth'te oyuncu kilitli bölgelerden birini seçer (REGIONS).
+-- Rebirth sonrası oyuncu START + (bir bölge açıksa) dünya haritası arasından nerede oynayacağını seçer.
 --
--- Kayıt geneldir: her yerin bir türü (kind) var. Bugün bütün yerler "city" (gerçek haritalı şehir; verisi
--- server/Data/<folder>/); ileride "region" (şehirler arası bölge haritası) aynı kayda eklenir.
+-- Her yerin bir türü (kind) var: "city" (gerçek haritalı şehir; verisi server/Data/<folder>/) ya da "world" (bütün
+-- bölgeler tek haritada, gerçek konumlarında; verisi server/RegionData/<bölge>/, Util/RegionLoader üst üste koyar).
 
-export type Kind = "city" | "region"
+export type Kind = "city" | "world"
 
 export type Destination = {
 	id: string, -- kayıt anahtarı (Profile.cityId, ReplicatedStorage "CityId" niteliği)
@@ -17,15 +17,16 @@ export type Destination = {
 	nameEn: string,
 	country: string, -- Türkçe ülke adı
 	countryEn: string,
-	kind: Kind,
-	folder: string, -- veri klasörü: ServerScriptService.Server.Data.<folder> (Meta + parçalar)
+	kind: Kind, -- "city": sokak ölçeğinde şehir; "world": bütün bölgelerin şehirlerarası haritası (tek)
+	folder: string, -- veri klasörü: ServerScriptService.Server.Data.<folder> (Meta + parçalar; dünyada "")
 }
 
 export type Region = {
 	id: string, -- Profile.regions'ta tutulan anahtar
 	name: string,
 	nameEn: string,
-	destinations: { string }, -- bölgenin açtığı yerler (Destination.id)
+	folder: string, -- veri klasörü: ServerScriptService.Server.RegionData.<folder> (Meta, Graph, Land, Lines)
+	order: number, -- dünya haritasındaki sıra (RegionData Meta.order ile aynı)
 }
 
 local Cities = {}
@@ -36,6 +37,9 @@ Cities.DEFAULT = "istanbul"
 Cities.ATTRIBUTE = "CityId"
 --- Etkin şehrin ortak verisi (Meta modülünün kopyası) ReplicatedStorage'da bu adla durur.
 Cities.META_NAME = "CityMeta"
+--- Dünya sunucusu: bütün bölgelerin şehirlerarası haritası (tek yer; Lib/CityBoot bölge özetlerini buraya kopyalar).
+Cities.WORLD = "world"
+Cities.REGION_META_NAME = "RegionMeta" -- ReplicatedStorage'daki bölge özetleri klasörü (dünya sunucusunda)
 
 -- Bütün yerler (sıra: seçim kartlarındaki sıra; önce Türkiye, sonra dünya ve Avrupa şehirleri)
 local LIST: { Destination } = {
@@ -201,6 +205,15 @@ local LIST: { Destination } = {
 		kind = "city",
 		folder = "Rome",
 	},
+	{
+		id = "world",
+		name = "Dünya Haritası",
+		nameEn = "World Map",
+		country = "Şehirlerarası",
+		countryEn = "Intercity",
+		kind = "world",
+		folder = "",
+	},
 }
 for _, destination in LIST do
 	table.freeze(destination)
@@ -235,15 +248,24 @@ Cities.START = {
 	"rome",
 } :: { string }
 
---- Rebirth'lerin sırayla açtığı bölgeler: 1. rebirth Avrupa'yı açar, sonraki her rebirth bir sonrakini.
+--- Rebirth'lerin açtığı şehirlerarası bölgeler (server/RegionData/<folder>/; sıra: dünya haritasındaki sıra). 1. rebirth
+--- Avrupa'yı kendiliğinden açar (FIRST_REGION); sonraki her rebirth'te oyuncu kilitli kalanlardan BİRİNİ seçer.
 Cities.REGIONS = table.freeze({
+	table.freeze({ id = "europe", name = "Avrupa", nameEn = "Europe", folder = "Europe", order = 1 }),
 	table.freeze({
-		id = "europe",
-		name = "Avrupa",
-		nameEn = "Europe",
-		destinations = table.freeze({ "berlin", "paris", "london", "rome" }),
+		id = "eastern_europe",
+		name = "Doğu Avrupa",
+		nameEn = "Eastern Europe",
+		folder = "EasternEurope",
+		order = 2,
 	}),
+	table.freeze({ id = "china", name = "Çin", nameEn = "China", folder = "China", order = 3 }),
+	table.freeze({ id = "japan", name = "Japonya", nameEn = "Japan", folder = "Japan", order = 4 }),
+	table.freeze({ id = "america", name = "Kuzey Amerika", nameEn = "North America", folder = "America", order = 5 }),
 } :: { Region })
+
+--- İlk rebirth'in kendiliğinden açtığı bölge.
+Cities.FIRST_REGION = "europe"
 
 --- Kayıttaki yer (bilinmeyen ya da geçersiz kimlikte nil).
 function Cities.get(id: unknown): Destination?
@@ -257,6 +279,11 @@ end
 function Cities.name(id: string, lang: string): string
 	local destination = byId[id]
 	if not destination then
+		-- bölge seçim kartı aynı adı okur
+		local region = Cities.region(id)
+		if region then
+			return if lang == "en" then region.nameEn else region.name
+		end
 		return id
 	end
 	return if lang == "en" then destination.nameEn else destination.name
@@ -266,6 +293,9 @@ end
 function Cities.country(id: string, lang: string): string
 	local destination = byId[id]
 	if not destination then
+		if Cities.region(id) then
+			return if lang == "en" then "New region" else "Yeni bölge"
+		end
 		return ""
 	end
 	return if lang == "en" then destination.countryEn else destination.country
@@ -293,16 +323,6 @@ function Cities.regionName(id: string, lang: string): string
 	return if lang == "en" then region.nameEn else region.name
 end
 
---- Yerin bağlı olduğu bölge (başlangıç şehri hiçbir bölgeye bağlı değilse nil).
-function Cities.regionOf(id: string): Region?
-	for _, region in Cities.REGIONS do
-		if table.find(region.destinations, id) then
-			return region
-		end
-	end
-	return nil
-end
-
 --- Başlangıç şehri mi?
 function Cities.isStart(id: unknown): boolean
 	return typeof(id) == "string" and byId[id] ~= nil and table.find(Cities.START, id) ~= nil
@@ -328,17 +348,30 @@ function Cities.sanitizeRegions(raw: unknown): { string }
 	return list
 end
 
---- Sıradaki rebirth'in açacağı bölge (hepsi açıksa nil: yeni bölgeler yakında).
+--- Sıradaki rebirth'in kendiliğinden açacağı bölge: Avrupa açık değilse Avrupa, değilse nil (o rebirth'te oyuncu
+--- regionChoices'tan birini seçer; seçenek de kalmadıysa yeni bölgeler yakında).
 function Cities.nextRegion(unlocked: { string }): Region?
-	for _, region in Cities.REGIONS do
-		if not table.find(unlocked, region.id) then
-			return region
-		end
+	if table.find(unlocked, Cities.FIRST_REGION) then
+		return nil
 	end
-	return nil
+	return Cities.region(Cities.FIRST_REGION)
 end
 
---- Oyuncunun gidebileceği yerler: başlangıç şehirleri + açtığı bölgelerin yerleri (sıralı, tekrarsız).
+--- Rebirth sonrası seçilebilecek bölgeler: Avrupa açıksa kilitli kalanlar (REGIONS sırasıyla), değilse boş.
+function Cities.regionChoices(unlocked: { string }): { string }
+	local list: { string } = {}
+	if not table.find(unlocked, Cities.FIRST_REGION) then
+		return list
+	end
+	for _, region in Cities.REGIONS do
+		if not table.find(unlocked, region.id) then
+			table.insert(list, region.id)
+		end
+	end
+	return list
+end
+
+--- Oyuncunun gidebileceği yerler: başlangıç şehirleri + (en az bir bölge açıksa) dünya haritası (sıralı, tekrarsız).
 function Cities.available(unlocked: { string }): { string }
 	local list: { string } = {}
 	for _, id in Cities.START do
@@ -346,14 +379,8 @@ function Cities.available(unlocked: { string }): { string }
 			table.insert(list, id)
 		end
 	end
-	for _, region in Cities.REGIONS do
-		if table.find(unlocked, region.id) then
-			for _, id in region.destinations do
-				if byId[id] and not table.find(list, id) then
-					table.insert(list, id)
-				end
-			end
-		end
+	if #unlocked > 0 and byId[Cities.WORLD] then
+		table.insert(list, Cities.WORLD)
 	end
 	return list
 end

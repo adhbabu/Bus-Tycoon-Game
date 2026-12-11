@@ -40,10 +40,12 @@ local FIELD_OF_VIEW = Style.CAMERA_FOV
 local MIN_PITCH = math.rad(Style.CAMERA_PITCH_MIN)
 local MAX_PITCH = math.rad(Style.CAMERA_PITCH_MAX)
 local DEFAULT_PITCH = math.rad(Style.CAMERA_PITCH)
-local MIN_DISTANCE = Style.CAMERA_DISTANCE_MIN
-local MAX_DISTANCE = Style.CAMERA_DISTANCE_MAX
-local DEFAULT_DISTANCE = Style.CAMERA_DISTANCE_DEFAULT
-local HOME_DISTANCE = Style.CAMERA_DISTANCE_HOME -- garaja bakarken
+-- dünya haritası (şehirlerarası) çok daha geniş: uzaklıklar ayrı
+local WORLD = City.IS_WORLD
+local MIN_DISTANCE = if WORLD then Style.WORLD_CAMERA_DISTANCE_MIN else Style.CAMERA_DISTANCE_MIN
+local MAX_DISTANCE = if WORLD then Style.WORLD_CAMERA_DISTANCE_MAX else Style.CAMERA_DISTANCE_MAX
+local DEFAULT_DISTANCE = if WORLD then Style.WORLD_CAMERA_DISTANCE_DEFAULT else Style.CAMERA_DISTANCE_DEFAULT
+local HOME_DISTANCE = if WORLD then Style.WORLD_CAMERA_DISTANCE_HOME else Style.CAMERA_DISTANCE_HOME -- garaja bakarken
 local EDGE_MARGIN = 40 -- odak, harita kenarına bundan çok yaklaşmaz (en yakın görünümde de)
 local EDGE_VIEW_SHARE = 0.8 -- … ve görünen yarı genişliğin bu katından çok (ekranın en çok %10'u harita dışı)
 local HALF_VIEW = math.tan(math.rad(Style.CAMERA_FOV / 2))

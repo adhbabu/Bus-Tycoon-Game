@@ -21,6 +21,9 @@ local HEIGHTS: { [string]: number } = {
 	koruklu = 8.8,
 	elektrik = 8.9,
 	vip_altin = 12.4,
+	coach_regional = 8.4,
+	coach_intercity = 8.9,
+	coach_double = 12.4,
 }
 
 -- ---------------------------------------------------------------- parça yardımcıları
@@ -395,9 +398,13 @@ local BUILDERS: { [string]: (Model, number, Color3) -> () } = {
 	koruklu = buildKoruklu,
 	elektrik = buildElektrik,
 	vip_altin = buildVip,
+	-- şehirlerarası otobüsler (Config.COACHES): aynı gövdeler, kendi boy ve renkleriyle
+	coach_regional = buildMidibus,
+	coach_intercity = buildElektrik,
+	coach_double = buildVip,
 }
 
---- Config.BUSES[modelId] için yeni bir otobüs modeli (Parent'ı boş). Bilinmeyen kimlik → şehir otobüsü.
+--- Config.BUSES / Config.COACHES[modelId] için yeni bir otobüs modeli (Parent'ı boş). Bilinmeyen kimlik → şehir otobüsü.
 function BusModels.build(modelId: string): Model
 	local definition = Config.busModel(modelId)
 	if not definition then

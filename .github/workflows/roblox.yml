@@ -105,10 +105,14 @@ jobs:
           grep -E '^V(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | sed 's/^V//' | gzip -9 > ../sim-showcase.txt.gz || true
           if ! grep -q '^SONUÇ: BAŞARILI' ../sim.log; then code=1; fi
           for city in ankara izmir antalya bursa konya adana gaziantep kayseri samsun new_york tokyo dubai rio_de_janeiro \
-              berlin paris london rome paris_teleport paris_foreign fallback; do
+              berlin paris london rome paris_teleport paris_foreign fallback world; do
             printf 'return require("../boot")("%s")\n' "$city" > tests/sim/gen/boot_case.luau
             luau tests/sim/gen/boot_case.luau > ../boot.out 2>&1 || true
-            cat ../boot.out >> ../sim.log
+            # dünya haritasının parça dökümü ("W" önekli satırlar) resim için ayrı dosyaya
+            if [ "$city" = world ]; then
+              grep -E '^W(P|CS|CD|CL)\|' ../boot.out | sed 's/^W//' | gzip -9 > ../sim-regions-world.txt.gz || true
+            fi
+            grep -v -E '^W(P|CS|CD|CL)\|' ../boot.out >> ../sim.log
             if ! grep -q '^SONUÇ: BAŞARILI' ../boot.out; then code=1; echo "şehir açılışı düştü: $city" >> ../sim.log; fi
           done
           echo "çıkış kodu: $code" >> ../sim.log
@@ -153,7 +157,7 @@ jobs:
           SIM_STATUS: ${{ steps.sim.outcome }}
         run: |
           out=$(mktemp -d)
-          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log sim.log sim-world.txt.gz sim-showcase.txt.gz; do
+          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log sim.log sim-world.txt.gz sim-showcase.txt.gz sim-regions-world.txt.gz; do
             if [ -f "$file" ]; then cp "$file" "$out/"; fi
           done
           if [ -s stylua.patch ]; then cp stylua.patch "$out/"; fi

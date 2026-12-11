@@ -3271,10 +3271,10 @@ if remotes and Systems then
 		)
 		state = lastState()
 		check(
-			"seçim kartı: başlangıç + Avrupa şehirleri",
+			"seçim kartı: başlangıç şehri + Dünya Haritası",
 			state ~= nil
 				and state.city.pick == "travel"
-				and table.concat(state.city.choices, ",") == "istanbul,berlin,paris,london,rome"
+				and table.concat(state.city.choices, ",") == "istanbul,world"
 				and state.city.settled == false,
 			state and table.concat(state.city.choices, ",")
 		)
@@ -3298,10 +3298,10 @@ if remotes and Systems then
 		)
 		check(
 			"şehir kartı açık (seçim)",
-			cardMode() == "pick" and guiNamed("Sehir_berlin") ~= nil and guiNamed("Sehir_rome") ~= nil,
+			cardMode() == "pick" and guiNamed("Sehir_world") ~= nil and guiNamed("Sehir_istanbul") ~= nil,
 			cardMode()
 		)
-		-- Alçak ekran (yatay telefon, üst çubuk düşülmüş): beş seçenekli kart ekrana sığar, seçenekler kayar
+		-- Alçak ekran (yatay telefon, üst çubuk düşülmüş): kart ekrana sığar, seçenekler gerekirse kayar
 		local cityCard = guiNamed("SehirKarti")
 		local cardScreen = cityCard and cityCard.Parent
 		local options = cityCard and cityCard:FindFirstChild("Secenekler")
@@ -3313,7 +3313,7 @@ if remotes and Systems then
 				"alçak ekranda şehir kartı sığıyor, seçenekler kayıyor",
 				cityCard.Size.Y.Offset <= 320
 					and options.ClassName == "ScrollingFrame"
-					and options.CanvasSize.Y.Offset > options.Size.Y.Offset,
+					and options.CanvasSize.Y.Offset >= options.Size.Y.Offset,
 				`kart {cityCard.Size.Y.Offset}, liste {options.Size.Y.Offset}/{options.CanvasSize.Y.Offset}`
 			)
 			cardScreen.AbsoluteSize = fullSize
@@ -3325,33 +3325,40 @@ if remotes and Systems then
 			)
 		end
 
-		-- Berlin: ışınlanma üç denemede de başlamaz → hata kartı (sunucu kaydı ışınlamadan ÖNCE yazılmış olmalı)
+		-- Dünya Haritası: ışınlanma üç denemede de başlamaz → hata kartı (sunucu kaydı ışınlamadan ÖNCE yazılmış olmalı)
 		Sim.teleportError = "deneme: ışınlanma kapalı"
 		local teleportsBefore = #Sim.teleports
-		click(guiNamed("Sehir_berlin"))
+		click(guiNamed("Sehir_world"))
 		Sim.advance(12)
 		state = lastState()
 		check(
 			"ışınlanma olmadı: hata kartı",
 			state ~= nil
 				and state.city.travel == "failed"
-				and state.city.target == "berlin"
+				and state.city.target == "world"
 				and state.city.canStay == true
 				and cardMode() == "failed",
 			state and `{state.city.travel} {state.city.target} {cardMode()}`
 		)
 		check("hata kartında iki düğme", guiNamed("TekrarDene") ~= nil and guiNamed("BuradaKal") ~= nil)
 		check("başarısız ışınlanma kaydedilmedi", #Sim.teleports == teleportsBefore)
-		check("ışınlanma hatası bildirildi", notified(Strings.fill(Strings.tr.TravelFailed, { city = "Berlin" })))
+		check(
+			"ışınlanma hatası bildirildi",
+			notified(Strings.fill(Strings.tr.TravelFailed, { city = "Dünya Haritası" }))
+		)
 		local reservation = Sim.reservations[1]
 		local servers = Sim.stores["DataStore:OtobusImparatoru_servers:global"]
 		local record = reservation and servers and servers["ps_" .. reservation.privateId]
 		check(
 			"ayrılmış sunucunun kaydı yazıldı (şehir + kod)",
-			#Sim.reservations == 1 and record ~= nil and record.city == "berlin" and record.code == reservation.code,
+			#Sim.reservations == 1
+				and record ~= nil
+				and record.city == "world"
+				and record.kind == "world"
+				and record.code == reservation.code,
 			`{#Sim.reservations} ayırma`
 		)
-		local openMap = Sim.memory["OtobusImparatoru_open_berlin"]
+		local openMap = Sim.memory["OtobusImparatoru_open_world"]
 		local open = reservation and openMap and openMap[reservation.privateId]
 		check("açık sunucu listesine eklendi", open ~= nil and open.value.code == reservation.code)
 
@@ -3367,7 +3374,7 @@ if remotes and Systems then
 				and teleport.players[1] == player
 				and teleport.code == (reservation and reservation.code)
 				and teleport.data ~= nil
-				and teleport.data.cityId == "berlin"
+				and teleport.data.cityId == "world"
 				and #Sim.reservations == 1,
 			teleport and tostring(teleport.code)
 		)

@@ -133,6 +133,11 @@ local function waitingOf(model: Model): number
 end
 
 local function stopNameOf(model: Model): string
+	-- dünya haritası: şehrin İngilizce adı ayrı nitelikte
+	local english = model:GetAttribute("StopNameEn")
+	if Text.lang == "en" and typeof(english) == "string" and english ~= "" then
+		return english
+	end
 	local name = model:GetAttribute("StopName")
 	if typeof(name) == "string" and name ~= "" then
 		return name

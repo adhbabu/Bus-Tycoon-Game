@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
+local Rules = require(Shared:WaitForChild("Rules"))
 local FleetPlanner = require(Shared:WaitForChild("Util"):WaitForChild("FleetPlanner"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -25,8 +26,8 @@ local Text = require(Ui.Text)
 local Notifications = require(script.Parent.Notifications)
 local Store = require(script.Parent.Store)
 
-local RULES: FleetPlanner.Rules = Config :: any
-local UPGRADES: StopUpgrade.Rules = Config :: any
+local RULES: FleetPlanner.Rules = Rules
+local UPGRADES: StopUpgrade.Rules = Rules
 
 local AutoFleet = {}
 

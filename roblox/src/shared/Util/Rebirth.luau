@@ -6,7 +6,7 @@
 -- Eşik: bu turda seferlerden kazanılan (runEarned) REBIRTH_BASE × REBIRTH_GROWTH^rebirths dolara varınca rebirth
 -- açılır. İlk eşik olağan oyunla ~45–75 dakikada aşılır (tests/run.luau aynı ekonomi modeliyle denetler).
 -- Etki: para başlangıca döner; otobüsler, hatlar, garaj seviyesi ve durak yükseltmeleri sıfırlanır; rebirths 1
--- artar; sıradaki bölge açılır.
+-- artar; 1. rebirth Avrupa'yı açar, sonrakilerde oyuncu kilitli bölgelerden birini seçer (chooseRegion).
 -- Korunanlar (ömür boyu): Robux geçişleri (Roblox'ta), ayarlar, rehber, günlük seri, toplam kazanç, taşınan yolcu,
 -- hedefler (alınmış ödül bir daha alınmaz). Kalıcı çarpan: 1 + REBIRTH_BONUS × rebirths; yalnız sefer gelirine
 -- uygulanır (günlük ödül ve hedef ödülüne değil).
@@ -18,9 +18,9 @@ export type Rules = {
 	REBIRTH_BONUS: number,
 }
 
--- Oyuncunun seçim durumu: "none" şehrinde oynuyor; "start" yeni oyuncu başlangıç şehrini seçecek; "travel" rebirth
--- sonrası bir sonraki durağını seçecek
-export type Pick = "none" | "start" | "travel"
+-- Oyuncunun seçim durumu: "none" şehrinde oynuyor; "start" yeni oyuncu başlangıç şehrini seçecek; "region" rebirth
+-- sonrası açacağı bölgeyi seçecek (2. rebirth'ten sonra); "travel" rebirth sonrası nerede oynayacağını seçecek
+export type Pick = "none" | "start" | "region" | "travel"
 
 -- Sıfırlanan profilin rebirth'le ilgili alanları (Types.Profile'ın alt kümesi)
 export type Resettable = {
@@ -40,7 +40,7 @@ local Rebirth = {}
 
 Rebirth.MAX = 1000 -- kayıtta tutulan en çok rebirth (bozuk kayda karşı)
 
-local PICKS: { [string]: boolean } = { none = true, start = true, travel = true }
+local PICKS: { [string]: boolean } = { none = true, start = true, region = true, travel = true }
 
 --- n. rebirth'ten sonraki eşik (n = şimdiye dek yapılan rebirth): bu turda kazanılması gereken para ($).
 function Rebirth.requirement(rules: Rules, rebirths: number): number
@@ -93,9 +93,11 @@ function Rebirth.migrate(data: any, defaultCity: string): any
 	return data
 end
 
---- Rebirth'i profile uygular (yerinde). `region`: açılacak bölge (hepsi açıksa nil). Oyuncu ardından bir sonraki
---- durağını seçer (pick = "travel").
-function Rebirth.apply(profile: Resettable, rules: Rules, region: string?)
+--- Rebirth'i profile uygular (yerinde). `region`: kendiliğinden açılan bölge (1. rebirth'te Avrupa; sonra nil).
+--- `choices`: oyuncunun seçebileceği kilitli bölgeler (Cities.regionChoices; rebirth'ten önceki açık bölgelere göre).
+--- Kendiliğinden bölge yoksa ve seçenek varsa oyuncu önce bölgesini seçer (pick = "region"), değilse nerede
+--- oynayacağını (pick = "travel").
+function Rebirth.apply(profile: Resettable, rules: Rules, region: string?, choices: { string }?)
 	profile.money = rules.START_MONEY
 	profile.garageLevel = 1
 	profile.buses = {}
@@ -107,7 +109,18 @@ function Rebirth.apply(profile: Resettable, rules: Rules, region: string?)
 	if region and not table.find(profile.regions, region) then
 		table.insert(profile.regions, region)
 	end
+	profile.pick = if region == nil and choices and #choices > 0 then "region" else "travel"
+end
+
+--- Bölge seçimi (pick = "region"): `region` seçeneklerden biriyse açılır, oyuncu nerede oynayacağını seçmeye geçer.
+--- Geçersiz seçim (seçim beklenmiyor, seçeneklerde yok, zaten açık): false, profil değişmez.
+function Rebirth.chooseRegion(profile: Resettable, region: string, choices: { string }): boolean
+	if profile.pick ~= "region" or not table.find(choices, region) or table.find(profile.regions, region) then
+		return false
+	end
+	table.insert(profile.regions, region)
 	profile.pick = "travel"
+	return true
 end
 
 return Rebirth

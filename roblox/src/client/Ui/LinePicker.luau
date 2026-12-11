@@ -67,7 +67,7 @@ local requestToken = 0
 -- Geçiş gerektirmeyen en ucuz araç (tahmini sefer geliri onunla gösterilir)
 local function cheapestBus(): Config.BusModel?
 	local best: Config.BusModel? = nil
-	for _, model in Config.BUSES do
+	for _, model in Config.models(City.KIND) do
 		if model.pass == nil and (best == nil or model.price < best.price) then
 			best = model
 		end

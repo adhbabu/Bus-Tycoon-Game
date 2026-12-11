@@ -11,14 +11,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
-local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
 local StopUpgrade = require(ReplicatedStorage.Shared.Util.StopUpgrade)
 local WorldApi = require(script.Parent.Parent.Lib.WorldApi)
 local PlayerData = require(script.Parent.PlayerData)
 
-local RULES: Economy.Rules = Config :: any
-local UPGRADES: StopUpgrade.Rules = Config :: any
+local RULES: Economy.Rules = Rules
+local UPGRADES: StopUpgrade.Rules = Rules
 local START_SHARE = 0.25 -- açılışta durak (ağırlığı oranında) bu kadar dolu başlar
 local ATTRIBUTE = "Waiting"
 
@@ -140,7 +140,7 @@ end
 
 function Passengers.init()
 	for _, stop in City.STOPS do
-		waiting[stop.id] = math.floor(Config.PASSENGER_CAP * START_SHARE * math.clamp(stop.weight, 0, 1))
+		waiting[stop.id] = math.floor(Rules.PASSENGER_CAP * START_SHARE * math.clamp(stop.weight, 0, 1))
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		extra[player] = nil
@@ -160,8 +160,8 @@ function Passengers.start()
 		last = now
 		for _, stop in City.STOPS do
 			local id = stop.id
-			local arrivals = Config.PASSENGER_RATE * math.max(stop.weight, 0) * dt
-			waiting[id] = math.min((waiting[id] or 0) + arrivals, Config.PASSENGER_CAP)
+			local arrivals = Rules.PASSENGER_RATE * math.max(stop.weight, 0) * dt
+			waiting[id] = math.min((waiting[id] or 0) + arrivals, Rules.PASSENGER_CAP)
 			publish(id)
 		end
 		fillExtra(dt)

@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cities = require(Shared:WaitForChild("Cities"))
 local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
+local Rules = require(Shared:WaitForChild("Rules"))
 local DailyReward = require(Shared:WaitForChild("Util"):WaitForChild("DailyReward"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -24,7 +25,7 @@ local Signal = require(script.Parent.Parent.Ui.Signal)
 local Store = {}
 
 -- Ekonomi kuralları (istemcide yalnız tahmin için)
-Store.RULES = (Config :: any) :: Economy.Rules
+Store.RULES = Rules :: Economy.Rules
 
 -- Durum her değiştiğinde (yeni State geldiğinde) yeni durumla ateşlenir
 local changed: Signal.Signal<Types.PlayerState> = Signal.new()
@@ -158,13 +159,14 @@ local function normalizeGoals(raw: any): { Types.GoalInfo }
 end
 
 -- Bilinen şehir kimlikleri listesi (bozuk ya da bilinmeyenler atılır)
-local function cityList(raw: any): { string }
+local function cityList(raw: any, regions: boolean?): { string }
 	local list: { string } = {}
 	if typeof(raw) ~= "table" then
 		return list
 	end
 	for _, id in raw do
-		if Cities.get(id) and not table.find(list, id) then
+		local known = if regions then Cities.region(id) ~= nil else Cities.get(id) ~= nil
+		if known and not table.find(list, id) then
 			table.insert(list, id)
 		end
 	end
@@ -180,6 +182,8 @@ local function normalizeCity(raw: any): Types.CityInfo
 		pick = "start"
 	elseif data.pick == "travel" then
 		pick = "travel"
+	elseif data.pick == "region" then
+		pick = "region"
 	end
 	local travel: Types.TravelStatus = "idle"
 	if data.travel == "going" then
@@ -187,7 +191,7 @@ local function normalizeCity(raw: any): Types.CityInfo
 	elseif data.travel == "failed" then
 		travel = "failed"
 	end
-	local choices = cityList(data.choices)
+	local choices = cityList(data.choices, pick == "region") -- bölge seçiminde bölge kimlikleri
 	if pick ~= "none" and #choices == 0 then
 		pick = "none" -- seçeneksiz kart açılmaz
 	end
@@ -225,6 +229,7 @@ local function normalizeRebirth(raw: any): Types.RebirthInfo
 		ready = data.ready == true,
 		nextRegion = if Cities.region(data.nextRegion) then data.nextRegion else "",
 		regions = regions,
+		regionChoices = cityList(data.regionChoices, true),
 	}
 end
 
