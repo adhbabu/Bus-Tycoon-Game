@@ -1,5 +1,16 @@
 {
   "_açıklama": "Roblox sürümünün Avrupa şehirlerindeki ünlü mekânlar (elle seçilmiş; Tools/city_landmarks.json ile aynı biçim). Her satır: [ad, tür, enlem, boylam, ün 0..1]. Tür: 0 saray/kale, 1 cami, 2 stadyum, 3 müze, 4 kule/simge/meydan, 5 çarşı/pazar, 6 üniversite, 7 park, 8 kilise. Adlar şehrin kendi dilinde (en çok 26 karakter); marka ya da sponsor adı yok. roblox/tools/build_world_city.py okur; konum aynı adlı OpenStreetMap noktasına (1,5 km içinde) oturtulur.",
+  "_duraklar_açıklama": "Elle seçilmiş duraklar: OpenStreetMap'te yer adı noktası seyrek olan tarihî merkezler için. Her satır: [ad, enlem, boylam, ağırlık 0..1]. Yanındaki (550 m) kendiliğinden durak atılır.",
+  "_duraklar": {
+    "rome": [
+      ["Piazza Venezia", 41.89590, 12.48230, 0.85],
+      ["Campo Marzio", 41.90450, 12.47700, 0.8],
+      ["Monti", 41.89480, 12.49350, 0.75],
+      ["Termini", 41.90090, 12.50160, 0.85],
+      ["Testaccio", 41.87760, 12.47570, 0.65],
+      ["Ponte", 41.89950, 12.46850, 0.7]
+    ]
+  },
   "berlin": [
     ["Brandenburger Tor", 4, 52.51628, 13.37770, 1.0],
     ["Reichstagsgebäude", 0, 52.51862, 13.37620, 0.95],

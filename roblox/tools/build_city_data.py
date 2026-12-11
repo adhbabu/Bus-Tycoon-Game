@@ -7,8 +7,8 @@ roblox/tools/build_world_city.py'nin önbelleğe (Tools/.cache/roblox-cities/<ki
 
 Ölçek: 1 stud = 8 metre. Dünya: X doğu, Z güney (kuzey −Z); şehir merkezi (0, 0).
 
-Üretilenler:
-  src/shared/Data/<Şehir>.luau            durak, ünlü mekân, garaj yerleri, sınırlar (istemci de okur)
+Üretilenler (hepsi sunucuda durur; istemciye yalnız etkin şehrin Meta modülü kopyalanır: server/Lib/CityBoot.luau):
+  src/server/Data/<Şehir>/Meta.luau       durak, ünlü mekân, garaj yerleri, sınırlar (etkin şehirde istemci de okur)
   src/server/Data/<Şehir>/Graph<n>.luau   yol ağı (yalnız sunucu): düğümler + kenarlar, base64
   src/server/Data/<Şehir>/Land<n>.luau    arazi sınıfları (4 studluk hücre), satır satır RLE, base64
   src/server/Data/<Şehir>/Build<n>.luau   bina yoğunluğu ve yüksekliği (4 studluk hücre), RLE, base64
@@ -16,7 +16,8 @@ Biçimler shared/Util/CityCodec.luau ile aynı (testler: tests/run.luau).
 
 Yol ağı sadeleştirilir: oyunun 128 bin düğümlü ağı (çift şeritli yollar, bağlantı kolları) kalın çizilip inceltilir
 (iskelet), tek çizgili ~sade bir ağa döner; kısa çıkmazlar budanır, en büyük bağlı parça kalır. Duraklar en yakın yola
-oturtulur (gerekirse kenar bölünür). Garaj yerleri: ana yol kenarında, boş arazide, birbirinden uzak noktalar.
+oturtulur (gerekirse kenar bölünür); oturduğu yol noktası suyun üstündeyse (göl kıyısındaki yer adı, iskele) durak
+atılır. Garaj yerleri: ana yol kenarında, boş arazide, birbirinden uzak noktalar.
 
 Kullanım: python3 roblox/tools/build_city_data.py [--city istanbul|berlin|paris|london|rome] [--preview önizleme.png]
           (Avrupa şehirlerinde önce: python3 roblox/tools/build_world_city.py <kimlik>)
@@ -560,6 +561,12 @@ def main():
     graph_nodes, graph_edges, klass = build_graph(grid, nodes, edges, land)
     snapped, worst = snap_stops(grid, stops, graph_nodes, graph_edges)
     print(f"yol ağı: {len(graph_nodes)} düğüm, {len(graph_edges)} kenar; durak oturtma en çok {worst:.1f} stud")
+    # suyun üstündeki durak atılır (oyuncu orada platformu ve yolcuyu denizde görür)
+    wet = [entry for entry in snapped if cell_class(grid, land, *graph_nodes[entry[2]]) == 6]
+    for stop_name, _w, node in wet:
+        x, z = graph_nodes[node]
+        print(f"  durak atıldı (su üstünde): {stop_name} ({x:.0f}, {z:.0f})")
+    snapped = [entry for entry in snapped if entry not in wet]
     assert len(graph_nodes) < 65536
 
     # köprü: iki ucu ve ortası suyun üstünde
@@ -588,9 +595,7 @@ def main():
     land_chunks = write_chunks(server_dir, "Land", rle_rows(land, 3), "Arazi sınıfları: satır satır RLE, u16 = sınıf<<13 | uzunluk.")
     build_chunks = write_chunks(server_dir, "Build", rle_rows(buildings, 4), "Binalar: satır satır RLE, u16 = (yoğunluk | yükseklik<<2)<<12 | uzunluk.")
 
-    # ---- ortak veri
-    shared_dir = os.path.join(ROBLOX, "src", "shared", "Data")
-    os.makedirs(shared_dir, exist_ok=True)
+    # ---- şehrin özeti (durak, mekân, garaj, sınırlar): sunucuda durur, etkin şehrinki istemciye kopyalanır
     used = set()
     source = "gerçek oyunun şehir haritasından" if rc.get(cid).unity else "OpenStreetMap verisinden (roblox/tools/build_world_city.py)"
     lines = [
@@ -640,9 +645,11 @@ def main():
         )
     lines.append("\t},")
     lines.append("})")
-    with open(os.path.join(shared_dir, f"{module}.luau"), "w", encoding="utf-8", newline="\n") as f:
+    meta_path = os.path.join(server_dir, "Meta.luau")
+    with open(meta_path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
-    size = sum(os.path.getsize(os.path.join(server_dir, f)) for f in os.listdir(server_dir)) // 1024
+    size = sum(os.path.getsize(os.path.join(server_dir, f)) for f in os.listdir(server_dir) if f != "Meta.luau") // 1024
+    print(f"Meta.luau: {os.path.getsize(meta_path) / 1024:.1f} KB (istemciye yalnız etkin şehrinki gider)")
     print(f"yazıldı: {graph_chunks} yol + {land_chunks} arazi + {build_chunks} bina modülü ({size} KB), {len(snapped)} durak, {len(depots)} garaj")
     built = int(((buildings & 3) > 0).sum())
     print(f"bina hücresi: {built}; mekân: {len(landmarks)}")

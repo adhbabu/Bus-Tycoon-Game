@@ -7,6 +7,8 @@ kurucusu Tools/build_city.py modül olarak kullanılır; Unity oyununa ve onun �
     türündeki OpenStreetMap noktalarına oturtulur (Avrupa'da durak, istasyon, taksi durağı çoğu kez simgenin adını taşır),
   - durak adları tek biçime getirilir: Paris'in belediye bölgeleri OSM'de karışık adlıdır ("15. arrondissement",
     "Paris'in 7. bölgesi", "Paris 5. bölge"); hepsi "15e arrondissement" olur, "Centre-Ville", "Église" gibi genel adlar atılır,
+  - elle seçilmiş duraklar (europe_landmarks.json "_duraklar"): OSM'de yer adı noktası seyrek olan tarihî merkezlere
+    gerçek adlı duraklar eklenir; yanındaki (CURATED_CLEAR m) kendiliğinden durak atılır,
   - harita resmi (map.jpg) çizilmez: Roblox verisi yalnız city.bytes'ı ve vektör döşemelerini okur.
 Döşemeler Tools/.cache/tiles önbelleğine iner (tiles.openfreemap.org; veri © OpenStreetMap katkıcıları, ODbL).
 
@@ -44,6 +46,10 @@ bc.open = _open  # modül içindeki open() önce modülün kendi adına bakar; �
 LANDMARK_POI_CLASSES = {"attraction", "castle", "college", "monument", "museum", "park", "place_of_worship", "stadium", "theatre"}
 LANDMARK_POI_SUBCLASSES = {"marketplace", "university"}
 
+# Elle seçilen durağın çevresinde kendiliğinden gelen yer adı durağı tutulmaz (iki durak üst üste binmesin).
+CURATED_CLEAR = 550
+MAX_STOPS = 110
+
 ARRONDISSEMENT = re.compile(r"^(\d{1,2})(?:e|er) Arrondissement$")
 GENERIC_STOP_NAMES = {"Centre", "Centre-Ville", "City Centre", "Église", "Gare", "Mairie", "Town Centre", "Université"}
 
@@ -71,6 +77,25 @@ def stop_layers(layers):
     return dict(layers, place=places)
 
 
+def curated_stops(city, rows, stops, nodes):
+    """Elle seçilmiş durakları (ad, enlem, boylam, ağırlık) en yakın yol düğümüne oturtup başa koyar."""
+    picked = []
+    for name, lat, lon, weight in rows:
+        x, z = city.meters(city.gp(lon, lat))
+        node, dist = bc.nearest_node(nodes, x, z)
+        if dist > 900:
+            print(f"  uyarı: durak {name} yola çok uzak ({dist:.0f} m), atlandı")
+            continue
+        picked.append((name, x, z, round(float(weight), 3), node))
+    names = {stop[0] for stop in picked}
+    kept = [stop for stop in stops
+            if stop[0] not in names and all(math.hypot(stop[1] - c[1], stop[2] - c[2]) >= CURATED_CLEAR for c in picked)]
+    for stop in stops:
+        if stop not in kept:
+            print(f"  durak {stop[0]} elle seçilen bir durağın yanında, atıldı")
+    return (picked + kept)[:MAX_STOPS]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--fetch-only", action="store_true", help="yalnız döşemeleri indir")
@@ -94,6 +119,7 @@ def main():
         os.makedirs(folder, exist_ok=True)
         nodes, edges = bc.build_graph(city, layers)
         stops = bc.build_stops(city, stop_layers(layers), nodes)
+        stops = curated_stops(city, curated.get("_duraklar", {}).get(cid, []), stops, nodes)
         landmarks = bc.build_landmarks(city, landmark_layers(layers))
         bc.write_bytes(city, stops, landmarks, nodes, edges, os.path.join(folder, "city.bytes"))
         x0, z0, x1, z1 = city.bounds_m()

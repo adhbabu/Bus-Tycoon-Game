@@ -80,9 +80,10 @@ type Try = { shift: number, shrink: number, cost: number }
 
 local areas: { Area } = {} -- yerleşmiş simgelerin ayak izleri
 
--- Yer arama sırası: az kaydırma ve az küçültme önce
+-- Yer arama sırası: az kaydırma ve az küçültme önce. Uzak kaydırmalar, verideki noktası nehrin ya da gölün
+-- üstüne düşen simgeyi (köprü, kıyıdaki dönme dolap) karaya taşımak için
 local TRIES: { Try } = {}
-for _, shift in { 0, 3, 6, 9, 12, 16, 20, 24 } do
+for _, shift in { 0, 3, 6, 9, 12, 16, 20, 24, 30, 36, 44, 52 } do
 	for _, shrink in { 1, 0.85, 0.72, 0.62, 0.55 } do
 		table.insert(TRIES, { shift = shift, shrink = shrink, cost = shift + (1 - shrink) * 40 })
 	end
@@ -737,6 +738,9 @@ local function has(name: string, piece: string): boolean
 	return string.find(name, piece, 1, true) ~= nil
 end
 
+-- Kıyıda olmayan simgenin ayak izinde izin verilen su payı (verideki yeri daha ıslaksa bile)
+local DRY_WET = 0.2
+
 -- Nokta her yandan suyla çevrili mi (denizin ortasındaki kule)
 local function afloat(x: number, z: number): boolean
 	for k = 0, 7 do
@@ -791,7 +795,8 @@ local function specFor(landmark: City.Landmark): Spec
 			return spec(plaza, 7, 7, 1, "r", 9.5)
 		elseif has(name, "Gar") then
 			return spec(station, 26, 16, 1, "s", 0)
-		elseif afloat(landmark.x, landmark.z) then
+		elseif has(name, "Kulesi") and afloat(landmark.x, landmark.z) then
+			-- yalnız adı kule olan ada kulesi suyun ortasında kalır; köprü ya da kıyı simgesi karaya taşınır
 			return spec(islandTower, 14, 14, 1, "fr", 0)
 		end
 		return spec(roundTower, 14, 14, 1, "r", 0)
@@ -877,8 +882,12 @@ local function survey(
 	return true, wet / math.max(1, total)
 end
 
--- Simge bu konumda durabilir mi: başka simgeye, garaja, yola ve durağa değmez; verideki yerinden fazla suya girmez
+-- Simge bu konumda durabilir mi: ortası karada; başka simgeye, garaja, yola ve durağa değmez; verideki yerinden
+-- fazla suya girmez (kıyı yapısı değilse verideki yeri ne kadar ıslak olursa olsun en çok DRY_WET + 0,1)
 local function free(x: number, z: number, scale: number, yaw: number, item: Spec, baseline: number): boolean
+	if CityStore.classAt(x, z) == CityStore.WATER then
+		return false
+	end
 	local halfW, halfD = item.w * scale / 2, item.d * scale / 2
 	local reach = math.max(halfW, halfD) + item.apron
 	for _, other in areas do
@@ -901,7 +910,8 @@ local function free(x: number, z: number, scale: number, yaw: number, item: Spec
 		end
 	end
 	local clear, wet = survey(x, z, halfW, halfD, yaw, item.round, true)
-	return clear and wet <= baseline + 0.1
+	local allowed = if item.shore then baseline else math.min(baseline, DRY_WET)
+	return clear and wet <= allowed + 0.1
 end
 
 -- Simgenin yeri: x, z, ölçek, açı (radyan). Az kaydırma ve az küçültme önce denenir; kare olmayan ayak izi
