@@ -4,8 +4,10 @@
 -- yazılır), yoğunluk (beş nokta, bir sözcük, dakikada gelen yolcu), bu duraktan geçen KENDİ hatların (renk hapları)
 -- ve durak yükseltmen (Bank → Sundurma → Bekleme salonu) ile sıradakinin düğmesi. Sayıları sunucu verir
 -- (InspectStop → StopInfo); kart açıkken iki saniyede bir yenilenir. Kart her karede durağın ekrandaki yerini izler
--- (sağına, sığmazsa soluna; dar ekranda alt çubuğun üstüne ortalanır). Boş haritaya dokunmak, ✕, Esc, bir panelin
--- ya da hat seçiminin açılması kartı kapatır. Hat seçimi sürerken durak dokunuşları seçiciye gider, kart açılmaz.
+-- (sağına, sığmazsa soluna; dar ekranda alt çubuğun üstüne ortalanır; kısa ekranda, yatay telefonda "Hatların"
+-- başlığı ve kazanç satırı gizlenir, düğmeler 44 px kalır; uzun yazılar kesilmez, küçülür). Boş haritaya dokunmak,
+-- ✕, Esc, bir panelin ya da hat seçiminin açılması kartı kapatır. Hat seçimi sürerken durak dokunuşları seçiciye
+-- gider, kart açılmaz.
 -- Kart kendi ScreenGui'sindedir (IgnoreGuiInset: kamera ekran noktası doğrudan kullanılır), Hud'un altında durur.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -39,7 +41,10 @@ local ROW = 20
 local CHIP = 26
 local BUTTON = 44
 local GAP = 6
-local HEIGHT = PAD * 2 + HEADER + ROW * 2 + 16 + CHIP + ROW + 16 + BUTTON + GAP * 7 -- sekiz satır, yedi boşluk
+local SMALL_ROW = 16 -- "Hatların" başlığı ve kazanç satırı
+local HEIGHT = PAD * 2 + HEADER + ROW * 2 + SMALL_ROW + CHIP + ROW + SMALL_ROW + BUTTON + GAP * 7 -- sekiz satır
+-- Kısa ekranda (yatay telefon) iki küçük satır gizlenir: kart üst çubukla alt çubuk arasına sığar, düğmeler 44 px kalır
+local COMPACT_HEIGHT = HEIGHT - 2 * (SMALL_ROW + GAP)
 local DOT = 9
 local MAX_CHIPS = 3
 local SIDE_GAP = 26 -- kart ile durak arası (piksel)
@@ -69,6 +74,7 @@ local chipRow: Frame? = nil
 local noLinesLabel: TextLabel? = nil
 local levelLabel: TextLabel? = nil
 local gainLabel: TextLabel? = nil
+local linesTitleLabel: TextLabel? = nil
 local upgradeButton: Components.Button? = nil
 local connections: { RBXScriptConnection } = {}
 local subscriptions: { Signal.Connection } = {}
@@ -79,6 +85,7 @@ local pending = false -- yükseltme isteği yanıt bekliyor
 local clock = 0
 local lastX, lastY = -1, -1
 local chipKey = "" -- haplar yalnız hat listesi değişince yeniden kurulur
+local compact = false -- kısa ekran düzeni (place her karede bakar, yalnız değişince yazar)
 
 local function stopName(stopId: string): string
 	local stop = City.stopById(stopId)
@@ -256,20 +263,31 @@ local function place()
 		return
 	end
 	local viewport = camera.ViewportSize
+	local short = viewport.Y - TOP_SAFE - BOTTOM_SAFE < HEIGHT
+	if short ~= compact then
+		compact = short
+		local title, gain = linesTitleLabel, gainLabel
+		if title and gain then
+			title.Visible = not short
+			gain.Visible = not short
+		end
+		frame.Size = UDim2.fromOffset(WIDTH, if short then COMPACT_HEIGHT else HEIGHT)
+	end
+	local height = if short then COMPACT_HEIGHT else HEIGHT
 	local point = camera:WorldToViewportPoint(Vector3.new(stop.x, City.ROAD_Y, stop.z))
 	local x: number, y: number
 	if viewport.X < NARROW then
 		x = (viewport.X - WIDTH) / 2
-		y = viewport.Y - BOTTOM_SAFE - HEIGHT
+		y = viewport.Y - BOTTOM_SAFE - height
 	else
 		x = point.X + SIDE_GAP
 		if x + WIDTH > viewport.X - EDGE or point.Z < 0 then
 			x = point.X - SIDE_GAP - WIDTH
 		end
-		y = point.Y - HEIGHT / 2
+		y = point.Y - height / 2
 	end
 	x = math.clamp(x, EDGE, math.max(viewport.X - EDGE - WIDTH, EDGE))
-	y = math.clamp(y, TOP_SAFE, math.max(viewport.Y - BOTTOM_SAFE - HEIGHT, TOP_SAFE))
+	y = math.clamp(y, TOP_SAFE, math.max(viewport.Y - BOTTOM_SAFE - height, TOP_SAFE))
 	x, y = math.floor(x), math.floor(y)
 	if x ~= lastX or y ~= lastY then
 		lastX, lastY = x, y
@@ -402,7 +420,7 @@ function StopCard.mount(playerGui: Instance)
 	header.Size = UDim2.new(1, 0, 0, HEADER)
 	header.LayoutOrder = 1
 	header.Parent = frame
-	local title = Components.label("", Theme.Fonts.title, 18, Theme.Colors.text)
+	local title = Components.scaledLabel("", Theme.Fonts.title, 13, 18) -- uzun durak adı küçülür, kesilmez
 	title.Name = "Ad"
 	title.Size = UDim2.new(1, -(HEADER + 4), 1, 0)
 	title.Parent = header
@@ -424,7 +442,7 @@ function StopCard.mount(playerGui: Instance)
 	end)
 	close.Parent = header
 
-	local waiting = Components.label("", Theme.Fonts.bold, 14, Theme.Colors.text)
+	local waiting = Components.scaledLabel("", Theme.Fonts.bold, 11, 14)
 	waiting.Name = "Bekleyen"
 	waiting.Size = UDim2.new(1, 0, 0, ROW)
 	waiting.LayoutOrder = 2
@@ -446,7 +464,8 @@ function StopCard.mount(playerGui: Instance)
 		dot.Parent = busyRow
 		table.insert(busyDots, dot)
 	end
-	local busyText = Components.label("", Theme.Fonts.body, 13, Theme.Colors.textSoft)
+	local busyText = Components.scaledLabel("", Theme.Fonts.body, 10, 13)
+	busyText.TextColor3 = Theme.Colors.textSoft
 	busyText.Name = "Yazi"
 	local dotsWidth = StopUpgrade.BUSY_MAX * (DOT + 4) + 6
 	busyText.Position = UDim2.fromOffset(dotsWidth, 0)
@@ -456,7 +475,7 @@ function StopCard.mount(playerGui: Instance)
 	-- kendi hatların: renk hapları
 	local linesTitle = Components.label(Text.Stops.yourLines, Theme.Fonts.bold, 12, Theme.Colors.textSoft)
 	linesTitle.Name = "HatlarBaslik"
-	linesTitle.Size = UDim2.new(1, 0, 0, 16)
+	linesTitle.Size = UDim2.new(1, 0, 0, SMALL_ROW)
 	linesTitle.LayoutOrder = 4
 	linesTitle.Parent = frame
 	local chips = Instance.new("Frame")
@@ -474,14 +493,15 @@ function StopCard.mount(playerGui: Instance)
 	empty.Parent = chips
 
 	-- yükseltme: seviye, kazanç ve düğme
-	local level = Components.label("", Theme.Fonts.bold, 14, Theme.Colors.text)
+	local level = Components.scaledLabel("", Theme.Fonts.bold, 11, 14)
 	level.Name = "Seviye"
 	level.Size = UDim2.new(1, 0, 0, ROW)
 	level.LayoutOrder = 6
 	level.Parent = frame
-	local gain = Components.label("", Theme.Fonts.body, 12, Theme.Colors.textSoft)
+	local gain = Components.scaledLabel("", Theme.Fonts.body, 10, 12)
+	gain.TextColor3 = Theme.Colors.textSoft
 	gain.Name = "Kazanc"
-	gain.Size = UDim2.new(1, 0, 0, 16)
+	gain.Size = UDim2.new(1, 0, 0, SMALL_ROW)
 	gain.LayoutOrder = 7
 	gain.Parent = frame
 	local button = Components.button(Text.Stops.loading, "primary", onUpgrade)
@@ -495,7 +515,9 @@ function StopCard.mount(playerGui: Instance)
 	screen, card, cardScale = gui, frame, scale
 	nameLabel, waitingLabel, busyLabel = title, waiting, busyText
 	chipRow, noLinesLabel, levelLabel, gainLabel = chips, empty, level, gain
+	linesTitleLabel = linesTitle
 	upgradeButton = button
+	compact = false
 
 	table.insert(subscriptions, MapPicker.inspected.connect(onInspected))
 	table.insert(
@@ -562,7 +584,9 @@ function StopCard.destroy()
 	screen, card, cardScale = nil, nil, nil
 	nameLabel, waitingLabel, busyLabel = nil, nil, nil
 	chipRow, noLinesLabel, levelLabel, gainLabel = nil, nil, nil, nil
+	linesTitleLabel = nil
 	upgradeButton = nil
+	compact = false
 	table.clear(busyDots)
 	openId, info, pending = nil, nil, false
 end

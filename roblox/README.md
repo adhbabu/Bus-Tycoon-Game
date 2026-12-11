@@ -65,7 +65,8 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   yeri"). Kayıt değişmez (seviye zaten `garageLevel`).
 * **Durak kartı ve durak yükseltmeleri:** hat seçimi sürmüyorken haritada bir durağa dokununca yanında küçük bir kart
   açılır: durağın adı, şimdi bekleyen yolcu, yoğunluk (beş nokta, bir sözcük, dakikada gelen yolcu), duraktan geçen
-  kendi hatların (renk hapları) ve durak yükseltmen. Boş haritaya dokunmak, ✕, Esc ya da bir panel kartı kapatır; hat
+  kendi hatların (renk hapları) ve durak yükseltmen (yatay telefonda kart kısalır: iki küçük satır gizlenir, düğmeler
+  44 px kalır). Boş haritaya dokunmak, ✕, Esc ya da bir panel kartı kapatır; hat
   seçimi sürerken durak dokunuşları eskisi gibi seçiciye gider. Yükseltme üç seviyedir: **Bank → Sundurma → Bekleme
   salonu** (`Config.STOP_UPGRADES`, `src/shared/Util/StopUpgrade.luau`). Yükselten oyuncu için durakta ayrı bir yolcu
   akışı doğar (ortak hızın %25 / %50 / %100'ü, en çok 15 / 30 / 60 yolcu birikir); onu yalnız o oyuncunun otobüsleri

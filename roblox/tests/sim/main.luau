@@ -1737,6 +1737,30 @@ if remotes then
 				)
 				check("kartı açık durağın çevresinde halka", focusRing() ~= nil and focusRing().Parent ~= nil)
 				dumpCard("acik")
+
+				-- yatay telefon (kısa ekran): iki küçük satır gizlenir, kart üst bilgi ile alt çubuk arasına sığar
+				local wide = camera.ViewportSize
+				camera.ViewportSize = Types.vec2(844, 390)
+				Sim.advance(0.2)
+				local phone = card()
+				local bottom = phone.Position.Y.Offset + phone.Size.Y.Offset
+				check(
+					"telefonda (844×390) kart kısa düzende, alt çubuğa değmiyor, düğmeler 44 px",
+					phone.Size.Y.Offset < 272
+						and phone.Position.Y.Offset >= 52
+						and bottom <= 390 - 82
+						and cardPart("Kazanc").Visible == false
+						and cardPart("HatlarBaslik").Visible == false
+						and cardPart("Yukselt").Size.Y.Offset >= 44,
+					`kart {phone.Position.Y.Offset} + {phone.Size.Y.Offset}`
+				)
+				dumpCard("telefon")
+				camera.ViewportSize = wide
+				Sim.advance(0.2)
+				check(
+					"geniş ekranda kart tam düzene döndü",
+					card().Size.Y.Offset == 272 and cardPart("Kazanc").Visible == true
+				)
 			end
 
 			-- 2) boş haritaya dokunmak ve Esc kartı kapatır
