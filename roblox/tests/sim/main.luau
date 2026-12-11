@@ -489,7 +489,10 @@ if remotes then
 			picker ~= nil and picker.Visible == true and card.Visible == false
 		)
 		click(guiNamed("Iptal"))
-		check("hat seçimi bitince rehber kartı geri geldi", picker ~= nil and picker.Visible == false and cardShows(2))
+		check(
+			"hat seçimi bitince rehber kartı geri geldi",
+			picker ~= nil and picker.Visible == false and cardShows(2)
+		)
 
 		send("PreviewLine", stopA.id, stopB.id)
 		local preview = inbox.LinePreview[#inbox.LinePreview]
@@ -975,7 +978,13 @@ do
 	Sim.advance(2)
 
 	-- eski kayıt (v1, rehber alanı yok): otobüsü olan oyuncu rehberi bitirmiş sayılır, boş kayıt rehbere başlar
-	local legacyStore = Sim.stores["OtobusImparatoru_v1"]
+	-- oyuncu kayıtlarının deposu: ilk oyuncunun ("u_1001") kaydını tutan depo
+	local legacyStore = nil
+	for _, data in Sim.stores do
+		if data["u_1001"] ~= nil then
+			legacyStore = data
+		end
+	end
 	check("kayıt deposu bulundu", legacyStore ~= nil)
 	if legacyStore then
 		legacyStore["u_1004"] = {

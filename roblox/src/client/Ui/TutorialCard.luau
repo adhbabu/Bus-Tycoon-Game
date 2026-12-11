@@ -201,10 +201,8 @@ function TutorialCard.mount(anchor: GuiObject, screen: ScreenGui)
 	local track = Instance.new("Frame")
 	track.Name = "Ilerleme"
 	track.BackgroundTransparency = 1
-	track.Size = UDim2.fromOffset(
-		SEGMENT_WIDTH * TutorialFlow.STEPS + SEGMENT_GAP * (TutorialFlow.STEPS - 1),
-		SEGMENT_HEIGHT
-	)
+	track.Size =
+		UDim2.fromOffset(SEGMENT_WIDTH * TutorialFlow.STEPS + SEGMENT_GAP * (TutorialFlow.STEPS - 1), SEGMENT_HEIGHT)
 	track.LayoutOrder = 2
 	Components.listLayout(track, Enum.FillDirection.Horizontal, SEGMENT_GAP)
 	track.Parent = head

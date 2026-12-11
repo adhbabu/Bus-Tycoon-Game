@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Types = require(ReplicatedStorage.Shared.Types)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local PlayerData = require(script.Parent.PlayerData)
@@ -23,7 +24,8 @@ local function onEarned(player: Player, _amount: number)
 	if not profile then
 		return
 	end
-	local status, reward = TutorialFlow.complete(profile.tutorial)
+	-- tür açıkça yazılır: yerel değişkende "done" gibi sabit dizgeler string'e genişlemesin
+	local status: Types.TutorialStatus, reward: boolean = TutorialFlow.complete(profile.tutorial)
 	if status == profile.tutorial then
 		return
 	end
@@ -40,7 +42,7 @@ local function onSkip(player: Player)
 	if not profile then
 		return
 	end
-	local status, changed = TutorialFlow.skip(profile.tutorial)
+	local status: Types.TutorialStatus, changed: boolean = TutorialFlow.skip(profile.tutorial)
 	if changed then
 		profile.tutorial = status
 		State.markDirty(player)
