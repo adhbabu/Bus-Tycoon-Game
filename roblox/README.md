@@ -56,9 +56,9 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 | `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, hedefler, geçişler), hat kurma akışı, rehber kartı, günlük ödül kartı, ses kartı, tema, metinler |
 | `tests/run.luau` | — | Saf testler (Roblox'suz): ekonomi, yol ağı, şehir verisi, ses bölgeleri ve ayarlar |
 | `tests/sim` | — | Sahte Roblox (`Roblox.luau`) üstünde sunucu ve istemcinin baştan sona denemesi (`main.luau`) |
-| `tools/` | — | Şehir verisi üretici, ses üretici, sahte Roblox paketleyici, harita resmi çizici, Open Cloud yardımcısı |
+| `tools/` | — | Şehir verisi üretici, ses üretici, sahte Roblox paketleyici, harita resmi çizici, mağaza görseli üretici, Open Cloud yardımcısı |
 | `assets/audio` | — (Open Cloud ile yüklenir) | Oyunun iki ses dosyası (efektler, müzik) ve efekt bölgeleri (`sounds.json`) |
-| `store/` | — | Oyun simgesi, tanıtım görseli, TR/EN açıklama metinleri |
+| `store/` | — | EN/TR oyun simgesi, tanıtım görselleri (`thumbnails/`), TR/EN açıklama metinleri |
 
 ## Denetimler (CI)
 
@@ -93,6 +93,21 @@ Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir. `--size 1920x1080` 
 python3 tools/render_sim.py sim-showcase.txt.gz out/ --views merkez --size 1920x1080
 python3 tools/make_thumbnail.py out/view-merkez.png store/thumbnail-1920x1080.jpg
 ```
+
+**Mağaza görselleri:** simge ve beş tanıtım görseli (EN ve TR) tek komutla vitrin dökümünden üretilir:
+
+```sh
+git show origin/roblox-build:sim-showcase.txt.gz > sim-showcase.txt.gz
+python3 tools/make_store_art.py sim-showcase.txt.gz            # numpy ve Pillow gerekir
+python3 tools/make_store_art.py sim-showcase.txt.gz --only icon,en-1   # yalnız bazıları
+```
+
+Çıktılar: `store/icon-512.png`, `store/icon-512-tr.png` ve `store/thumbnails/{en,tr}-{1..5}.jpg` (1920×1080).
+`en-1` ayrıca `store/thumbnail-1920x1080.jpg` olarak yazılır. Sıra: 1 başlık, 2 gerçek şehir haritası, 3 filo,
+4 birlikte oynama, 5 günlük ödüller ve hedefler. Arka planlar `render_sim.py` ile oyunun kendi haritasından çizilir;
+otobüsler `Models/BusModels.luau` modellerinin aynısıdır. Görsellerde yalnız oyunda olan özellikler gösterilir;
+henüz olmayanlar (rebirth, yeni şehirler) "YAKINDA" etiketiyle yazılır. Yazı tipi depodaki Inter ExtraBold'dur (OFL).
+Görünüm çizimleri geçici klasörde önbelleğe alınır; `--cache` ile yeri seçilir.
 
 ## Sesler
 
@@ -158,8 +173,9 @@ Open Cloud anahtarının izinleri (Creator Hub ▸ Open Cloud ▸ API Keys):
 | Ses yükleme ve denetim durumu (`audio`, `operation`, `asset`) | `asset` ▸ Read, Write |
 
 Kaynak dilin (İngilizce) simgesi ve tanıtım görseli Open Cloud ile yüklenemez. Bunları Studio'da **Game Settings ▸
-Basic Info** bölümünden yükleyin: `store/icon-512.png`, `store/thumbnail-1920x1080.jpg`. Açıklama metinleri
-`store/description-en.txt` ve `store/description-tr.txt` dosyalarındadır.
+Basic Info** bölümünden yükleyin: `store/icon-512.png` ve `store/thumbnails/en-1.jpg` … `en-5.jpg` (bu sırayla).
+Türkçe simge ve görseller (`store/icon-512-tr.png`, `store/thumbnails/tr-*.jpg`) `l10n-icon` ve `l10n-thumbnail`
+komutlarıyla yüklenir. Açıklama metinleri `store/description-en.txt` ve `store/description-tr.txt` dosyalarındadır.
 
 Oyun geçişlerinin numaraları `src/shared/Config.luau` ▸ `GAME_PASSES` listesindedir. Numarası 0 olan geçiş oyunda
 "Yakında" görünür ve satın alınamaz.
