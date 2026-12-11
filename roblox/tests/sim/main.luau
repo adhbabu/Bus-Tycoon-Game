@@ -1626,9 +1626,8 @@ if remotes then
 					return
 				end
 				local sx, sy = screenOf(stop.x, stop.z)
-				print(
-					`UI|{tag}|#|{frame.Position.X.Offset},{frame.Position.Y.Offset}|{math.floor(sx)},{math.floor(sy + 36)}`
-				)
+				local cardX, cardY = frame.Position.X.Offset, frame.Position.Y.Offset
+				print(`UI|{tag}|#|{cardX},{cardY}|{math.floor(sx)},{math.floor(sy + 36)}`)
 				local nodes = { frame }
 				for _, node in frame:GetDescendants() do
 					table.insert(nodes, node)
