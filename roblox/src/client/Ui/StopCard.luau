@@ -32,7 +32,6 @@ local Store = require(script.Parent.Parent.Controllers.Store)
 
 local RULES: StopUpgrade.Rules = Config :: any
 
-
 local WIDTH = 272
 local PAD = 12
 local HEADER = 44 -- başlık satırı ve kapat düğmesi (parmakla basılacak boy)
@@ -408,7 +407,7 @@ function StopCard.mount(playerGui: Instance)
 	title.Size = UDim2.new(1, -(HEADER + 4), 1, 0)
 	title.Parent = header
 	local close = Instance.new("TextButton")
-	close.Name = "Kapat"
+	close.Name = "KartKapat"
 	close.AutoButtonColor = false
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.fromScale(1, 0)

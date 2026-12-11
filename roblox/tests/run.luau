@@ -1514,13 +1514,17 @@ do
 		local expected = math.floor(Config.STOP_UPGRADES[level].cost * BUSY / step + 0.5) * step
 		check(`stop cost L{level}: formula`, a == expected, `{a} / {expected}`)
 		check(`stop cost L{level}: rounded`, a ~= nil and b ~= nil and a % step == 0 and b % step == 0)
-		check(`stop cost L{level}: scales with weight`, a ~= nil and b ~= nil and a > b and near(a / b, BUSY / QUIET, 0.05))
+		check(
+			`stop cost L{level}: scales with weight`,
+			a ~= nil and b ~= nil and a > b and near(a / b, BUSY / QUIET, 0.05)
+		)
 	end
 	local c1, c2, c3 = StopUpgrade.cost(R, BUSY, 1), StopUpgrade.cost(R, BUSY, 2), StopUpgrade.cost(R, BUSY, 3)
 	check("stop cost grows with level", c1 ~= nil and c2 ~= nil and c3 ~= nil and c1 < c2 and c2 < c3)
 	check(
 		"stop cost outside levels",
-		StopUpgrade.cost(R, BUSY, 0) == nil and StopUpgrade.cost(R, BUSY, MAX + 1) == nil
+		StopUpgrade.cost(R, BUSY, 0) == nil
+			and StopUpgrade.cost(R, BUSY, MAX + 1) == nil
 			and StopUpgrade.cost(R, BUSY, 1.5) == nil
 	)
 	check(
@@ -1638,11 +1642,7 @@ do
 	-- Başka oyuncunun yükseltmesi senin yolcunu ne alır ne verir: iki oyuncu aynı durağa sırayla yanaşır
 	local control = simulate(BUSY, { 0, 0 }, 25, 9, { 1, 2 }, 1800, 1800)
 	local mine, mineExtra = simulate(BUSY, { 3, 0 }, 25, 9, { 1, 2 }, 1800, 1800)
-	check(
-		"stop upgrade: other player's boardings unchanged",
-		mine[2] == control[2],
-		`{control[2]} / {mine[2]}`
-	)
+	check("stop upgrade: other player's boardings unchanged", mine[2] == control[2], `{control[2]} / {mine[2]}`)
 	check(
 		"stop upgrade: owner boards more, all extra from own pool",
 		mine[1] > control[1] and mine[1] - control[1] == mineExtra[1] and mineExtra[2] == 0,
@@ -1667,7 +1667,11 @@ do
 		table.insert(paybacks, string.format("%.1f", minutes))
 		check(`stop payback L{level}: 5–15 min on a decent line`, minutes >= 5 and minutes <= 15, tostring(minutes))
 		local quietMinutes = paybackMinutes(QUIET, level - 1, level)
-		check(`stop payback L{level}: same on quiet stops`, near(quietMinutes, minutes, minutes * 0.15), tostring(quietMinutes))
+		check(
+			`stop payback L{level}: same on quiet stops`,
+			near(quietMinutes, minutes, minutes * 0.15),
+			tostring(quietMinutes)
+		)
 	end
 	local total = paybackMinutes(BUSY, 0, MAX)
 	check("stop payback all levels: 5–15 min", total >= 5 and total <= 15, tostring(total))
@@ -1677,25 +1681,29 @@ do
 	)
 
 	-- kayıt temizliği ve sıfırlama (rebirth)
-	local clean = StopUpgrade.sanitize(R, {
-		kadikoy = 2,
-		besiktas = 3.9,
-		big = 99,
-		zero = 0,
-		neg = -1,
-		text = "2",
-		["kötü"] = 1,
-		[string.rep("a", 30)] = 1,
-		[7] = 2,
-	} :: any)
-	check(
-		"stop sanitize keeps valid levels",
-		clean.kadikoy == 2 and clean.besiktas == 3 and clean.big == MAX
+	local clean = StopUpgrade.sanitize(
+		R,
+		{
+			kadikoy = 2,
+			besiktas = 3.9,
+			big = 99,
+			zero = 0,
+			neg = -1,
+			text = "2",
+			["kötü"] = 1,
+			[string.rep("a", 30)] = 1,
+			[7] = 2,
+		} :: any
 	)
+	check("stop sanitize keeps valid levels", clean.kadikoy == 2 and clean.besiktas == 3 and clean.big == MAX)
 	check(
 		"stop sanitize drops bad keys and levels",
-		clean.zero == nil and clean.neg == nil and clean.text == nil and clean["kötü"] == nil
-			and clean[string.rep("a", 30)] == nil and (clean :: any)[7] == nil
+		clean.zero == nil
+			and clean.neg == nil
+			and clean.text == nil
+			and clean["kötü"] == nil
+			and clean[string.rep("a", 30)] == nil
+			and (clean :: any)[7] == nil
 	)
 	check(
 		"stop sanitize non-table",

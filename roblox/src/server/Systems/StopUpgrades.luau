@@ -108,8 +108,11 @@ local function onUpgrade(player: Player, rawStop: unknown, rawLevel: unknown)
 		return
 	end
 	if not PlayerData.spend(player, cost) then
-		local lang = Strings.lang(player)
-		State.notify(player, Strings.fill(texts.NotEnoughMoney, { cost = Format.money(cost, lang) }), "error")
+		State.notify(
+			player,
+			Strings.fill(texts.NotEnoughMoney, { cost = Format.money(cost, Strings.lang(player)) }),
+			"error"
+		)
 		sendInfo(player, stopId)
 		return
 	end

@@ -1539,8 +1539,17 @@ if remotes then
 		end)
 		local cardState = lastState()
 		local line = cardState and cardState.lines[1]
-		local ready = cameraModule and pickerModule and routerModule and upgradesModule and passengersModule
-			and profileModule and Upgrade and line and clientText and clientFormat and ServerStrings
+		local ready = cameraModule
+			and pickerModule
+			and routerModule
+			and upgradesModule
+			and passengersModule
+			and profileModule
+			and Upgrade
+			and line
+			and clientText
+			and clientFormat
+			and ServerStrings
 		check("durak kartı: modüller ve hat hazır", ready ~= nil and ready ~= false)
 		if ready then
 			local stop = City.stopById(line.a)
@@ -1623,7 +1632,8 @@ if remotes then
 				check(
 					"kart: bekleyen yolcu sunucudaki kadar",
 					math.abs(info.waiting - truth.waiting) <= 3
-						and cardPart("Bekleyen").Text == clientText.fill(clientText.Stops.waiting, { n = info.waiting }),
+						and cardPart("Bekleyen").Text
+							== clientText.fill(clientText.Stops.waiting, { n = info.waiting }),
 					`{info.waiting} / {truth.waiting} "{cardPart("Bekleyen") and cardPart("Bekleyen").Text}"`
 				)
 				local dots = Upgrade.busy(Config, shared + bonus)
@@ -1645,19 +1655,24 @@ if remotes then
 						and info.nextCost == cost1
 						and cardPart("Seviye").Text == clientText.Stops.levelNone
 						and cardPart("Yukselt").Text
-							== clientText.fill(clientText.Stops.upgrade, { name = "Bank", cost = clientFormat.money(cost1) }),
+							== clientText.fill(
+								clientText.Stops.upgrade,
+								{ name = "Bank", cost = clientFormat.money(cost1) }
+							),
 					cardPart("Yukselt") and cardPart("Yukselt").Text
 				)
 				check(
 					"kart düğmeleri parmakla basılacak boyda (≥ 44 piksel)",
 					cardPart("Yukselt").Size.Y.Offset >= 44
-						and cardPart("Kapat").Size.Y.Offset >= 44
-						and cardPart("Kapat").Size.X.Offset >= 44
+						and cardPart("KartKapat").Size.Y.Offset >= 44
+						and cardPart("KartKapat").Size.X.Offset >= 44
 				)
 				local sx, sy = screenOf(stop.x, stop.z)
 				local frame = card()
 				local left, top = frame.Position.X.Offset, frame.Position.Y.Offset
-				local inside = sx >= left and sx <= left + frame.Size.X.Offset and sy + 36 >= top
+				local inside = sx >= left
+					and sx <= left + frame.Size.X.Offset
+					and sy + 36 >= top
 					and sy + 36 <= top + frame.Size.Y.Offset
 				check(
 					"kart durağın yanında, durağı örtmüyor",
@@ -1774,10 +1789,7 @@ if remotes then
 				toasted = toasted or inbox.Notify[index][1] == expectedToast
 			end
 			check("yükseltme bildirimi (TR)", toasted, expectedToast)
-			check(
-				"en üst seviyede düğme kapalı",
-				cardPart("Yukselt").Text == clientText.Stops.max
-			)
+			check("en üst seviyede düğme kapalı", cardPart("Yukselt").Text == clientText.Stops.max)
 			upgradedStop = stop.id
 
 			-- 5) geçersiz istekler: para ve seviyeler değişmez
@@ -1892,7 +1904,7 @@ if remotes then
 				end
 			end
 			if cardOpen() then
-				click(cardPart("Kapat"))
+				click(cardPart("KartKapat"))
 			end
 			Sim.advance(30)
 			setMoney(startMoney)
