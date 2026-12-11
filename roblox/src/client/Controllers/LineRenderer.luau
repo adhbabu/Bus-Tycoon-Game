@@ -113,10 +113,11 @@ local SLOT_COUNT = #Style.lines -- bir oyuncunun en çok hat sayısı kadar sır
 local PREVIEW_SLOT = SLOT_COUNT + 2 -- önizleme bütün hatlardan yüksek (hep üstte görünür)
 local PREVIEW_SCALE = 0.8 -- önizleme gerçek hattan biraz ince
 local PREVIEW_TRANSPARENCY = 0.35
--- Başka oyuncuların şeritleri: kalınlık 0,06 … 0,116 (OTHER_LAYERS katman); kendi en alçak şeridi 0,145 kalınlıkta,
--- yani üst yüzleri hep kendi hatlarının altında kalır (diskler de)
-local OTHER_THICKNESS = 0.06
-local OTHER_LAYER_STEP = 0.008
+-- Başka oyuncuların şeritleri: kalınlık 0,02 … 0,055 (OTHER_LAYERS katman; diskleri +0,004, en çok 0,059); kendi
+-- hatlarının en ince kılıfı 0,064: üst yüzleri hep kendi kılıflarının ve şeritlerinin altında kalır, hiçbir yüz kendi
+-- hattınınkiyle aynı yükseklikte değildir (kesişmede titreme olmaz)
+local OTHER_THICKNESS = 0.02
+local OTHER_LAYER_STEP = 0.005
 local OTHER_LAYERS = 8
 local OTHER_MAX_PARTS = 90 -- ince şeritte daha az parça yeter
 local OTHER_BUILDS = 3 -- yeni gelen başka oyuncu şeridi: kare başına en çok bu kadar kurulur
@@ -129,7 +130,8 @@ local MATERIAL = Enum.Material.SmoothPlastic -- başka oyuncuların şeritleri v
 local NEON = Enum.Material.Neon -- kendi hatları
 local CASING_SCALE = 1.45 -- kılıfın eni = şerit eni × bu
 local CASING_SHADE = 0.72 -- kılıf rengi: hattın rengi gece zeminine doğru bu kadar
--- Kılıf kalınlığı: 0,064 + sıra × 0,004 (en çok 0,112): bütün kendi şeritlerinin (en alçağı 0,12) altında kalır
+-- Kılıf kalınlığı: 0,064 + sıra × 0,004 (en çok 0,112): bütün kendi şeritlerinin (en alçağı 0,12) altında kalır.
+-- Kılıf diskleri yarım JOINT_LIFT yukarıda: bir sonraki sıranın kılıf parçasıyla aynı yüksekliğe düşmez
 local CASING_THICKNESS = 0.064
 local CASING_STEP = 0.004
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekseni yerel X)
@@ -487,7 +489,7 @@ local function layout(ribbon: Ribbon)
 	for k, part in ribbon.casingJoints do
 		local i = discs[k]
 		part.Size = Vector3.new(casingThickness, casingWidth, casingWidth)
-		part.CFrame = CFrame.new(xs[i], casingY + JOINT_LIFT, zs[i]) * UPRIGHT
+		part.CFrame = CFrame.new(xs[i], casingY + JOINT_LIFT / 2, zs[i]) * UPRIGHT
 	end
 end
 

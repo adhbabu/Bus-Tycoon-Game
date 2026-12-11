@@ -111,6 +111,12 @@ function Fx.budget(level: Level): Budget
 	return Fx.BUDGETS[level] or Fx.BUDGETS.full
 end
 
+--- Başka oyuncuların kazanç yazılarına ayrılan yer (kendi yazılarının sınırından ayrı: komşuların kazancı oyuncunun
+--- kendi "+$" yazısını, kıvılcımını ve uçan parasını hiç engellemez). Kendi sınırının dörtte biri, en az 1.
+function Fx.otherPopups(budget: Budget): number
+	return math.max(1, budget.popups // 4)
+end
+
 --- Oyuncu seçmediyse cihaza göre düzey: klavyesiz dokunmatik ve kısa kenarı SMALL_SCREEN'den küçük ekran (telefon)
 --- "low", öteki her şey "full". Roblox'ta güvenilir bir cihaz sınıfı yok: bu, yaygın "telefon" sezgisidir; yanılsa da
 --- yalnız varsayılanı değiştirir, oyuncu menüden seçer.

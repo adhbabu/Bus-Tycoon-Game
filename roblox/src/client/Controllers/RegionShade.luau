@@ -123,7 +123,7 @@ local function makeSign(regionId: string, parent: Folder): Sign?
 	corner.CornerRadius = UDim.new(0, 12)
 	corner.Parent = pill
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Style.world.regionEdge
+	stroke.Color = Style.world.accent
 	stroke.Thickness = 1
 	stroke.Parent = pill
 

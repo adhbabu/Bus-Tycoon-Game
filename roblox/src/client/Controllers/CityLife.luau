@@ -67,23 +67,30 @@ local SPAWN_PER_CHECK = 8 -- bir denetimde en çok bu kadar yeni araç (takılma
 local DESPAWN_SLACK = 1.35 -- doğum yarıçapının bu katından uzaklaşan araç havuza döner
 local INDEX_BATCH = 2000 -- yol dizini bu kadar parçada bir bekler
 local CITY_WAIT = 120 -- şehir klasörü en çok bu kadar sn beklenir
+-- Şehir klasörü istemciye parça parça gelebilir (sunucu kurarken katılan oyuncu): yol dizini bu anlarda (sn, ilk
+-- okumadan sonra) yeniden taranır, yalnız yeni gelen yol parçaları eklenir
+local INDEX_RESCANS = { 5, 20, 60 }
 local WORLD = City.IS_WORLD
 
-local CAR_SIZE = Vector3.new(1.15, 0.5, 2.3)
+-- Arabalar yassı ve soluk: tepeleri (yol üstü + 0,1) kendi hatlarının kılıfının (yol + 0,124) altında kalır, yani hat
+-- şeritleri arabaları örter; gövde rengi Style.mute (hat renklerine, otobüslere benzemez), farlar parlamaz (neon far
+-- ve stop lambası yalnız oyuncunun kendi otobüslerinde: onları ayırt eden işaret)
+local CAR_SIZE = Vector3.new(1.15, 0.1, 2.3)
+local LAMP_SIZE = Vector3.new(CAR_SIZE.X * 0.8, 0.08, 0.12)
 local CAR_SPEED = { 8, 13 }
 local CAR_COLORS: { Color3 } = {
-	Color3.fromHex("#D9534F"), -- mercan
-	Color3.fromHex("#3B7DD8"), -- mavi
-	Color3.fromHex("#E0B23C"), -- sarı
-	Color3.fromHex("#45B07C"), -- nane
-	Color3.fromHex("#9B6BD6"), -- lila
-	Color3.fromHex("#E07A3A"), -- turuncu
-	Color3.fromHex("#C9CFE6"), -- gümüş
-	Color3.fromHex("#2FB3B8"), -- camgöbeği
+	Style.mute(Color3.fromHex("#D9534F")), -- mercan
+	Style.mute(Color3.fromHex("#3B7DD8")), -- mavi
+	Style.mute(Color3.fromHex("#E0B23C")), -- sarı
+	Style.mute(Color3.fromHex("#45B07C")), -- nane
+	Style.mute(Color3.fromHex("#9B6BD6")), -- lila
+	Style.mute(Color3.fromHex("#E07A3A")), -- turuncu
+	Style.mute(Color3.fromHex("#C9CFE6")), -- gümüş
+	Style.mute(Color3.fromHex("#2FB3B8")), -- camgöbeği
 }
-local HEADLIGHT = Style.neon.white
-local TAILLIGHT = Style.neon.red
-local HIGHWAY_SIZE = Vector3.new(2.4, 0.6, 4.5) -- dünya: otoyoldaki araba ışığı
+local HEADLIGHT = Style.neon.warm
+local TAILLIGHT = Style.mute(Style.neon.red)
+local HIGHWAY_SIZE = Vector3.new(2.4, 0.1, 4.5) -- dünya: otoyoldaki araba ışığı (yassı: hatların altında kalır)
 local HIGHWAY_SPEED = { 55, 85 }
 local HIGHWAY_COLORS: { Color3 } = { Style.neon.warm, Style.neon.white, Style.neon.lamp }
 
@@ -128,7 +135,9 @@ local pieceHalf: { number } = {}
 local pieceWidth: { number } = {}
 local pieceTop: { number } = {}
 local grid: { [number]: { number } } = {}
+local known: { [Instance]: boolean } = {} -- dizine girmiş yol parçaları (yeniden taramada atlanır)
 local indexed = false
+local indexRun = 0 -- destroy'da artar: eski yeniden taramalar durur
 
 local cars: { Mover } = {} -- havuz (şehirde araba, dünyada otoyol ışığı)
 local flyers: { Mover } = {} -- havuz (şehirde dron, dünyada uçak)
@@ -181,11 +190,10 @@ local function newCar(): Mover
 		local paint = CAR_COLORS[random:NextInteger(1, #CAR_COLORS)]
 		table.insert(parts, lifePart("Araba", CAR_SIZE, paint, Enum.Material.SmoothPlastic))
 		table.insert(offsets, CFrame.identity)
-		local lamp = Vector3.new(CAR_SIZE.X * 0.8, 0.16, 0.12)
-		table.insert(parts, lifePart("Far", lamp, HEADLIGHT, Enum.Material.Neon))
-		table.insert(offsets, CFrame.new(0, 0.06, -CAR_SIZE.Z / 2 - 0.03))
-		table.insert(parts, lifePart("StopLambasi", lamp, TAILLIGHT, Enum.Material.Neon))
-		table.insert(offsets, CFrame.new(0, 0.06, CAR_SIZE.Z / 2 + 0.03))
+		table.insert(parts, lifePart("Far", LAMP_SIZE, HEADLIGHT, Enum.Material.SmoothPlastic))
+		table.insert(offsets, CFrame.new(0, 0, -CAR_SIZE.Z / 2 - 0.03))
+		table.insert(parts, lifePart("StopLambasi", LAMP_SIZE, TAILLIGHT, Enum.Material.SmoothPlastic))
+		table.insert(offsets, CFrame.new(0, 0, CAR_SIZE.Z / 2 + 0.03))
 	end
 	return {
 		parts = parts,
@@ -316,6 +324,10 @@ local function addEnd(piece: number, side: number)
 end
 
 local function addPiece(part: BasePart)
+	if known[part] then
+		return
+	end
+	known[part] = true
 	local size = part.Size
 	if size.Z < 0.5 then
 		return
@@ -829,8 +841,19 @@ function CityLife.start()
 	table.insert(connections, RunService.Heartbeat:Connect(onHeartbeat))
 	levelConnection = SoundController.changed.connect(applyLevel)
 	task.spawn(function()
+		local run = indexRun
 		local city = workspace:WaitForChild("City", CITY_WAIT)
-		if city then
+		if not city then
+			return
+		end
+		buildIndex(city)
+		local waited = 0
+		for _, at in INDEX_RESCANS do
+			task.wait(at - waited)
+			waited = at
+			if run ~= indexRun or city.Parent == nil then
+				return
+			end
 			buildIndex(city)
 		end
 	end)
@@ -857,6 +880,8 @@ function CityLife.destroy()
 	table.clear(stops)
 	table.clear(bigStops)
 	table.clear(grid)
+	table.clear(known)
+	indexRun += 1
 	for _, list in { pieceX, pieceZ, pieceUX, pieceUZ, pieceHalf, pieceWidth, pieceTop } do
 		table.clear(list)
 	end

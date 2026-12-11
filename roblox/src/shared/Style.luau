@@ -160,21 +160,23 @@ Style.CAMERA_DISTANCE_MAX = 6800
 Style.CAMERA_DISTANCE_DEFAULT = 900
 Style.CAMERA_DISTANCE_HOME = 650 -- oyuncunun garajına bakarken
 
--- Dünya haritası (şehirlerarası; server/World/WorldMap): aynı neon gece dili, kıta ölçeğinde. Bölgelere ait kara koyu
--- lacivert, bölgelerin dışındaki kara daha koyu; ülke sınırları ince menekşe neon, bölge kenarları camgöbeği neon;
--- otoyollar mor asfalt, şehir lekeleri kehribar ışık. Kilitli bölgeler yalnız o oyuncunun ekranında daha koyu ve
--- sönük (Controllers/RegionShade: kara ve leke koyulaşır, leke parlamaz).
+-- Dünya haritası (şehirlerarası; server/World/WorldMap): aynı neon gece dili, kıta ölçeğinde. Kıyı çizgisi çizilmez:
+-- deniz en koyu, her kara ondan açıkça açık (kilitli/yabancı kara denize karşı ≥ 1,2:1, açık bölge ≈ 1,45:1). Sınırlar ve
+-- bölge kenarları parlamaz (düz malzeme, hat renklerinde olmayan sönük tonlar): haritada yalnız oyuncunun hatları
+-- parlar. Otoyollar mor asfalt, şehir lekeleri kehribar ışık. Kilitli bölgeler yalnız o oyuncunun ekranında gri-mor
+-- ve sönük (Controllers/RegionShade: kara ve leke koyulaşır, leke parlamaz).
 Style.world = table.freeze({
 	land = hex("#222B55"),
-	foreign = hex("#121831"),
-	sea = hex("#0A1A33"),
-	border = hex("#6A55C8"), -- ülke sınırı (neon)
-	regionEdge = hex("#3EE6FF"), -- bölgenin kenarı (neon)
+	foreign = hex("#1B203A"), -- bölgelerin dışındaki kara
+	sea = hex("#050C1C"),
+	border = hex("#3C3F7A"), -- ülke sınırı (düz, parlamaz)
+	regionEdge = hex("#4C6A9A"), -- bölgenin kenarı (düz, parlamaz)
+	accent = hex("#3EE6FF"), -- arayüz vurgusu: garaj tabelası yazısı, kilitli bölge hapının kenarı
 	motorway = hex("#5560B0"),
 	major = hex("#3A4380"),
 	ferry = hex("#2C6FA8"),
 	urban = hex("#A8722F"), -- şehrin nüfusla büyüyen lekesi (kehribar şehir ışığı, neon)
-	locked = hex("#0D1226"), -- kilitli bölgenin karası (istemci)
+	locked = hex("#1D2140"), -- kilitli bölgenin karası (istemci; gri-mor)
 	lockedUrban = hex("#2A2A3E"), -- kilitli bölgenin şehir lekesi (sönük)
 })
 -- Dünya haritasında kamera: bir bölge (4 000–8 300 stud) en uzakta ekrana sığar
@@ -185,7 +187,8 @@ Style.WORLD_CAMERA_DISTANCE_HOME = 2200
 
 -- Işık: hep gece. Ortam ışığı koyu mavi ama harita okunur kalır (kara siyah değil lacivert görünür); ay ışığı soluk.
 -- Parlama (BloomEffect) eşiği yüksek: yalnız neon parçalar parlar. Renk düzeltmesi doygunluğu ve karşıtlığı artırır,
--- hafif soğuk ton verir. Pus açık mor; istemci kamera uzaklaştıkça yoğunluğunu azaltır (en uzak görünüm de net).
+-- hafif soğuk ton verir. Pus açık mor; istemci yoğunluğu kamera uzaklığıyla ters orantılı tutar (yoğunluk × uzaklık =
+-- hazeDepth): pus her yakınlıkta aynı kalır, varsayılan görünümler sisli görünmez.
 Style.light = table.freeze({
 	ambient = Color3.fromRGB(64, 70, 112),
 	outdoorAmbient = Color3.fromRGB(104, 112, 170),
@@ -202,8 +205,10 @@ Style.light = table.freeze({
 	tint = Color3.fromRGB(232, 236, 255),
 	hazeColor = Color3.fromRGB(110, 92, 170),
 	hazeDecay = Color3.fromRGB(43, 35, 80),
-	hazeNear = 0.3, -- en yakın kamerada pus yoğunluğu
-	hazeFar = 0.03, -- en uzak kamerada
+	hazeDepth = 24, -- yoğunluk × kamera uzaklığı (120 stud'da 0,2; 900'de 0,027; dünya 3600'de 0,0067)
+	hazeMin = 0.002,
+	hazeMax = 0.2,
+	hazeStart = 0.027, -- sunucunun kurduğu ilk yoğunluk (şehrin varsayılan görünümü, 900 stud)
 	hazeHaze = 1.2,
 	stars = 3000,
 })

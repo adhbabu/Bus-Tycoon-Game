@@ -58,7 +58,7 @@ function Atmosphere.apply()
 	-- açık mor gece pusu (yoğunluğu istemci kamera uzaklığına göre değiştirir)
 	local haze = Instance.new("Atmosphere")
 	haze.Name = Atmosphere.HAZE
-	haze.Density = light.hazeNear
+	haze.Density = light.hazeStart
 	haze.Offset = 0
 	haze.Color = light.hazeColor
 	haze.Decay = light.hazeDecay

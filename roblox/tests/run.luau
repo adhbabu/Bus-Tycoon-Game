@@ -952,6 +952,13 @@ do
 		end
 	end
 	check("fx place burst capped at 8", shown == 8 and #many == 8, `{shown} / {#many}`)
+	-- başkalarının yazıları ayrı listede, küçük sınırla (kendi yazılarının yerini almaz)
+	check("fx other popups full 2", Fx.otherPopups(full) == 2, tostring(Fx.otherPopups(full)))
+	check("fx other popups low 1", Fx.otherPopups(low) == 1, tostring(Fx.otherPopups(low)))
+	check("fx other popups off ≥ 1", Fx.otherPopups(off) >= 1)
+	for _, budget in { full, low, off } do
+		check("fx pool fits own + other", budget.popups + Fx.otherPopups(budget) <= 10)
+	end
 
 	-- sıklık kapısı (uçan paralar)
 	local gate = Fx.gate()

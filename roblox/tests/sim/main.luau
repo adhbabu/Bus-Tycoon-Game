@@ -2497,6 +2497,22 @@ if remotes then
 				lifeParts > 0 and loose == 0,
 				`{loose}/{lifeParts}`
 			)
+			-- arabalar yassı ve parlamaz: tepeleri kendi hatlarının kılıfının (yol + 0,124) altında, hatlar arabaları örter
+			local carTop, carNeon = -math.huge, 0
+			for _, part in (if lifeFolder then lifeFolder:GetChildren() else {}) do
+				local name = part.Name
+				if name == "Araba" or name == "Far" or name == "StopLambasi" then
+					carTop = math.max(carTop, part.Position.Y + part.Size.Y / 2 - City.ROAD_Y)
+					if part.Material == Types.Enum.Material.Neon then
+						carNeon += 1
+					end
+				end
+			end
+			check(
+				"arabalar hatların altında kalır ve parlamaz",
+				carTop > -math.huge and carTop < 0.12 and carNeon == 0,
+				string.format("tepe yol + %.3f, %d neon", carTop, carNeon)
+			)
 			-- arabalar yürüyor
 			local carPart = lifeFolder and lifeFolder:FindFirstChild("Araba")
 			local before = carPart and carPart.Position
@@ -3140,6 +3156,25 @@ if remotes then
 		end
 		check("komşunun şeridi parlamaz (düz malzeme)", otherFlat)
 		check("komşunun şeridi kendi hatlarının altında", otherTop < ownTop, `üst yüz {otherTop} / {ownTop}`)
+		-- komşunun bütün parçaları (diskler de) kendi kılıflarının altında: kesişmede aynı yükseklikte yüz yok (titreme)
+		local casingTop, otherHigh = math.huge, -math.huge
+		for _, folder in ownRibbons() do
+			for _, part in folder:GetChildren() do
+				if part.Name == "Kilif" or part.Name == "KilifDirsek" then
+					casingTop = math.min(casingTop, part.Position.Y + part.Size.Y / 2)
+				end
+			end
+		end
+		for _, part in (if ribbon then ribbon:GetChildren() else {}) do
+			if Sim.isA(part.ClassName, "BasePart") then
+				otherHigh = math.max(otherHigh, part.Position.Y + part.Size.Y / 2)
+			end
+		end
+		check(
+			"komşunun şeridi kendi kılıflarının da altında",
+			otherHigh < casingTop - 0.002,
+			string.format("üst yüz %.4f / kılıf %.4f", otherHigh, casingTop)
+		)
 		local state = lastState()
 		for _, line in (if state then state.lines else {}) do
 			if foreignLine and line.id == foreignLine.id then
@@ -4579,8 +4614,32 @@ do
 		(lighting.ClockTime >= 19 or lighting.ClockTime <= 5)
 			and lighting:FindFirstChildOfClass("Sky") ~= nil
 			and haze ~= nil
-			and haze.Density <= 0.35,
+			and haze.Density <= NeonStyle.light.hazeMax,
 		`saat {lighting.ClockTime}, pus {haze and haze.Density}`
+	)
+	-- dünya haritasında kıyı çizilmez: her kara denizden açıkça ayrı (bağıl parlaklık oranı), açık bölge en açık
+	local function luminance(color: any): number
+		local function channel(value: number): number
+			return if value <= 0.04045 then value / 12.92 else ((value + 0.055) / 1.055) ^ 2.4
+		end
+		return 0.2126 * channel(color.R) + 0.7152 * channel(color.G) + 0.0722 * channel(color.B)
+	end
+	local world = NeonStyle.world
+	local function ratio(a: any, b: any): number
+		local la, lb = luminance(a), luminance(b)
+		return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05)
+	end
+	local seaRatios = {}
+	local seaOk = true
+	for index, color in { world.foreign, world.locked, world.land } do
+		local value = ratio(color, world.sea)
+		seaOk = seaOk and luminance(color) > luminance(world.sea) and value >= 1.2
+		table.insert(seaRatios, string.format("%d: %.2f", index, value))
+	end
+	check(
+		"dünya haritası: kara denizden ayrı, açık bölge kilitliden açık",
+		seaOk and luminance(world.land) > luminance(world.locked),
+		table.concat(seaRatios, ", ")
 	)
 	local ambient = lighting.OutdoorAmbient
 	check(

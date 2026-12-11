@@ -120,7 +120,7 @@ function WorldDepots.build(parent: Instance)
 		label.Size = UDim2.fromScale(1, 1)
 		label.Font = Enum.Font.BuilderSansExtraBold
 		label.TextScaled = true
-		label.TextColor3 = Style.world.regionEdge
+		label.TextColor3 = Style.world.accent
 		label.Text = EMPTY_SIGN
 		label.Parent = gui
 		gui.Adornee = pad

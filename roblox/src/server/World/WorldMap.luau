@@ -4,8 +4,9 @@
 --   Sea      : dünyanın sınırlarını (+ pay) örten deniz levhaları (en çok 2 000 stud)
 --   Land     : kaba arazi ızgarası (16 stud; RegionLoader.coarseLand) açgözlü dikdörtgenlerle: bölgelere ait kara krem
 --              ("Region" niteliği: bölge kimliği; istemci kilitli bölgeleri soluklaştırır), öteki kara gri
---   Borders  : ülke sınırları ince menekşe neon çizgi; bölgenin kenarı (bölge kesimi ya da iki yakası farklı bölgede/
---              yabancı olan sınır) daha kalın camgöbeği neon. Kıyılar ayrıca çizilmez: kara ile deniz zaten ayrı renkte
+--   Borders  : ülke sınırları ince sönük menekşe çizgi; bölgenin kenarı (bölge kesimi ya da iki yakası farklı bölgede/
+--              yabancı olan sınır) daha kalın sönük mavi. İkisi de parlamaz (yalnız oyuncunun hatları parlasın). Kıyılar
+--              ayrıca çizilmez: deniz her karadan açıkça koyu
 --   Roads    : otoyol ağı şerit şerit (Douglas–Peucker ile sadeleşmiş): ana hat otoyolları geniş mor asfalt, öteki
 --              otoyollar ve ana yollar ince, feribotlar denizde mavi
 --   Stops    : şehirler: nüfusla büyüyen yassı kehribar neon leke (şehir ışığı) ve "BusStop" etiketli model (StopId, StopName, StopNameEn, Waiting,
@@ -172,7 +173,7 @@ local function buildBorders(folder: Folder, grid: buffer, regions: { CityStore.R
 			local width = if edge then EDGE_WIDTH else BORDER_WIDTH
 			local color = if edge then Style.world.regionEdge else Style.world.border
 			local name = if edge then "RegionEdge" else "Border"
-			polyline(folder, name, xs, zs, width, BORDER_TOP, 0.1, color, pace, Enum.Material.Neon)
+			polyline(folder, name, xs, zs, width, BORDER_TOP, 0.1, color, pace)
 		end
 	end
 end

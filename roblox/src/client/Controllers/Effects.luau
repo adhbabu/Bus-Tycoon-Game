@@ -68,7 +68,7 @@ type Coin = {
 
 local FOLDER_NAME = "ClientEffects"
 local SCREEN_NAME = "EfektEkrani"
-local POOL_LIMIT = 10 -- yazı havuzu (Fx bütçesinin en büyüğü 8 + başkalarının payı)
+local POOL_LIMIT = 10 -- yazı havuzu (Fx bütçesinin en büyüğü 8 + başkalarının payı, Fx.otherPopups en çok 2)
 local LIFETIME = Fx.POPUP_LIFE
 local FADE_TIME = 0.7 -- ömrün sonundaki silinme
 local FADE_DELAY = LIFETIME - FADE_TIME
@@ -83,8 +83,8 @@ local OTHER_RATIO = 0.4 -- başkalarının kazancı: bakılan noktaya kamera uza
 local OTHER_MIN = 330
 local OWN_WIDTH = 220 -- yazının eni (piksel); boyu kademeden (Fx.tierSize)
 local OTHER_SIZE = UDim2.fromOffset(84, 18)
-local OTHER_FADE = 0.25 -- başkalarının yazısı bu kadar saydam başlar
-local UNKNOWN_COLOR = Style.map.ink
+local OTHER_FADE = 0.35 -- başkalarının yazısı bu kadar saydam başlar (soluk ama gece zemininde okunur)
+local UNKNOWN_COLOR = Style.map.glow -- açık lavanta: başkalarının yazısı, hattı bulunamayan kendi yazısı
 local WHITE = Color3.fromRGB(255, 255, 255)
 local DARK_STROKE = Color3.fromHex("#0B1022")
 local GOLD_STROKE = Color3.fromHex("#6A3F00")
@@ -147,7 +147,8 @@ local PARTY_FADE_INFO =
 local pool: { Floater } = {}
 local bursts: { Burst } = {}
 local coins: { Coin } = {}
-local slots: { Fx.Slot } = {}
+local slots: { Fx.Slot } = {} -- kendi kazançlarının yazıları
+local otherSlots: { Fx.Slot } = {} -- başka oyuncularınki (ayrı, küçük sınır)
 local floaterOf: { [Fx.Slot]: Floater } = {}
 local connections: { RBXScriptConnection } = {}
 local folder: Folder? = nil
@@ -653,11 +654,13 @@ local function show(amount: number, x: number, z: number, own: boolean, color: C
 		tier = Fx.tier(amount, average)
 		average = Fx.average(average, amount)
 	end
-	local verdict, index = Fx.place(slots, key, amount, now, budget.popups)
+	local list = if own then slots else otherSlots
+	local cap = if own then budget.popups else Fx.otherPopups(budget)
+	local verdict, index = Fx.place(list, key, amount, now, cap)
 	if verdict == "skip" then
 		return
 	end
-	local slot = if index then slots[index] else nil
+	local slot = if index then list[index] else nil
 	if not slot then
 		return
 	end
@@ -775,6 +778,7 @@ function Effects.destroy()
 	table.clear(bursts)
 	table.clear(coins)
 	table.clear(slots)
+	table.clear(otherSlots)
 	table.clear(floaterOf)
 	average = 0
 	flightGate = Fx.gate()

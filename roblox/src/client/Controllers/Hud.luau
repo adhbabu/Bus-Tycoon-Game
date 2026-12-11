@@ -341,7 +341,7 @@ local function buildInfo(parent: ScreenGui): Frame
 	coin.Parent = main
 	Components.setMoneyTarget(coin)
 
-	local money = Components.inlineLabel(Text.Loading, Theme.Fonts.number, 24, Theme.Colors.white)
+	local money = Components.inlineLabel(Text.Loading, Theme.numberFont(Text.Loading), 24, Theme.Colors.white)
 	money.Name = "Para"
 	money.LayoutOrder = 2
 	Components.textStroke(money, 2, Color3.fromHex("#6A3F00"))

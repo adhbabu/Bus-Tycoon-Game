@@ -1,8 +1,8 @@
 --!strict
 -- Işık saati: kalıcı neon gece. Lighting.ClockTime bu istemcide Style.light.clockTime'da tutulur (sunucudan başka bir
 -- saat gelirse geri alınır); sokak lambaları ("StreetLight") yanar, pencereler ("Window") neon parlar: zaten neon olan
--- pencere kendi rengini korur, ötekiler sıcak sarıya döner. Pus (Atmosphere) kamera uzaklaştıkça incelir
--- (Style.light.hazeNear → hazeFar): yakında derinlik, en uzak görünümde de net harita. QA (yönetici paneli):
+-- pencere kendi rengini korur, ötekiler sıcak sarıya döner. Pus (Atmosphere) yoğunluğu kamera uzaklığıyla ters
+-- orantılı (Style.light.hazeDepth): her yakınlıkta aynı pus, varsayılan görünümler sisli değil. QA (yönetici paneli):
 -- setOverride(false) daha aydınlık bir alacakaranlık gösterir (aynı neon palet, Style.lightDay; lambalar söner,
 -- pencereler gündüz rengine döner); true ya da nil kalıcı geceye döndürür. Çok pencere varsa değişiklik birkaç kareye
 -- bölünür; sonradan etiketlenen parçalar da izlenir.
@@ -13,7 +13,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local City = require(Shared:WaitForChild("City"))
 local Style = require(Shared:WaitForChild("Style"))
 
 local Camera = require(script.Parent.Camera)
@@ -29,9 +28,7 @@ local DAY = Style.lightDay -- QA: aydınlık alacakaranlık
 local CHECK_INTERVAL = 1
 local BATCH_SIZE = 250 -- kare başına en çok bu kadar örnek değişir
 local WINDOW_COLOR = Style.neon.warm
-local HAZE_STEP = 0.004 -- pus yoğunluğu bundan az değişirse yazılmaz
-local DISTANCE_MIN = if City.IS_WORLD then Style.WORLD_CAMERA_DISTANCE_MIN else Style.CAMERA_DISTANCE_MIN
-local DISTANCE_MAX = if City.IS_WORLD then Style.WORLD_CAMERA_DISTANCE_MAX else Style.CAMERA_DISTANCE_MAX
+local HAZE_STEP = 0.02 -- pus yoğunluğu bundan az oranla değişirse yazılmaz
 
 -- Pencerelerin gündüz hâli. Örnek anahtarlı zayıf tablo Roblox'ta canlı örneği de düşürebileceği için güçlü
 -- tablo + kesin temizlik (etiket kalkınca / örnek silinince) kullanılır.
@@ -73,15 +70,16 @@ local function applyLighting(night: boolean)
 	end
 end
 
--- Pus kamera uzaklaştıkça incelir (karekök eğrisi: yakınlaşırken çabuk koyulaşır)
+-- Pus: yoğunluk × kamera uzaklığı sabit (pus kamerayla yere arasındaki yolda birikir; her yakınlıkta aynı görünür).
+-- Density 32 bit saklanır: geri okunan değer yazılanla tam eşit olmaz, karşılaştırma pay ile yapılır (her kare yazılmasın).
 local function updateHaze()
 	local haze = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not haze then
 		return
 	end
-	local t = math.clamp((Camera.distance() - DISTANCE_MIN) / (DISTANCE_MAX - DISTANCE_MIN), 0, 1)
-	local density = NIGHT.hazeNear + (NIGHT.hazeFar - NIGHT.hazeNear) * math.sqrt(t)
-	if math.abs(density - hazeApplied) >= HAZE_STEP or haze.Density ~= hazeApplied then
+	local density = math.clamp(NIGHT.hazeDepth / math.max(Camera.distance(), 1), NIGHT.hazeMin, NIGHT.hazeMax)
+	local drift = HAZE_STEP * density
+	if math.abs(density - hazeApplied) >= drift or math.abs(haze.Density - hazeApplied) > drift then
 		hazeApplied = density
 		haze.Density = density
 	end

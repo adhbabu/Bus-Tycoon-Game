@@ -115,7 +115,9 @@ local FONT_BOLD = Enum.Font.BuilderSansBold
 local INK = Color3.fromHex("#F2F4FF") -- harita yazısı (gece zemininde açık)
 local SOFT_INK = Color3.fromHex("#B7C0E6") -- ikincil yazı
 local HALO_COLOR = Color3.fromHex("#0B1022") -- yazının koyu konturu
-local RING_IDLE = Style.map.glow -- hatsız durağın halkası
+-- Hatsız durağın halkası: sönük ve parlamaz (hatlardan, özellikle buz beyazı 9. hattan açıkça ayrı); hat geçince
+-- durak o hattın renginde neon yanar
+local RING_IDLE = Color3.fromHex("#5A64A8")
 local DOT_COLOR = Style.neon.warm -- bekleyen yolcu noktası
 local NEON = Enum.Material.Neon
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekseni yerel X)
@@ -390,12 +392,17 @@ local function labelShown(entry: StopEntry): boolean
 	return showAll or entry.big
 end
 
+-- Halka yalnız hat geçen ve kilitsiz durakta parlar
+local function ringMaterial(entry: StopEntry): Enum.Material
+	return if entry.locked or entry.color == RING_IDLE then Enum.Material.SmoothPlastic else NEON
+end
+
 -- Kilitli bölgenin şehri soluk (dünya haritası); açılınca olağan renklerine döner
 local function paintLock(entry: StopEntry)
 	local ring, disc, name = entry.ring, entry.disc, entry.nameLabel
 	if ring then
 		ring.Color = if entry.locked then LOCKED_RING else entry.color
-		ring.Material = if entry.locked then Enum.Material.SmoothPlastic else NEON
+		ring.Material = ringMaterial(entry)
 	end
 	if disc then
 		disc.Color = if entry.locked then LOCKED_DISC else Style.map.stopCore
@@ -607,6 +614,7 @@ local function onState(state: Types.PlayerState)
 			local ring = entry.ring
 			if ring then
 				ring.Color = if entry.locked then LOCKED_RING else ringColor
+				ring.Material = ringMaterial(entry)
 				syncHalo(entry)
 				layout(entry)
 			end

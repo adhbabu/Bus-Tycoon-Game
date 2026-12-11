@@ -221,22 +221,27 @@ return function()
 		`{worldParts}`
 	)
 	check("bütün parçalar sabit (Anchored)", stats.unanchored == 0)
-	-- neon gece: ülke sınırları ve bölge kenarları, şehir lekeleri parlar
-	local neonBorders, neonUrban = 0, 0
+	-- neon gece: şehir lekeleri parlar; ülke sınırları ve bölge kenarları çizilir ama parlamaz (oyuncunun hatlarına
+	-- benzemesin: haritada yalnız hatlar parlar)
+	local borders, neonBorders, neonUrban = 0, 0, 0
 	local cityRoot = workspace:FindFirstChild("City")
 	for _, part in (if cityRoot then cityRoot:GetDescendants() else {}) do
-		if Sim.isA(part.ClassName, "BasePart") and part.Material == Sim.Types.Enum.Material.Neon then
+		if Sim.isA(part.ClassName, "BasePart") then
+			local neon = part.Material == Sim.Types.Enum.Material.Neon
 			if part.Name == "Border" or part.Name == "RegionEdge" then
-				neonBorders += 1
-			elseif part.Name == "Urban" then
+				borders += 1
+				if neon then
+					neonBorders += 1
+				end
+			elseif part.Name == "Urban" and neon then
 				neonUrban += 1
 			end
 		end
 	end
 	check(
-		"dünya haritası neon: sınırlar ve şehir ışıkları parlar",
-		neonBorders > 50 and neonUrban >= #City.STOPS,
-		`{neonBorders} sınır, {neonUrban} şehir`
+		"dünya haritası neon: şehir ışıkları parlar, sınırlar çizili ama parlamaz",
+		borders > 50 and neonBorders == 0 and neonUrban >= #City.STOPS,
+		`{borders} sınır ({neonBorders} neon), {neonUrban} şehir`
 	)
 	check(
 		"parçalar ±25 000 stud içinde",
