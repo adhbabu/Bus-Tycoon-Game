@@ -171,7 +171,9 @@ local function attempt(player: Player, cityId: string): boolean
 		if not code then
 			return false
 		end
-		options.ReservedServerAccessCode = code
+		-- (tür tanımlarında bu özellik eksik: any üstünden yazılır)
+		local untyped: any = options
+		untyped.ReservedServerAccessCode = code
 	end
 	if player.Parent ~= Players then
 		return false
@@ -257,7 +259,11 @@ function Travel.send(player: Player, cityId: string)
 	if cityId == City.ID then
 		TravelState.clear(player)
 		if PlayerData.settle(player) then
-			State.notify(player, Strings.fill(Strings.of(player).CityWelcome, { city = cityName(player, cityId) }), "info")
+			State.notify(
+				player,
+				Strings.fill(Strings.of(player).CityWelcome, { city = cityName(player, cityId) }),
+				"info"
+			)
 		end
 		State.markDirty(player)
 		return

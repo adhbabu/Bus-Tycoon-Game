@@ -34,6 +34,7 @@ CityBoot.DEV_ATTRIBUTE = "DevCityId"
 
 local RECORD_ATTEMPTS = 4
 local JOIN_WAIT = 20 -- kayıt yoksa ilk oyuncuyu bu kadar saniye bekler
+local JOIN_POLL = 0.5
 
 local info: Info? = nil
 
@@ -78,8 +79,7 @@ end
 
 -- İlk gelen oyuncunun TeleportData'sındaki şehir (yalnız kayıt okunamazsa)
 local function teleportCity(): string?
-	local deadline = os.clock() + JOIN_WAIT
-	while os.clock() < deadline do
+	for _ = 1, math.ceil(JOIN_WAIT / JOIN_POLL) do
 		for _, player in Players:GetPlayers() do
 			local ok, joinData = pcall(function(): any
 				return player:GetJoinData()
@@ -91,7 +91,7 @@ local function teleportCity(): string?
 				end
 			end
 		end
-		task.wait(0.5)
+		task.wait(JOIN_POLL)
 	end
 	return nil
 end

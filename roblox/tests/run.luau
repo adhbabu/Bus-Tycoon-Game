@@ -1,6 +1,7 @@
 --!strict
 -- Saf modüllerin testleri (Roblox'suz, düz Luau): luau tests/run.luau
--- Para hesapları, yol ağı, hat demeti, ortak harita iletisi, şehir planı ve biçimler. Hata olursa sıfırdan farklı çıkış koduyla biter.
+-- Para hesapları, yol ağı, hat demeti, ortak harita iletisi, şehir kaydı ve bütün şehirlerin verisi, rebirth, sunucu eşleştirmesi
+-- ve biçimler. Hata olursa sıfırdan farklı çıkış koduyla biter.
 
 local RoadGraph = require("../src/shared/Util/RoadGraph")
 local LineBundle = require("../src/shared/Util/LineBundle")
@@ -15,27 +16,73 @@ local LineMapCodec = require("../src/shared/Util/LineMapCodec")
 local Settings = require("../src/shared/Util/Settings")
 local Admin = require("../src/shared/Util/Admin")
 local Sounds = require("../src/shared/Sounds")
-local City = require("../src/shared/Data/Istanbul")
+local Cities = require("../src/shared/Cities")
+local Rebirth = require("../src/shared/Util/Rebirth")
+local Matchmaking = require("../src/shared/Util/Matchmaking")
 
--- Sunucudaki veri parçaları (base64 dizgeleri): Graph1…, Land1…, Build1…
-local CHUNKS: { [string]: { string } } = {
-	Graph = { require("../src/server/Data/Istanbul/Graph1"), require("../src/server/Data/Istanbul/Graph2") },
-	Land = {
-		require("../src/server/Data/Istanbul/Land1"),
-		require("../src/server/Data/Istanbul/Land2"),
-		require("../src/server/Data/Istanbul/Land3"),
+-- Şehirlerin verisi (oyunda ServerScriptService.Server.Data.<klasör>): Meta (yalnız etkin şehrinki istemciye gider) ve
+-- base64 parçalar Graph1…, Land1…, Build1…
+type CityData = { meta: any, Graph: { string }, Land: { string }, Build: { string } }
+local CITY_DATA: { [string]: CityData } = {
+	Istanbul = {
+		meta = require("../src/server/Data/Istanbul/Meta"),
+		Graph = { require("../src/server/Data/Istanbul/Graph1"), require("../src/server/Data/Istanbul/Graph2") },
+		Land = {
+			require("../src/server/Data/Istanbul/Land1"),
+			require("../src/server/Data/Istanbul/Land2"),
+			require("../src/server/Data/Istanbul/Land3"),
+		},
+		Build = {
+			require("../src/server/Data/Istanbul/Build1"),
+			require("../src/server/Data/Istanbul/Build2"),
+			require("../src/server/Data/Istanbul/Build3"),
+			require("../src/server/Data/Istanbul/Build4"),
+		},
 	},
-	Build = {
-		require("../src/server/Data/Istanbul/Build1"),
-		require("../src/server/Data/Istanbul/Build2"),
-		require("../src/server/Data/Istanbul/Build3"),
-		require("../src/server/Data/Istanbul/Build4"),
+	Berlin = {
+		meta = require("../src/server/Data/Berlin/Meta"),
+		Graph = { require("../src/server/Data/Berlin/Graph1") },
+		Land = { require("../src/server/Data/Berlin/Land1"), require("../src/server/Data/Berlin/Land2") },
+		Build = {
+			require("../src/server/Data/Berlin/Build1"),
+			require("../src/server/Data/Berlin/Build2"),
+			require("../src/server/Data/Berlin/Build3"),
+			require("../src/server/Data/Berlin/Build4"),
+		},
+	},
+	Paris = {
+		meta = require("../src/server/Data/Paris/Meta"),
+		Graph = { require("../src/server/Data/Paris/Graph1") },
+		Land = { require("../src/server/Data/Paris/Land1"), require("../src/server/Data/Paris/Land2") },
+		Build = {
+			require("../src/server/Data/Paris/Build1"),
+			require("../src/server/Data/Paris/Build2"),
+			require("../src/server/Data/Paris/Build3"),
+		},
+	},
+	London = {
+		meta = require("../src/server/Data/London/Meta"),
+		Graph = { require("../src/server/Data/London/Graph1") },
+		Land = { require("../src/server/Data/London/Land1"), require("../src/server/Data/London/Land2") },
+		Build = {
+			require("../src/server/Data/London/Build1"),
+			require("../src/server/Data/London/Build2"),
+			require("../src/server/Data/London/Build3"),
+		},
+	},
+	Rome = {
+		meta = require("../src/server/Data/Rome/Meta"),
+		Graph = { require("../src/server/Data/Rome/Graph1") },
+		Land = { require("../src/server/Data/Rome/Land1"), require("../src/server/Data/Rome/Land2") },
+		Build = {
+			require("../src/server/Data/Rome/Build1"),
+			require("../src/server/Data/Rome/Build2"),
+			require("../src/server/Data/Rome/Build3"),
+			require("../src/server/Data/Rome/Build4"),
+		},
 	},
 }
 
-local function requireChunk(kind: string, index: number): string
-	return assert(CHUNKS[kind][index], `veri parçası yok: {kind}{index}`)
-end
 local Config = require("../src/shared/Config")
 local Strings = require("../src/shared/Strings")
 
@@ -78,6 +125,8 @@ check("compact en", Format.compact(12500, "en") == "12.5K TL" and Format.compact
 check("compact en billion", Format.compact(2e9, "en") == "2B TL")
 check("duration en", Format.duration(75, "en") == "1 min 15 s" and Format.duration(40, "en") == "40 s")
 check("default stays tr", Format.money(1000) == "1.000 TL")
+check("decimal tr", Format.decimal(1.5) == "1,5" and Format.decimal(2) == "2", Format.decimal(1.5))
+check("decimal en", Format.decimal(1.5, "en") == "1.5" and Format.decimal(3.04, "en") == "3", Format.decimal(3.04, "en"))
 
 -- Para birimsiz kısa sayı (dar kutular: seri şeridi, hedef satırları)
 check("short small", Format.short(950) == "950" and Format.short(1500) == "1.500", Format.short(1500))
@@ -110,6 +159,14 @@ do
 		check(`strings placeholders {key}`, holes(value) == holes(en[key] or ""))
 	end
 	check("fill", Strings.fill(tr.BusBought, { name = "Dolmuş" }) == "Dolmuş garajına geldi!")
+	for _, key in { "RebirthNotReady", "RebirthDone", "RebirthDoneNoRegion", "TravelFailed", "TravelStudio", "CityWelcome" } do
+		check(`strings has {key}`, typeof(tr[key]) == "string" and tr[key] ~= "")
+	end
+	check(
+		"fill rebirth",
+		Strings.fill(en.RebirthDone, { multiplier = "1.5", region = "Europe" })
+			== "Rebirth! Your permanent income multiplier is now ×1.5. Europe unlocked: pick your next city."
+	)
 end
 
 -- ---------------------------------------------------------------- Economy
@@ -982,23 +1039,469 @@ do
 	check("linemap pick zero cap", #LineMapCodec.pick(candidates, 0, 0, 0) == 0)
 end
 
--- ---------------------------------------------------------------- Şehir verisi (gerçek İstanbul haritası)
+-- ---------------------------------------------------------------- Yer kaydı (Cities)
 do
-	local meta = City
-	local graphChunks: { string } = {}
-	for i = 1, meta.graphChunks do
-		graphChunks[i] = requireChunk("Graph", i)
+	local seen: { [string]: boolean } = {}
+	for _, destination in Cities.LIST do
+		local id = destination.id
+		check(`city {id} unique`, not seen[id])
+		seen[id] = true
+		check(`city {id} id format`, string.match(id, "^[%l_]+$") ~= nil and #id <= 32)
+		check(`city {id} kind`, destination.kind == "city" or destination.kind == "region")
+		check(
+			`city {id} names`,
+			destination.name ~= "" and destination.nameEn ~= "" and destination.country ~= "" and destination.countryEn ~= ""
+		)
+		check(`city {id} get`, Cities.get(id) == destination)
+		check(`city {id} in start or region`, Cities.isStart(id) or Cities.regionOf(id) ~= nil)
 	end
-	local graph = CityCodec.graph(CityCodec.decode(graphChunks))
-	check("graph node count", graph.nodeCount == meta.nodeCount, `{graph.nodeCount}`)
-	check("graph edge count", graph.edgeCount == meta.edgeCount, `{graph.edgeCount}`)
+	check("default is start", Cities.isStart(Cities.DEFAULT) and Cities.START[1] == Cities.DEFAULT)
+	check("start not empty", #Cities.START >= 1)
+	check("get unknown", Cities.get("mars") == nil and Cities.get(5) == nil and Cities.get(nil) == nil)
+	check("names tr/en", Cities.name("london", "tr") == "Londra" and Cities.name("london", "en") == "London")
+	check("rome tr", Cities.name("rome", "tr") == "Roma" and Cities.name("rome", "en") == "Rome")
+	check("istanbul names", Cities.name("istanbul", "tr") == "İstanbul" and Cities.name("istanbul", "en") == "Istanbul")
+	check("unknown name", Cities.name("mars", "tr") == "mars" and Cities.country("mars", "en") == "")
+	check("country", Cities.country("berlin", "tr") == "Almanya" and Cities.country("berlin", "en") == "Germany")
+
+	-- Bölgeler: her yer en çok bir bölgede, başlangıç şehri hiçbirinde; Avrupa dört şehri açar
+	local owner: { [string]: string } = {}
+	for _, region in Cities.REGIONS do
+		check(`region {region.id} names`, region.name ~= "" and region.nameEn ~= "")
+		check(`region {region.id} not empty`, #region.destinations > 0)
+		for _, id in region.destinations do
+			check(`region {region.id} has {id}`, Cities.get(id) ~= nil)
+			check(`region {region.id} {id} once`, owner[id] == nil)
+			check(`region {region.id} {id} not start`, not Cities.isStart(id))
+			owner[id] = region.id
+		end
+	end
+	local europe = Cities.region("europe")
+	check(
+		"europe cities",
+		europe ~= nil and table.concat(europe.destinations, ",") == "berlin,paris,london,rome",
+		if europe then table.concat(europe.destinations, ",") else "yok"
+	)
+	check("first region is europe", Cities.REGIONS[1].id == "europe")
+	check("region names", Cities.regionName("europe", "tr") == "Avrupa" and Cities.regionName("europe", "en") == "Europe")
+	check("region of", (Cities.regionOf("paris") or {} :: any).id == "europe" and Cities.regionOf("istanbul") == nil)
+	check("region unknown", Cities.region("mars") == nil and Cities.region(3) == nil)
+
+	-- Açılan bölgeler: temizlik, sıradaki bölge, gidilebilen yerler
+	check(
+		"sanitize regions",
+		table.concat(Cities.sanitizeRegions({ "europe", "mars", 3, "europe" }), ",") == "europe"
+	)
+	check("sanitize junk", #Cities.sanitizeRegions("europe") == 0 and #Cities.sanitizeRegions(nil) == 0)
+	check("next region fresh", (Cities.nextRegion({}) or {} :: any).id == "europe")
+	check("next region done", Cities.nextRegion({ "europe" }) == nil)
+	check("available fresh", table.concat(Cities.available({}), ",") == "istanbul")
+	check(
+		"available after europe",
+		table.concat(Cities.available({ "europe" }), ",") == "istanbul,berlin,paris,london,rome"
+	)
+	check("can visit start", Cities.canVisit("istanbul", {}))
+	check("cannot visit locked", not Cities.canVisit("berlin", {}))
+	check("can visit unlocked", Cities.canVisit("berlin", { "europe" }))
+	check("cannot visit unknown", not Cities.canVisit("mars", { "europe" }) and not Cities.canVisit(7, { "europe" }))
+
+	-- Başlangıç seçimi: birden çok başlangıç şehri olduğunda hepsi seçilebilir (deneme için geçici ekleme)
+	table.insert(Cities.START, "paris")
+	check("start picker two cities", table.concat(Cities.available({}), ",") == "istanbul,paris")
+	check("start picker visit", Cities.isStart("paris") and Cities.canVisit("paris", {}))
+	check("start picker dedupe", table.concat(Cities.available({ "europe" }), ",") == "istanbul,paris,berlin,london,rome")
+	table.remove(Cities.START)
+	check("start restored", #Cities.START == 1 and not Cities.isStart("paris"))
+end
+
+-- ---------------------------------------------------------------- Rebirth
+do
+	local REBIRTH = Config :: any
+	check("rebirth config", Config.REBIRTH_BASE > 0 and Config.REBIRTH_GROWTH > 1 and Config.REBIRTH_BONUS > 0)
+	check("requirement 0", Rebirth.requirement(REBIRTH, 0) == Config.REBIRTH_BASE)
+	for n = 0, 5 do
+		check(
+			`requirement grows ×{Config.REBIRTH_GROWTH} after {n}`,
+			Rebirth.requirement(REBIRTH, n + 1) == math.floor(Rebirth.requirement(REBIRTH, n) * Config.REBIRTH_GROWTH)
+		)
+	end
+	check("requirement 1 = 1.2M", Rebirth.requirement(REBIRTH, 1) == 1200000, `{Rebirth.requirement(REBIRTH, 1)}`)
+	check("requirement negative", Rebirth.requirement(REBIRTH, -3) == Config.REBIRTH_BASE)
+	check("requirement fraction", Rebirth.requirement(REBIRTH, 1.7) == Rebirth.requirement(REBIRTH, 1))
+	check("multiplier", Rebirth.multiplier(REBIRTH, 0) == 1 and Rebirth.multiplier(REBIRTH, 1) == 1.5)
+	check("multiplier 2", Rebirth.multiplier(REBIRTH, 2) == 2 and Rebirth.multiplier(REBIRTH, -1) == 1)
+	check(
+		"income multiplier",
+		Rebirth.incomeMultiplier(REBIRTH, false, 0) == 1
+			and Rebirth.incomeMultiplier(REBIRTH, true, 0) == 2
+			and Rebirth.incomeMultiplier(REBIRTH, true, 1) == 3
+			and Rebirth.incomeMultiplier(REBIRTH, false, 2) == 2
+	)
+	check("progress empty", Rebirth.progress(REBIRTH, 0, 0) == 0 and Rebirth.progress(REBIRTH, 0, -50) == 0)
+	check("progress half", near(Rebirth.progress(REBIRTH, 0, Config.REBIRTH_BASE / 2), 0.5))
+	check("progress capped", Rebirth.progress(REBIRTH, 0, Config.REBIRTH_BASE * 9) == 1)
+	check("ready below", not Rebirth.ready(REBIRTH, 0, Config.REBIRTH_BASE - 1))
+	check("ready at", Rebirth.ready(REBIRTH, 0, Config.REBIRTH_BASE))
+	check("ready next needs more", not Rebirth.ready(REBIRTH, 1, Config.REBIRTH_BASE))
+	check("ready NaN", not Rebirth.ready(REBIRTH, 0, 0 / 0))
+	check("pick values", Rebirth.pick("travel") == "travel" and Rebirth.pick("start") == "start")
+	check("pick junk", Rebirth.pick("x") == "none" and Rebirth.pick(nil) == "none" and Rebirth.pick(3) == "none")
+
+	-- Kayıt geçişi v4 → v5: eski oyuncu İstanbul'daki ilerlemesiyle sürer
+	local old: any = {
+		money = 123456,
+		totalEarned = 345678,
+		garageLevel = 4,
+		buses = { { id = "b1", model = "dolmus" } },
+		lines = { { id = "h1", a = "x", b = "y" } },
+		settings = { music = false },
+	}
+	local migrated = Rebirth.migrate(old, Cities.DEFAULT)
+	check("migrate city", migrated.cityId == "istanbul" and migrated.rebirths == 0 and #migrated.regions == 0)
+	check("migrate run earned", migrated.runEarned == 345678 and migrated.pick == "none")
+	check(
+		"migrate keeps progress",
+		migrated.money == 123456 and migrated.garageLevel == 4 and #migrated.buses == 1 and #migrated.lines == 1
+	)
+	check("migrate keeps settings", migrated.settings.music == false)
+	check("migrate bad total", Rebirth.migrate({ totalEarned = 0 / 0 }, "istanbul").runEarned == 0)
+	check("migrate missing total", Rebirth.migrate({}, "istanbul").runEarned == 0)
+
+	-- Uygulama: tur alanları sıfırlanır, ömür boyu alanlar korunur
+	local profile: any = {
+		money = 987654,
+		garageLevel = 5,
+		buses = { { id = "b1" }, { id = "b2" } },
+		lines = { { id = "h1" } },
+		income = { day = 12, today = 3000, previous = 5000 },
+		runEarned = 450000,
+		rebirths = 0,
+		regions = {},
+		pick = "none",
+		totalEarned = 900000,
+		passengers = 4321,
+		settings = { music = false },
+		tutorialDone = true,
+		goals = { bus1 = true },
+		daily = { streak = 4 },
+	}
+	Rebirth.apply(profile, REBIRTH, "europe")
+	check("apply money", profile.money == Config.START_MONEY)
+	check("apply garage", profile.garageLevel == 1 and #profile.buses == 0 and #profile.lines == 0)
+	check("apply income", profile.income.today == 0 and profile.income.previous == 0 and profile.runEarned == 0)
+	check("apply count", profile.rebirths == 1 and table.concat(profile.regions, ",") == "europe")
+	check("apply pick", profile.pick == "travel")
+	check(
+		"apply keeps lifetime",
+		profile.totalEarned == 900000
+			and profile.passengers == 4321
+			and profile.settings.music == false
+			and profile.tutorialDone == true
+			and profile.goals.bus1 == true
+			and profile.daily.streak == 4
+	)
+	Rebirth.apply(profile, REBIRTH, nil)
+	check("apply without region", profile.rebirths == 2 and #profile.regions == 1)
+	Rebirth.apply(profile, REBIRTH, "europe")
+	check("apply region once", profile.rebirths == 3 and #profile.regions == 1)
+	profile.rebirths = Rebirth.MAX
+	Rebirth.apply(profile, REBIRTH, nil)
+	check("apply capped", profile.rebirths == Rebirth.MAX)
+end
+
+-- İlk rebirth süresi: olağan oyunu (ilk otobüs, hat, garaj büyütme, filo yenileme) saniye saniye canlandıran model.
+-- İstanbul durak ağırlığı ortalamasıyla, üç hat uzunluğu ve üç karar aralığında ilk eşik 45–75 dakikada aşılmalı.
+do
+	local meta = CITY_DATA.Istanbul.meta
+	local weightSum = 0
+	for _, stop in meta.stops do
+		weightSum += stop.weight
+	end
+	local weight = weightSum / #meta.stops
+	local models: { Config.BusModel } = {}
+	for _, model in Config.BUSES do
+		if not model.pass then
+			table.insert(models, model)
+		end
+	end
+	local target = Rebirth.requirement(Config :: any, 0)
+
+	type Bus = { model: number, line: number, leg: number, load: number, side: number }
+
+	local function minutesToRebirth(length: number, think: number): number
+		local money = Config.START_MONEY + Config.DAILY_REWARDS[1]
+		local earned, passengers, level = 0, 0, 1
+		local lines: { { number } } = {}
+		local buses: { Bus } = {}
+		local claimed: { [number]: boolean } = {}
+		local tutorial = false
+		local fee = math.floor(Config.LINE_BASE_FEE + Config.LINE_FEE_PER_STUD * length)
+		local fare = Config.FARE_BASE + Config.FARE_PER_STUD * length
+		local opening = Config.PASSENGER_CAP * Config.WALK_UP_SHARE * weight
+		local nextThink = 20
+		local function perLine(): { number }
+			local per = table.create(#lines, 0)
+			for _, bus in buses do
+				per[bus.line] += 1
+			end
+			return per
+		end
+		for t = 1, 3 * 3600 do
+			for _, line in lines do
+				line[1] = math.min(line[1] + Config.PASSENGER_RATE * weight, Config.PASSENGER_CAP)
+				line[2] = math.min(line[2] + Config.PASSENGER_RATE * weight, Config.PASSENGER_CAP)
+			end
+			for _, bus in buses do
+				bus.leg -= 1
+				if bus.leg <= 0 then
+					local model = models[bus.model]
+					local line = lines[bus.line]
+					if bus.load > 0 then
+						local income = math.floor(bus.load * fare)
+						money += income
+						earned += income
+						passengers += bus.load
+						if not tutorial then
+							tutorial = true
+							money += Config.TUTORIAL_REWARD
+						end
+					end
+					local side = bus.side + 1
+					local waiting = line[side]
+					local taken = math.min(math.floor(waiting), model.capacity)
+					local walk = math.floor(model.capacity * Config.WALK_UP_SHARE)
+					bus.load = math.min(model.capacity, taken + walk)
+					line[side] = math.max(waiting - taken, 0)
+					bus.side = 1 - bus.side
+					bus.leg = length / model.speed + Config.DWELL_SECONDS
+				end
+			end
+			if earned >= target then
+				return t / 60
+			end
+			if t >= nextThink then
+				nextThink = t + think
+				local per = perLine()
+				local most = 0
+				for _, n in per do
+					most = math.max(most, n)
+				end
+				local stats: { [string]: number } = {
+					buses = #buses,
+					lines = #lines,
+					garage = level,
+					lineBuses = most,
+					passengers = passengers,
+					earned = earned,
+				}
+				for i, goal in Config.GOALS do
+					if not claimed[i] and stats[goal.stat] >= goal.target then
+						claimed[i] = true
+						money += goal.reward
+					end
+				end
+				local slots = Config.GARAGE_LEVELS[level].slots
+				local acted = true
+				while acted do
+					acted = false
+					per = perLine()
+					local full = true
+					for _, n in per do
+						full = full and n >= 2
+					end
+					if #lines == 0 or (full and #lines < Config.MAX_LINES and #buses < slots) then
+						if money >= fee and (#lines == 0 or money >= fee + 2500) then
+							money -= fee
+							table.insert(lines, { opening, opening })
+							acted = true
+							continue
+						end
+					end
+					if #buses < slots and #lines > 0 then
+						local best: number? = nil
+						for i, model in models do
+							if model.price <= money then
+								best = i
+							end
+						end
+						if best then
+							money -= models[best].price
+							local emptiest = 1
+							for i, n in per do
+								if n < per[emptiest] then
+									emptiest = i
+								end
+							end
+							table.insert(buses, { model = best, line = emptiest, leg = 10, load = 0, side = 0 })
+							acted = true
+							continue
+						end
+					end
+					if #buses >= slots and level < #Config.GARAGE_LEVELS then
+						local cost = Config.GARAGE_LEVELS[level + 1].cost
+						if money >= cost then
+							money -= cost
+							level += 1
+							slots = Config.GARAGE_LEVELS[level].slots
+							acted = true
+							continue
+						end
+					end
+					if #buses >= slots and level == #Config.GARAGE_LEVELS then
+						local smallest = 1
+						for i, bus in buses do
+							if bus.model < buses[smallest].model then
+								smallest = i
+							end
+						end
+						local old = buses[smallest].model
+						local refund = math.floor(models[old].price / 2)
+						local best: number? = nil
+						for i, model in models do
+							if i > old and model.price <= money + refund then
+								best = i
+							end
+						end
+						if best then
+							money += refund - models[best].price
+							buses[smallest].model = best
+							acted = true
+							continue
+						end
+					end
+				end
+			end
+		end
+		return math.huge
+	end
+
+	check("istanbul average stop weight", weight > 0.3 and weight <= 1, `{weight}`)
+	for _, length in { 400, 700, 1000 } do
+		for _, think in { 15, 30, 60 } do
+			local minutes = minutesToRebirth(length, think)
+			check(
+				`first rebirth in 45–75 min (line {length}, think {think} s)`,
+				minutes >= 45 and minutes <= 75,
+				`{math.floor(minutes)} dk`
+			)
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- Şehir sunucusu eşleştirmesi (Matchmaking)
+do
+	local function isCity(id: string): boolean
+		return Cities.get(id) ~= nil
+	end
+	check("record key", Matchmaking.recordKey("abc") == "ps_abc")
+	check("map name", Matchmaking.mapName("berlin") == "OtobusImparatoru_open_berlin")
+	check("timing", Matchmaking.HEARTBEAT * 2 < Matchmaking.STALE and Matchmaking.STALE < Matchmaking.EXPIRY)
+
+	local record = Matchmaking.readRecord(Matchmaking.record("berlin", "CODE-1", 100), isCity)
+	check("record roundtrip", record ~= nil and record.city == "berlin" and record.code == "CODE-1" and record.time == 100)
+	check("record unknown city", Matchmaking.readRecord({ city = "mars", code = "c", time = 1 }, isCity) == nil)
+	check("record missing code", Matchmaking.readRecord({ city = "paris", time = 1 }, isCity) == nil)
+	check("record long code", Matchmaking.readRecord({ city = "paris", code = string.rep("x", 201) }, isCity) == nil)
+	check("record junk", Matchmaking.readRecord("paris", isCity) == nil and Matchmaking.readRecord(nil, isCity) == nil)
+	local noTime = Matchmaking.readRecord({ city = "rome", code = "c", time = 0 / 0 }, isCity)
+	check("record bad time", noTime ~= nil and noTime.time == 0)
+
+	local now = 10000
+	local server = Matchmaking.server("code", 3.7, 16.2, now)
+	check("server value", server.players == 3 and server.max == 16 and server.time == now)
+	check("server min max", Matchmaking.server("code", -4, 0, now).max == 1)
+	check("read server", Matchmaking.readServer(server) ~= nil)
+	check("read server negative", Matchmaking.readServer({ code = "c", players = -1, max = 16, time = now }) == nil)
+	check("read server zero max", Matchmaking.readServer({ code = "c", players = 0, max = 0, time = now }) == nil)
+	check("read server fraction", Matchmaking.readServer({ code = "c", players = 1.5, max = 16, time = now }) == nil)
+	check("read server NaN time", Matchmaking.readServer({ code = "c", players = 1, max = 16, time = 0 / 0 }) == nil)
+	check("read server junk", Matchmaking.readServer(42) == nil)
+
+	local function entry(key: string, players: number, max: number, age: number): Matchmaking.Entry
+		return { key = key, value = Matchmaking.server(`code_{key}`, players, max, now - age) }
+	end
+	local entries = {
+		entry("a", 5, 16, 10),
+		entry("b", 10, 16, 20),
+		entry("c", 16, 16, 5),
+		entry("d", 12, 16, Matchmaking.STALE + 1),
+		{ key = "e", value = "bozuk" },
+	}
+	local key, picked = Matchmaking.pick(entries, now)
+	check("pick fullest with room", key == "b" and picked ~= nil and picked.code == "code_b", tostring(key))
+	key = Matchmaking.pick(entries, now, { b = true })
+	check("pick excludes tried", key == "a", tostring(key))
+	key = Matchmaking.pick({ entry("x", 5, 16, 0), entry("w", 5, 16, 0) }, now)
+	check("pick tie by key", key == "w", tostring(key))
+	check("pick none", Matchmaking.pick({}, now) == nil and Matchmaking.pick({ entries[3], entries[4] }, now) == nil)
+
+	local claimed = Matchmaking.claim(Matchmaking.server("c", 4, 16, now), now)
+	check("claim adds player", claimed ~= nil and claimed.players == 5)
+	check("claim full", Matchmaking.claim(Matchmaking.server("c", 16, 16, now), now) == nil)
+	check("claim stale", Matchmaking.claim(Matchmaking.server("c", 1, 16, now - 500), now) == nil)
+	check("claim junk", Matchmaking.claim(nil, now) == nil)
+
+	check(
+		"backoff",
+		Matchmaking.backoff(1) == 1
+			and Matchmaking.backoff(2) == 2
+			and Matchmaking.backoff(3) == 4
+			and Matchmaking.backoff(4) == 8
+			and Matchmaking.backoff(9) == 8
+			and Matchmaking.backoff(0) == 1
+	)
+	check("teleport city", Matchmaking.teleportCity({ cityId = "paris" }, isCity) == "paris")
+	check(
+		"teleport city invalid",
+		Matchmaking.teleportCity({ cityId = "mars" }, isCity) == nil
+			and Matchmaking.teleportCity({ cityId = 4 }, isCity) == nil
+			and Matchmaking.teleportCity(nil, isCity) == nil
+			and Matchmaking.teleportCity("paris", isCity) == nil
+	)
+end
+
+-- ---------------------------------------------------------------- Şehir verisi (bütün şehirlerin gerçek haritası)
+local WATER = 6 -- arazi sınıfı: su (CityStore ile aynı)
+
+-- Hücrenin arazi sınıfı (CityStore.classAt ile aynı kural: harita dışı su sayılır)
+local function classAt(meta: any, land: buffer, x: number, z: number): number
+	local column = math.floor((x - meta.minX) / meta.cell)
+	local row = math.floor((z - meta.minZ) / meta.cell)
+	if column < 0 or column >= meta.cols or row < 0 or row >= meta.rows then
+		return WATER
+	end
+	return buffer.readu8(land, row * meta.cols + column)
+end
+
+type CityCheck = {
+	graph: CityCodec.Graph,
+	finder: PathFinder.Finder,
+	waterShare: number,
+}
+
+local function checkCity(id: string, data: CityData): CityCheck
+	local meta = data.meta
+	check(`{id} meta id`, meta.id == id, tostring(meta.id))
+	check(`{id} meta cell`, meta.cell == 4 and meta.metersPerStud > 0)
+	check(
+		`{id} meta bounds`,
+		meta.minX < 0 and meta.maxX > 0 and meta.minZ < 0 and meta.maxZ > 0 and meta.cols * meta.cell >= meta.maxX - meta.minX
+	)
+	check(
+		`{id} chunk counts`,
+		#data.Graph == meta.graphChunks and #data.Land == meta.landChunks and #data.Build == meta.buildChunks
+	)
+
+	local graph = CityCodec.graph(CityCodec.decode(data.Graph))
+	check(`{id} graph node count`, graph.nodeCount == meta.nodeCount, `{graph.nodeCount}`)
+	check(`{id} graph edge count`, graph.edgeCount == meta.edgeCount, `{graph.edgeCount}`)
 	local inside = true
 	for i = 1, graph.nodeCount do
 		if graph.x[i] < meta.minX or graph.x[i] > meta.maxX or graph.z[i] < meta.minZ or graph.z[i] > meta.maxZ then
 			inside = false
 		end
 	end
-	check("graph nodes inside bounds", inside)
+	check(`{id} graph nodes inside bounds`, inside)
 	local validEdges = true
 	for i = 1, graph.edgeCount do
 		local a, b = graph.a[i], graph.b[i]
@@ -1006,44 +1509,38 @@ do
 			validEdges = false
 		end
 	end
-	check("graph edges valid", validEdges)
+	check(`{id} graph edges valid`, validEdges)
 
-	local landChunks: { string } = {}
-	for i = 1, meta.landChunks do
-		landChunks[i] = requireChunk("Land", i)
-	end
-	local land = CityCodec.cells(CityCodec.decode(landChunks), 3, meta.cols, meta.rows)
-	check("land size", buffer.len(land) == meta.cols * meta.rows)
+	local land = CityCodec.cells(CityCodec.decode(data.Land), 3, meta.cols, meta.rows)
+	check(`{id} land size`, buffer.len(land) == meta.cols * meta.rows)
 	local water = 0
 	for i = 0, buffer.len(land) - 1 do
-		if buffer.readu8(land, i) == 6 then
+		if buffer.readu8(land, i) == WATER then
 			water += 1
 		end
 	end
-	local share = water / buffer.len(land)
-	check("land has sea (5–40%)", share > 0.05 and share < 0.4, `{share}`)
+	local buildings = CityCodec.cells(CityCodec.decode(data.Build), 4, meta.cols, meta.rows)
+	check(`{id} buildings size`, buffer.len(buildings) == meta.cols * meta.rows)
 
-	local buildChunks: { string } = {}
-	for i = 1, meta.buildChunks do
-		buildChunks[i] = requireChunk("Build", i)
-	end
-	local buildings = CityCodec.cells(CityCodec.decode(buildChunks), 4, meta.cols, meta.rows)
-	check("buildings size", buffer.len(buildings) == meta.cols * meta.rows)
-
-	-- Duraklar ve garajlar: düğümler geçerli, konum düğümle aynı, kimlikler tekil
+	-- Duraklar: kimlik tekil, düğüm geçerli ve konumla aynı, ağırlık 0..1, su üstünde değil
 	local seen: { [string]: boolean } = {}
 	for _, stop in meta.stops do
-		check(`stop {stop.id} unique`, not seen[stop.id])
+		check(`{id} stop {stop.id} unique`, not seen[stop.id])
 		seen[stop.id] = true
+		check(`{id} stop {stop.id} name`, typeof(stop.name) == "string" and stop.name ~= "")
 		local node = stop.node
 		local ok = node >= 1 and node <= graph.nodeCount
-		check(`stop {stop.id} node`, ok and near(graph.x[node], stop.x, 0.3) and near(graph.z[node], stop.z, 0.3))
-		check(`stop {stop.id} weight`, stop.weight > 0 and stop.weight <= 1)
+		check(
+			`{id} stop {stop.id} node`,
+			ok and near(graph.x[node], stop.x, 0.3) and near(graph.z[node], stop.z, 0.3)
+		)
+		check(`{id} stop {stop.id} weight`, stop.weight > 0 and stop.weight <= 1)
+		check(`{id} stop {stop.id} on land`, classAt(meta, land, stop.x, stop.z) ~= WATER, `{stop.x},{stop.z}`)
 	end
-	check("110 stops", #meta.stops == 110, `{#meta.stops}`)
-	check("16 depots", #meta.depots == 16, `{#meta.depots}`)
+	check(`{id} stop count 60–110`, #meta.stops >= 60 and #meta.stops <= 110, `{#meta.stops}`)
+	check(`{id} 16 depots`, #meta.depots == 16, `{#meta.depots}`)
 
-	-- Yol bulma: her durak ve her garaj ilk duraktan ulaşılır; uzunluk kuş uçuşundan kısa olamaz
+	-- Yol bulma: her durak ve her garaj ilk duraktan ulaşılır; uzunluk kuş uçuşundan kısa olamaz, çok uzun da olmaz
 	local finder = PathFinder.new(graph, { 1, 1.15, 1.4 })
 	local first = meta.stops[1]
 	for _, stop in meta.stops do
@@ -1051,19 +1548,58 @@ do
 			local path, length = PathFinder.path(finder, first.node, stop.node)
 			local straight = math.sqrt((stop.x - first.x) ^ 2 + (stop.z - first.z) ^ 2)
 			check(
-				`route {first.id} → {stop.id}`,
+				`{id} route {first.id} → {stop.id}`,
 				path ~= nil and length >= straight - 1 and length < straight * 4 + 200,
 				`{length}`
 			)
 		end
 	end
 	for _, depot in meta.depots do
-		check(`depot {depot.index} index`, meta.depots[depot.index] == depot)
+		check(`{id} depot {depot.index} index`, meta.depots[depot.index] == depot)
+		check(
+			`{id} depot {depot.index} node`,
+			depot.node >= 1 and depot.node <= graph.nodeCount
+		)
 		local path = PathFinder.path(finder, depot.node, first.node)
-		check(`depot {depot.index} reachable`, path ~= nil)
+		check(`{id} depot {depot.index} reachable`, path ~= nil)
 		local dir = math.sqrt(depot.dirX ^ 2 + depot.dirZ ^ 2)
-		check(`depot {depot.index} direction`, near(dir, 1, 0.02))
+		check(`{id} depot {depot.index} direction`, near(dir, 1, 0.02))
+		check(
+			`{id} depot {depot.index} on land`,
+			classAt(meta, land, depot.x, depot.z) ~= WATER and classAt(meta, land, depot.plotX, depot.plotZ) ~= WATER
+		)
 	end
+	for _, landmark in meta.landmarks do
+		check(
+			`{id} landmark {landmark.name} inside`,
+			landmark.x >= meta.minX and landmark.x <= meta.maxX and landmark.z >= meta.minZ and landmark.z <= meta.maxZ
+		)
+	end
+	return { graph = graph, finder = finder, waterShare = water / buffer.len(land) }
+end
+
+do
+	-- Kayıttaki her şehrin verisi var ve geçerli
+	local checked: { [string]: CityCheck } = {}
+	for _, destination in Cities.LIST do
+		local data = CITY_DATA[destination.folder]
+		check(`{destination.id} data folder`, data ~= nil, destination.folder)
+		if data then
+			checked[destination.id] = checkCity(destination.id, data)
+		end
+	end
+	for id, result in checked do
+		if id ~= "istanbul" then
+			check(`{id} water under 40%`, result.waterShare < 0.4, `{result.waterShare}`)
+		end
+	end
+
+	-- İstanbul'a özel: 110 durak, deniz payı, ortak harita iletisi ve yol bulma ayrıntıları
+	local meta = CITY_DATA.Istanbul.meta
+	local istanbul = assert(checked.istanbul, "İstanbul verisi yok")
+	local graph, finder = istanbul.graph, istanbul.finder
+	check("110 stops", #meta.stops == 110, `{#meta.stops}`)
+	check("land has sea (5–40%)", istanbul.waterShare > 0.05 and istanbul.waterShare < 0.4, `{istanbul.waterShare}`)
 	do
 		local a, b = meta.stops[1], meta.stops[2]
 		local path, length = PathFinder.path(finder, a.node, b.node)

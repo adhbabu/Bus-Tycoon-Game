@@ -31,10 +31,14 @@ local function onRebirth(player: Player)
 	if not profile then
 		return
 	end
-	local lang = Strings.lang(player)
+	local lang: Strings.Lang = Strings.lang(player)
 	if not Rebirth.ready(RULES, profile.rebirths, profile.runEarned) then
 		local need = Rebirth.requirement(RULES, profile.rebirths)
-		State.notify(player, Strings.fill(Strings.of(player).RebirthNotReady, { need = Format.money(need, lang) }), "error")
+		State.notify(
+			player,
+			Strings.fill(Strings.of(player).RebirthNotReady, { need = Format.money(need, lang) }),
+			"error"
+		)
 		return
 	end
 	-- araçlar dünyadan, hatlar haritadan kalkar
@@ -53,7 +57,11 @@ local function onRebirth(player: Player)
 		)
 		State.notify(player, text, "success")
 	else
-		State.notify(player, Strings.fill(Strings.of(player).RebirthDoneNoRegion, { multiplier = multiplier }), "success")
+		State.notify(
+			player,
+			Strings.fill(Strings.of(player).RebirthDoneNoRegion, { multiplier = multiplier }),
+			"success"
+		)
 	end
 	print(`[Progress] {player.Name}: rebirth {profile.rebirths}{if region then ", " .. region.id else ""}`)
 	State.markDirty(player)

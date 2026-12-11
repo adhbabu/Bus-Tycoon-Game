@@ -41,6 +41,32 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
   efektler ayrı ayrı açılıp kapanır. Seçim kayıttadır (`SetSetting`, `Profile.settings`, kayıt sürümü 4) ve ömür
   boyudur (ileride rebirth'te de korunur).
 * **Robux:** üç oyun geçişi vardır: **2x Gelir**, **Altın VIP Otobüs** ve **Büyük Garaj** (`Config.GAME_PASSES`).
+* **Şehirler:** her sunucu tek bir şehir çalıştırır. Herkese açık sunucular başlangıç şehrini (İstanbul), öteki
+  şehirler (Berlin, Paris, Londra, Roma) ayrılmış sunucuları çalıştırır. Yerlerin kaydı `src/shared/Cities.luau`'dadır:
+  her yerin bir türü (`kind`: bugün hepsi `"city"`), adı (TR/EN), ülkesi ve veri klasörü vardır. Başlangıç şehirleri
+  `Cities.START`, rebirth'lerin sırayla açtığı bölgeler `Cities.REGIONS` (1. bölge Avrupa).
+  * Şehir açılışta, hiçbir sistem şehir verisini istemeden önce seçilir (`src/server/Lib/CityBoot.luau`). Ayrılmış
+    sunucu şehrini DataStore kaydından (`ps_<PrivateServerId>` → şehir + giriş kodu; sunucuyu ayıran, oyuncuyu
+    yollamadan önce yazar; birkaç deneme) okur. Kayıt yoksa ilk oyuncunun doğrulanmış TeleportData'sına, o da yoksa
+    İstanbul'a döner. Studio'da ServerStorage'ın `DevCityId` niteliği başka şehri açtırır.
+  * Seçilen şehrin özeti (`src/server/Data/<Şehir>/Meta.luau`) ReplicatedStorage'a `CityMeta` olarak kopyalanır ve
+    `CityId` niteliği yazılır. Ortak `City.luau` ve istemci bu niteliği bekler. Öteki şehirlerin verisi sunucuda
+    kalır: istemciye beş şehrin özeti (~72 KB) yerine yalnız etkin şehrinki (13–16 KB) gider.
+  * Yolculuk `Systems/Travel.luau`'dadır: `TeleportAsync` + `TeleportOptions` (TeleportData `{ cityId }`), birkaç
+    deneme ve bildirim. Açık şehir sunucuları MemoryStore sıralı haritasındadır; ayrılmış sunucu 30 sn'de bir nabız
+    atar. Yeri olan en kalabalık sunucu seçilir, yoksa yeni sunucu ayrılır (kurallar `Util/Matchmaking.luau`). Kendi
+    şehri bu sunucu olmayan oyuncu "Şehrine gidiliyor…" kartıyla kendi şehrine gönderilir. Işınlanma olmazsa kart
+    "Tekrar dene" ve (yeni turdaysa) "Burada devam et" sunar. Studio'da ışınlanma yoktur.
+  * Yeni oyuncu başlangıç şehrini seçer; tek başlangıç şehri varken kart kendiliğinden geçilir.
+* **Rebirth:** alt çubuktaki **Rebirth** paneli (ya da üstteki şehir hapı) bu turun sefer kazancını eşiğe göre
+  gösterir. Eşik `Config.REBIRTH_BASE` (400 B TL, olağan oyunla ~1 saat), her rebirth'te `REBIRTH_GROWTH` (×3) katı.
+  * İki adımlı onaydan sonra para, otobüsler, hatlar ve garaj seviyesi sıfırlanır.
+  * Kalıcı gelir çarpanı `1 + 0,5 × rebirth` olur; yalnız sefer gelirine uygulanır (2x Gelir geçişiyle çarpılır).
+  * Sıradaki bölge açılır. Hepsi açıksa rebirth yine yapılır: "yeni bölgeler yakında".
+  * Korunanlar: geçişler, ayarlar, rehber, günlük seri, toplam kazanç, yolcu sayacı, hedefler.
+  * Ardından oyuncu bir sonraki şehrini başlangıç şehirleri + açtığı bölgelerin şehirleri arasından seçer.
+  * Kurallar `Util/Rebirth.luau`'da, sunucu tarafı `Systems/Progress.luau`'da. Kayıt sürümü 5: `cityId`,
+    `rebirths`, `regions`, `runEarned`, `pick`. Eski oyuncular İstanbul'daki ilerlemesiyle sürer.
 
 Kod bir [Rojo](https://rojo.space) projesidir. Harita, yollar, binalar, duraklar, garajlar ve otobüsler açılışta
 koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
@@ -49,13 +75,14 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 
 | Yol | Roblox'taki yeri | İçerik |
 |---|---|---|
-| `src/shared` | ReplicatedStorage/Shared | Türler, ayarlar (`Config`), görünüm (`Style`), şehir sabitleri (`City`), İstanbul verisi (`Data/`), yol bulma, ekonomi, otobüs modelleri |
+| `src/shared` | ReplicatedStorage/Shared | Türler, ayarlar (`Config`), görünüm (`Style`), yer kaydı (`Cities`), etkin şehrin sabitleri (`City`), yol bulma, ekonomi, rebirth ve eşleştirme kuralları, otobüs modelleri |
+| `src/server/Data` | ServerScriptService/Server/Data | Şehirlerin verisi (İstanbul, Berlin, Paris, Londra, Roma): `Meta` (yalnız etkin şehrinki istemciye kopyalanır) ve yol ağı, arazi, bina parçaları |
 | `src/server/World` | ServerScriptService/Server/World | Şehri kuranlar: düz harita zemini ve deniz (`Terrain`), yollar, köprüler, garajlar, duraklar, ünlü yapılar, binalar, ağaçlar, ışık |
-| `src/server/Systems` | ServerScriptService/Server/Systems | Kayıt (DataStore oturum kilidi), garajlar, hatlar, filo, yolcular, otobüs simülasyonu, geçişler, ilk dakika rehberi, günlük ödül ve hedefler |
+| `src/server/Systems` | ServerScriptService/Server/Systems | Kayıt (DataStore oturum kilidi), garajlar, hatlar, filo, yolcular, otobüs simülasyonu, geçişler, ilk dakika rehberi, günlük ödül ve hedefler, şehirler arası yolculuk, rebirth |
 | `src/client/Controllers` | StarterPlayerScripts/Client | Kamera, haritada durak seçimi, hat şeritleri, otobüs ve durak çizimi, kazanç efektleri, sesler, ana arayüz |
-| `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, hedefler, geçişler), hat kurma akışı, rehber kartı, günlük ödül kartı, ses kartı, tema, metinler |
-| `tests/run.luau` | — | Saf testler (Roblox'suz): ekonomi, yol ağı, şehir verisi, ses bölgeleri ve ayarlar |
-| `tests/sim` | — | Sahte Roblox (`Roblox.luau`) üstünde sunucu ve istemcinin baştan sona denemesi (`main.luau`) |
+| `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, hedefler, geçişler, rebirth), hat kurma akışı, rehber kartı, günlük ödül kartı, şehir kartı, ses kartı, tema, metinler |
+| `tests/run.luau` | — | Saf testler (Roblox'suz): ekonomi, yol ağı, bütün şehirlerin verisi, yer kaydı, rebirth kuralları ve ilk rebirth süresi, eşleştirme, ses bölgeleri ve ayarlar |
+| `tests/sim` | — | Sahte Roblox (`Roblox.luau`) üstünde sunucu ve istemcinin baştan sona denemesi (`main.luau`) ve öteki şehirlerin sunucu açılışları (`boot.luau`) |
 | `tools/` | — | Şehir verisi üretici, ses üretici, sahte Roblox paketleyici, harita resmi çizici, Open Cloud yardımcısı |
 | `assets/audio` | — (Open Cloud ile yüklenir) | Oyunun iki ses dosyası (efektler, müzik) ve efekt bölgeleri (`sounds.json`) |
 | `store/` | — | Oyun simgesi, tanıtım görseli, TR/EN açıklama metinleri |
@@ -70,8 +97,13 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 4. **Canlandırma** (`tools/sim_bundle.py` + `luau tests/sim/main.luau`): oyun sahte bir Roblox API'si üstünde
    baştan sona çalışır. Şehir kurulur, bir oyuncu katılır, garaj alır, hat açar, otobüs alır, seferler yapılır, kayıt
    ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Sesler: çalan her efektin bölgesi, gelir sesinin seyreltilmesi, müzik ve efektlerin
-   ses kartından kapatılması ve kayıtta kalması denetlenir. Ayrıca parça bütçeleri denetlenir
-   (şehir en çok 56 000 parça). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
+   ses kartından kapatılması ve kayıtta kalması denetlenir. Rebirth akışı (eşik, iki adımlı onay, sıfırlanan ve
+   korunan alanlar, şehir kartı, başarısız ve başarılı ışınlanma, "Burada devam et") ve başlangıç şehri seçimi de
+   denenir. Ayrıca parça bütçeleri denetlenir (şehir en çok 56 000 parça). Ardından `tests/sim/boot.luau` öteki
+   şehirlerin ayrılmış sunucu açılışlarını ayrı süreçlerde dener (kayıttan, TeleportData'dan, bozuk kayıtta
+   varsayılan şehre dönüş): şehir niteliği, istemciye giden tek özet, karadaki simge yapılar, parça bütçesi, nabız,
+   oyuncunun yerleşmesi ya da kendi şehrine ışınlanması. Her denemenin son satırı `SONUÇ: BAŞARILI` ya da
+   `SONUÇ: BAŞARISIZ` olur.
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`
 (biçim farkı varsa), `selene.log`, `types.log`, `tests.log`, `rojo.log`, `sim.log`, `sim-world.txt.gz`

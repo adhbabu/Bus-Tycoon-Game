@@ -20,6 +20,10 @@ Sim.violations = {} :: { string }
 Sim.remoteCounts = {} :: { [string]: number }
 Sim.prompts = {} :: { any }
 Sim.ownedPasses = {} :: { [number]: { [number]: boolean } }
+Sim.joinData = {} :: { [number]: any } -- UserId → Player:GetJoinData() (ör. { TeleportData = { cityId = "paris" } })
+Sim.teleports = {} :: { any } -- TeleportAsync çağrıları: { placeId, players, code, data }
+Sim.reservations = {} :: { any } -- ReserveServer çağrıları: { placeId, code, privateId }
+Sim.teleportError = nil :: string? -- doluysa TeleportAsync bu iletiyle hata verir (başarısız ışınlanma denemesi)
 Sim.localPlayer = nil :: any
 Sim.game = nil :: any
 
@@ -328,6 +332,7 @@ for _, name in
 		"ReturnPressedFromOnScreenKeyboard",
 		"CharacterAppearanceLoaded",
 		"OnTeleport",
+		"TeleportInitFailed",
 		"Error",
 	}
 do
@@ -1858,8 +1863,9 @@ Methods.Player = {
 	IsFriendsWith = function()
 		return false
 	end,
-	GetJoinData = function()
-		return {}
+	GetJoinData = function(self)
+		local data = Sim.joinData[self.UserId]
+		return if data then table.clone(data) else {}
 	end,
 	RequestStreamAroundAsync = function() end,
 	SetAccountAge = function() end,
@@ -2482,9 +2488,116 @@ Methods.AnalyticsService = {
 }
 Methods.TeleportService = {
 	Teleport = function() end,
-	TeleportAsync = function() end,
+	-- ışınlanma kaydedilir (gerçekte oyuncu bir süre sonra sunucudan çıkar; denemede kalır)
+	TeleportAsync = function(_, placeId, players, options)
+		if Sim.teleportError then
+			error(Sim.teleportError, 0)
+		end
+		local list = {}
+		for _, player in players do
+			table.insert(list, player)
+		end
+		table.insert(Sim.teleports, {
+			placeId = placeId,
+			players = list,
+			code = if options then options.ReservedServerAccessCode else nil,
+			data = if options then deepCopy(rawget(options, "_teleportData")) else nil,
+		})
+		return newInstance("TeleportAsyncResult")
+	end,
+	ReserveServer = function(_, placeId)
+		local index = #Sim.reservations + 1
+		local entry = { placeId = placeId, code = `sim-code-{index}`, privateId = `sim-ps-{index}` }
+		table.insert(Sim.reservations, entry)
+		return entry.code, entry.privateId
+	end,
 	GetLocalPlayerTeleportData = function()
 		return nil
+	end,
+}
+Methods.TeleportOptions = {
+	SetTeleportData = function(self, data)
+		rawset(self, "_teleportData", deepCopy(data))
+	end,
+	GetTeleportData = function(self)
+		return deepCopy(rawget(self, "_teleportData"))
+	end,
+}
+
+-- MemoryStore sıralı haritaları (bellekte; süre sanal zamanla dolar): Sim.memory[ad][anahtar] = { value, expires }
+local memory = {}
+Sim.memory = memory
+
+local function liveEntries(self)
+	local name = rawget(self, "_map")
+	local data = memory[name]
+	if not data then
+		data = {}
+		memory[name] = data
+	end
+	for key, entry in data do
+		if entry.expires < now then
+			data[key] = nil
+		end
+	end
+	return data
+end
+
+local function expiry(seconds)
+	if type(seconds) ~= "number" or seconds <= 0 or seconds > 3888000 then
+		error("MemoryStore: geçersiz süre", 3)
+	end
+	return now + seconds
+end
+
+Methods.MemoryStoreService = {
+	GetSortedMap = function(_, name)
+		local map = newInstance("MemoryStoreSortedMap")
+		map._p.Name = tostring(name)
+		rawset(map, "_map", tostring(name))
+		return map
+	end,
+}
+Methods.MemoryStoreSortedMap = {
+	GetAsync = function(self, key)
+		local entry = liveEntries(self)[key]
+		return if entry then deepCopy(entry.value) else nil
+	end,
+	SetAsync = function(self, key, value, seconds)
+		liveEntries(self)[key] = { value = deepCopy(value), expires = expiry(seconds) }
+		return true
+	end,
+	UpdateAsync = function(self, key, transform, seconds)
+		local data = liveEntries(self)
+		local entry = data[key]
+		local result = transform(if entry then deepCopy(entry.value) else nil)
+		if result ~= nil then
+			data[key] = { value = deepCopy(result), expires = expiry(seconds) }
+		end
+		return deepCopy(result)
+	end,
+	RemoveAsync = function(self, key)
+		liveEntries(self)[key] = nil
+	end,
+	GetRangeAsync = function(self, direction, count)
+		local keys = {}
+		for key in liveEntries(self) do
+			table.insert(keys, key)
+		end
+		local descending = string.find(tostring(direction), "Descending", 1, true) ~= nil
+		table.sort(keys, function(a, b)
+			if descending then
+				return a > b
+			end
+			return a < b
+		end)
+		local data = liveEntries(self)
+		local list = {}
+		for index = 1, math.min(count or 1, #keys, 200) do
+			local key = keys[index]
+			list[index] = { key = key, value = deepCopy(data[key].value) }
+		end
+		return list
 	end,
 }
 Methods.GroupService = {

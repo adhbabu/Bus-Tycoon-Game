@@ -996,6 +996,7 @@ function Landmarks.build(parent: Instance)
 			rng = Parts.rng(4100 + index),
 		}
 		item.build(kit)
+		model.WorldPivot = kit.frame -- dayanak noktası: simgenin yerleştiği ayak izi merkezi
 		model.Parent = folder
 		table.insert(areas, footprint(x, z, item, scale, yaw))
 		pace()

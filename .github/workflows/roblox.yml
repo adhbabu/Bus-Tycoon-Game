@@ -86,7 +86,8 @@ jobs:
 
       # Oyunun sunucu ve istemci kodu sahte Roblox üstünde (tests/sim) baştan sona çalıştırılır: dünya kurulur,
       # oyuncu katılır, hat açar, araç alır, sefer yapar. Parça ve arazi dökümü resim üretmek için saklanır
-      # (tools/render_sim.py). Şimdilik bilgilendirici: düşerse iş kırmızı olmaz, sonuç sim.log'da yazar.
+      # (tools/render_sim.py). Ardından öteki şehirlerin ayrılmış sunucu açılışları (tests/sim/boot.luau) ayrı
+      # süreçlerde denenir. Şimdilik bilgilendirici: düşerse iş kırmızı olmaz, sonuç sim.log'da yazar.
       - name: Canlandırma denemesi (sahte Roblox)
         if: success() || failure()
         continue-on-error: true
@@ -101,6 +102,12 @@ jobs:
           grep -E '^(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | gzip -9 > ../sim-world.txt.gz || true
           grep -E '^V(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | sed 's/^V//' | gzip -9 > ../sim-showcase.txt.gz || true
           if ! grep -q '^SONUÇ: BAŞARILI' ../sim.log; then code=1; fi
+          for city in berlin paris london rome paris_teleport fallback; do
+            printf 'return require("../boot")("%s")\n' "$city" > tests/sim/gen/boot_case.luau
+            luau tests/sim/gen/boot_case.luau > ../boot.out 2>&1 || true
+            cat ../boot.out >> ../sim.log
+            if ! grep -q '^SONUÇ: BAŞARILI' ../boot.out; then code=1; echo "şehir açılışı düştü: $city" >> ../sim.log; fi
+          done
           echo "çıkış kodu: $code" >> ../sim.log
           tail -n 80 ../sim.log
           exit $code

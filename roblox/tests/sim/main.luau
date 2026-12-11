@@ -62,13 +62,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:FindFirstChild("Shared")
 check("ReplicatedStorage.Shared var", Shared ~= nil)
 
-local City, Config, Sounds
+-- Ortak City modülü sunucunun şehrini (ReplicatedStorage "CityId") bekler: açılıştan sonra yüklenir. Arazi ızgarası
+-- açılıştan önce kurulur; sınırları herkese açık sunucunun şehrinin (İstanbul) özet verisinden okunur.
+local City, Config, Sounds, Cities, bootMeta
 runIn("server", "ortak modüller yüklendi", function()
-	City = Sim.require("server", Shared.City)
 	Config = Sim.require("server", Shared.Config)
 	Sounds = Sim.require("server", Shared.Sounds)
+	Cities = Sim.require("server", Shared.Cities)
+	local data = game:GetService("ServerScriptService").Server.Data
+	bootMeta = Sim.require("server", data[Cities.get(Cities.DEFAULT).folder].Meta)
 end)
-if not City then
+if not bootMeta then
 	error("Şehir verisi yüklenemedi; deneme sürdürülemez")
 end
 -- ses dosyalarının uzunlukları (gerçekte Sound.TimeLength; yüklenen dosyalarla aynı, tools/make_sounds.py yazar)
@@ -81,8 +85,11 @@ if Sounds then
 		Sim.audioLengths[musicUri] = Sounds.MUSIC_LENGTH
 	end
 end
-Sim.terrainGrid(City.MIN_X, City.MIN_Z, City.COLS, City.ROWS, City.CELL)
-print(`  şehir: {City.NAME}, {#City.STOPS} durak, {#City.DEPOTS} garaj, {#City.LANDMARKS} simge yapı`)
+Sim.terrainGrid(bootMeta.minX, bootMeta.minZ, bootMeta.cols, bootMeta.rows, bootMeta.cell)
+check(
+	"istemcide şehir verisi yok (açılıştan önce)",
+	Shared:FindFirstChild("Data") == nil and ReplicatedStorage:FindFirstChild(Cities.META_NAME) == nil
+)
 
 -- ---------------------------------------------------------------- sunucu açılışı
 section("Sunucu açılışı")
@@ -102,6 +109,32 @@ print(
 check("sunucu açılışı tamamlandı", bootDone, "betik hâlâ bekliyor")
 check("sunucu açılışında hata yok", #Sim.errors == 0, Sim.errors[1])
 check("açılış 20 sanal saniyeden kısa", bootFrames <= 600, `{bootFrames} kare`)
+
+-- Sunucunun şehri: herkese açık sunucu varsayılan şehri çalıştırır; istemciye yalnız onun özeti gider
+runIn("server", "şehir modülü yüklendi", function()
+	City = Sim.require("server", Shared.City)
+end)
+if not City then
+	error("Şehir modülü yüklenemedi; deneme sürdürülemez")
+end
+print(`  şehir: {City.NAME}, {#City.STOPS} durak, {#City.DEPOTS} garaj, {#City.LANDMARKS} simge yapı`)
+check(
+	"sunucunun şehri niteliği: varsayılan şehir",
+	ReplicatedStorage:GetAttribute(Cities.ATTRIBUTE) == Cities.DEFAULT and City.ID == Cities.DEFAULT,
+	tostring(ReplicatedStorage:GetAttribute(Cities.ATTRIBUTE))
+)
+do
+	local metas, otherData = 0, 0
+	for _, item in ReplicatedStorage:GetDescendants() do
+		if item.ClassName == "ModuleScript" and item.Name == Cities.META_NAME then
+			metas += 1
+		end
+		if item.Name == "Data" or item.Name == "Meta" or string.match(item.Name, "^Graph%d") then
+			otherData += 1
+		end
+	end
+	check("istemciye tek şehir özeti gidiyor", metas == 1 and otherData == 0, `{metas} özet, {otherData} başka veri`)
+end
 
 local serverRoot = game:GetService("ServerScriptService"):FindFirstChild("Server")
 local Systems = serverRoot and serverRoot:FindFirstChild("Systems")
@@ -1894,6 +1927,272 @@ do
 	check("kalabalık sunucuda hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end
 
+-- ---------------------------------------------------------------- rebirth ve şehir yolculuğu
+-- Eşik → rebirth paneli (iki adımlı onay) → tur sıfırlanır, Avrupa açılır → seçim kartı → Berlin'e ışınlanma
+-- (önce başarısız, sonra açık sunucuya) → süre dolar → "Burada devam et" ile İstanbul'da kalır.
+section("Rebirth ve şehir yolculuğu")
+if remotes and Systems then
+	local errorsBefore = #Sim.errors
+	local Rebirth, Strings, PlayerData, CityScreen
+	runIn("server", "rebirth modülleri", function()
+		Rebirth = Sim.require("server", Shared.Util.Rebirth)
+		Strings = Sim.require("server", Shared.Strings)
+		PlayerData = Sim.require("server", Systems.PlayerData)
+	end)
+	do
+		local scripts = player:FindFirstChild("PlayerScripts")
+		local module = scripts and scripts:FindFirstChild("CityScreen", true)
+		if module and module.ClassName == "ModuleScript" then
+			runIn("client", "şehir kartı modülü", function()
+				CityScreen = Sim.require("client", module)
+			end)
+		end
+	end
+	local function notified(text)
+		for _, entry in inbox.Notify do
+			if entry[1] == text then
+				return true
+			end
+		end
+		return false
+	end
+	local function cardMode()
+		return if CityScreen then CityScreen.mode() else "?"
+	end
+
+	local ready = check(
+		"rebirth denemesi kuruldu",
+		Rebirth ~= nil and Strings ~= nil and PlayerData ~= nil and clientText ~= nil and clientFormat ~= nil
+			and serverProfile(player) ~= nil
+	)
+	if ready then
+		local profile = serverProfile(player)
+		local need = Rebirth.requirement(Config, 0)
+		send("Rebirth")
+		check("eşik aşılmadan rebirth olmadı", profile ~= nil and profile.rebirths == 0)
+		check(
+			"eşik bildirimi geldi",
+			notified(Strings.fill(Strings.tr.RebirthNotReady, { need = clientFormat.money(need, "tr") }))
+		)
+		Sim.advance(6) -- Rebirth isteği en çok 5 sn'de bir (Guard)
+
+		-- ömür boyu alanlar (rebirth'ten sonra aynı kalmalı)
+		local kept = {
+			totalEarned = profile.totalEarned,
+			passengers = profile.stats.passengers,
+			claims = profile.daily.claims,
+			tutorial = profile.tutorial,
+			music = profile.settings.music,
+			bus1 = profile.goals.bus1,
+		}
+		check("rebirth öncesi filo ve hat var", #profile.buses > 0 and #profile.lines > 0)
+		profile.runEarned = need
+		send("RequestSync")
+		local state = lastState()
+		check(
+			"rebirth hazır (State)",
+			state ~= nil and state.rebirth.ready == true and state.rebirth.required == need and state.rebirth.count == 0,
+			state and `{state.rebirth.earned}/{state.rebirth.required}`
+		)
+		local rebirthButton = barButton("rebirth")
+		local badge = rebirthButton and rebirthButton:FindFirstChild("Rozet")
+		check("rebirth düğmesinin rozeti yanıyor", badge ~= nil and badge.Visible == true)
+
+		click(rebirthButton)
+		local confirm = guiNamed("RebirthYap")
+		check("rebirth paneli açıldı", confirm ~= nil)
+		click(confirm)
+		check(
+			"ilk dokunuş onay istiyor (rebirth henüz yok)",
+			profile.rebirths == 0 and confirm ~= nil and confirm.Text == clientText.Rebirth.confirm,
+			confirm and confirm.Text
+		)
+		click(confirm)
+		Sim.advance(1)
+		profile = serverProfile(player)
+		check(
+			"rebirth yapıldı: 1 rebirth, Avrupa açıldı",
+			profile.rebirths == 1 and table.concat(profile.regions, ",") == "europe",
+			`{profile.rebirths} {table.concat(profile.regions, ",")}`
+		)
+		check(
+			"tur sıfırlandı (para, garaj, filo, hatlar, tur kazancı)",
+			profile.money == Config.START_MONEY
+				and profile.garageLevel == 1
+				and #profile.buses == 0
+				and #profile.lines == 0
+				and profile.runEarned == 0,
+			`para {profile.money}, {#profile.buses} araç, {#profile.lines} hat`
+		)
+		check(
+			"ömür boyu alanlar korundu (kazanç, yolcu, seri, rehber, ayarlar, hedefler)",
+			profile.totalEarned == kept.totalEarned
+				and profile.stats.passengers == kept.passengers
+				and profile.daily.claims == kept.claims
+				and profile.tutorial == kept.tutorial
+				and profile.settings.music == kept.music
+				and profile.goals.bus1 == kept.bus1
+		)
+		state = lastState()
+		check(
+			"seçim kartı: başlangıç + Avrupa şehirleri",
+			state ~= nil
+				and state.city.pick == "travel"
+				and table.concat(state.city.choices, ",") == "istanbul,berlin,paris,london,rome"
+				and state.city.settled == false,
+			state and table.concat(state.city.choices, ",")
+		)
+		check(
+			"kalıcı çarpan ×1,5 (sonraki ×2)",
+			state ~= nil and state.rebirth.multiplier == 1.5 and state.rebirth.nextMultiplier == 2 and state.multiplier == 1.5,
+			state and tostring(state.multiplier)
+		)
+		check("rebirth sonrası garaj bırakıldı", state ~= nil and state.garageIndex == 0)
+		check("rebirth bildirimi geldi", notified(Strings.fill(Strings.tr.RebirthDone, { multiplier = "1,5", region = "Avrupa" })))
+		check(
+			"şehir kartı açık (seçim)",
+			cardMode() == "pick" and guiNamed("Sehir_berlin") ~= nil and guiNamed("Sehir_rome") ~= nil,
+			cardMode()
+		)
+
+		-- Berlin: ışınlanma üç denemede de başlamaz → hata kartı (sunucu kaydı ışınlamadan ÖNCE yazılmış olmalı)
+		Sim.teleportError = "deneme: ışınlanma kapalı"
+		local teleportsBefore = #Sim.teleports
+		click(guiNamed("Sehir_berlin"))
+		Sim.advance(12)
+		state = lastState()
+		check(
+			"ışınlanma olmadı: hata kartı",
+			state ~= nil
+				and state.city.travel == "failed"
+				and state.city.target == "berlin"
+				and state.city.canStay == true
+				and cardMode() == "failed",
+			state and `{state.city.travel} {state.city.target} {cardMode()}`
+		)
+		check("hata kartında iki düğme", guiNamed("TekrarDene") ~= nil and guiNamed("BuradaKal") ~= nil)
+		check("başarısız ışınlanma kaydedilmedi", #Sim.teleports == teleportsBefore)
+		check("ışınlanma hatası bildirildi", notified(Strings.fill(Strings.tr.TravelFailed, { city = "Berlin" })))
+		local reservation = Sim.reservations[1]
+		local servers = Sim.stores["DataStore:OtobusImparatoru_servers:global"]
+		local record = reservation and servers and servers["ps_" .. reservation.privateId]
+		check(
+			"ayrılmış sunucunun kaydı yazıldı (şehir + kod)",
+			#Sim.reservations == 1 and record ~= nil and record.city == "berlin" and record.code == reservation.code,
+			`{#Sim.reservations} ayırma`
+		)
+		local openMap = Sim.memory["OtobusImparatoru_open_berlin"]
+		local open = reservation and openMap and openMap[reservation.privateId]
+		check("açık sunucu listesine eklendi", open ~= nil and open.value.code == reservation.code)
+
+		-- Tekrar dene: bu kez ışınlanma başlar; yeni sunucu ayrılmaz, açık sunucuda yer tutulur
+		Sim.teleportError = nil
+		local playersBefore = if open then open.value.players else 0
+		click(guiNamed("TekrarDene"))
+		Sim.advance(1)
+		local teleport = Sim.teleports[#Sim.teleports]
+		check(
+			"ışınlanma başladı (açık sunucuya, TeleportData ile)",
+			teleport ~= nil
+				and teleport.players[1] == player
+				and teleport.code == (reservation and reservation.code)
+				and teleport.data ~= nil
+				and teleport.data.cityId == "berlin"
+				and #Sim.reservations == 1,
+			teleport and tostring(teleport.code)
+		)
+		open = reservation and openMap and openMap[reservation.privateId]
+		check("açık sunucuda yer tutuldu", open ~= nil and open.value.players == playersBefore + 1)
+		state = lastState()
+		check(
+			"kart: şehrine gidiliyor",
+			state ~= nil and state.city.travel == "going" and cardMode() == "going",
+			state and `{state.city.travel} {cardMode()}`
+		)
+
+		-- TeleportInitFailed: yeniden denenir
+		teleportsBefore = #Sim.teleports
+		Sim.fire(game:GetService("TeleportService"), "TeleportInitFailed", player, nil, "deneme")
+		Sim.advance(3)
+		check("TeleportInitFailed sonrası yeniden denendi", #Sim.teleports == teleportsBefore + 1, `{#Sim.teleports}`)
+
+		-- oyuncu sunucudan hiç çıkmadı: süre dolunca başarısız sayılır; "Burada devam et" İstanbul'u benimser
+		Sim.advance(50)
+		state = lastState()
+		check("süre doldu: yeniden hata kartı", state ~= nil and state.city.travel == "failed" and cardMode() == "failed")
+		click(guiNamed("BuradaKal"))
+		Sim.advance(2)
+		profile = serverProfile(player)
+		state = lastState()
+		check(
+			"burada kaldı: İstanbul'a yerleşti",
+			profile ~= nil
+				and profile.cityId == "istanbul"
+				and profile.pick == "none"
+				and state ~= nil
+				and state.city.settled == true
+				and state.city.travel == "idle"
+				and state.city.home == "istanbul",
+			state and profile and `{profile.cityId} {state.city.travel}`
+		)
+		check("garaj yeniden verildi", state ~= nil and state.garageIndex >= 1, state and tostring(state.garageIndex))
+		check("şehir kartı kapandı", cardMode() == "hidden", cardMode())
+		check("hoş geldin bildirimi", notified(Strings.fill(Strings.tr.CityWelcome, { city = "İstanbul" })))
+		local cityLabel = guiNamed("SehirAdi")
+		check(
+			"üst bilgide şehir ve çarpan",
+			cityLabel ~= nil and string.find(cityLabel.Text, "İstanbul", 1, true) ~= nil and string.find(cityLabel.Text, "1,5", 1, true) ~= nil,
+			cityLabel and cityLabel.Text
+		)
+		check("yeni turda yine araç alınabiliyor", (function()
+			send("BuyBus", "dolmus")
+			local after = serverProfile(player)
+			return after ~= nil and #after.buses == 1
+		end)())
+
+		-- Başlangıç şehri seçimi: birden çok başlangıç şehri varken yeni oyuncu seçer (tek şehirde kart kendiliğinden geçer)
+		table.insert(Cities.START, "paris")
+		local chooseRemote = remotes:FindFirstChild("ChooseCity")
+		local newcomer = Sim.addPlayer("YeniSehir", 1020, "en-us")
+		Sim.advance(2)
+		local fresh = serverProfile(newcomer)
+		check(
+			"yeni oyuncu başlangıç şehrini seçecek (garaj yok)",
+			fresh ~= nil and fresh.pick == "start" and not PlayerData.isSettled(newcomer),
+			fresh and fresh.pick
+		)
+		Sim.fireServerAs(newcomer, chooseRemote, "berlin")
+		Sim.advance(1)
+		check("başlangıçta olmayan şehir seçilemez", fresh ~= nil and fresh.pick == "start" and fresh.cityId == Cities.DEFAULT)
+		Sim.fireServerAs(newcomer, chooseRemote, "istanbul")
+		Sim.advance(1)
+		check(
+			"başlangıç şehri seçildi ve yerleşti",
+			fresh ~= nil and fresh.pick == "none" and fresh.cityId == "istanbul" and PlayerData.isSettled(newcomer)
+		)
+		Sim.removePlayer(newcomer)
+		Sim.advance(2)
+		local traveller = Sim.addPlayer("YeniParis", 1021, "tr-tr")
+		Sim.advance(2)
+		teleportsBefore = #Sim.teleports
+		Sim.fireServerAs(traveller, chooseRemote, "paris")
+		Sim.advance(2)
+		teleport = Sim.teleports[#Sim.teleports]
+		check(
+			"Paris'i seçen Paris sunucusuna ışınlandı",
+			#Sim.teleports == teleportsBefore + 1 and teleport.players[1] == traveller and teleport.data.cityId == "paris"
+				and teleport.code ~= nil,
+			`{#Sim.teleports - teleportsBefore} ışınlanma`
+		)
+		check("ışınlanan oyuncu yerleşmedi", not PlayerData.isSettled(traveller))
+		Sim.removePlayer(traveller)
+		Sim.advance(2)
+		table.remove(Cities.START)
+
+	end
+	check("rebirth ve yolculukta hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+end
+
 -- ---------------------------------------------------------------- kayıt ve yeniden giriş
 section("Kayıt ve yeniden giriş")
 do
@@ -1935,6 +2234,15 @@ do
 		)
 		local bus1 = goalOf(state, "bus1")
 		check("alınan hedef ödülü kayıtta kaldı", bus1 ~= nil and bus1.status == "claimed", bus1 and bus1.status)
+		check(
+			"rebirth, açılan bölge ve şehir kayıtta kaldı",
+			state.rebirth.count == before.rebirth.count
+				and state.multiplier == before.multiplier
+				and table.concat(state.rebirth.regions, ",") == table.concat(before.rebirth.regions, ",")
+				and state.city.home == before.city.home
+				and state.city.settled == true,
+			`{state.rebirth.count} rebirth, ×{state.multiplier}, {state.city.home}`
+		)
 		local againProfile = serverProfile(again)
 		check(
 			"yolcu sayacı ve günlük seri korundu",
@@ -2037,7 +2345,7 @@ do
 		)
 
 		-- v2 kaydı (günlük ödül, gelir sayacı, yolcu sayacı ve hedefler yok): varsayılanlarla yüklenir, hedefleri
-		-- o anki duruma göre tamamlanır (ödül vermeden), güncel sürümle (v4) yazılır
+		-- o anki duruma göre tamamlanır (ödül vermeden), güncel sürümle (v5) yazılır
 		legacyStore["u_1006"] = {
 			data = {
 				version = 2,
@@ -2073,9 +2381,9 @@ do
 		Sim.advance(2)
 		record = legacyStore["u_1006"]
 		check(
-			"v2 kaydı v4 olarak yazıldı",
+			"v2 kaydı v5 olarak yazıldı",
 			record ~= nil
-				and record.data.version == 4
+				and record.data.version == 5
 				and type(record.data.daily) == "table"
 				and type(record.data.stats) == "table"
 				and record.data.goals.bus1 == "done"
@@ -2083,7 +2391,7 @@ do
 			record and `v{record.data.version}`
 		)
 
-		-- v3 kaydı (ses ayarları yok): bütün sesler açık başlar, v4 olarak yazılır; v4 kaydındaki bozuk ayar alanı
+		-- v3 kaydı (ses ayarları yok): bütün sesler açık başlar, v5 olarak yazılır; v4 kaydındaki bozuk ayar alanı
 		-- varsayılana döner (geçerli olan korunur)
 		legacyStore["u_1007"] = {
 			data = {
@@ -2140,9 +2448,9 @@ do
 		end
 		record = legacyStore["u_1007"]
 		check(
-			"v3 kaydı v4 olarak yazıldı (ses ayarları kayıtta)",
+			"v3 kaydı v5 olarak yazıldı (ses ayarları kayıtta)",
 			record ~= nil
-				and record.data.version == 4
+				and record.data.version == 5
 				and type(record.data.settings) == "table"
 				and record.data.settings.music == true
 				and record.data.settings.sfx == true,
@@ -2158,6 +2466,20 @@ do
 				and savedGoals.bus1 == "claimed"
 				and savedGoals["bozuk kimlik!"] == nil,
 			`gelecek_hedef={tostring(savedGoals.gelecek_hedef)} bus1={tostring(savedGoals.bus1)}`
+		)
+		-- v4 → v5 (çok şehir, rebirth): eski oyuncu İstanbul'daki ilerlemesiyle sürer; şimdiye dek kazandığı bu turun
+		-- kazancı sayılır
+		local v5 = if record then record.data else {}
+		check(
+			"v4 kaydı v5'e geçti: İstanbul, rebirth 0, tur kazancı = toplam kazanç",
+			v5.version == 5
+				and v5.cityId == "istanbul"
+				and v5.rebirths == 0
+				and type(v5.regions) == "table"
+				and #v5.regions == 0
+				and v5.runEarned == 100
+				and v5.pick == "none",
+			`v{tostring(v5.version)} {tostring(v5.cityId)} rebirth={tostring(v5.rebirths)} tur={tostring(v5.runEarned)}`
 		)
 	end
 
