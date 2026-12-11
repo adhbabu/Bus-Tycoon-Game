@@ -30,7 +30,7 @@ local FADE = 0.4 -- ömrün sonundaki sönme (sn)
 local screen: ScreenGui? = nil
 local pieces: { Piece } = {}
 local storeConnection: { disconnect: () -> () }? = nil
-local lastState: Types.PlayerState? = nil
+local lastProgress: Rules.Progress? = nil
 local lastAt = -math.huge
 local bursts = 0
 local counter = 0
@@ -107,17 +107,22 @@ local function burst()
 	end
 end
 
+local function progressOf(state: Types.PlayerState): Rules.Progress
+	return { rebirths = state.rebirth.count, regions = #state.rebirth.regions }
+end
+
 local function onState(state: Types.PlayerState)
-	local previous = lastState
-	lastState = state
-	if not Rules.fires(previous, state) then
+	local previous = lastProgress
+	local now = progressOf(state)
+	lastProgress = now
+	if not Rules.fires(previous, now) then
 		return
 	end
-	local now = os.clock()
-	if now - lastAt < Rules.MIN_GAP then
+	local clock = os.clock()
+	if clock - lastAt < Rules.MIN_GAP then
 		return
 	end
-	lastAt = now
+	lastAt = clock
 	bursts += 1
 	burst()
 end
@@ -150,7 +155,8 @@ end
 
 function Confetti.start()
 	storeConnection = Store.changed.connect(onState)
-	lastState = Store.get()
+	local state = Store.get()
+	lastProgress = if state then progressOf(state) else nil
 end
 
 function Confetti.destroy()
@@ -159,7 +165,7 @@ function Confetti.destroy()
 		connection.disconnect()
 	end
 	storeConnection = nil
-	lastState = nil
+	lastProgress = nil
 	lastAt = -math.huge
 	table.clear(pieces)
 	local gui = screen

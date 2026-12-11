@@ -158,7 +158,10 @@ local function buildIndex(city: Instance)
 	local seen = 0
 	for _, name in ROAD_FOLDERS do
 		local group = roads:FindFirstChild(name)
-		for _, child in (if group then group:GetChildren() else {}) do
+		if not group then
+			continue
+		end
+		for _, child in group:GetChildren() do
 			if child.Name == "Road" and child:IsA("BasePart") then
 				addPiece(child)
 				seen += 1

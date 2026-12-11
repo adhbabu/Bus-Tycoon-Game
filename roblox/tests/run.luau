@@ -786,8 +786,8 @@ do
 	check("traffic cars flat, below line ribbons", Traffic.HEIGHT > 0 and Traffic.HEIGHT < 0.12)
 
 	-- konfeti yalnız rebirth ve yeni bölgede; ilk durumda ve başka değişikliklerde yok
-	local function progress(count: number, regions: { string })
-		return { rebirth = { count = count, regions = regions } }
+	local function progress(rebirths: number, regions: { string }): Confetti.Progress
+		return { rebirths = rebirths, regions = #regions }
 	end
 	check("confetti not on first state", not Confetti.fires(nil, progress(1, { "europe" })))
 	check("confetti on rebirth", Confetti.fires(progress(0, {}), progress(1, { "europe" })))

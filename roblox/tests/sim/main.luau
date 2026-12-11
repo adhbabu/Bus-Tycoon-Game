@@ -3148,9 +3148,10 @@ if remotes then
 			for _, item in effectsSince(mark) do
 				if item.name == "cash" then
 					table.insert(volumes, item.volume)
-					table.insert(speeds, string.format("%.6f", item.speed))
-					pitched = pitched and math.abs(item.speed - 1) <= Sounds.CASH_PITCH + 1e-9
-				elseif item.speed ~= 1 then
+					local speed = item.entry.speed or 1
+					table.insert(speeds, string.format("%.6f", speed))
+					pitched = pitched and math.abs(speed - 1) <= Sounds.CASH_PITCH + 1e-9
+				elseif (item.entry.speed or 1) ~= 1 then
 					otherSpeed = false
 				end
 			end
