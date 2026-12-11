@@ -842,6 +842,18 @@ if remotes then
 		state.daily.claimable == true and state.daily.day == 1,
 		`{state.daily.claimable} gün {state.daily.day}`
 	)
+	-- kart X ile kapatılınca ipucu balonu yeni bir durum beklemeden geri gelir (araç garajda: "aracı hatta ata")
+	check(
+		"yeni gün: kart açık, ipucu gizli",
+		popup ~= nil and popup.Visible == true and hint ~= nil and hint.Visible == false
+	)
+	local statesBefore = #inbox.State
+	click(popup and popup:FindFirstChild("OdulKapat"))
+	check(
+		"X ile kapanınca ipucu balonu hemen geri geldi",
+		popup ~= nil and popup.Visible == false and hint ~= nil and hint.Visible == true,
+		`kart={popup and popup.Visible} ipucu={hint and hint.Visible} yeni durum={#inbox.State - statesBefore}`
+	)
 	local streakDays, mismatch = {}, nil
 	for step = 1, 7 do
 		if step > 1 then
@@ -866,6 +878,32 @@ if remotes then
 		"7. günden sonra seri 1. günden başladı",
 		state.daily.claimable == true and state.daily.day == 1,
 		`{state.daily.claimable} gün {state.daily.day}`
+	)
+	-- Esc (oyun kolunda geri) da kartı kapatır; ses kartı açılırsa ödül kartının üstünde kalır
+	check("yeni seri günü kart açıldı", popup ~= nil and popup.Visible == true)
+	local escape = {
+		UserInputType = Types.Enum.UserInputType.Keyboard,
+		UserInputState = Types.Enum.UserInputState.Begin,
+		Position = vec3(0, 0, 0),
+		Delta = vec3(0, 0, 0),
+		KeyCode = Types.Enum.KeyCode.Escape,
+	}
+	Sim.fire(game:GetService("UserInputService"), "InputBegan", escape, false)
+	Sim.advance(0.3)
+	check(
+		"Esc ödül kartını kapattı, ipucu geri geldi",
+		popup ~= nil and popup.Visible == false and hint ~= nil and hint.Visible == true,
+		`kart={popup and popup.Visible} ipucu={hint and hint.Visible}`
+	)
+	local soundCard, soundCover = guiNamed("SesMenusu"), guiNamed("SesMenusuOrtu")
+	check(
+		"ses kartı ve örtüsü ödül kartının üstünde",
+		popup ~= nil
+			and soundCard ~= nil
+			and soundCover ~= nil
+			and soundCard.ZIndex > popup.ZIndex
+			and soundCover.ZIndex > popup.ZIndex,
+		`ödül={popup and popup.ZIndex} ses={soundCard and soundCard.ZIndex} örtü={soundCover and soundCover.ZIndex}`
 	)
 	before = wallet(player)
 	expectedAmount = state.daily.amounts[1]
@@ -2068,6 +2106,8 @@ do
 				buses = {},
 				lines = {},
 				settings = { music = false, sfx = "bozuk" },
+				-- daha yeni bir sürümün eklediği hedef (bu sunucu bilmiyor): durumu kayıtta kalmalı
+				goals = { bus1 = "claimed", gelecek_hedef = "claimed", ["bozuk kimlik!"] = "done" },
 			},
 		}
 		local settingCases = {
@@ -2101,6 +2141,17 @@ do
 				and record.data.settings.music == true
 				and record.data.settings.sfx == true,
 			record and `v{record.data.version}`
+		)
+		-- güncelleme sırasında eski sürümle açık kalan sunucu, bilmediği hedefin "claimed" durumunu silmez (yoksa yeni
+		-- sunucuda aynı ödül ikinci kez alınırdı); bozuk kimlik düşer
+		record = legacyStore["u_1008"]
+		local savedGoals = if record and type(record.data.goals) == "table" then record.data.goals else {}
+		check(
+			"bilinmeyen hedefin durumu kayıtta korundu",
+			savedGoals.gelecek_hedef == "claimed"
+				and savedGoals.bus1 == "claimed"
+				and savedGoals["bozuk kimlik!"] == nil,
+			`gelecek_hedef={tostring(savedGoals.gelecek_hedef)} bus1={tostring(savedGoals.bus1)}`
 		)
 	end
 

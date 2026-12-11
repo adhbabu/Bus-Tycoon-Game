@@ -40,6 +40,9 @@ export type Saved = { [string]: Status }
 
 local Goals = {}
 
+Goals.MAX_ID_LENGTH = 24 -- hedef kimliğinin en uzun boyu (sunucunun Guard.MAX_ID_LENGTH'i ile aynı)
+Goals.MAX_UNKNOWN = 32 -- kayıtta korunan, bu sürümün bilmediği hedef durumu en çok bu kadar
+
 --- Tek bir hatta çalışan en çok araç: hatta atanmış her aracın hat kimliği (garajdakiler listede yok).
 function Goals.busiest(lineIds: { string }): number
 	local perLine: { [string]: number } = {}
@@ -127,18 +130,43 @@ function Goals.claimable(defs: { Def }, saved: Saved, id: string): Def?
 	return Goals.find(defs, id)
 end
 
---- Kayıttan gelen durumlar: yalnız bilinen hedefler ve geçerli durumlar ("done", "claimed") kalır.
+--- Kayıttan gelen durumlar: geçerli durumlar ("done", "claimed") kalır. Bu sunucunun bilmediği hedefler de (kimlik
+--- biçimindeyse, en çok MAX_UNKNOWN tane) korunur: güncelleme sırasında eski sürümle açık kalan bir sunucu, yeni
+--- sürümün eklediği hedefin "claimed" durumunu kayıttan silerse oyuncu yeni sunucuda o ödülü ikinci kez alırdı.
+--- Bilinmeyen hedef listede görünmez ve alınamaz (Goals.view / Goals.claimable yalnız tanımlara bakar).
 function Goals.sanitize(defs: { Def }, raw: any): Saved
 	local saved: Saved = {}
 	if typeof(raw) ~= "table" then
 		return saved
 	end
+	local known: { [string]: boolean } = {}
 	for _, def in defs do
+		known[def.id] = true
 		local value = raw[def.id]
 		if value == "done" then
 			saved[def.id] = "done"
 		elseif value == "claimed" then
 			saved[def.id] = "claimed"
+		end
+	end
+	local kept = 0
+	for id, value in raw do
+		if kept >= Goals.MAX_UNKNOWN then
+			break
+		end
+		if
+			typeof(id) == "string"
+			and not known[id]
+			and #id <= Goals.MAX_ID_LENGTH
+			and string.match(id, "^[%w_]+$") ~= nil
+			and (value == "done" or value == "claimed")
+		then
+			kept += 1
+			if value == "done" then
+				saved[id] = "done"
+			else
+				saved[id] = "claimed"
+			end
 		end
 	end
 	return saved

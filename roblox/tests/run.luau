@@ -436,8 +436,53 @@ do
 		table.insert(keys, `{id}={value}`)
 	end
 	table.sort(keys)
-	check("goals sanitize", table.concat(keys, ",") == "a=done,b=claimed", table.concat(keys, ","))
+	check("goals sanitize", table.concat(keys, ",") == "a=done,b=claimed,zz=done", table.concat(keys, ","))
 	check("goals sanitize non-table", next(Goals.sanitize(defs, "x")) == nil and next(Goals.sanitize(defs, nil)) == nil)
+
+	-- bilmediği hedefin durumu korunur (eski sürümle açık kalan sunucu yeni hedefin "claimed" durumunu silmesin);
+	-- bozuk kimlik ve geçersiz durum düşer, bilinmeyen kayıt sayısı sınırlıdır, korunan hedef görünmez ve alınamaz
+	local mixed = Goals.sanitize(defs, {
+		a = "claimed",
+		city2 = "claimed",
+		city3 = "done",
+		["bozuk kimlik!"] = "claimed",
+		[string.rep("x", 40)] = "claimed",
+		odd = "weird",
+		num = 1,
+	})
+	check(
+		"goals sanitize keeps unknown statuses",
+		mixed.a == "claimed" and mixed.city2 == "claimed" and mixed.city3 == "done",
+		`{tostring(mixed.city2)} {tostring(mixed.city3)}`
+	)
+	check(
+		"goals sanitize drops bad unknown entries",
+		mixed["bozuk kimlik!"] == nil and mixed[string.rep("x", 40)] == nil and mixed.odd == nil and mixed.num == nil
+	)
+	local many: { [string]: string } = {}
+	for index = 1, 100 do
+		many[`yeni{index}`] = "claimed"
+	end
+	local bounded = 0
+	for _ in Goals.sanitize(defs, many) do
+		bounded += 1
+	end
+	check("goals sanitize bounds unknown entries", bounded == Goals.MAX_UNKNOWN, tostring(bounded))
+	-- eski sunucu (yalnız a, b) kaydı yeniden yazar; yeni sunucu (a, b, city2) ödülü ikinci kez vermez
+	local newDefs: { Goals.Def } = { defs[1], defs[2], { id = "city2", stat = "buses", target = 1, reward = 99 } }
+	local roundTrip = Goals.sanitize(newDefs, Goals.sanitize({ defs[1], defs[2] }, { city2 = "claimed" }))
+	check(
+		"goals sanitize round trip keeps claimed",
+		roundTrip.city2 == "claimed" and Goals.claimable(newDefs, roundTrip, "city2") == nil
+	)
+	check(
+		"goals unknown saved stays hidden",
+		#Goals.view(defs, stats({}), mixed) == #defs and Goals.claimable(defs, mixed, "city3") == nil
+	)
+	check(
+		"goals evaluate ignores unknown saved",
+		#Goals.evaluate(defs, stats({ buses = 1 }), { city2 = "claimed" }) == 1
+	)
 
 	local function info(id: string, status: Goals.Status): Goals.Info
 		return { id = id, progress = 0, status = status }

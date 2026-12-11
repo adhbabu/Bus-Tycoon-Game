@@ -194,7 +194,8 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	if card then
 		return
 	end
-	-- arkadaki saydam örtü: karta dışarıdan dokunmak kartı kapatır, haritaya geçmez
+	-- arkadaki saydam örtü: karta dışarıdan dokunmak kartı kapatır, haritaya geçmez. Örtü ve kart günlük ödül
+	-- kartının (ZIndex 8) üstünde durur: dar ekranda ikisi üst üste binince ses kartı altta kalmasın.
 	local cover = Instance.new("TextButton")
 	cover.Name = "SesMenusuOrtu"
 	cover.AutoButtonColor = false
@@ -202,7 +203,7 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	cover.BackgroundTransparency = 1
 	cover.BorderSizePixel = 0
 	cover.Size = UDim2.fromScale(1, 1)
-	cover.ZIndex = 4
+	cover.ZIndex = 9
 	cover.Visible = false
 	cover.Activated:Connect(function()
 		SoundMenu.close()
@@ -213,7 +214,7 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	frame.AnchorPoint = Vector2.new(1, 0.5)
 	frame.Position = UDim2.new(1, -(rightInset + GAP_FROM_BUTTONS), 0.5, 0)
 	frame.Size = UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + ROW_HEIGHT * 2 + ROW_GAP)
-	frame.ZIndex = 5
+	frame.ZIndex = 10
 	frame.Active = true -- karta dokunmak arkadaki örtüye geçmesin
 	frame.Visible = false
 	local scale = Instance.new("UIScale")

@@ -6,8 +6,9 @@
 -- bir ses çalar (Ui/Sfx → Controllers/SoundController).
 -- Yeni oyuncuda ipucu balonunun yerinde ilk dakika rehberi kartı durur (Ui/TutorialCard; ikisi aynı anda görünmez):
 -- rehberin adımının istediği çubuk düğmesi vurgulanır ve çevresinde bir halka atar. Rehber bitince balon eskisi gibi.
--- Günlük ödül alınabiliyorsa günde bir kez ortada ödül kartı açılır (Ui/Rewards; açıkken ipucu balonu gizli). Alınacak
--- bir ödül varsa (günlük ödül ya da tamamlanan hedef) çubuktaki Hedefler düğmesinin köşesinde küçük bir rozet yanar.
+-- Günlük ödül alınabiliyorsa günde bir kez ortada ödül kartı açılır (Ui/Rewards; açıkken ipucu balonu gizli, oyuncu
+-- kartı kapatınca hemen geri gelir; Esc / oyun kolunda geri de kartı kapatır). Alınacak bir ödül varsa (günlük ödül
+-- ya da tamamlanan hedef) çubuktaki Hedefler düğmesinin köşesinde küçük bir rozet yanar.
 -- Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
 -- Esc / gamepad B / örtüye dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
 
@@ -105,6 +106,7 @@ local connections: { RBXScriptConnection } = {}
 local storeConnection: { disconnect: () -> () }? = nil
 local pickerConnection: { disconnect: () -> () }? = nil
 local tutorialConnection: { disconnect: () -> () }? = nil
+local rewardsConnection: { disconnect: () -> () }? = nil
 local entries: { [string]: Entry } = {}
 local barButtons: { [string]: BarButton } = {}
 local earnings: { Earning } = {} -- kendi araçlarının son kazançları (en eski başta)
@@ -916,6 +918,9 @@ function Hud.init()
 	tutorialConnection = TutorialCard.changed.connect(function()
 		renderHint(Store.get()) -- "Atla": kart kapandı, balon ve çubuk eski hâline döner
 	end)
+	rewardsConnection = Rewards.closed.connect(function()
+		renderHint(Store.get()) -- günlük ödül kartı kapandı: gizlenen ipucu balonu yeni durumu beklemeden geri gelir
+	end)
 
 	register(GalleryPanel)
 	register(LinesPanel)
@@ -971,6 +976,8 @@ function Hud.start()
 			if key == Enum.KeyCode.Escape or key == Enum.KeyCode.ButtonB then
 				if SoundMenu.isOpen() then
 					SoundMenu.close()
+				elseif Rewards.isShown() then
+					Rewards.dismiss()
 				elseif LinePicker.isActive() then
 					LinePicker.cancel()
 				elseif openId then
@@ -1039,6 +1046,11 @@ function Hud.destroy()
 		tutorialSubscription.disconnect()
 	end
 	tutorialConnection = nil
+	local rewardsSubscription = rewardsConnection
+	if rewardsSubscription then
+		rewardsSubscription.disconnect()
+	end
+	rewardsConnection = nil
 	LinePicker.destroy()
 	TutorialCard.destroy()
 	Rewards.destroy()
