@@ -24,7 +24,16 @@ local Theme = require(script.Parent.Theme)
 
 local Components = {}
 
-export type ButtonStyle = "primary" | "secondary" | "danger" | "success" | "ghost" | "gold" | "info" | "rebirth" | "pass"
+export type ButtonStyle =
+	"primary"
+	| "secondary"
+	| "danger"
+	| "success"
+	| "ghost"
+	| "gold"
+	| "info"
+	| "rebirth"
+	| "pass"
 
 export type Button = {
 	instance: TextButton,
@@ -296,6 +305,14 @@ function Components.accentBar(card: GuiObject, color: Color3, thickness: number?
 	tube.AnchorPoint = Vector2.new(0.5, 0.5)
 	tube.Position = UDim2.fromScale(0.5, 0)
 	tube.Size = UDim2.new(1, -44, 0, thickness or 5)
+	local found = card:FindFirstChildOfClass("UIPadding")
+	if found then
+		-- kartın dolgusu çocukları içeri iter: şerit yine kartın üst kenarında dursun
+		local pad = found :: UIPadding
+		local left, right = pad.PaddingLeft.Offset, pad.PaddingRight.Offset
+		tube.Position = UDim2.new(0.5, (right - left) / 2, 0, -pad.PaddingTop.Offset)
+		tube.Size = UDim2.new(1, left + right - 44, 0, thickness or 5)
+	end
 	tube.ZIndex = card.ZIndex + 1
 	Components.corner(tube, CIRCLE)
 	local glow = Components.stroke(tube, 2, Components.tint(color, 0.35))
@@ -750,7 +767,13 @@ local C = Theme.Colors
 -- üstünden parıltı geçer
 local STYLE_COLORS: { [string]: StyleColors } = {
 	primary = { fill = C.primary, edge = C.primaryDark, text = C.white, shine = true, rainbow = false },
-	secondary = { fill = Color3.fromHex("#2A3778"), edge = Color3.fromHex("#5A74E0"), text = C.text, shine = false, rainbow = false },
+	secondary = {
+		fill = Color3.fromHex("#2A3778"),
+		edge = Color3.fromHex("#5A74E0"),
+		text = C.text,
+		shine = false,
+		rainbow = false,
+	},
 	danger = { fill = C.danger, edge = Color3.fromHex("#9E1427"), text = C.white, shine = false, rainbow = false },
 	success = { fill = C.success, edge = Color3.fromHex("#06746A"), text = C.white, shine = false, rainbow = false },
 	ghost = { fill = Color3.fromHex("#1B2457"), edge = C.stroke, text = C.text, shine = false, rainbow = false },

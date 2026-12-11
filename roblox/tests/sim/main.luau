@@ -800,7 +800,11 @@ if remotes then
 			for _ in colors do
 				distinct += 1
 			end
-			check("alt çubuk: 7 düğme kendi renginde, kenarlı ve parlak", painted == 7 and distinct == 7, `{painted}/{distinct}`)
+			check(
+				"alt çubuk: 7 düğme kendi renginde, kenarlı ve parlak",
+				painted == 7 and distinct == 7,
+				`{painted}/{distinct}`
+			)
 			local thick, buttons, asciiOnly, playful = 0, 0, true, 0
 			for _, node in (if playerGui then playerGui:GetDescendants() else {}) do
 				local class = node.ClassName
@@ -824,8 +828,16 @@ if remotes then
 					end
 				end
 			end
-			check("kalın düğmeler: ≥ 2 px kenar, yazı çizgisi, renk geçişi, basma ölçeği", buttons > 0 and thick == buttons, `{thick}/{buttons}`)
-			check("oyunbaz yazı tipi yalnız ASCII yazılarda (Türkçe harfler Builder Sans'ta)", playful > 0 and asciiOnly, tostring(playful))
+			check(
+				"kalın düğmeler: ≥ 2 px kenar, yazı çizgisi, renk geçişi, basma ölçeği",
+				buttons > 0 and thick == buttons,
+				`{thick}/{buttons}`
+			)
+			check(
+				"oyunbaz yazı tipi yalnız ASCII yazılarda (Türkçe harfler Builder Sans'ta)",
+				playful > 0 and asciiOnly,
+				tostring(playful)
+			)
 			local shell = hudGui and hudGui:FindFirstChild("Panel")
 			local header = shell and shell:FindFirstChild("Baslik")
 			local closeButton = header and header:FindFirstChild("Kapat")

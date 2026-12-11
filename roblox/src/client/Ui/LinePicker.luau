@@ -344,6 +344,7 @@ function LinePicker.mount(anchor: GuiObject, screen: ScreenGui)
 	limit.Parent = card
 	local scale = Instance.new("UIScale")
 	scale.Parent = card
+	Components.accentBar(card, Theme.Colors.buy) -- üst kenarda yeşil neon şerit (yeni hat)
 
 	local top = Instance.new("Frame")
 	top.Name = "Ust"
