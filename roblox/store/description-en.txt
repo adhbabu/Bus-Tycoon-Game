@@ -1,23 +1,21 @@
 🚌 BUILD YOUR OWN BUS EMPIRE! 🚌
 
-Buy buses, connect stops on a REAL city map and watch the money roll in! 💸 Start with one tiny minibus and grow into the biggest bus company in town.
+Buy buses, connect stops on a REAL city map and watch the money roll in! 💸
 
 ⭐ FEATURES
-🗺️ Real Istanbul map: 110 stops, famous landmarks, bridges and the sea
+🌆 Pick one of 18 real cities: Istanbul, New York, Tokyo, Paris, London, Rome, Dubai, Rio and more
+🔄 Rebirth for +50% income forever, every time
 🚍 6 buses, from the little yellow minibus to a golden double-decker
-🏢 Upgrade your garage and grow your fleet
+🤖 One-tap "Auto buses": the right fleet for every line
+🚏 Tap a stop to see its info; upgrade Bench → Shelter → Waiting hall for more riders
+🏢 Your garage grows from a tiny shed into a giant terminal
 👥 Shared city: see other players' lines and buses live
-🎁 Daily rewards with a 7-day streak
-🏆 12 goals with cash prizes
-🎵 Chill music and sounds
+🎁 Daily rewards with a 7-day streak and 12 goals with cash prizes
 🌍 English and Türkçe
 
 🔜 COMING SOON
-🌆 Pick your starting city
-🔄 Rebirth for +50% income forever
-✈️ Expand to Europe, Asia and America!
+✈️ Intercity world map: Europe, Eastern Europe, China, Japan and America!
 
 👍 Like and ⭐ Favorite to get the next update!
 
-📜 UPDATE LOG
-🎁 Daily rewards, goals, tutorial, music and the shared city map
+📜 UPDATE: 18 starting cities, rebirth, stop upgrades, auto buses
