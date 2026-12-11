@@ -188,7 +188,10 @@ local function refreshRow(row: Row, info: Types.GoalInfo, order: number)
 	row.frame.LayoutOrder = FIRST_ROW + order
 	row.bar.set(info.progress / math.max(goal.target, 1))
 	-- kazanç hedefi para sayar ("$12,5 B/$100 B"), ötekiler adet ("72/100")
-	local formatCount = if goal.stat == "earned" then Format.compact else Format.short
+	local money = goal.stat == "earned"
+	local function formatCount(value: number): string
+		return if money then Format.compact(value) else Format.short(value)
+	end
 	row.count.Text = Text.fill(Text.Goals.progress, {
 		value = formatCount(math.min(info.progress, goal.target)),
 		target = formatCount(goal.target),
