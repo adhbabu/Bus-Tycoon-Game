@@ -25,6 +25,14 @@ export type Goal = {
 	reward: number, -- $
 }
 
+-- Garaj seviyesi: park yeri, o seviyeye çıkma bedeli ve binanın adı (World/Depots her seviyede başka bir bina kurar)
+export type GarageLevel = {
+	slots: number,
+	cost: number, -- $ (1. seviye bedelsiz)
+	name: string, -- Türkçe
+	nameEn: string, -- İngilizce
+}
+
 export type GamePass = {
 	key: string,
 	id: number, -- Roblox Creator Hub'daki oyun geçişi numarası; 0 = henüz oluşturulmadı ("Yakında")
@@ -122,15 +130,17 @@ Config.BUSES = table.freeze({
 	},
 } :: { BusModel })
 
--- Garaj seviyeleri: park yeri sayısı ve o seviyeye çıkma bedeli (1. seviye bedelsiz)
+-- Garaj seviyeleri: park yeri sayısı, o seviyeye çıkma bedeli (1. seviye bedelsiz) ve garaj binasının adı. Bina her
+-- seviyede büyür (World/Depots): kulübe → garaj → peronlu depo → saat kuleli istasyon → kemerli otogar → kubbeli
+-- büyük otogar. Boş garaj 1. seviyede görünür.
 Config.GARAGE_LEVELS = table.freeze({
-	{ slots = 3, cost = 0 },
-	{ slots = 5, cost = 4000 },
-	{ slots = 8, cost = 15000 },
-	{ slots = 12, cost = 50000 },
-	{ slots = 16, cost = 150000 },
-	{ slots = 20, cost = 400000 },
-})
+	{ slots = 3, cost = 0, name = "Kulübe", nameEn = "Shed" },
+	{ slots = 5, cost = 4000, name = "Garaj", nameEn = "Garage" },
+	{ slots = 8, cost = 15000, name = "Depo", nameEn = "Depot" },
+	{ slots = 12, cost = 50000, name = "İstasyon", nameEn = "Station" },
+	{ slots = 16, cost = 150000, name = "Otogar", nameEn = "Terminal" },
+	{ slots = 20, cost = 400000, name = "Büyük Otogar", nameEn = "Grand Terminal" },
+} :: { GarageLevel })
 Config.BIG_GARAGE_BONUS = 5 -- "Büyük Garaj" geçişinin eklediği park yeri
 
 -- Hatlar
@@ -237,6 +247,14 @@ end
 
 function Config.passDescription(pass: GamePass, lang: string): string
 	return if lang == "en" then pass.descriptionEn else pass.description
+end
+
+--- Garaj binasının adı (seviye 1..#GARAGE_LEVELS aralığına çekilir).
+function Config.garageLevelName(level: number, lang: string): string
+	local count = #Config.GARAGE_LEVELS
+	local index = math.clamp(math.floor(if level == level then level else 1), 1, count)
+	local entry = Config.GARAGE_LEVELS[index]
+	return if lang == "en" then entry.nameEn else entry.name
 end
 
 function Config.gamePass(key: string): GamePass?

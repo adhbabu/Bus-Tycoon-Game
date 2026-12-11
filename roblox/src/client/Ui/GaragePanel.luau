@@ -1,6 +1,7 @@
 --!strict
--- Garaj paneli: seviye, dolu/toplam park yeri (ince doluluk çubuğu), büyütme düğmesi (UpgradeGarage), "Garaja git"
--- (kamerayı garaja götürür) ve filo/galeri kısayolları.
+-- Garaj paneli: seviye ve binanın adı (Kulübe … Büyük Otogar), dolu/toplam park yeri (ince doluluk çubuğu), sonraki
+-- binanın adı ve park yeri, büyütme düğmesi (UpgradeGarage), "Garaja git" (kamerayı garaja götürür) ve filo/galeri
+-- kısayolları.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -158,7 +159,8 @@ local function refresh(state: Types.PlayerState?)
 		then Text.fill(Text.Garage.header, { index = state.garageIndex })
 		else Text.Garage.noGarage
 	w.header.Text = garageName
-	w.level.Text = Text.fill(Text.Garage.level, { level = state.garageLevel })
+	local levelName = Config.garageLevelName(state.garageLevel, Text.lang)
+	w.level.Text = Text.fill(Text.Garage.level, { level = state.garageLevel, name = levelName })
 	local used = #state.buses
 	w.slots.Text = Text.fill(Text.Garage.slots, { used = used, total = state.slots })
 	w.bar.set(if state.slots > 0 then used / state.slots else 0)
@@ -168,7 +170,8 @@ local function refresh(state: Types.PlayerState?)
 	local cost = state.nextUpgradeCost
 	if nextDef and cost then
 		local nextSlots = nextDef.slots + (if bigGarage then Config.BIG_GARAGE_BONUS else 0)
-		w.nextLevel.Text = Text.fill(Text.Garage.nextLevel, { slots = nextSlots })
+		local nextName = Config.garageLevelName(state.garageLevel + 1, Text.lang)
+		w.nextLevel.Text = Text.fill(Text.Garage.nextLevel, { name = nextName, slots = nextSlots })
 		if state.money >= cost then
 			w.upgrade.setText(Text.fill(Text.Garage.upgrade, { cost = Format.money(cost) }))
 			w.upgrade.setEnabled(true)

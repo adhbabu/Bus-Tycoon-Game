@@ -145,6 +145,39 @@ check("upgrade cost 1→2", Economy.upgradeCost(rules, 1) == 4000)
 check("upgrade cost at max", Economy.upgradeCost(rules, #Config.GARAGE_LEVELS) == nil)
 check("sell value", Economy.sellValue(rules, 2500) == 1250)
 
+-- Garaj binasının adları (World/Depots her seviyede başka bina kurar; panel "Sonraki: <ad>" yazar)
+do
+	local seenTr, seenEn, badName = {}, {}, nil
+	for level, entry in Config.GARAGE_LEVELS do
+		local name, nameEn = (entry :: any).name, (entry :: any).nameEn
+		if type(name) ~= "string" or name == "" or type(nameEn) ~= "string" or nameEn == "" then
+			badName = badName or `seviye {level}`
+		elseif seenTr[name] or seenEn[nameEn] then
+			badName = badName or `seviye {level}: {name} / {nameEn} tekrar`
+		end
+		seenTr[name or ""], seenEn[nameEn or ""] = true, true
+	end
+	check("garage level names (TR + EN, distinct)", badName == nil, badName)
+	local last = #Config.GARAGE_LEVELS
+	check("garage level count = building count (6)", last == 6, tostring(last))
+	check(
+		"garage level name by language",
+		Config.garageLevelName(1, "tr") == "Kulübe"
+			and Config.garageLevelName(1, "en") == "Shed"
+			and Config.garageLevelName(5, "tr") == "Otogar"
+			and Config.garageLevelName(5, "en") == "Terminal",
+		`{Config.garageLevelName(1, "tr")} / {Config.garageLevelName(5, "en")}`
+	)
+	check(
+		"garage level name clamps",
+		Config.garageLevelName(0, "en") == Config.GARAGE_LEVELS[1].nameEn
+			and Config.garageLevelName(99, "tr") == Config.GARAGE_LEVELS[last].name
+			and Config.garageLevelName(0 / 0, "tr") == Config.GARAGE_LEVELS[1].name
+	)
+	local upgraded = Strings.fill(Strings.en.GarageUpgraded, { name = "Terminal", level = 5, slots = 16 })
+	check("upgrade notice names the building", string.find(upgraded, "Terminal", 1, true) ~= nil, upgraded)
+end
+
 -- Erken oyun dengesi: ilk dolmuş tek hatta ~5 dakikada kendini çıkarsın (2–10 dk arası kabul)
 do
 	local dolmus = assert(Config.busModel("dolmus"))

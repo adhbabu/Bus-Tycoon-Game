@@ -106,6 +106,8 @@ local function flush(player: Player)
 		return
 	end
 	stateEvent:FireClient(player, state)
+	-- garaj binası kayıttaki seviyeyi izler (büyütme, yönetici komutu, ileride rebirth); değişmediyse bir şey yapmaz
+	Garages.showLevel(player, state.garageLevel)
 	State.sent.fire(player, state)
 end
 
