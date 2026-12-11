@@ -3836,7 +3836,8 @@ do
 				and liveProfile.garageLevel == 3
 				and liveProfile.cityId == "istanbul"
 				and liveProfile.runEarned == 250000,
-			liveProfile and `seviye {tostring(liveProfile.stopLevels[City.STOPS[1].id])}, garaj {liveProfile.garageLevel}`
+			liveProfile
+				and `seviye {tostring(liveProfile.stopLevels[City.STOPS[1].id])}, garaj {liveProfile.garageLevel}`
 		)
 		Sim.removePlayer(live)
 		Sim.advance(2)

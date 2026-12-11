@@ -297,12 +297,8 @@ return function(name)
 			local layout = Outskirts.layout(profile, bounds)
 			local inside = 0
 			for _, piece in layout.pieces do
-				local depth = math.min(
-					piece.x - bounds.minX,
-					bounds.maxX - piece.x,
-					piece.z - bounds.minZ,
-					bounds.maxZ - piece.z
-				)
+				local depth =
+					math.min(piece.x - bounds.minX, bounds.maxX - piece.x, piece.z - bounds.minZ, bounds.maxZ - piece.z)
 				if depth > 8 then
 					inside += 1
 				end
