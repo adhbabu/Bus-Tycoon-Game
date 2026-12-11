@@ -45,14 +45,17 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   ve hedefler ömür boyu, gelir sayacı tur başınadır (ileride rebirth'te sıfırlanabilir).
 * **Otobüsleri ayarla:** hatlar panelinde her hattın altında bir öneri ("Önerilen: 4 otobüs (+2, $18.000)") ve
   **Otobüsleri ayarla** düğmesi vardır. Öneri hattın yolcu talebinden ve bir otobüsün o hattaki taşımasından
-  hesaplanır (`src/shared/Util/FleetPlanner.luau`): durağa dakikada 60 × `PASSENGER_RATE` × ağırlık yolcu gelir, oyuncunun
-  o duraktan geçen hatlarına bölünür, kalabalık uç belirler; bir otobüs bir duraktan dakikada kapasite × 60 / tur
+  hesaplanır (`src/shared/Util/FleetPlanner.luau`): durağa dakikada 60 × `PASSENGER_RATE` × ağırlık yolcu gelir, o duraktan
+  geçen bütün hatlara bölünür (ortak haritadaki başka oyuncularınki de sayılır: durumdaki `othersA`/`othersB`; durak
+  yükseltmesinin yalnız sana gelen ek yolcusu yalnız senin hatlarına), kalabalık uç belirler; bir otobüs bir duraktan dakikada kapasite × 60 / tur
   süresi yolcu alır (tur = 2 × uzunluk / hız + 2 × `DWELL_SECONDS`). İlk dokunuş planı gösterir, ikincisi onaylar:
   önce garajdaki boş otobüsler hatta çıkar, sonra para ve park yeri içinde en iyi değerli modeller alınır (fiyat +
   park yerinin değeri: erken oyunda dolmuş, büyük garajda körüklü), fazlası garaja döner (satılmaz). Hat başına en çok
   `AUTO_FLEET_MAX_PER_LINE` (8) otobüs; talebin `AUTO_FLEET_SLACK` (%10) kadarı açıkta kalabilir. Plan sunucuda
-  kayıttan yeniden kurulur (`Systems/AutoFleet`, `AutoFleet` isteği) ve tek seferde uygulanır; oyuncunun gördüğünden
-  pahalıysa uygulanmaz, ikinci basış bir şey değiştirmez. Yeni hat açılınca (rehber bittiyse) üstte "Ayarla" düğmeli
+  kayıttan yeniden kurulur (`Systems/AutoFleet`, `AutoFleet` isteği) ve tek seferde uygulanır; onayda plan oyuncunun
+  gördüğü bedel kadar parayla kurulur (arada gelen gelir planı pahalılaştırıp onayı boşa çıkarmaz), ikinci basış bir
+  şey değiştirmez. Hatlar paneli planları önbellekte tutar: yalnız para değiştiyse bir plan en çok saniyede bir
+  yenilenir. Yeni hat açılınca (rehber bittiyse) üstte "Ayarla" düğmeli
   bir öneri çıkar.
 * **Garaj binası büyür:** garaj avlusunun arka köşesindeki bina sahibinin garaj seviyesiyle büyür
   (`Config.GARAGE_LEVELS`, `World/Depots.luau`): 1 Kulübe/Shed (tek kapı) → 2 Atölye/Workshop (iki kapı, beşik çatı,
@@ -66,16 +69,19 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 * **Durak kartı ve durak yükseltmeleri:** hat seçimi sürmüyorken haritada bir durağa dokununca yanında küçük bir kart
   açılır: durağın adı, şimdi bekleyen yolcu, yoğunluk (beş nokta, bir sözcük, dakikada gelen yolcu), duraktan geçen
   kendi hatların (renk hapları) ve durak yükseltmen (yatay telefonda kart kısalır: iki küçük satır gizlenir, düğmeler
-  44 px kalır). Boş haritaya dokunmak, ✕, Esc ya da bir panel kartı kapatır; hat
+  44 px kalır; kart sol üstteki para hapının ya da sağdaki harita düğmelerinin altına girmez, yanlarına kayar). Boş
+  haritaya dokunmak, ✕, Esc ya da bir panel kartı kapatır; hat
   seçimi sürerken durak dokunuşları eskisi gibi seçiciye gider. Yükseltme üç seviyedir: **Bank → Sundurma → Bekleme
   salonu** (`Config.STOP_UPGRADES`, `src/shared/Util/StopUpgrade.luau`). Yükselten oyuncu için durakta ayrı bir yolcu
   akışı doğar (ortak hızın %25 / %50 / %100'ü, en çok 15 / 30 / 60 yolcu birikir); onu yalnız o oyuncunun otobüsleri
   alır, araç önce ortak havuzdan yükseltme yokmuş gibi alır, boş kalan yeri kendi havuzundan doldurur: başka oyuncunun
-  yükseltmesi senin yolcunu ne alır ne sana yolcu verir (`Systems/Passengers`). Bedel durağın ağırlığıyla orantılıdır
+  yükseltmesi senin yolcunu ne alır ne sana yolcu verir (`Systems/Passengers`). Bu yüzden kart kazancı "en çok +n
+  yolcu/dk" diye yazar: otobüslerin ortak havuzdan zaten dolu kalkıyorsa ek yolcu binmez. Bedel durağın ağırlığıyla orantılıdır
   ($2.500 / $4.000 / $10.000 × ağırlık); 500 stud'luk hatta geri ödeme ~6 / ~9 / ~12 dk. Alım `UpgradeStop` isteğiyle
   sunucuda, seviye seviye ve tek adımda olur (oyuncunun bir hattı duraktan geçmeli); "Otobüsleri ayarla" yükseltilmiş
   durağın ek yolcusunu da hesaba katar. Büyüyen simge ve altın kenar yalnız yükseltenin ekranında görünür. Seviyeler
-  kayıtta `Profile.stopLevels` (sürüm artmadan; eski kayıtta boş başlar) ve tur başınadır: rebirth
+  kayıtta `Profile.stopLevels` (kayıt sürümü 5; eski kayıtta boş başlar. Sürüm, güncellemede eski sürümle açık
+  kalan sunucunun bu alanı bilmeden silmemesi için arttı: eski sunucu v5 kaydını yüklemez) ve tur başınadır: rebirth
   `StopUpgrades.reset` / `StopUpgrade.reset` ile sıfırlar.
 * **Sesler:** sakin, döngüde çalan bir arka plan müziği (80 sn; kısık sesle yavaşça açılır) ve kısa efektler:
   düğmeye dokunuş, panel açılıp kapanması, satın alma, sefer geliri "dinn"i (en çok 0,4 sn'de bir, sıklaştıkça
@@ -117,7 +123,7 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
    ses kartından kapatılması ve kayıtta kalması denetlenir. "Otobüsleri ayarla" gerçek bir hatta basılır: otobüs sayıları, para ve gerçek tur süresi
    tahminle karşılaştırılır. Garaj binası her seviyede kurulur; her seviyede büyüdüğü, arsadan ve park bölmelerinden
    taşmadığı, panelden büyütmede kameranın garaja gittiği ve kutlamanın çıktığı denetlenir. Ayrıca parça bütçeleri denetlenir
-   (şehir en çok 56 000 parça; istemcinin kenar halkası en çok 2 500, süs ve harita dışında). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
+   (şehir en çok 56 000 parça, bütün garajlar en üst seviyedeyken en çok 57 000; istemcinin kenar halkası en çok 2 500, süs ve harita dışında). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`
 (biçim farkı varsa), `selene.log`, `types.log`, `tests.log`, `rojo.log`, `sim.log`, `sim-world.txt.gz`

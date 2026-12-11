@@ -1377,6 +1377,26 @@ do
 		describe(plan)
 	)
 
+	-- ortak harita: durağın ortak yolcusu başka oyuncuların hatlarıyla da bölünür (A'dan iki yabancı hat geçiyor:
+	-- 180 / 3 + 60); durak yükseltmesinin yalnız oyuncuya gelen ek yolcusu bölünmez (A'nın ortak ağırlığı 1,5:
+	-- 90 / 3 + 90 + 60)
+	local contested: FleetPlanner.Snapshot = snap(10000, 3, {})
+	contested.lines = { { id = "h1", a = "A", b = "B", length = 50, othersA = 2, othersB = 0 }, L2 }
+	plan = FleetPlanner.plan(R, contested, "h1", weightOf)
+	check("fleet shared stop split across players", plan ~= nil and near(plan.demand, 120), describe(plan))
+	check("fleet shared stop idempotent", idempotent(R, contested, "h1"))
+	local function sharedOf(stopId: string): number
+		return if stopId == "A" then 1.5 else weightOf(stopId)
+	end
+	plan = FleetPlanner.plan(R, contested, "h1", weightOf, sharedOf)
+	check("fleet upgrade bonus not split with other players", plan ~= nil and near(plan.demand, 180), describe(plan))
+	plan = FleetPlanner.plan(R, snap(10000, 3, {}), "h1", weightOf, sharedOf)
+	check("fleet upgrade bonus alone keeps demand", plan ~= nil and near(plan.demand, 240), describe(plan))
+	local strange: FleetPlanner.Snapshot = snap(10000, 3, {})
+	strange.lines = { { id = "h1", a = "A", b = "B", length = 50, othersA = -5, othersB = 0 / 0 }, L2 }
+	plan = FleetPlanner.plan(R, strange, "h1", weightOf)
+	check("fleet bad other-line counts ignored", plan ~= nil and near(plan.demand, 240), describe(plan))
+
 	-- oyunun kendi ayarlarıyla: erken oyunda ucuz dolmuş, geç oyunda büyük araç
 	local early: FleetPlanner.Snapshot = {
 		money = 5000,

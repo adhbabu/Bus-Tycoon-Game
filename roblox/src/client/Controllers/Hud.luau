@@ -217,7 +217,7 @@ function Hud.pop()
 end
 
 -- Sol üstte iki hap: üstte para ve dakikalık gelir, altında şirket adı (garaj, 2x gelir)
-local function buildInfo(parent: ScreenGui)
+local function buildInfo(parent: ScreenGui): Frame
 	local holder = Instance.new("Frame")
 	holder.Name = "ParaKarti"
 	holder.BackgroundTransparency = 1
@@ -283,6 +283,7 @@ local function buildInfo(parent: ScreenGui)
 	incomeLabel = income
 	companyLabel = company
 	moneyValue = value
+	return holder
 end
 
 -- ---------------------------------------------------------------- alt çubuk ve ipucu
@@ -553,7 +554,7 @@ end
 
 -- Sağ kenarda, ekranın ortası hizasında dört yuvarlak düğme: garaja dön, yakınlaş, uzaklaş, ses (menüsü düğmelerin
 -- solunda açılır)
-local function buildMapButtons(parent: ScreenGui)
+local function buildMapButtons(parent: ScreenGui): Frame
 	local count = 4
 	local stack = Instance.new("Frame")
 	stack.Name = "HaritaDugmeleri"
@@ -588,6 +589,7 @@ local function buildMapButtons(parent: ScreenGui)
 
 	stack.Parent = parent
 	SoundMenu.mount(parent, MAP_MARGIN + MAP_BUTTON)
+	return stack
 end
 
 -- ---------------------------------------------------------------- panel kabuğu
@@ -907,9 +909,9 @@ function Hud.init()
 	gui.DisplayOrder = 10
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-	buildInfo(gui)
+	local info = buildInfo(gui)
 	buildBar(gui)
-	buildMapButtons(gui)
+	local mapButtons = buildMapButtons(gui)
 	buildShell(gui)
 
 	-- hat seçim kartı çubuğun üstüne oturur (çubukla birlikte kayar)
@@ -919,7 +921,8 @@ function Hud.init()
 		TutorialCard.mount(barFrame, gui) -- ilk dakika rehberi: ipucu balonunun yerinde
 	end
 	Rewards.mount(gui) -- günlük ödül kartı: ekranın ortasında
-	StopCard.mount(playerGui) -- durak bilgi kartı: kendi ekranında, Hud'un altında
+	StopCard.mount(playerGui, { info, mapButtons }) -- durak bilgi kartı: kendi ekranında, Hud'un altında; para hapı
+	-- ve harita düğmelerinin altına girmez
 	pickerConnection = LinePicker.changed.connect(onPickerChanged)
 	tutorialConnection = TutorialCard.changed.connect(function()
 		renderHint(Store.get()) -- "Atla": kart kapandı, balon ve çubuk eski hâline döner

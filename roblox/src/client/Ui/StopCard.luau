@@ -8,8 +8,10 @@
 -- başlığı ve kazanç satırı gizlenir, düğmeler 44 px kalır; uzun yazılar kesilmez, küçülür). Boş haritaya dokunmak,
 -- ✕, Esc, bir panelin ya da hat seçiminin açılması kartı kapatır. Hat seçimi sürerken durak dokunuşları seçiciye
 -- gider, kart açılmaz.
--- Kart kendi ScreenGui'sindedir (IgnoreGuiInset: kamera ekran noktası doğrudan kullanılır), Hud'un altında durur.
+-- Kart kendi ScreenGui'sindedir (IgnoreGuiInset: kamera ekran noktası doğrudan kullanılır), Hud'un altında durur;
+-- Hud'un sol üstteki para hapıyla ve sağdaki harita düğmeleriyle çakışırsa en kısa yoldan yanlarına kayar.
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -52,6 +54,7 @@ local EDGE = 10 -- ekran kenarından en az
 local TOP_SAFE = 52
 local BOTTOM_SAFE = 96 -- alt çubuğun üstü
 local NARROW = 560 -- bundan dar ekranda kart alt çubuğun üstüne ortalanır
+local AVOID_GAP = 6 -- kart ile Hud öğeleri (para hapı, harita düğmeleri) arası
 local REFRESH = 2 -- kart açıkken sunucudan yenileme (sn)
 local ENTER_SCALE = 0.94
 local BUSY_ON = Theme.Colors.text
@@ -64,6 +67,7 @@ local changed: Signal.Signal<boolean> = Signal.new()
 StopCard.changed = changed
 
 local screen: ScreenGui? = nil
+local avoid: { GuiObject } = {} -- kartın örtmemesi gereken Hud öğeleri (mount)
 local card: Frame? = nil
 local cardScale: UIScale? = nil
 local nameLabel: TextLabel? = nil
@@ -251,6 +255,36 @@ local function request(stopId: string)
 	Store.send("InspectStop", stopId)
 end
 
+-- Kart (x, y, WIDTH × height) bir Hud öğesine değiyorsa onun sağına, soluna, altına ya da üstüne (ekranda kalan en
+-- yakın yere) kayar. Hud'un ekranı üst çubuğun altından başlar (IgnoreGuiInset yok): konumuna üst boşluk eklenir.
+local function clearOfHud(x: number, y: number, height: number, viewport: Vector2): (number, number)
+	if #avoid == 0 then
+		return x, y
+	end
+	local inset = GuiService:GetGuiInset()
+	local maxX = viewport.X - EDGE - WIDTH
+	local maxY = math.max(viewport.Y - BOTTOM_SAFE - height, TOP_SAFE)
+	for _, item in avoid do
+		if item.Parent and item.Visible then
+			local position, size = item.AbsolutePosition, item.AbsoluteSize
+			local left, top = position.X + inset.X - AVOID_GAP, position.Y + inset.Y - AVOID_GAP
+			local right, bottom = left + size.X + 2 * AVOID_GAP, top + size.Y + 2 * AVOID_GAP
+			if x < right and x + WIDTH > left and y < bottom and y + height > top then
+				local bestX, bestY, best = x, y, math.huge
+				for _, spot in { { right, y }, { left - WIDTH, y }, { x, bottom }, { x, top - height } } do
+					local sx, sy = spot[1], spot[2]
+					local distance = math.abs(sx - x) + math.abs(sy - y)
+					if sx >= EDGE and sx <= maxX and sy >= TOP_SAFE and sy <= maxY and distance < best then
+						bestX, bestY, best = sx, sy, distance
+					end
+				end
+				x, y = bestX, bestY
+			end
+		end
+	end
+	return x, y
+end
+
 -- Kartı durağın ekrandaki yerine koyar (her kare; yalnız yer değişince yazar)
 local function place()
 	local frame, stopId = card, openId
@@ -288,6 +322,7 @@ local function place()
 	end
 	x = math.clamp(x, EDGE, math.max(viewport.X - EDGE - WIDTH, EDGE))
 	y = math.clamp(y, TOP_SAFE, math.max(viewport.Y - BOTTOM_SAFE - height, TOP_SAFE))
+	x, y = clearOfHud(x, y, height, viewport)
 	x, y = math.floor(x), math.floor(y)
 	if x ~= lastX or y ~= lastY then
 		lastX, lastY = x, y
@@ -393,10 +428,11 @@ local function onUpgrade()
 end
 
 --- Kartı kurar: PlayerGui altında kendi ScreenGui'si (Hud'un altında).
-function StopCard.mount(playerGui: Instance)
+function StopCard.mount(playerGui: Instance, hudItems: { GuiObject }?)
 	if screen then
 		return
 	end
+	avoid = hudItems or {}
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "DurakKartiEkrani"
 	gui.ResetOnSpawn = false
@@ -570,6 +606,7 @@ function StopCard.destroy()
 		connection:Disconnect()
 	end
 	table.clear(connections)
+	avoid = {}
 	for _, subscription in subscriptions do
 		subscription.disconnect()
 	end

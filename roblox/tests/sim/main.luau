@@ -239,6 +239,7 @@ end
 -- girmemeli. Parçanın köşeleri garajın yerel (u: yola doğru, v: yan) çerçevesine çevrilip denetlenir.
 local BAY_HALF_U, BAY_HALF_V, BUS_CLEAR, PLOT_U, PLOT_V = 5, 2.15, 6.5, 23.05, 16.05
 local depotSlots = {}
+local topBuildingParts = 0 -- en üst seviyedeki garaj binasının parçası (şehrin en kötü durum bütçesi için)
 local function depotBuilding(index)
 	local folder = city and city:FindFirstChild("Depots")
 	local model = folder and folder:FindFirstChild("Depot" .. index)
@@ -354,6 +355,9 @@ if World and city then
 			end
 			if stats.parts > 80 then
 				heavy += 1
+			end
+			if level == levels then
+				topBuildingParts = stats.parts
 			end
 			previous = stats
 		end
@@ -1179,7 +1183,8 @@ if remotes then
 	-- Hatlar panelindeki "Otobüsleri ayarla": öneri yazısı, ilk dokunuşta sunucu planı (hiçbir şey değişmez), ikinci
 	-- dokunuşta tek seferde uygulama (para tam plan bedeli kadar düşer, otobüs sayıları plana uyar). İkinci istek bir
 	-- şey değiştirmez; fazla otobüsler garaja döner (satılmaz). Yeni hat açılınca düğmeli öneri bildirimi çıkar;
-	-- oyuncunun gördüğünden pahalı plan uygulanmaz. Hattaki gerçek tur süresi planlayıcının tahminiyle karşılaştırılır.
+	-- onayda oyuncunun gördüğü bedel aşılmaz (plan o parayla kurulur). Hattaki gerçek tur süresi planlayıcının
+	-- tahminiyle karşılaştırılır.
 	-- Sonda durum bölüm öncesine döner (tek hat, garajda ilk araç): vitrin aynı kalsın.
 	section("Otobüsleri ayarla")
 	errorsBefore = #Sim.errors
@@ -1417,7 +1422,7 @@ if remotes then
 		end
 		click(guiNamed("Kapat"))
 
-		-- yeni hat: düğmeli öneri bildirimi; pahalı plan reddedilir, "Ayarla" uygular
+		-- yeni hat: düğmeli öneri bildirimi; daha az bütçeyle onay bütçeyi aşmaz, "Ayarla" kalanı uygular
 		for _, bus in lastState().buses do
 			if bus.id ~= firstBus then
 				send("SellBus", bus.id)
@@ -1465,23 +1470,26 @@ if remotes then
 				action and `görünür={action.Visible}`
 			)
 			if twoPlan and shown then
+				-- arada plan pahalılaştı (ya da gelir geldi): onay en çok gösterilen bedel kadar parayla kurulur
 				local before = wallet(player)
-				local plansBefore = #inbox.AutoFleetPlan
-				send("AutoFleet", lineTwo.id, true, twoPlan.cost - 1)
+				local budget = twoPlan.cost - 1
+				send("AutoFleet", lineTwo.id, true, budget)
+				local capped = -(rewardSince(before, player) or 0)
 				check(
-					"gösterilenden pahalı plan uygulanmadı, güncel plan geldi",
-					rewardSince(before, player) == 0
-						and onLine(lastState(), lineTwo.id) == twoPlan.current
-						and #inbox.AutoFleetPlan == plansBefore + 1
+					"onay gösterilen bedeli aşmadı (plan o bütçeyle kuruldu)",
+					capped >= 0 and capped <= budget,
+					`${capped} / ${budget}`
 				)
+				local rest = autoFleet.planFor(lastState(), lineTwo.id)
+				local middle = wallet(player)
 				click(action)
 				Sim.advance(0.5)
 				autoState = lastState()
-				local spent = -(rewardSince(before, player) or 0)
+				local spent = -(rewardSince(middle, player) or 0)
 				check(
-					"öneri bildiriminden 'Ayarla' planı uyguladı",
-					spent == twoPlan.cost and onLine(autoState, lineTwo.id) == twoPlan.target,
-					`${spent} / ${twoPlan.cost}, hatta {onLine(autoState, lineTwo.id)} / {twoPlan.target}`
+					"öneri bildiriminden 'Ayarla' kalan planı uyguladı",
+					rest ~= nil and spent == rest.cost and onLine(autoState, lineTwo.id) == rest.target,
+					rest and `${spent} / ${rest.cost}, hatta {onLine(autoState, lineTwo.id)} / {rest.target}`
 				)
 			end
 			if lineTwo and lineTwo.id ~= lineOne.id then
@@ -1755,6 +1763,27 @@ if remotes then
 					`kart {phone.Position.Y.Offset} + {phone.Size.Y.Offset}`
 				)
 				dumpCard("telefon")
+				-- Hud'un para hapı kartın yerine düşerse kart onun yanına kayar (sahte dünyada yerleşim hesaplanmaz:
+				-- hapın ekrandaki yeri elle, kartın şimdiki yerini örtecek biçimde verilir; Hud ekranı 36 px aşağıda)
+				local pill = guiNamed("ParaKarti")
+				if pill then
+					local oldPosition, oldSize = pill.AbsolutePosition, pill.AbsoluteSize
+					local px, py = phone.Position.X.Offset, phone.Position.Y.Offset
+					pill.AbsolutePosition = Types.vec2(math.max(px - 20, 0), py - 36)
+					pill.AbsoluteSize = Types.vec2(160, 90)
+					Sim.advance(0.2)
+					local moved = card()
+					local cx, cy = moved.Position.X.Offset, moved.Position.Y.Offset
+					local cw, ch = moved.Size.X.Offset, moved.Size.Y.Offset
+					local ax, ay = pill.AbsolutePosition.X, pill.AbsolutePosition.Y + 36
+					local clear = cx >= ax + 160 or cx + cw <= ax or cy >= ay + 90 or cy + ch <= ay
+					check(
+						"telefonda kart para hapının altına girmiyor (yanına kayar, ekranda kalır)",
+						clear and cx >= 10 and cx + cw <= 844 - 10 and cy >= 52 and cy + ch <= 390 - 82,
+						`kart {cx},{cy} hap {ax},{ay}`
+					)
+					pill.AbsolutePosition, pill.AbsoluteSize = oldPosition, oldSize
+				end
 				camera.ViewportSize = wide
 				Sim.advance(0.2)
 				check(
@@ -3247,9 +3276,9 @@ do
 		Sim.advance(2)
 		record = legacyStore["u_1006"]
 		check(
-			"v2 kaydı v4 olarak yazıldı",
+			"v2 kaydı v5 olarak yazıldı",
 			record ~= nil
-				and record.data.version == 4
+				and record.data.version == 5
 				and type(record.data.daily) == "table"
 				and type(record.data.stats) == "table"
 				and record.data.goals.bus1 == "done"
@@ -3286,6 +3315,8 @@ do
 				buses = {},
 				lines = {},
 				settings = { music = false, sfx = "bozuk" },
+				-- sürüm artmadan önce v4 olarak yazılmış durak yükseltmesi: v5'e geçişte korunmalı
+				stopLevels = { [City.STOPS[1].id] = 2 },
 				-- daha yeni bir sürümün eklediği hedef (bu sunucu bilmiyor): durumu kayıtta kalmalı
 				goals = { bus1 = "claimed", gelecek_hedef = "claimed", ["bozuk kimlik!"] = "done" },
 			},
@@ -3314,9 +3345,11 @@ do
 		end
 		record = legacyStore["u_1007"]
 		check(
-			"v3 kaydı v4 olarak yazıldı (ses ayarları kayıtta)",
+			"v3 kaydı v5 olarak yazıldı (ses ayarları kayıtta, durak yükseltmesi boş)",
 			record ~= nil
-				and record.data.version == 4
+				and record.data.version == 5
+				and type(record.data.stopLevels) == "table"
+				and next(record.data.stopLevels) == nil
 				and type(record.data.settings) == "table"
 				and record.data.settings.music == true
 				and record.data.settings.sfx == true,
@@ -3332,6 +3365,43 @@ do
 				and savedGoals.bus1 == "claimed"
 				and savedGoals["bozuk kimlik!"] == nil,
 			`gelecek_hedef={tostring(savedGoals.gelecek_hedef)} bus1={tostring(savedGoals.bus1)}`
+		)
+		local savedLevels = if record and type(record.data.stopLevels) == "table" then record.data.stopLevels else {}
+		check(
+			"v4 kaydındaki durak yükseltmesi v5'e geçişte korundu",
+			record ~= nil and record.data.version == 5 and savedLevels[City.STOPS[1].id] == 2,
+			record and `v{record.data.version} seviye {tostring(savedLevels[City.STOPS[1].id])}`
+		)
+		-- daha yeni sürümün kaydı (ör. v6) bu sunucuda yüklenmez ve üzerine yazılmaz: eski sunucu bilmediği alanları
+		-- silemez (oyuncu atılır, kayıt olduğu gibi kalır)
+		legacyStore["u_1009"] = {
+			data = {
+				version = 6,
+				money = 7000,
+				totalEarned = 100,
+				garageLevel = 1,
+				nextId = 1,
+				tutorial = "done",
+				buses = {},
+				lines = {},
+				gelecekAlan = { x = 1 },
+			},
+		}
+		local future = Sim.addPlayer("Gelecek", 1009, "tr-tr")
+		Sim.advance(2)
+		local futureProfile = serverProfile(future)
+		Sim.removePlayer(future)
+		Sim.advance(2)
+		record = legacyStore["u_1009"]
+		check(
+			"daha yeni sürümün kaydı yüklenmedi, olduğu gibi kaldı, kilit bırakıldı",
+			futureProfile == nil
+				and Sim.kicked[future] ~= nil
+				and record ~= nil
+				and record.lock == nil
+				and record.data.version == 6
+				and type(record.data.gelecekAlan) == "table",
+			record and `v{record.data.version} profil={tostring(futureProfile ~= nil)}`
 		)
 	end
 
@@ -3386,6 +3456,19 @@ for name, count in stats.groups do
 	end
 end
 check("şehrin parçası 56.000'in altında", cityParts <= 56000, `{cityParts} parça (bütün dünyada {stats.parts})`)
+-- en kötü durum: bütün garajlar en üst seviyede (her bina en büyük hâlinde)
+local grownParts = 0
+for _, depot in City.DEPOTS do
+	local building = buildingStats(depot.index)
+	if building then
+		grownParts += math.max(topBuildingParts - building.parts, 0)
+	end
+end
+check(
+	"bütün garajlar en üst seviyedeyken şehrin parçası 57.000'in altında",
+	topBuildingParts > 0 and cityParts + grownParts <= 57000,
+	`{cityParts + grownParts} parça ({#City.DEPOTS} garaj, en üst binada {topBuildingParts} parça)`
+)
 check("bütün parçalar sabit (Anchored)", stats.unanchored == 0, table.concat(stats.unanchoredNames, ", "))
 check(
 	"düz harita zemini kuruldu (kara, yeşil, deniz)",

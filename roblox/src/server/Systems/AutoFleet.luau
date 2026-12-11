@@ -4,8 +4,9 @@
 -- sunucuda, kayıttan kurulur; istemcinin hiçbir sayısına güvenilmez.
 --   confirm false/nil: yalnız plan AutoFleetPlan olayıyla geri gider, hiçbir şey değişmez.
 --   confirm true: plan o anki duruma göre yeniden hesaplanır ve tek seferde uygulanır. `budget` (oyuncunun ekranda
---   gördüğü bedel) verildiyse ve yeni planın bedeli bunu aşıyorsa hiçbir şey değişmez: güncel plan önizleme olarak
---   geri gider (oyuncu görmediği bir bedeli ödemez). Önce her şey denetlenir (park yeri, geçiş), sonra bedel bir
+--   gördüğü bedel) verildiyse plan en çok o kadar parayla kurulur: arada gelen gelir planı büyütüp onayı boşa
+--   çıkarmaz, oyuncu görmediği bir bedeli ödemez (bedel yine de aşarsa hiçbir şey değişmez, güncel plan önizleme
+--   olarak geri gider). Önce her şey denetlenir (park yeri, geçiş), sonra bedel bir
 --   kerede düşülür (yetmezse hiçbir şey değişmez); garajdaki boş otobüsler hatta çıkar, fazlası garaja döner
 --   (satılmaz), yeni otobüsler alınıp doğrudan hatta verilir; sonunda tek bir özet bildirimi gider.
 -- Uygulanan planın ardından aynı durumda plan boştur: ikinci istek hiçbir şey değiştirmez.
@@ -47,16 +48,31 @@ local function weightsFor(profile: Types.Profile): (string) -> number
 	end
 end
 
---- Planın girdisi (istemcinin PlayerState'ten kurduğuyla aynı değerler).
+-- Durağın ortak ağırlığı: başka oyuncuların hatlarıyla bölünen yolcu (yükseltmenin ek yolcusu yalnız sahibine)
+local function sharedWeight(stopId: string): number
+	local stop = City.stopById(stopId)
+	return if stop then stop.weight else 0
+end
+
+--- Planın girdisi (istemcinin PlayerState'ten kurduğuyla aynı değerler; başka oyuncuların duraklardan geçen hat
+--- sayıları State.otherLines'tan, LineInfo.othersA/B ile aynı).
 function AutoFleet.snapshot(player: Player, profile: Types.Profile): FleetPlanner.Snapshot
 	local buses: { FleetPlanner.BusEntry } = table.create(#profile.buses)
 	for _, bus in profile.buses do
 		table.insert(buses, { id = bus.id, model = bus.model, line = bus.line })
 	end
 	local lines: { FleetPlanner.LineEntry } = table.create(#profile.lines)
+	local others = State.otherLines(player)
 	for _, line in profile.lines do
 		local length = math.floor(BusSim.lineLength(line.a, line.b))
-		table.insert(lines, { id = line.id, a = line.a, b = line.b, length = length })
+		table.insert(lines, {
+			id = line.id,
+			a = line.a,
+			b = line.b,
+			length = length,
+			othersA = others[line.a] or 0,
+			othersB = others[line.b] or 0,
+		})
 	end
 	return {
 		money = profile.money,
@@ -74,7 +90,7 @@ function AutoFleet.plan(player: Player, lineId: string): FleetPlanner.Plan?
 	if not profile then
 		return nil
 	end
-	return FleetPlanner.plan(RULES, AutoFleet.snapshot(player, profile), lineId, weightsFor(profile))
+	return FleetPlanner.plan(RULES, AutoFleet.snapshot(player, profile), lineId, weightsFor(profile), sharedWeight)
 end
 
 local function findBus(profile: Types.Profile, busId: string): Types.SavedBus?
@@ -243,7 +259,11 @@ local function onAutoFleet(player: Player, rawLine: unknown, rawConfirm: unknown
 	if not line then
 		return
 	end
-	local plan = FleetPlanner.plan(RULES, AutoFleet.snapshot(player, profile), lineId, weightsFor(profile))
+	local snapshot = AutoFleet.snapshot(player, profile)
+	if rawConfirm == true and budget then
+		snapshot.money = math.min(snapshot.money, budget) -- onay, oyuncunun gördüğü bedeli aşmayan planla
+	end
+	local plan = FleetPlanner.plan(RULES, snapshot, lineId, weightsFor(profile), sharedWeight)
 	if not plan then
 		return
 	end

@@ -48,7 +48,14 @@ local function weightsFor(state: Types.PlayerState): (string) -> number
 	end
 end
 
---- Planın girdisi: sunucunun kayıttan kurduğuyla aynı değerler.
+-- Durağın ortak ağırlığı (sunucuyla aynı): başka oyuncuların hatlarıyla bölünen yolcu
+local function sharedWeight(stopId: string): number
+	local stop = City.stopById(stopId)
+	return if stop then stop.weight else 0
+end
+
+--- Planın girdisi: sunucunun kayıttan kurduğuyla aynı değerler (başka oyuncuların duraklardan geçen hat sayıları
+--- LineInfo.othersA/B'den).
 function AutoFleet.snapshot(state: Types.PlayerState): FleetPlanner.Snapshot
 	local buses: { FleetPlanner.BusEntry } = table.create(#state.buses)
 	for _, bus in state.buses do
@@ -63,6 +70,8 @@ function AutoFleet.snapshot(state: Types.PlayerState): FleetPlanner.Snapshot
 			a = line.a,
 			b = line.b,
 			length = if typeof(length) == "number" then length else 0,
+			othersA = line.othersA,
+			othersB = line.othersB,
 		})
 	end
 	return {
@@ -81,7 +90,7 @@ function AutoFleet.planFor(
 	lineId: string,
 	snapshot: FleetPlanner.Snapshot?
 ): FleetPlanner.Plan?
-	return FleetPlanner.plan(RULES, snapshot or AutoFleet.snapshot(state), lineId, weightsFor(state))
+	return FleetPlanner.plan(RULES, snapshot or AutoFleet.snapshot(state), lineId, weightsFor(state), sharedWeight)
 end
 
 local function busCount(n: number): string
@@ -136,7 +145,8 @@ function AutoFleet.summary(plan: FleetPlanner.Plan): string
 	return text
 end
 
---- Onay bekleyen planın ayrıntısı: "1 garajdan · 2 × Midibüs · toplam $18.000 · onay için yeniden dokun".
+--- Onay bekleyen planın ayrıntısı: "1 garajdan · 2 × Midibüs · toplam $18.000" (düğme "Onayla" yazar; dar
+--- telefon satırına sığsın diye "yeniden dokun" eki yok).
 function AutoFleet.details(plan: FleetPlanner.Plan): string
 	local parts: { string } = {}
 	if #plan.assign > 0 then
@@ -165,7 +175,7 @@ function AutoFleet.details(plan: FleetPlanner.Plan): string
 	if #parts == 0 then
 		return AutoFleet.summary(plan)
 	end
-	return Text.fill(Text.Lines.autoTapAgain, { plan = table.concat(parts, " · ") })
+	return table.concat(parts, " · ")
 end
 
 --- Sunucudan hattın planını ister (hiçbir şey değişmez; yanıt AutoFleet.planned ile gelir).

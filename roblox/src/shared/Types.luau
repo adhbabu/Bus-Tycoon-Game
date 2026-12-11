@@ -85,6 +85,8 @@ export type LineInfo = {
 	length: number, -- stud (gidiş)
 	buses: number, -- atanmış araç sayısı
 	earned: number, -- bu oturumda kazandırdığı ($)
+	othersA: number?, -- başka oyuncuların a durağından geçen hat sayısı ("Otobüsleri ayarla" ortak yolcuyu böler)
+	othersB: number?, -- başka oyuncuların b durağından geçen hat sayısı
 }
 
 -- Günlük ödül kartı (Util/DailyReward)

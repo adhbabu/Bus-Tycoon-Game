@@ -5,7 +5,9 @@
 -- aynı planı hesaplayıp düğmede gösterir (Controllers/AutoFleet).
 --
 -- Talep (yolcu/dk): durağa gelen yolcu Systems/Passengers'taki gibi saniyede PASSENGER_RATE × durağın ağırlığı.
--- Durağın yolcusu oyuncunun o duraktan geçen hatları arasında eşit bölünür (yolcu ilk gelen araca biner).
+-- Durağın ortak yolcusu o duraktan geçen BÜTÜN hatlar (oyuncunun ve ortak haritadaki başka oyuncuların; LineEntry
+-- othersA/othersB) arasında eşit bölünür (yolcu ilk gelen araca biner). Durak yükseltmesinin yalnız oyuncuya gelen ek
+-- yolcusu (ağırlığın ortak ağırlığı aşan kısmı, plan'ın sharedOf'u) yalnız oyuncunun hatlarına bölünür.
 -- Taşıma: BusSim'deki gibi bir tur = A'dan B'ye sürüş, B'de bekleme, B'den A'ya, A'da bekleme; araç her durakta en
 -- çok kapasitesi kadar bekleyen yolcu alır (Economy.board). Bir otobüs bir duraktan dakikada
 -- kapasite × 60 / tur süresi yolcu alır (tur süresi 2 × uzunluk / hız + 2 × DWELL_SECONDS). Hattın iki ucu aynı
@@ -54,6 +56,8 @@ export type LineEntry = {
 	a: string,
 	b: string,
 	length: number, -- stud (State'teki gibi aşağı yuvarlanmış)
+	othersA: number?, -- başka oyuncuların a durağından geçen hat sayısı (yoksa 0)
+	othersB: number?, -- başka oyuncuların b durağından geçen hat sayısı
 }
 
 export type Snapshot = {
@@ -377,12 +381,15 @@ local function solve(
 	return { fleet = fleet, released = released, cost = cost, limit = limit }
 end
 
---- Hattın planı; hat yoksa nil. weightOf: durak kimliği → ağırlık (City.STOPS[].weight; bilinmeyen durak 0).
+--- Hattın planı; hat yoksa nil. weightOf: durak kimliği → oyuncunun gördüğü ağırlık (City.STOPS[].weight, durak
+--- yükseltmesiyle büyümüş; bilinmeyen durak 0). sharedOf (isteğe bağlı): durağın ortak ağırlığı; aradaki fark yalnız
+--- oyuncuya gelen yolcudur ve başka oyuncuların hatlarıyla bölünmez (verilmezse ağırlığın hepsi ortak sayılır).
 function FleetPlanner.plan(
 	rules: Rules,
 	snapshot: Snapshot,
 	lineId: string,
-	weightOf: (stopId: string) -> number
+	weightOf: (stopId: string) -> number,
+	sharedOf: ((stopId: string) -> number)?
 ): Plan?
 	local line: LineEntry? = nil
 	for _, candidate in snapshot.lines do
@@ -395,7 +402,8 @@ function FleetPlanner.plan(
 		return nil
 	end
 
-	-- talep: durağın yolcusu oyuncunun o duraktan geçen hatlarına bölünür
+	-- talep: durağın ortak yolcusu o duraktan geçen bütün hatlara (başka oyuncularınki dahil), yalnız oyuncuya gelen
+	-- ek yolcu oyuncunun hatlarına bölünür
 	local atA, atB = 0, 0
 	for _, other in snapshot.lines do
 		if other.a == line.a or other.b == line.a then
@@ -405,7 +413,15 @@ function FleetPlanner.plan(
 			atB += 1
 		end
 	end
-	local peak, demand = FleetPlanner.lineDemand(rules, weightOf(line.a), weightOf(line.b), atA, atB)
+	local function share(stopId: string, own: number, others: number?): number
+		local weight = math.max(finite(weightOf(stopId), 0), 0)
+		local base = if sharedOf then math.clamp(finite(sharedOf(stopId), weight), 0, weight) else weight
+		local all = own + math.max(math.floor(finite(others or 0, 0)), 0)
+		return FleetPlanner.stopDemand(rules, base) / math.max(all, 1)
+			+ FleetPlanner.stopDemand(rules, weight - base) / math.max(own, 1)
+	end
+	local shareA, shareB = share(line.a, atA, line.othersA), share(line.b, atB, line.othersB)
+	local peak, demand = math.max(shareA, shareB), shareA + shareB
 	local need = math.max(peak * (1 - slack(rules)), MIN_NEED)
 	local length = line.length
 

@@ -12,8 +12,9 @@
 -- Sürüm 3: günlük ödül ve hedefler. Yeni alanlar boş başlar: seri hiç alınmamış (bugün 1. gün alınabilir), gelir
 -- sayacı ve taşınan yolcu sıfır, hiçbir hedef yazılı değil (eski oyuncunun ulaştığı hedefler ilk durumda tamamlanır).
 -- Sürüm 4: oyuncu ayarları (Profile.settings: müzik ve efektler; Util/Settings). Eski kayıtta hepsi açık başlar.
--- Durak yükseltmeleri (Profile.stopLevels; Util/StopUpgrade) sürüm artmadan eklendi: eski kayıtta alan yoktur,
--- sanitize boş tabloyla doldurur (bozuk anahtar ve seviyeler düşer).
+-- Sürüm 5: durak yükseltmeleri (Profile.stopLevels; Util/StopUpgrade). Eski kayıtta boş başlar (sanitize bozuk
+-- anahtar ve seviyeleri düşürür). Sürüm bu yüzden arttı: güncelleme sırasında eski sürümle açık kalan sunucu yeni
+-- kaydı yüklemez (aşağıdaki migrate), yüklese bilmediği alanı bir sonraki kayıtta silerdi.
 -- Ömür boyu alanlar (tutorial, daily, stats, goals, settings) ileride rebirth'te korunur; tur başına alanlar (money,
 -- buses, lines, garageLevel, income, stopLevels) sıfırlanır.
 
@@ -36,7 +37,7 @@ local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 
 local STORE_NAME = "OtobusImparatoru_v1"
-local CURRENT_VERSION = 4
+local CURRENT_VERSION = 5
 local LOCK_EXPIRE = Config.AUTOSAVE_SECONDS * 3 -- bu kadar yenilenmeyen kilit bayattır (çöken sunucu)
 local LOAD_ATTEMPTS = 5
 local LOCK_ATTEMPTS = 6 -- kilit doluysa bekleme turu (her biri LOCK_WAIT sn)
@@ -147,6 +148,13 @@ local MIGRATIONS: { [number]: (any) -> any } = {
 	-- v3 → v4: oyuncu ayarları (sesler). Hepsi açık başlar.
 	[3] = function(data: any): any
 		data.settings = Settings.default()
+		return data
+	end,
+	-- v4 → v5: durak yükseltmeleri. Alan yoksa boş başlar; sürüm artmadan önce yazılmış seviyeler korunur.
+	[4] = function(data: any): any
+		if typeof(data.stopLevels) ~= "table" then
+			data.stopLevels = {}
+		end
 		return data
 	end,
 }
@@ -424,6 +432,11 @@ local function onPlayerAdded(player: Player)
 		else
 			warn(`[PlayerData] {userId}: kayıt okunamadı: {sanitized}`)
 			result = "error"
+			-- okunamayan kayıt (ör. daha yeni sürümün) değişmeden kalır; alınan kilit bırakılır: oyuncu yeni sürümün
+			-- sunucusuna beklemeden girebilsin
+			if dataStore then
+				write(dataStore, userId, nil, true)
+			end
 		end
 	end
 	if result == "studio" or (result == "error" and isStudio) then
