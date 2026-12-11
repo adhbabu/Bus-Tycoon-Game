@@ -1,8 +1,9 @@
 --!strict
 -- Saf modüllerin testleri (Roblox'suz, düz Luau): luau tests/run.luau
--- Para hesapları, yol ağı, şehir planı ve biçimler. Hata olursa sıfırdan farklı çıkış koduyla biter.
+-- Para hesapları, yol ağı, hat demeti, şehir planı ve biçimler. Hata olursa sıfırdan farklı çıkış koduyla biter.
 
 local RoadGraph = require("../src/shared/Util/RoadGraph")
+local LineBundle = require("../src/shared/Util/LineBundle")
 local Economy = require("../src/shared/Util/Economy")
 local Format = require("../src/shared/Util/Format")
 local CityCodec = require("../src/shared/Util/CityCodec")
@@ -202,6 +203,118 @@ do
 	check("flatten", #flat == 6 and flat[3] == 100)
 	local back = RoadGraph.unflatten(flat)
 	check("unflatten", #back == 3 and near(back[3].z, 100))
+end
+
+-- ---------------------------------------------------------------- LineBundle (hat demeti)
+-- Doğuya (+X) giden hattın solu kuzeydir (-Z). Aralık 4: iki hatlık demette ±2, üç hatlıkta −4, 0, +4.
+do
+	local SPACING = 4
+	-- index. nokta (x, z) konumunda mı
+	local function at(flat: { number }, index: number, x: number, z: number): boolean
+		return near(flat[index * 2 - 1], x) and near(flat[index * 2], z)
+	end
+	local function sameArray(a: { number }, b: { number }): boolean
+		if #a ~= #b then
+			return false
+		end
+		for i = 1, #a do
+			local bothNaN = a[i] ~= a[i] and b[i] ~= b[i]
+			if a[i] ~= b[i] and not bothNaN then
+				return false
+			end
+		end
+		return true
+	end
+
+	-- Ortadaki bölümü paylaşan iki hat: a kuzeyden gelip kuzeye döner, b güneyden gelip güneye
+	local a = { 0, -100, 0, 0, 100, 0, 200, 0, 200, -100 }
+	local b = { 0, 100, 0, 0, 100, 0, 200, 0, 200, 100 }
+	local pair = LineBundle.bundle({ { id = "a", flat = a }, { id = "b", flat = b } }, SPACING)
+	local pa, pb = pair.a, pair.b
+	check("bundle keeps length", #pa == #a and #pb == #b, `{#pa}/{#pb}`)
+	check("bundle shared a north", at(pa, 2, 0, -2) and at(pa, 3, 100, -2) and at(pa, 4, 200, -2))
+	check("bundle shared b south", at(pb, 2, 0, 2) and at(pb, 3, 100, 2) and at(pb, 4, 200, 2))
+	check("bundle unshared ends a", at(pa, 1, 0, -100) and at(pa, 5, 200, -100))
+	check("bundle unshared ends b", at(pb, 1, 0, 100) and at(pb, 5, 200, 100))
+	check("bundle input untouched", a[4] == 0 and b[4] == 0 and pa ~= a)
+	local lanes = LineBundle.lanes({ LineBundle.path(a), LineBundle.path(b) })
+	check("lanes half spacing", sameArray(lanes[1], { 0, 0.5, 0.5, 0 }) and sameArray(lanes[2], { 0, -0.5, -0.5, 0 }))
+	check("lanes shifted", LineBundle.shifted(lanes[1]) and not LineBundle.shifted({ 0, 0 }))
+
+	-- b ters yönde geçse ve listede önce gelse de yanlar aynı
+	local back = { 200, 100, 200, 0, 100, 0, 0, 0, 0, 100 }
+	local reversed = LineBundle.bundle({ { id = "b", flat = back }, { id = "a", flat = a } }, SPACING)
+	local ra, rb = reversed.a, reversed.b
+	check("bundle reversed a north", at(ra, 2, 0, -2) and at(ra, 3, 100, -2) and at(ra, 4, 200, -2))
+	check("bundle reversed b south", at(rb, 2, 200, 2) and at(rb, 3, 100, 2) and at(rb, 4, 0, 2))
+	check("bundle reversed ends", at(rb, 1, 200, 100) and at(rb, 5, 0, 100))
+
+	-- Aynı yoldan üç hat: −s, 0, +s (hiç ayrılmıyorlarsa önce gelen solda)
+	local straight = { 0, 0, 100, 0, 200, 0 }
+	local trio = { { id = "1", flat = straight }, { id = "2", flat = straight }, { id = "3", flat = straight } }
+	local three = LineBundle.bundle(trio, SPACING)
+	local trioOk = true
+	for i, z in { -SPACING, 0, SPACING } do
+		local flat = three[tostring(i)]
+		for k = 1, 3 do
+			trioOk = trioOk and at(flat, k, (k - 1) * 100, z)
+		end
+	end
+	check("bundle three lanes", trioOk)
+
+	-- Sıra ayrılma yerine göre (girdi sırasından bağımsız): n kuzeye döner, s güneye, d düz gider. n ayrılınca
+	-- kalan ikisi kesişmeden ortaya kayar; s de dönünce d yola oturur.
+	local south = { 0, 0, 100, 0, 200, 0, 300, 0, 300, 100 }
+	local north = { 0, 0, 100, 0, 200, 0, 200, -100 }
+	local ahead = { 0, 0, 100, 0, 200, 0, 300, 0, 400, 0 }
+	local forkLines = { { id = "s", flat = south }, { id = "n", flat = north }, { id = "d", flat = ahead } }
+	local fork = LineBundle.bundle(forkLines, SPACING)
+	local fs, fn, fd = fork.s, fork.n, fork.d
+	check("bundle fork order", at(fn, 2, 100, -4) and at(fd, 2, 100, 0) and at(fs, 2, 100, 4))
+	check("bundle fork split", at(fn, 3, 200, -4) and at(fd, 3, 200, -1) and at(fs, 3, 200, 3))
+	check("bundle fork pair", at(fd, 4, 300, -1) and at(fs, 4, 300, 2))
+	check("bundle fork ends", at(fs, 5, 300, 100) and at(fn, 4, 200, -100) and at(fd, 5, 400, 0))
+
+	-- Paylaşmayan hat aynen döner (yeni dizi olarak); aralık 0 ya da bozuksa hiçbir şey kaymaz
+	local alone = { 500, 500, 600, 500, 600, 600 }
+	local apart = LineBundle.bundle({ { id = "x", flat = alone }, { id = "y", flat = straight } }, SPACING)
+	check("bundle unshared unchanged", sameArray(apart.x, alone) and sameArray(apart.y, straight))
+	check("bundle unshared new array", apart.x ~= alone)
+	local still = LineBundle.bundle(trio, 0)
+	check("bundle zero spacing", sameArray(still["1"], straight) and sameArray(still["3"], straight))
+	check("bundle empty list", next(LineBundle.bundle({}, SPACING)) == nil)
+
+	-- Bozuk girdiler hata vermez, çıktı girdiyle aynı uzunlukta: boş, tek sayı, tek nokta, üst üste noktalar,
+	-- NaN / sonsuz, tek sayılı dizi, aynı parçadan iki kez geçen hat
+	local nan, inf = 0 / 0, math.huge
+	local broken: { { number } } = {
+		{},
+		{ 1 },
+		{ 1, 2 },
+		{ 1, 2, 1, 2 },
+		{ nan, 0, 0, 0, 100, 0, 200, 0 },
+		{ 0, 0, inf, 5, 100, 0, 100, 0, 200, 0, 7 },
+		{ 0, 0, 100, 0, 0, 0 },
+		{ 0, 0, 0.001, 0.002, 100, 0 },
+	}
+	local survived = true
+	for _, spacing in { SPACING, 0, -1, nan, inf } do
+		for _, flat in broken do
+			local list = { { id = "x", flat = flat }, { id = "y", flat = straight } }
+			local ok, result = pcall(LineBundle.bundle, list, spacing)
+			survived = survived and ok and #result.x == #flat and #result.y == #straight
+		end
+	end
+	check("bundle degenerate inputs", survived)
+	local withNaN = LineBundle.bundle({ { id = "x", flat = broken[5] }, { id = "y", flat = straight } }, SPACING).x
+	check("bundle NaN point stays", withNaN[1] ~= withNaN[1] and withNaN[2] == 0 and at(withNaN, 2, 0, -2))
+	local withInf = LineBundle.bundle({ { id = "x", flat = broken[6] }, { id = "y", flat = straight } }, SPACING).x
+	check("bundle inf point stays", withInf[3] == inf and withInf[4] == 5 and withInf[11] == 7)
+	check("bundle duplicate points", at(withInf, 3, 100, -2) and at(withInf, 4, 100, -2) and at(withInf, 5, 200, -2))
+	-- gidip dönen hat iki geçişte de aynı bantta (hangi yanda olduğu geri dönüş açısının +π / −π çıkmasına bağlı)
+	local uTurn = LineBundle.bundle({ { id = "x", flat = broken[7] }, { id = "y", flat = straight } }, SPACING).x
+	local lane = uTurn[2]
+	check("bundle u-turn same lane", near(math.abs(lane), 2) and at(uTurn, 2, 100, lane) and at(uTurn, 3, 0, lane))
 end
 
 -- ---------------------------------------------------------------- Şehir verisi (gerçek İstanbul haritası)

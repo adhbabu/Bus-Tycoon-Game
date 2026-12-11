@@ -10,12 +10,20 @@
 -- Hat başına en çok MAX_PARTS parça: sadeleştirme, köşeler en kaba yay örneklemesiyle yuvarlansa da sınıra
 -- sığacak kadar yapılır. Yaylar önce ince örneklenir; sığmazsa kabalaştırılır, en kaba hâli de sığmazsa (eşit
 -- aralıklı yedek çizgide) önce en keskin köşeler yuvarlanır.
+-- Demet (LineBundle): aynı yol parçasından geçen hatlar ulaşım haritasındaki gibi yan yana paralel bantlar olur;
+-- demet yolun ortasında kalır, bir hat çifti birlikte geçtiği bütün bölümde aynı yanda durur (sıra ayrıldıkları
+-- yöne göredir, eşitlikte kimlik sırasına), ayrılan hat yerine yumuşakça kayar. Bant aralığı şerit eni ×
+-- LANE_SPACING (arada kıl payı boşluk). Ham güzergâh şeritte saklanır, kaydırma ondan hesaplanır; sadeleştirme ve
+-- köşe yuvarlama kaydırılmış noktalarda yapılır (kıvrımlar düzgün kalır).
+-- Güzergâh gelince, değişince ya da gidince demet bir sonraki karede bir kez yeniden hesaplanır: yeni güzergâh hemen
+-- kurulur, demetteki yeri değişen öbür şeritler kare başına birer birer.
 -- Genişlik kamera uzaklığıyla orantılıdır (Style.LINE_WIDTH_*; ekranda hep aşağı yukarı aynı kalınlık).
--- Yakınlaşma ~%15 değişince kare başına bir şerit yeniden kurulur (yay yarıçapı da enle değişir).
--- Renk: Style.lineColorFor(hat kimliği) (harita, otobüs ve arayüz aynı rengi gösterir). Aynı yoldan geçen hatlar
--- titremesin diye her şerit ayrı kalınlıktadır (hepsi yola oturur, üst yüzleri farklı yüksekliktedir); sıradan
--- yükseklikten başka bir şey türetilmez.
--- setPreview: hat açılırken koyu, yarı saydam ve biraz daha ince önizleme şeridi.
+-- Yakınlaşma ~%15 değişince kare başına bir şerit yeniden kurulur (yay yarıçapı da enle değişir; demetteki şeridin
+-- aralığı da değiştiğinden noktaları yeniden kaydırılıp sadeleştirilir, demette olmayanınki olduğu gibi kalır).
+-- Renk: Style.lineColorFor(hat kimliği) (harita, otobüs ve arayüz aynı rengi gösterir). Hatlar kavşaklarda kesişir
+-- (demet değişirken de bir iki kare üst üste binebilir): titremesin diye her şerit ayrı kalınlıktadır (hepsi yola
+-- oturur, üst yüzleri farklı yüksekliktedir); sıradan yükseklikten başka bir şey türetilmez.
+-- setPreview: hat açılırken koyu, yarı saydam ve biraz daha ince önizleme şeridi (demete girmez).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -25,6 +33,7 @@ local City = require(Shared:WaitForChild("City"))
 local Net = require(Shared:WaitForChild("Net"))
 local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
+local LineBundle = require(Shared:WaitForChild("Util"):WaitForChild("LineBundle"))
 
 local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
@@ -44,6 +53,11 @@ type Ribbon = {
 	miters: { number }, -- nokta başına gönye payı (genişliğin katı); diskli noktada 0
 	discs: { number }, -- disk konan noktaların sırası
 	flat: { number }, -- sunucudan gelen ham dizi (aynısı gelirse yeniden kurulmaz)
+	path: LineBundle.Path, -- ham güzergâhın demet hesabına hazırlanmış hâli (önizlemede boş)
+	lanes: { number }, -- parça başına demetteki şerit (aralık birimi; hepsi 0: demette değil)
+	spacing: number, -- baseXs kaydırılırken kullanılan bant aralığı (0: kaydırılmadı)
+	pending: boolean, -- güzergâh yeni geldi: demet hesaplanınca hemen kurulur
+	restacked: boolean, -- demetteki yeri değişti: sırası gelince yeniden kurulur
 	color: Color3,
 	transparency: number,
 	thickness: number,
@@ -83,6 +97,7 @@ local PREVIEW_SLOT = SLOT_COUNT + 2 -- önizleme bütün hatlardan yüksek (hep 
 local PREVIEW_SCALE = 0.8 -- önizleme gerçek hattan biraz ince
 local PREVIEW_TRANSPARENCY = 0.35
 local ZOOM_CHANGE = 0.15
+local LANE_SPACING = 1.08 -- demette yan yana bantların aralığı = şerit eni × bu (arada kıl payı boşluk)
 local MATERIAL = Enum.Material.SmoothPlastic
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekseni yerel X)
 
@@ -94,6 +109,7 @@ local connections: { RBXScriptConnection } = {}
 local storeConnection: Signal.Connection? = nil
 local zoomApplied = 0 -- genişliğin hesaplandığı kamera uzaklığı
 local baseWidth = Style.LINE_WIDTH_MIN
+local stacked = true -- demet güncel mi (güzergâh gelince ya da gidince false)
 
 local function finite(value: any): boolean
 	return typeof(value) == "number" and value == value and math.abs(value) ~= math.huge
@@ -437,6 +453,11 @@ local function newRibbon(name: string, color: Color3, transparency: number, slot
 		miters = {},
 		discs = {},
 		flat = {},
+		path = LineBundle.path({}),
+		lanes = {},
+		spacing = 0,
+		pending = false,
+		restacked = false,
 		color = color,
 		transparency = transparency,
 		thickness = thickness,
@@ -479,14 +500,79 @@ local function removeLine(lineId: string)
 		slots[ribbon.slot] = nil
 	end
 	ribbon.folder:Destroy()
+	stacked = false -- demetteki komşuları ortaya kayar
+end
+
+-- Kimlikteki sayı ("h12" → 12; sayısız kimlik en sona)
+local function lineNumber(lineId: string): number
+	local digits = string.match(lineId, "%d+")
+	local parsed = if digits then tonumber(digits) else nil
+	return parsed or math.huge
+end
+
+-- Demetteki öncelik (her istemcide ve her hesapta aynı): kimlikteki sayı, sonra kimlik
+local function lineBefore(a: string, b: string): boolean
+	local numberA, numberB = lineNumber(a), lineNumber(b)
+	if numberA ~= numberB then
+		return numberA < numberB
+	end
+	return a < b
+end
+
+-- İki şerit dizisi aynı kaydırmayı mı verir (hiç kaydırmayanlar uzunluktan bağımsız aynıdır)
+local function sameLanes(a: { number }, b: { number }): boolean
+	if not LineBundle.shifted(a) and not LineBundle.shifted(b) then
+		return true
+	end
+	return sameFlat(a, b)
+end
+
+-- Demeti yeniden hesaplar (hangi hat hangi yol parçasında kaçıncı bantta). Yeri değişen şeritler işaretlenir.
+local function restack()
+	stacked = true
+	local ids: { string } = {}
+	for lineId in ribbons do
+		table.insert(ids, lineId)
+	end
+	table.sort(ids, lineBefore)
+	local paths: { LineBundle.Path } = {}
+	for i, lineId in ids do
+		paths[i] = ribbons[lineId].path
+	end
+	local lanes = LineBundle.lanes(paths)
+	for i, lineId in ids do
+		local ribbon = ribbons[lineId]
+		if not sameLanes(ribbon.lanes, lanes[i]) then
+			ribbon.restacked = true
+		end
+		ribbon.lanes = lanes[i]
+	end
+end
+
+-- Hat şeridini geçerli genişlikle kurar. Demetteyse noktalar bant aralığı kadar kaydırılır; kaydırma değiştiyse
+-- (yeni güzergâh, demette yer ya da en değişti) kaydırılmış çizgi yeniden sadeleştirilir.
+local function refresh(ribbon: Ribbon)
+	local width = baseWidth * ribbon.scale
+	local spacing = if LineBundle.shifted(ribbon.lanes) then width * LANE_SPACING else 0
+	if ribbon.pending or ribbon.restacked or spacing ~= ribbon.spacing then
+		local flat = if spacing > 0 then LineBundle.offset(ribbon.path, ribbon.lanes, spacing) else ribbon.flat
+		ribbon.baseXs, ribbon.baseZs = simplify(flat)
+		ribbon.spacing = spacing
+	end
+	ribbon.pending, ribbon.restacked = false, false
+	ribbon.width = width
+	build(ribbon)
+	local parent = root
+	if parent and ribbon.folder.Parent ~= parent then
+		ribbon.folder.Parent = parent
+	end
 end
 
 local function onRoute(lineId: any, points: any)
 	if typeof(lineId) ~= "string" then
 		return
 	end
-	local parent = root
-	if typeof(points) ~= "table" or not parent then
+	if typeof(points) ~= "table" or not root then
 		removeLine(lineId)
 		return
 	end
@@ -495,8 +581,7 @@ local function onRoute(lineId: any, points: any)
 	if existing and sameFlat(existing.flat, flat) then
 		return -- aynı güzergâh yeniden geldi (RequestSync)
 	end
-	local xs, zs = simplify(flat)
-	if #xs < 2 then
+	if #simplify(flat) < 2 then
 		removeLine(lineId)
 		return
 	end
@@ -510,11 +595,9 @@ local function onRoute(lineId: any, points: any)
 		ribbons[lineId] = ribbon
 	end
 	ribbon.flat = flat
-	ribbon.baseXs, ribbon.baseZs = xs, zs
-	build(ribbon)
-	if ribbon.folder.Parent ~= parent then
-		ribbon.folder.Parent = parent
-	end
+	ribbon.path = LineBundle.path(flat)
+	ribbon.pending = true
+	stacked = false -- şerit bir sonraki karede, demet hesaplanınca kurulur
 end
 
 -- State'te artık olmayan hatların şeridini kaldırır
@@ -534,7 +617,7 @@ local function onState(state: Types.PlayerState)
 	end
 end
 
--- Şeridi yeni genişlikte yeniden kurar (yay yarıçapı enle değişir)
+-- Önizleme şeridini yeni genişlikte yeniden kurar (yay yarıçapı enle değişir)
 local function applyWidth(ribbon: Ribbon, width: number)
 	ribbon.width = width
 	if #ribbon.baseXs >= 2 then
@@ -542,12 +625,22 @@ local function applyWidth(ribbon: Ribbon, width: number)
 	end
 end
 
--- Yakınlaşma belirgin değişince genişlik yeniden hesaplanır; kare başına en çok bir şerit yeniden kurulur
+-- Yakınlaşma belirgin değişince genişlik yeniden hesaplanır. Güzergâh gelip gittiyse demet bir kez yeniden
+-- hesaplanır ve yeni gelen güzergâhlar hemen kurulur; genişliği ya da demetteki yeri değişen şeritlerden kare
+-- başına en çok biri yeniden kurulur.
 local function onHeartbeat()
 	local distance = Camera.distance()
 	if math.abs(distance - zoomApplied) > zoomApplied * ZOOM_CHANGE then
 		zoomApplied = distance
 		baseWidth = math.clamp(distance * Style.LINE_WIDTH_PER_STUD, Style.LINE_WIDTH_MIN, Style.LINE_WIDTH_MAX)
+	end
+	if not stacked then
+		restack()
+		for _, ribbon in ribbons do
+			if ribbon.pending then
+				refresh(ribbon)
+			end
+		end
 	end
 	local shown = preview
 	if shown and shown.width ~= baseWidth * shown.scale then
@@ -555,9 +648,8 @@ local function onHeartbeat()
 		return
 	end
 	for _, ribbon in ribbons do
-		local width = baseWidth * ribbon.scale
-		if ribbon.width ~= width then
-			applyWidth(ribbon, width)
+		if ribbon.restacked or ribbon.width ~= baseWidth * ribbon.scale then
+			refresh(ribbon)
 			return
 		end
 	end
@@ -622,6 +714,7 @@ function LineRenderer.destroy()
 	storeConnection = nil
 	table.clear(ribbons)
 	table.clear(slots)
+	stacked = true
 	preview = nil
 	local folder = root
 	if folder then
