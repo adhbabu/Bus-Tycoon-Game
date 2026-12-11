@@ -15,6 +15,8 @@ local Goals = require("../src/shared/Util/Goals")
 local LineMapCodec = require("../src/shared/Util/LineMapCodec")
 local Settings = require("../src/shared/Util/Settings")
 local Admin = require("../src/shared/Util/Admin")
+local FleetPlanner = require("../src/shared/Util/FleetPlanner")
+local Outskirts = require("../src/shared/Util/Outskirts")
 local Sounds = require("../src/shared/Sounds")
 local Cities = require("../src/shared/Cities")
 local Rebirth = require("../src/shared/Util/Rebirth")
@@ -108,11 +110,14 @@ check("thousands 1000", Format.thousands(1000) == "1.000")
 check("thousands 1234567", Format.thousands(1234567) == "1.234.567")
 check("thousands negative", Format.thousands(-12500) == "-12.500")
 check("thousands money cap", Format.thousands(1e15) == "1.000.000.000.000.000", Format.thousands(1e15))
-check("money", Format.money(12500) == "12.500 TL")
-check("compact small", Format.compact(950) == "950 TL", Format.compact(950))
-check("compact thousands", Format.compact(12500) == "12,5 B TL", Format.compact(12500))
-check("compact million", Format.compact(3400000) == "3,4 Mn TL", Format.compact(3400000))
-check("compact billion", Format.compact(2e9) == "2 Mr TL", Format.compact(2e9))
+check("money", Format.money(12500) == "$12.500", Format.money(12500))
+check("money negative", Format.money(-2500) == "-$2.500", Format.money(-2500))
+check("currency symbol = Config", string.sub(Format.money(0), 1, #Config.CURRENCY) == Config.CURRENCY)
+check("compact small", Format.compact(950) == "$950", Format.compact(950))
+check("compact thousands", Format.compact(12500) == "$12,5 B", Format.compact(12500))
+check("compact million", Format.compact(3400000) == "$3,4 Mn", Format.compact(3400000))
+check("compact billion", Format.compact(2e9) == "$2 Mr", Format.compact(2e9))
+check("compact negative", Format.compact(-12500) == "-$12,5 B", Format.compact(-12500))
 check(
 	"duration",
 	Format.duration(75) == "1 dk 15 sn" and Format.duration(40) == "40 sn" and Format.duration(120) == "2 dk"
@@ -120,11 +125,13 @@ check(
 
 -- İngilizce biçimler
 check("thousands en", Format.thousands(1234567, "en") == "1,234,567")
-check("money en", Format.money(12500, "en") == "12,500 TL")
-check("compact en", Format.compact(12500, "en") == "12.5K TL" and Format.compact(3400000, "en") == "3.4M TL")
-check("compact en billion", Format.compact(2e9, "en") == "2B TL")
+check("money en", Format.money(12500, "en") == "$12,500", Format.money(12500, "en"))
+check("money en negative", Format.money(-2500, "en") == "-$2,500", Format.money(-2500, "en"))
+check("compact en", Format.compact(12500, "en") == "$12.5K" and Format.compact(3400000, "en") == "$3.4M")
+check("compact en small", Format.compact(1500, "en") == "$1,500", Format.compact(1500, "en"))
+check("compact en billion", Format.compact(2e9, "en") == "$2B", Format.compact(2e9, "en"))
 check("duration en", Format.duration(75, "en") == "1 min 15 s" and Format.duration(40, "en") == "40 s")
-check("default stays tr", Format.money(1000) == "1.000 TL")
+check("default stays tr", Format.money(1000) == "$1.000")
 check("decimal tr", Format.decimal(1.5) == "1,5" and Format.decimal(2) == "2", Format.decimal(1.5))
 check(
 	"decimal en",
@@ -132,14 +139,14 @@ check(
 	Format.decimal(3.04, "en")
 )
 
--- Para birimsiz kısa sayı (dar kutular: seri şeridi, hedef satırları)
+-- Para birimsiz kısa sayı (adetler: hedef sayaçları); para için Format.compact ("$" + kısa sayı)
 check("short small", Format.short(950) == "950" and Format.short(1500) == "1.500", Format.short(1500))
 check("short thousands", Format.short(12500) == "12,5 B" and Format.short(10000) == "10 B", Format.short(10000))
 check("short million", Format.short(3400000) == "3,4 Mn", Format.short(3400000))
 check("short billion", Format.short(2e9) == "2 Mr", Format.short(2e9))
 check("short en", Format.short(1500, "en") == "1,500" and Format.short(12500, "en") == "12.5K")
 check("short en big", Format.short(3400000, "en") == "3.4M" and Format.short(2e9, "en") == "2B")
-check("compact = short + TL", Format.compact(12500) == Format.short(12500) .. " TL")
+check("compact = $ + short", Format.compact(12500) == "$" .. Format.short(12500))
 
 -- ---------------------------------------------------------------- Strings (iki dil)
 do
@@ -178,7 +185,7 @@ end
 -- ---------------------------------------------------------------- Economy
 local rules = Config :: any
 check("fare grows with distance", Economy.fare(rules, 400) > Economy.fare(rules, 100))
-check("fare at 400 studs = 16 TL", near(Economy.fare(rules, 400), 16))
+check("fare at 400 studs = $16", near(Economy.fare(rules, 400), 16))
 check("trip income", Economy.tripIncome(rules, 400, 12, 1) == 192)
 check("trip income doubled", Economy.tripIncome(rules, 400, 12, 2) == 384)
 check("trip income never negative", Economy.tripIncome(rules, 400, -5, 1) == 0)
@@ -355,7 +362,7 @@ do
 	local skipped, skippedDay = DailyReward.claim(current, 1009)
 	check("daily skip resets", skipped ~= nil and skippedDay == 1 and skipped.streak == 1)
 
-	-- tutar: taban × (1 + gelir/adım), en çok (1 + MAX_BONUS), 10 TL'ye aşağı yuvarlı
+	-- tutar: taban × (1 + gelir/adım), en çok (1 + MAX_BONUS), 10 dolara aşağı yuvarlı
 	local rewardRules = Config :: any
 	local base = Config.DAILY_REWARDS
 	check("daily rewards 7 days", #base == 7)
@@ -1682,6 +1689,465 @@ do
 				or near(finder.x[PathFinder.nearest(finder, a.x, a.z)], a.x, 0.3)
 		)
 	end
+end
+
+-- ---------------------------------------------------------------- FleetPlanner ("Otobüsleri ayarla")
+do
+	-- Elle hesaplanabilen kurallar: 50 birimlik hatta tur 10 sn (bekleme yok); bir duraktan dakikada küçük 60, büyük
+	-- 180, altın (geçişle) 600 yolcu alır. Park yerinin değeri 4000 / 2 = 2000.
+	local R: FleetPlanner.Rules = {
+		PASSENGER_RATE = 1,
+		DWELL_SECONDS = 0,
+		AUTO_FLEET_MAX_PER_LINE = 4,
+		AUTO_FLEET_SLACK = 0,
+		GARAGE_LEVELS = { { slots = 3, cost = 0 }, { slots = 5, cost = 4000 } },
+		BUSES = {
+			{ id = "small", price = 1000, capacity = 10, speed = 10 },
+			{ id = "big", price = 3000, capacity = 30, speed = 10 },
+			{ id = "gold", price = 500, capacity = 100, speed = 10, pass = "vip" },
+		},
+	}
+	local CONFIG: FleetPlanner.Rules = Config :: any
+	local WEIGHTS: { [string]: number } = { A = 3, B = 1, C = 1, D = 1, P = 0.56, Q = 0.56, X = 0.88, Y = 0.88 }
+	local function weightOf(stopId: string): number
+		return WEIGHTS[stopId] or 0
+	end
+	local L1: FleetPlanner.LineEntry = { id = "h1", a = "A", b = "B", length = 50 }
+	local L2: FleetPlanner.LineEntry = { id = "h2", a = "C", b = "D", length = 50 }
+	local function snap(money: number, slots: number, buses: { FleetPlanner.BusEntry }, passes: { [string]: boolean }?)
+		local result: FleetPlanner.Snapshot = {
+			money = money,
+			slots = slots,
+			garageLevel = 1,
+			passes = passes or {},
+			buses = buses,
+			lines = { L1, L2 },
+		}
+		return result
+	end
+	local function same(list: { string }, expected: { string }): boolean
+		if #list ~= #expected then
+			return false
+		end
+		local a, b = table.clone(list), table.clone(expected)
+		table.sort(a)
+		table.sort(b)
+		for i, value in a do
+			if b[i] ~= value then
+				return false
+			end
+		end
+		return true
+	end
+	local function describe(plan: FleetPlanner.Plan?): string
+		if not plan then
+			return "plan yok"
+		end
+		local assign = table.concat(plan.assign, ",")
+		local buy = table.concat(plan.buy, ",")
+		local release = table.concat(plan.release, ",")
+		local limit = tostring(plan.limit)
+		return `hedef {plan.target} ideal {plan.ideal} [{assign}] al [{buy}] bırak [{release}] ${plan.cost} {limit}`
+	end
+	-- Planı durumun bir kopyasına uygular (sunucunun yaptığı gibi): atama, garaja dönüş, satın alma, para
+	local function applyPlan(snapshot: FleetPlanner.Snapshot, plan: FleetPlanner.Plan): FleetPlanner.Snapshot
+		local buses: { FleetPlanner.BusEntry } = {}
+		for _, bus in snapshot.buses do
+			local line = bus.line
+			if table.find(plan.assign, bus.id) then
+				line = plan.line
+			elseif table.find(plan.release, bus.id) then
+				line = nil
+			end
+			table.insert(buses, { id = bus.id, model = bus.model, line = line })
+		end
+		for index, model in plan.buy do
+			table.insert(buses, { id = `n{#snapshot.buses + index}`, model = model, line = plan.line })
+		end
+		local result = table.clone(snapshot)
+		result.buses = buses
+		result.money = snapshot.money - plan.cost
+		return result
+	end
+	local function idempotent(rules: FleetPlanner.Rules, snapshot: FleetPlanner.Snapshot, lineId: string): boolean
+		local first = FleetPlanner.plan(rules, snapshot, lineId, weightOf)
+		if not first then
+			return false
+		end
+		local again = FleetPlanner.plan(rules, applyPlan(snapshot, first), lineId, weightOf)
+		return again ~= nil and not FleetPlanner.changes(again) and again.target == first.target
+	end
+
+	-- tahmin: talep, tur süresi, taşıma
+	check("fleet stop demand", near(FleetPlanner.stopDemand(R, 3), 180))
+	check(
+		"fleet stop demand = Passengers rate",
+		near(FleetPlanner.stopDemand(CONFIG, 0.5), 60 * Config.PASSENGER_RATE * 0.5)
+	)
+	local peak, totalDemand = FleetPlanner.lineDemand(R, 3, 1, 1, 1)
+	check("fleet line demand: busiest end", near(peak, 180) and near(totalDemand, 240), `{peak} {totalDemand}`)
+	peak, totalDemand = FleetPlanner.lineDemand(R, 3, 1, 2, 1)
+	check("fleet line demand split by shared stop", near(peak, 90) and near(totalDemand, 150), `{peak} {totalDemand}`)
+	check("fleet line demand bad input", FleetPlanner.lineDemand(R, 0 / 0, -1, 0, 0) == 0)
+	check("fleet round trip", near(FleetPlanner.roundTrip(R, 50, 10), 10))
+	check(
+		"fleet round trip uses dwell",
+		near(FleetPlanner.roundTrip(CONFIG, 300, 26), 600 / 26 + 2 * Config.DWELL_SECONDS)
+	)
+	check("fleet throughput", near(FleetPlanner.throughput(R, R.BUSES[1], 50), 60))
+	local badSpeed: FleetPlanner.Model = { id = "x", price = 1, capacity = 10, speed = 0 / 0 }
+	check("fleet throughput bad speed", FleetPlanner.throughput(R, badSpeed, 50) > 0)
+	check("fleet busesFor", FleetPlanner.busesFor(R, 180, 60) == 3)
+	check("fleet busesFor at least 1", FleetPlanner.busesFor(R, 0, 60) == 1 and FleetPlanner.busesFor(R, 180, 0) == 1)
+	check("fleet busesFor capped", FleetPlanner.busesFor(R, 10000, 60) == 4)
+	check("fleet slot value", near(FleetPlanner.slotValue(R, 1), 2000) and near(FleetPlanner.slotValue(R, 9), 2000))
+	check(
+		"fleet slot value config",
+		near(FleetPlanner.slotValue(CONFIG, 1), 2000) and near(FleetPlanner.slotValue(CONFIG, 6), 100000)
+	)
+
+	-- plan: kenar durumları
+	check("fleet unknown line", FleetPlanner.plan(R, snap(1e6, 3, {}), "h999", weightOf) == nil)
+
+	local plan = FleetPlanner.plan(R, snap(10000, 3, {}), "h1", weightOf)
+	check(
+		"fleet empty line buys best value",
+		plan ~= nil
+			and same(plan.buy, { "big" })
+			and plan.cost == 3000
+			and plan.target == 1
+			and plan.current == 0
+			and plan.limit == nil
+			and near(plan.demand, 240),
+		describe(plan)
+	)
+
+	plan = FleetPlanner.plan(R, snap(0, 3, {}), "h1", weightOf)
+	check(
+		"fleet no money",
+		plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == "money" and plan.cost == 0 and plan.ideal == 1,
+		describe(plan)
+	)
+
+	plan = FleetPlanner.plan(R, snap(2000, 3, {}), "h1", weightOf)
+	check(
+		"fleet little money buys what it can",
+		plan ~= nil and same(plan.buy, { "small", "small" }) and plan.cost == 2000 and plan.limit == "money",
+		describe(plan)
+	)
+	check("fleet little money idempotent", idempotent(R, snap(2000, 3, {}), "h1"))
+
+	local onOther: { FleetPlanner.BusEntry } = { { id = "b1", model = "small", line = "h2" } }
+	plan = FleetPlanner.plan(R, snap(1e6, 1, onOther), "h1", weightOf)
+	check("fleet no slots", plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == "slots", describe(plan))
+
+	plan = FleetPlanner.plan(R, snap(1e6, 3, { { id = "b1", model = "big", line = "h1" } }), "h1", weightOf)
+	check(
+		"fleet already enough",
+		plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == nil and plan.target == 1 and plan.current == 1,
+		describe(plan)
+	)
+
+	local crowded: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "big", line = "h1" },
+		{ id = "b2", model = "small", line = "h1" },
+		{ id = "b3", model = "small", line = "h1" },
+		{ id = "b4", model = "small", line = "h1" },
+		{ id = "b5", model = "small", line = "h2" },
+	}
+	plan = FleetPlanner.plan(R, snap(1e6, 5, crowded), "h1", weightOf)
+	check(
+		"fleet too many go back to garage",
+		plan ~= nil and same(plan.release, { "b2", "b3", "b4" }) and plan.target == 1 and plan.cost == 0,
+		describe(plan)
+	)
+	check("fleet too many idempotent", idempotent(R, snap(1e6, 5, crowded), "h1"))
+
+	local overMax: { FleetPlanner.BusEntry } = {}
+	for index = 1, 6 do
+		table.insert(overMax, { id = `b{index}`, model = "small", line = "h1" })
+	end
+	plan = FleetPlanner.plan(R, snap(0, 6, overMax), "h1", weightOf)
+	check(
+		"fleet over per-line max",
+		plan ~= nil and #plan.release == 3 and plan.target == 3 and #plan.buy == 0,
+		describe(plan)
+	)
+
+	local mixedIdle: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "small", line = nil },
+		{ id = "b2", model = "big", line = nil },
+	}
+	plan = FleetPlanner.plan(R, snap(0, 3, mixedIdle), "h1", weightOf)
+	check(
+		"fleet mixed garage: smallest that covers",
+		plan ~= nil and same(plan.assign, { "b2" }) and #plan.buy == 0 and plan.cost == 0 and plan.target == 1,
+		describe(plan)
+	)
+	local smallIdle: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "small", line = nil },
+		{ id = "b2", model = "small", line = nil },
+	}
+	plan = FleetPlanner.plan(R, snap(10000, 5, smallIdle), "h1", weightOf)
+	check(
+		"fleet garage first, then buy the rest",
+		plan ~= nil
+			and same(plan.assign, { "b1", "b2" })
+			and same(plan.buy, { "small" })
+			and plan.cost == 1000
+			and plan.target == 3,
+		describe(plan)
+	)
+	check("fleet garage first idempotent", idempotent(R, snap(10000, 5, smallIdle), "h1"))
+
+	plan = FleetPlanner.plan(R, snap(10000, 3, {}, { vip = true }), "h1", weightOf)
+	check("fleet pass model with pass", plan ~= nil and same(plan.buy, { "gold" }) and plan.cost == 500, describe(plan))
+	plan = FleetPlanner.plan(R, snap(1e6, 3, {}, { vip = false }), "h1", weightOf)
+	check("fleet pass model without pass", plan ~= nil and table.find(plan.buy, "gold") == nil, describe(plan))
+
+	local ghost: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "ghost", line = "h1" },
+		{ id = "b2", model = "big", line = "h1" },
+	}
+	plan = FleetPlanner.plan(R, snap(0, 3, ghost), "h1", weightOf)
+	check("fleet unknown model carries nothing", plan ~= nil and same(plan.release, { "b1" }), describe(plan))
+
+	local quiet: FleetPlanner.Snapshot = snap(10000, 3, {})
+	quiet.lines = { { id = "h3", a = "?", b = "??", length = 50 } }
+	plan = FleetPlanner.plan(R, quiet, "h3", weightOf)
+	check(
+		"fleet zero demand still one bus",
+		plan ~= nil and plan.target == 1 and same(plan.buy, { "small" }),
+		describe(plan)
+	)
+
+	-- oyunun kendi ayarlarıyla: erken oyunda ucuz dolmuş, geç oyunda büyük araç
+	local early: FleetPlanner.Snapshot = {
+		money = 5000,
+		slots = 3,
+		garageLevel = 1,
+		passes = {},
+		buses = { { id = "b1", model = "dolmus", line = "h1" } },
+		lines = { { id = "h1", a = "P", b = "Q", length = 300 } },
+	}
+	plan = FleetPlanner.plan(CONFIG, early, "h1", weightOf)
+	check(
+		"fleet config early game: one more dolmus",
+		plan ~= nil
+			and same(plan.buy, { "dolmus" })
+			and plan.cost == 2500
+			and plan.target == 2
+			and near(plan.demand, 2 * 60 * Config.PASSENGER_RATE * 0.56, 0.05),
+		describe(plan)
+	)
+	local late: FleetPlanner.Snapshot = {
+		money = 1e7,
+		slots = 20,
+		garageLevel = 6,
+		passes = {},
+		buses = {},
+		lines = { { id = "h1", a = "X", b = "Y", length = 1000 } },
+	}
+	plan = FleetPlanner.plan(CONFIG, late, "h1", weightOf)
+	check(
+		"fleet config late game: big buses",
+		plan ~= nil and same(plan.buy, { "koruklu", "midibus" }) and plan.cost == 99000 and plan.limit == nil,
+		describe(plan)
+	)
+
+	-- rastgele durumlar: para eksiye düşmez, park yeri aşılmaz, başka hattın otobüsüne dokunulmaz, ikinci basış boş
+	math.randomseed(20261211)
+	local models = { "dolmus", "midibus", "sehir", "koruklu", "elektrik", "vip_altin" }
+	local stops = { "P", "Q", "X", "Y" }
+	local broken: string? = nil
+	for round = 1, 300 do
+		local lines: { FleetPlanner.LineEntry } = {}
+		for index = 1, math.random(1, 3) do
+			local a = stops[math.random(1, #stops)]
+			local b = stops[math.random(1, #stops)]
+			table.insert(lines, { id = `h{index}`, a = a, b = b, length = math.random(40, 1600) })
+		end
+		local slots = math.random(3, 25)
+		local buses: { FleetPlanner.BusEntry } = {}
+		for index = 1, math.random(0, slots) do
+			local roll = math.random(0, #lines)
+			table.insert(buses, {
+				id = `b{index}`,
+				model = models[math.random(1, #models)],
+				line = if roll == 0 then nil else lines[roll].id,
+			})
+		end
+		local snapshot: FleetPlanner.Snapshot = {
+			money = math.random(0, 400000),
+			slots = slots,
+			garageLevel = math.random(1, 6),
+			passes = { vipBus = math.random() < 0.3 },
+			buses = buses,
+			lines = lines,
+		}
+		local result = FleetPlanner.plan(CONFIG, snapshot, "h1", weightOf)
+		if not result then
+			broken = `{round}: plan yok`
+			break
+		end
+		local price = 0
+		for _, modelId in result.buy do
+			local model = Config.busModel(modelId)
+			price += if model then model.price else math.huge
+		end
+		local touchedOther = false
+		for _, bus in buses do
+			local id = bus.id
+			local assigned = table.find(result.assign, id) ~= nil
+			local released = table.find(result.release, id) ~= nil
+			if (assigned and bus.line ~= nil) or (released and bus.line ~= "h1") then
+				touchedOther = true
+			end
+		end
+		if result.cost > snapshot.money or result.cost < 0 or price ~= result.cost then
+			broken = `{round}: bedel {result.cost} / para {snapshot.money} / fiyatlar {price}`
+		elseif #buses + #result.buy > slots then
+			broken = `{round}: park yeri aşıldı ({#buses} + {#result.buy} > {slots})`
+		elseif result.target > Config.AUTO_FLEET_MAX_PER_LINE or result.ideal < result.target then
+			broken = `{round}: hedef {result.target} ideal {result.ideal}`
+		elseif touchedOther then
+			broken = `{round}: başka hattın otobüsü`
+		elseif not idempotent(CONFIG, snapshot, "h1") then
+			broken = `{round}: ikinci basış boş değil ({describe(result)})`
+		end
+		if broken then
+			break
+		end
+	end
+	check("fleet random states safe and idempotent", broken == nil, broken)
+end
+
+-- ---------------------------------------------------------------- Kenar halkası (harita dışı, gerçek kenar profili)
+do
+	local data = CITY_DATA.Istanbul
+	local meta = data.meta
+	local graph = CityCodec.graph(CityCodec.decode(data.Graph))
+	local land = CityCodec.cells(CityCodec.decode(data.Land), 3, meta.cols, meta.rows)
+	local buildings = CityCodec.cells(CityCodec.decode(data.Build), 4, meta.cols, meta.rows)
+	local grid = { cols = meta.cols, rows = meta.rows, cell = meta.cell, minX = meta.minX, minZ = meta.minZ }
+	local bounds = { minX = meta.minX, minZ = meta.minZ, maxX = meta.maxX, maxZ = meta.maxZ }
+	local profile = Outskirts.profile(land, buildings, graph, grid)
+
+	local classes: { [number]: boolean } = {}
+	for side = 1, 4 do
+		local data = profile.sides[side]
+		local span = if side <= 2 then meta.maxX - meta.minX else meta.maxZ - meta.minZ
+		local total = 0
+		for _, run in data.runs do
+			total += run.length
+			classes[run.class] = true
+		end
+		check(`outskirts side {side} runs cover the edge`, near(total, span, 0.01), `{total} / {span}`)
+		check(`outskirts side {side} density samples`, #data.density == math.ceil(span / profile.step))
+	end
+	check("outskirts edge has land, green and sea", classes[0] and classes[1] and classes[2] or false)
+	check("outskirts roads found", #profile.roads >= 40 and #profile.roads <= 240, `{#profile.roads}`)
+
+	local text = Outskirts.encode(profile)
+	check("outskirts profile text is small", #text < 8000, `{#text}`)
+	local decoded = Outskirts.decode(text, bounds)
+	check("outskirts profile decodes", decoded ~= nil)
+	local same = decoded ~= nil and #decoded.roads == #profile.roads
+	if decoded and same then
+		for side = 1, 4 do
+			same = same and #decoded.sides[side].runs == #profile.sides[side].runs
+			for i, run in profile.sides[side].runs do
+				local other = decoded.sides[side].runs[i]
+				same = same and other ~= nil and other.class == run.class and near(other.length, run.length, 0.05)
+			end
+		end
+		for i, road in profile.roads do
+			local other = decoded.roads[i]
+			same = same and other.side == road.side and other.kind == road.kind and near(other.at, road.at, 0.06)
+		end
+	end
+	check("outskirts profile round trip", same)
+	check("outskirts decode rejects empty", Outskirts.decode("", bounds) == nil)
+	check("outskirts decode rejects other version", Outskirts.decode("9" .. string.sub(text, 2), bounds) == nil)
+	check("outskirts decode rejects truncated", Outskirts.decode(string.sub(text, 1, #text // 2), bounds) == nil)
+	local wider = { minX = bounds.minX, minZ = bounds.minZ, maxX = bounds.maxX + 400, maxZ = bounds.maxZ }
+	check("outskirts decode rejects other bounds", Outskirts.decode(text, wider) == nil)
+
+	local layout = Outskirts.layout(assert(decoded), bounds)
+	local again = Outskirts.layout(assert(Outskirts.decode(text, bounds)), bounds)
+	check("outskirts layout counts", layout.ground >= 100 and layout.roads >= 40 and layout.blocks >= 100)
+	check("outskirts layout part budget", #layout.pieces <= 2500, `{#layout.pieces}`)
+	local deterministic = #again.pieces == #layout.pieces
+	for i = 1, #layout.pieces, 37 do
+		local a, b = layout.pieces[i], again.pieces[i]
+		deterministic = deterministic and b ~= nil and a.x == b.x and a.z == b.z and a.sx == b.sx and a.kind == b.kind
+	end
+	check("outskirts layout is deterministic", deterministic)
+
+	local valid, inside, overlaps, gaps = true, 0, 0, 0
+	local ground: { Outskirts.Piece } = {}
+	for _, piece in layout.pieces do
+		for _, value in { piece.x, piece.y, piece.z, piece.sx, piece.sy, piece.sz, piece.yaw } do
+			if value ~= value or math.abs(value) > 1e6 then
+				valid = false
+			end
+		end
+		if piece.sx <= 0 or piece.sy <= 0 or piece.sz <= 0 or piece.sx > 2048 or piece.sz > 2048 then
+			valid = false
+		end
+		if piece.fade < 0 or piece.fade > 1 or piece.blend < 0 or piece.blend > 1 then
+			valid = false
+		end
+		-- parçanın kutusu haritanın içine ne kadar girer (≤ 0: dışarıda; dönük parça ortasıyla). Yol şeridinin ilk
+		-- parçası sınırdaki düğümden başlar (en çok 8 stud içeride); başka hiçbir parça içeri girmez.
+		local halfX = if piece.yaw == 0 then piece.sx / 2 else 0
+		local halfZ = if piece.yaw == 0 then piece.sz / 2 else 0
+		local depth = math.min(
+			piece.x + halfX - bounds.minX,
+			bounds.maxX - (piece.x - halfX),
+			piece.z + halfZ - bounds.minZ,
+			bounds.maxZ - (piece.z - halfZ)
+		)
+		if depth > (if piece.kind == "Road" then 8.01 else 0.01) then
+			inside += 1
+		end
+		if piece.kind == "Land" or piece.kind == "Green" or piece.kind == "Sea" then
+			table.insert(ground, piece)
+		end
+	end
+	check("outskirts pieces valid", valid)
+	check("outskirts pieces stay outside the map", inside == 0, `{inside}`)
+	-- zemin bantları harita dışını (REACH'e kadar) boşluksuz ve çakışmasız kaplar
+	local reach = Outskirts.REACH
+	for x = bounds.minX - reach + 13, bounds.maxX + reach, 731 do
+		for z = bounds.minZ - reach + 7, bounds.maxZ + reach, 617 do
+			local outX = math.max(bounds.minX - x, x - bounds.maxX, 0)
+			local outZ = math.max(bounds.minZ - z, z - bounds.maxZ, 0)
+			local distance = math.max(outX, outZ)
+			if distance > 0 and distance < reach - 1 then
+				local covered = 0
+				for _, piece in ground do
+					if math.abs(x - piece.x) < piece.sx / 2 and math.abs(z - piece.z) < piece.sz / 2 then
+						covered += 1
+					end
+				end
+				if covered == 0 then
+					gaps += 1
+				elseif covered > 1 then
+					overlaps += 1
+				end
+			end
+		end
+	end
+	check("outskirts ground has no gaps", gaps == 0, `{gaps}`)
+	check("outskirts ground has no overlaps", overlaps == 0, `{overlaps}`)
+	check("outskirts fade ends", Outskirts.fade(0) == 0 and Outskirts.fade(reach) == 1)
+	check(
+		"outskirts fade grows",
+		Outskirts.fade(400) < Outskirts.fade(1200) and Outskirts.fade(1200) < Outskirts.fade(2000)
+	)
+	local summary = `{layout.ground} zemin + {layout.roads} yol + {layout.blocks} blok = {#layout.pieces} parça`
+	print(`kenar halkası: {#text} bayt profil, {#profile.roads} yol; {summary}`)
 end
 
 print(`{count - failures}/{count} test geçti`)

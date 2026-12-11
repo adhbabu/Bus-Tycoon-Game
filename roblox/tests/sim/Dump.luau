@@ -134,11 +134,12 @@ function Dump.parts(Sim, root, emit)
 				if child.CastShadow then
 					stats.shadows += 1
 				end
-				-- eksenlere hizalı kutu; ufka uzanan deniz levhaları (…/Sea) ve istemcinin zemin yedeği (ClientBackdrop)
-				-- sınır ölçümüne girmez
+				-- eksenlere hizalı kutu; ufka uzanan deniz levhaları (…/Sea), istemcinin zemin yedeği (ClientBackdrop) ve
+				-- kenar halkası (ClientOutskirts) sınır ölçümüne girmez
 				if
 					not string.find(childGroup, "/Sea", 1, true)
 					and not string.find(childGroup, "ClientBackdrop", 1, true)
+					and not string.find(childGroup, "ClientOutskirts", 1, true)
 				then
 					local hx = (math.abs(cf.r00) * size.X + math.abs(cf.r01) * size.Y + math.abs(cf.r02) * size.Z) / 2
 					local hy = (math.abs(cf.r10) * size.X + math.abs(cf.r11) * size.Y + math.abs(cf.r12) * size.Z) / 2

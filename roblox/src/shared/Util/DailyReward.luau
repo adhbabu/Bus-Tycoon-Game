@@ -2,7 +2,7 @@
 -- Günlük ödülün saf kuralları (Roblox'suz; CI testleri de okur). Gün, sunucu saatinin (os.time) UTC gün
 -- numarasıdır: saniye // 86400. Seri yedi günlüktür: her gün bir sonraki gün alınır, 7. günden sonra seri 1. günden
 -- yeniden başlar; bir gün kaçarsa seri 1. güne döner. Aynı gün ikinci alım olmaz (alım son günü bugüne yazar).
--- Tutar = taban (DAILY_REWARDS[gün]) × (1 + gelir payı), 10 TL'ye aşağı yuvarlı. Gelir payı bugünden önceki son
+-- Tutar = taban (DAILY_REWARDS[gün]) × (1 + gelir payı), 10 dolara aşağı yuvarlı. Gelir payı bugünden önceki son
 -- oynanan günün sefer gelirinden gelir (bugünkünden değil: tutar gün içinde değişmesin): DAILY_INCOME_STEP başına
 -- +1, en çok DAILY_MAX_BONUS. Çarpan bütün günlerde aynı olduğundan 7. gün hep en büyüğüdür.
 -- Kurallar (Config) parametreyle verilir: modül hiçbir şey require etmez.
@@ -25,8 +25,8 @@ export type State = {
 
 export type Income = {
 	day: number, -- "today" sayacının ait olduğu UTC gün numarası; 0 = hiç kazanılmadı
-	today: number, -- o gün seferlerden kazanılan (TL)
-	previous: number, -- ondan önceki oynanan günün kazancı (TL)
+	today: number, -- o gün seferlerden kazanılan ($)
+	previous: number, -- ondan önceki oynanan günün kazancı ($)
 }
 
 local CYCLE = 7
@@ -88,7 +88,7 @@ function DailyReward.claim(state: State, today: number): (State?, number)
 	return claimed, day
 end
 
---- Serinin gününün ödülü (TL): taban × (1 + gelir payı), 10 TL'ye aşağı yuvarlı. Gün 1..CYCLE dışındaysa sınıra çekilir.
+--- Serinin gününün ödülü ($): taban × (1 + gelir payı), 10 dolara aşağı yuvarlı. Gün 1..CYCLE dışındaysa sınıra çekilir.
 function DailyReward.amount(rules: Rules, day: number, income: number): number
 	local rewards = rules.DAILY_REWARDS
 	local index = math.clamp(math.floor(finite(day, 1)), 1, math.max(#rewards, 1))

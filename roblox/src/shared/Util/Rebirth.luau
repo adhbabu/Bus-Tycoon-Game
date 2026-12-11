@@ -3,7 +3,7 @@
 -- Kurallar (Config) ve bölge kimliği parametreyle verilir: modül hiçbir şey require etmez, CI'da düz Luau ile test
 -- edilir. Sunucu tek yetkilidir (Systems/Progress); istemci yalnız panelde ilerlemeyi göstermek için okur.
 --
--- Eşik: bu turda seferlerden kazanılan (runEarned) REBIRTH_BASE × REBIRTH_GROWTH^rebirths TL'ye varınca rebirth
+-- Eşik: bu turda seferlerden kazanılan (runEarned) REBIRTH_BASE × REBIRTH_GROWTH^rebirths dolara varınca rebirth
 -- açılır. İlk eşik olağan oyunla ~45–75 dakikada aşılır (tests/run.luau aynı ekonomi modeliyle denetler).
 -- Etki: para başlangıca döner; otobüsler, hatlar ve garaj seviyesi sıfırlanır; rebirths 1 artar; sıradaki bölge açılır.
 -- Korunanlar (ömür boyu): Robux geçişleri (Roblox'ta), ayarlar, rehber, günlük seri, toplam kazanç, taşınan yolcu,
@@ -40,7 +40,7 @@ Rebirth.MAX = 1000 -- kayıtta tutulan en çok rebirth (bozuk kayda karşı)
 
 local PICKS: { [string]: boolean } = { none = true, start = true, travel = true }
 
---- n. rebirth'ten sonraki eşik (n = şimdiye dek yapılan rebirth): bu turda kazanılması gereken TL.
+--- n. rebirth'ten sonraki eşik (n = şimdiye dek yapılan rebirth): bu turda kazanılması gereken para ($).
 function Rebirth.requirement(rules: Rules, rebirths: number): number
 	local n = math.max(0, math.floor(rebirths))
 	return math.floor(rules.REBIRTH_BASE * rules.REBIRTH_GROWTH ^ n)

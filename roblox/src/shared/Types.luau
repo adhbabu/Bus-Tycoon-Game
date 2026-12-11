@@ -90,7 +90,7 @@ export type LineInfo = {
 	b: string,
 	length: number, -- stud (gidiş)
 	buses: number, -- atanmış araç sayısı
-	earned: number, -- bu oturumda kazandırdığı (TL)
+	earned: number, -- bu oturumda kazandırdığı ($)
 }
 
 -- Günlük ödül kartı (Util/DailyReward)
@@ -98,7 +98,7 @@ export type DailyInfo = {
 	today: number, -- sunucunun UTC gün numarası (istemci kartı günde bir kez açar)
 	day: number, -- serinin günü (1..7): bugün alınabilecek ya da bugün alınmış olan
 	claimable: boolean,
-	amounts: { number }, -- yedi günün ödülü (TL, bugünkü gelir ölçüsüyle)
+	amounts: { number }, -- yedi günün ödülü ($, bugünkü gelir ölçüsüyle)
 }
 
 -- Hedef satırı (Util/Goals); hedefin tanımı (sayaç, hedef değer, ödül) Config.GOALS'ta
@@ -127,7 +127,7 @@ export type RebirthInfo = {
 	count: number, -- yapılan rebirth
 	multiplier: number, -- kalıcı gelir çarpanı (1 + 0,5 × count)
 	nextMultiplier: number, -- rebirth sonrası çarpan
-	required: number, -- bu turun eşiği (TL)
+	required: number, -- bu turun eşiği ($)
 	earned: number, -- bu turda seferlerden kazanılan
 	ready: boolean,
 	nextRegion: string, -- rebirth'in açacağı bölge ("" hepsi açık: yeni bölgeler yakında)
@@ -185,8 +185,8 @@ export type LinePreview = {
 	b: string,
 	ok: boolean, -- false: yol yok ya da durak geçersiz
 	length: number, -- stud
-	fee: number, -- ruhsat (TL)
-	fare: number, -- yolcu başına bilet (TL)
+	fee: number, -- ruhsat ($)
+	fare: number, -- yolcu başına bilet ($)
 	points: { number }, -- güzergâh, düz XZ dizisi (yol ortası)
 }
 

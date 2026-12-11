@@ -136,7 +136,7 @@ function Rewards.strip(height: number): Strip
 			tile.frame.BackgroundColor3 = background
 			tile.day.TextColor3 = ink
 			tile.amount.TextColor3 = if index == daily.day or claimed then ink else Theme.Colors.text
-			tile.amount.Text = if claimed then "✓" else Format.short(daily.amounts[index] or 0)
+			tile.amount.Text = if claimed then "✓" else Format.compact(daily.amounts[index] or 0)
 		end
 	end
 

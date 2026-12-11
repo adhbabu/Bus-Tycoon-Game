@@ -1,16 +1,19 @@
 --!strict
 -- Dünya: şehri açılışta bir kez kurar (ışık, düz harita zemini ve deniz, yollar, köprüler, garajlar, duraklar,
 -- ünlü mekânlar, binalar, ağaçlar) ve diğer sistemlere garaj / durak bilgisini verir. Bütün parçalar
--- workspace.City altında (Roblox arazisi kullanılmaz). Her aşama kendi pcall'ında: biri bozulursa ötekiler yine
--- kurulur. Son aşama "maket" boyamasıdır: yapılar, simgeler, ağaçlar ve garajlar soluk tonlara çekilir (Style.mute),
--- sahnede canlı renk hatlara ve otobüslere kalır. Klasör kurulum bitince dünyaya girer (boşta kurmak hızlıdır);
--- kurulum birkaç kare beklediği için init() bekleyebilir.
+-- workspace.City altında (Roblox arazisi kullanılmaz). Klasörün "Outskirts" niteliği haritanın kenar profilidir
+-- (Shared.Util.Outskirts): istemci haritanın çevresine kenar halkasını bundan kurar. Her aşama kendi pcall'ında:
+-- biri bozulursa ötekiler yine kurulur. Son aşama "maket" boyamasıdır: yapılar, simgeler, ağaçlar ve garajlar soluk
+-- tonlara çekilir (Style.mute), sahnede canlı renk hatlara ve otobüslere kalır. Klasör kurulum bitince dünyaya
+-- girer (boşta kurmak hızlıdır); kurulum birkaç kare beklediği için init() bekleyebilir.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local City = require(ReplicatedStorage.Shared.City)
+local Outskirts = require(ReplicatedStorage.Shared.Util.Outskirts)
 local Style = require(ReplicatedStorage.Shared.Style)
+local CityStore = require(script.Parent.Parent.Lib.CityStore)
 
 local WorldFolder = script.Parent.Parent.World
 local Atmosphere = require(WorldFolder.Atmosphere)
@@ -120,6 +123,11 @@ function World.init()
 	end)
 	stage("Bridges", function()
 		Bridges.build(city)
+	end)
+	stage("Outskirts", function()
+		local grid = { cols = City.COLS, rows = City.ROWS, cell = City.CELL, minX = City.MIN_X, minZ = City.MIN_Z }
+		local profile = Outskirts.profile(CityStore.land(), CityStore.buildings(), CityStore.graph(), grid)
+		city:SetAttribute(Outskirts.ATTRIBUTE, Outskirts.encode(profile))
 	end)
 	stage("Depots", function()
 		local module = builder("Depots") :: DepotsModule

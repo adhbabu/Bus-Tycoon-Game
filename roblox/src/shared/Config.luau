@@ -9,7 +9,7 @@ export type BusModel = {
 	nameEn: string, -- İngilizce (oyuncunun dili Türkçe değilse)
 	description: string,
 	descriptionEn: string,
-	price: number, -- TL
+	price: number, -- $
 	capacity: number, -- yolcu
 	speed: number, -- stud/sn (harita ölçeği: 1 stud = 8 m)
 	length: number, -- görsel boy (stud)
@@ -22,7 +22,7 @@ export type Goal = {
 	id: string, -- kayıttaki anahtar (Guard.id biçiminde: harf, rakam, alt çizgi)
 	stat: string, -- "buses" | "lines" | "garage" | "lineBuses" | "passengers" | "earned" (Util/Goals)
 	target: number,
-	reward: number, -- TL
+	reward: number, -- $
 }
 
 export type GamePass = {
@@ -37,7 +37,7 @@ export type GamePass = {
 
 local Config = {}
 
-Config.CURRENCY = "TL"
+Config.CURRENCY = "$" -- para birimi simgesi (dolar): Util/Format tutarın önüne aynısını koyar (tests/run.luau)
 Config.START_MONEY = 5000
 Config.AUTOSAVE_SECONDS = 60
 Config.SELL_REFUND = 0.5 -- satılan aracın fiyatının geri dönen payı
@@ -139,6 +139,11 @@ Config.LINE_BASE_FEE = 300 -- ruhsat: sabit + uzunluk başına
 Config.LINE_FEE_PER_STUD = 0.5
 Config.DWELL_SECONDS = 3 -- durakta bekleme (yolcu iniş-biniş)
 
+-- "Otobüsleri ayarla" (Util/FleetPlanner): hattın otobüslerini yolcu talebine göre ayarlar. Bir hatta en çok bu kadar
+-- otobüs önerilir; talebin bu payı açıkta kalabilir (küçük bir eksik için koca bir otobüs alınmasın)
+Config.AUTO_FLEET_MAX_PER_LINE = 8
+Config.AUTO_FLEET_SLACK = 0.1
+
 -- Bilet: yolcu başına sabit + mesafe başına
 Config.FARE_BASE = 4
 Config.FARE_PER_STUD = 0.03
@@ -148,7 +153,7 @@ Config.PASSENGER_RATE = 1.5 -- saniyede gelen yolcu (durağın ağırlığıyla 
 Config.PASSENGER_CAP = 60 -- durakta en çok bekleyen
 Config.WALK_UP_SHARE = 0.25 -- kalabalık olmasa da araç kapasitesinin bu kadarı mutlaka biner
 
--- Rebirth (Util/Rebirth): bu turda seferlerden kazanılan REBIRTH_BASE TL'ye varınca ilk rebirth açılır (olağan oyunla
+-- Rebirth (Util/Rebirth): bu turda seferlerden kazanılan REBIRTH_BASE dolara varınca ilk rebirth açılır (olağan oyunla
 -- ~60 dakika; tests/run.luau ekonomi modeliyle 45–75 dakika aralığını denetler); her sonraki eşik REBIRTH_GROWTH katı.
 -- Her rebirth sefer gelirine kalıcı REBIRTH_BONUS ekler (1 rebirth ×1,5; 2 rebirth ×2).
 Config.REBIRTH_BASE = 400000
@@ -161,7 +166,7 @@ Config.DAY_SECONDS = 600
 -- Günlük ödül (Util/DailyReward): yedi günlük seri, 7. gün en büyüğü; bir gün kaçarsa seri 1. günden başlar.
 -- Tutar = taban × (1 + gelir payı). Gelir payı, son oynanan günün sefer gelirinin DAILY_INCOME_STEP'te birine
 -- eşittir, en çok DAILY_MAX_BONUS. Yeni oyuncu tabanı alır (1. gün ilk dolmuşun beşte biri); büyük filo en çok
--- tabanın 10 katını alır (7. gün 60.000 TL): erken oyunda işe yarar, geç oyunda ekonomiyi bozmaz (tests/run.luau).
+-- tabanın 10 katını alır (7. gün $60.000): erken oyunda işe yarar, geç oyunda ekonomiyi bozmaz (tests/run.luau).
 Config.DAILY_REWARDS = table.freeze({ 500, 750, 1000, 1500, 2000, 3000, 6000 })
 Config.DAILY_INCOME_STEP = 20000
 Config.DAILY_MAX_BONUS = 9

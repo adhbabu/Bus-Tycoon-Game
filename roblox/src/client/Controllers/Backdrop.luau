@@ -1,14 +1,21 @@
 --!strict
--- Zemin yedeği: yalnız bu istemcide, haritanın her katmanının altında (deniz levhalarının da altında) krem renkli
--- büyük levhalar. Sunucunun zemini (kara, park, deniz) görünürken bunlar hiç görünmez; zemin herhangi bir nedenle
--- gelmezse ya da çizilmezse ekranda gökyüzü yerine düz bir harita zemini kalır. Şehir klasörü gelince istemci
--- kaydına alınan zemin parçalarının sayısı yazılır (sorun ararken F9 ▸ Client).
+-- Harita dışı, yalnız bu istemcide:
+-- * Zemin yedeği: haritanın her katmanının altında (deniz levhalarının da altında) krem renkli büyük levhalar.
+--   Sunucunun zemini (kara, park, deniz) görünürken bunlar hiç görünmez; zemin herhangi bir nedenle gelmezse ya da
+--   çizilmezse ekranda gökyüzü yerine düz bir harita zemini kalır.
+-- * Kenar halkası ("ClientOutskirts"): şehir klasörünün "Outskirts" niteliğindeki kenar profilinden
+--   (Shared.Util.Outskirts) haritanın çevresine kara, yeşil ve deniz bantları, dışarı süren soluk yol şeritleri ve
+--   seyrek alçak bloklar kurulur; uzaklaştıkça incelir, seyrelir ve hafif bir pusa (Style.map.haze*) karışır. Şehir
+--   haritanın sınırında bitmiyormuş gibi görünür. Hepsi süstür: çarpışma, sorgu, dokunma ve gölge kapalı; oyunun
+--   sınırlarını ve sunucuyu etkilemez. Parçalar birkaç kareye bölünerek kurulur.
+-- Şehir klasörü gelince istemci kaydına alınan zemin ve kurulan halka parçalarının sayısı yazılır (F9 ▸ Client).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Style = require(Shared:WaitForChild("Style"))
+local Outskirts = require(Shared:WaitForChild("Util"):WaitForChild("Outskirts"))
 
 local Backdrop = {}
 
@@ -18,8 +25,18 @@ local REACH = 3 * TILE -- harita sınırının dışına taşma (en uzak kamerad
 local TOP = City.GROUND_Y - 1.5 -- denizin (GROUND_Y − 0.9) de altında
 local THICKNESS = 0.3
 local WAIT_CITY = 120 -- sn: şehir klasörünü bu kadar bekler
+local RING_NAME = "ClientOutskirts"
+local WAIT_PROFILE = 10 -- sn: kenar profili niteliğini bu kadar bekler
+local FRAME_BUDGET = 0.004 -- sn: kenar halkası kurulurken kare başına en çok bu kadar iş
 
 local folder: Folder? = nil
+local ring: Folder? = nil
+local alive = true
+
+local ROAD_COLORS = { Style.map.road, Style.map.roadSecondary, Style.map.roadMinor }
+local BLOCK_COLORS = { Style.map.building, Style.map.buildingTop, Style.map.buildingTall }
+local GROUPS: { [string]: string } =
+	{ Land = "Ground", Green = "Ground", Sea = "Ground", Road = "Roads", Block = "Blocks" }
 
 -- [low, high] aralığını en çok TILE boyunda eş parçalara böler
 local function edges(low: number, high: number): { number }
@@ -63,12 +80,99 @@ local function build(): Folder
 	return created
 end
 
--- Şehir klasörü gelince zemin katmanlarının parça sayısını istemci kaydına yazar
+local function groundColor(class: number, fade: number): Color3
+	if class == Outskirts.WATER then
+		return Style.map.water:Lerp(Style.map.hazeWater, fade)
+	elseif class == Outskirts.GREEN then
+		return Style.map.green:Lerp(Style.map.hazeGreen, fade)
+	end
+	return Style.map.land:Lerp(Style.map.haze, fade)
+end
+
+local function pieceColor(piece: Outskirts.Piece): Color3
+	local kind = piece.kind
+	if kind == "Road" or kind == "Block" then
+		local palette = if kind == "Road" then ROAD_COLORS else BLOCK_COLORS
+		local base = palette[math.clamp(piece.tone, 0, #palette - 1) + 1]
+		return base:Lerp(groundColor(piece.ground, piece.fade), math.clamp(piece.blend, 0, 1))
+	end
+	return groundColor(piece.ground, piece.fade)
+end
+
+-- Kenar halkasını kurar: profil dizgesi → parçalar (kare başına FRAME_BUDGET kadar). Kurulan parça sayısı.
+local function buildRing(text: string): number
+	local bounds = { minX = City.MIN_X, minZ = City.MIN_Z, maxX = City.MAX_X, maxZ = City.MAX_Z }
+	local profile = Outskirts.decode(text, bounds)
+	if not profile then
+		warn("[Harita] kenar profili okunamadı")
+		return 0
+	end
+	local layout = Outskirts.layout(profile, bounds)
+	local existing = workspace:FindFirstChild(RING_NAME)
+	if existing then
+		existing:Destroy()
+	end
+	local created = Instance.new("Folder")
+	created.Name = RING_NAME
+	local groups: { [string]: Folder } = {}
+	for _, name in { "Ground", "Roads", "Blocks" } do
+		local group = Instance.new("Folder")
+		group.Name = name
+		group.Parent = created
+		groups[name] = group
+	end
+	local template = Instance.new("Part")
+	template.Anchored = true
+	template.CanCollide = false
+	template.CanQuery = false
+	template.CanTouch = false
+	template.CastShadow = false
+	template.Material = Enum.Material.SmoothPlastic
+	template.TopSurface = Enum.SurfaceType.Smooth
+	template.BottomSurface = Enum.SurfaceType.Smooth
+	local made = 0
+	local started = os.clock()
+	for _, piece in layout.pieces do
+		if not alive then
+			created:Destroy()
+			return 0
+		end
+		local part = template:Clone()
+		part.Name = piece.kind
+		part.Color = pieceColor(piece)
+		part.Size = Vector3.new(piece.sx, piece.sy, piece.sz)
+		part.CFrame = CFrame.new(piece.x, piece.y, piece.z) * CFrame.Angles(0, piece.yaw, 0)
+		part.Parent = groups[GROUPS[piece.kind] or "Ground"]
+		made += 1
+		if os.clock() - started > FRAME_BUDGET then
+			task.wait()
+			started = os.clock()
+		end
+	end
+	template:Destroy()
+	created.Parent = workspace
+	ring = created
+	print(`[Harita] kenar halkası: {layout.ground} zemin, {layout.roads} yol, {layout.blocks} blok parçası`)
+	return made
+end
+
+-- Şehir klasörü gelince zemin katmanlarının parça sayısını istemci kaydına yazar, kenar halkasını kurar
 local function report()
 	local city = workspace:WaitForChild("City", WAIT_CITY)
 	if not city then
 		warn("[Harita] şehir klasörü gelmedi")
 		return
+	end
+	local text = city:GetAttribute(Outskirts.ATTRIBUTE)
+	local waited = 0
+	while typeof(text) ~= "string" and waited < WAIT_PROFILE and alive do
+		waited += task.wait(0.5)
+		text = city:GetAttribute(Outskirts.ATTRIBUTE)
+	end
+	if typeof(text) == "string" and alive then
+		buildRing(text)
+	else
+		warn("[Harita] kenar profili gelmedi: harita dışı yalnız düz zemin")
 	end
 	local function count(name: string): number
 		local layer = city:WaitForChild(name, 10)
@@ -94,10 +198,16 @@ function Backdrop.start()
 end
 
 function Backdrop.destroy()
+	alive = false
 	local current = folder
 	if current then
 		current:Destroy()
 		folder = nil
+	end
+	local built = ring
+	if built then
+		built:Destroy()
+		ring = nil
 	end
 end
 

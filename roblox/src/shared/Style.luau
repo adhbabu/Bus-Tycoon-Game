@@ -32,6 +32,11 @@ Style.map = table.freeze({
 	depotLine = hex("#D9D2C4"), -- garaj park çizgileri
 	ink = hex("#3B3A40"), -- durak halkası, yazı
 	stop = hex("#FFFFFF"),
+	-- Kenar halkası (harita dışı, yalnız istemcide): uzaklaştıkça kara, yeşil ve deniz bu soluk tonlara yaklaşır.
+	-- Fark küçüktür (bant başına bir iki renk basamağı): ufka doğru hafif bir pus, çizgi gibi görünen basamak yok.
+	haze = hex("#EEECE6"),
+	hazeGreen = hex("#E3EAD9"),
+	hazeWater = hex("#C8DCE9"),
 })
 
 -- Hat renkleri (sırayla verilir; hepsi krem zeminde ve birbirinden kolay ayrılır)

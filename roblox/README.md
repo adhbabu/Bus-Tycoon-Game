@@ -2,7 +2,8 @@
 
 Oyunun Roblox'taki hâli. Roblox'taki adı **Bus Empire Tycoon**, Türkçe adı *Otobüs İmparatoru*. Oyun iki dillidir:
 oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İngilizce görünür (`src/shared/Strings.luau`,
-`src/client/Ui/Text.luau`).
+`src/client/Ui/Text.luau`). Para birimi iki dilde de dolardır, simge başta: İngilizce `$2,500`, `$12.5K`;
+Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 
 * **Tür:** ortak şehirde tycoon. Sunucudaki her oyuncu **gerçek İstanbul haritasında** bir garaj alır. Galeriden
   otobüs alır, haritada iki durağa dokunup hat açar. Otobüsler gerçek sokaklarda yolcu taşır, kasaya para akar.
@@ -12,6 +13,14 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
 * **Görünüm:** sade, renkli bir toplu taşıma haritası. Kara krem, deniz açık mavi, parklar soluk yeşil, yollar
   beyaz. Yapılar soluk "kâğıt maket" tonundadır. Canlı renk yalnızca oyuncunun hatlarında ve otobüslerindedir.
   Bütün renkler ve görünüm sabitleri tek dosyadadır: `src/shared/Style.luau`.
+* **Harita kenarı:** şehir oynanan alanın sınırında kesilmez. Sunucu haritanın kenar profilini (dört kenarda kara,
+  yeşil ve deniz koşuları, kenar boyunca yapı yoğunluğu, sınıra değen yollar; ~2 KB) şehir klasörünün `Outskirts`
+  niteliğine yazar; her istemci bundan haritanın çevresine yalnız kendi ekranında bir kenar halkası kurar
+  (`src/shared/Util/Outskirts.luau`, `Controllers/Backdrop.luau`): kara, park ve deniz dışarı sürer (kıyılar bant
+  bant kıvrılır), yollar dışarıda incelerek zemine karışır, kenarın yapılı yerlerinde ve yol boylarında seyrek alçak
+  bloklar uzaklaştıkça azalır, renkler ufka doğru hafif bir pusa yaklaşır. Halka süstür (çarpışma, sorgu, gölge
+  yok; ~1 600 parça, en çok 2 500). Kamera odağı harita sınırına ekranda görünen yarı genişliğin %80'inden çok
+  yaklaşmaz, uzaklaştıkça merkeze çekilir: kenardaki garajlarda da ilk görünümde ham kenar ya da köşe çıkmaz.
 * **Ortak harita:** başka oyuncuların hatları da haritada görünür ama açıkça ikincildir: kendi hatlarının ~%55'i
   kadar ince, rengi soluk, hep kendi hatlarının altında. Onların otobüsleri de bu soluk şeritlerin üstünden gider.
   Sunucu hatları `LineMap` olayıyla küçük bir buffer olarak yollar: güzergâh yol ağının düğüm numaralarıdır, bir
@@ -29,10 +38,21 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
   `DAILY_MAX_BONUS`) olarak ekonomiyle büyür (`src/shared/Util/DailyReward.luau`). Alım `ClaimDaily` isteğiyle,
   sunucuda ve günde bir kez olur.
 * **Hedefler:** alt çubuktaki **Hedefler** paneli 12 aşamalı hedefi (ilk otobüs, ilk hat, 3 hat, 5 otobüs, bir
-  hatta 3 otobüs, garaj büyütme, 100/1.000/10.000 yolcu, toplam 10 B/100 B/1 Mn TL kazanç; `Config.GOALS`)
+  hatta 3 otobüs, garaj büyütme, 100/1.000/10.000 yolcu, toplam $10 B/$100 B/$1 Mn kazanç; `Config.GOALS`)
   ilerleme çubuklarıyla gösterir. Hedef kendiliğinden tamamlanır (kısa bildirim), ödülü oyuncu "Al" ile ister
   (`ClaimGoal`, bir kez). Alınacak bir ödül varken düğmede rozet yanar. Kayıt sürümü 3: günlük seri, yolcu sayacı
   ve hedefler ömür boyu, gelir sayacı tur başınadır (ileride rebirth'te sıfırlanabilir).
+* **Otobüsleri ayarla:** hatlar panelinde her hattın altında bir öneri ("Önerilen: 4 otobüs (+2, $18.000)") ve
+  **Otobüsleri ayarla** düğmesi vardır. Öneri hattın yolcu talebinden ve bir otobüsün o hattaki taşımasından
+  hesaplanır (`src/shared/Util/FleetPlanner.luau`): durağa dakikada 60 × `PASSENGER_RATE` × ağırlık yolcu gelir, oyuncunun
+  o duraktan geçen hatlarına bölünür, kalabalık uç belirler; bir otobüs bir duraktan dakikada kapasite × 60 / tur
+  süresi yolcu alır (tur = 2 × uzunluk / hız + 2 × `DWELL_SECONDS`). İlk dokunuş planı gösterir, ikincisi onaylar:
+  önce garajdaki boş otobüsler hatta çıkar, sonra para ve park yeri içinde en iyi değerli modeller alınır (fiyat +
+  park yerinin değeri: erken oyunda dolmuş, büyük garajda körüklü), fazlası garaja döner (satılmaz). Hat başına en çok
+  `AUTO_FLEET_MAX_PER_LINE` (8) otobüs; talebin `AUTO_FLEET_SLACK` (%10) kadarı açıkta kalabilir. Plan sunucuda
+  kayıttan yeniden kurulur (`Systems/AutoFleet`, `AutoFleet` isteği) ve tek seferde uygulanır; oyuncunun gördüğünden
+  pahalıysa uygulanmaz, ikinci basış bir şey değiştirmez. Yeni hat açılınca (rehber bittiyse) üstte "Ayarla" düğmeli
+  bir öneri çıkar.
 * **Sesler:** sakin, döngüde çalan bir arka plan müziği (80 sn; kısık sesle yavaşça açılır) ve kısa efektler:
   düğmeye dokunuş, panel açılıp kapanması, satın alma, sefer geliri "dinn"i (en çok 0,4 sn'de bir, sıklaştıkça
   kısılır), yeni hatta durak çanı, hedef ya da rehber bitince kısa kutlama, hata. Bütün efektler tek ses
@@ -59,7 +79,7 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
     "Tekrar dene" ve (yeni turdaysa) "Burada devam et" sunar. Studio'da ışınlanma yoktur.
   * Yeni oyuncu başlangıç şehrini seçer; tek başlangıç şehri varken kart kendiliğinden geçilir.
 * **Rebirth:** alt çubuktaki **Rebirth** paneli (ya da üstteki şehir hapı) bu turun sefer kazancını eşiğe göre
-  gösterir. Eşik `Config.REBIRTH_BASE` (400 B TL, olağan oyunla ~1 saat), her rebirth'te `REBIRTH_GROWTH` (×3) katı.
+  gösterir. Eşik `Config.REBIRTH_BASE` ($400 B, olağan oyunla ~1 saat), her rebirth'te `REBIRTH_GROWTH` (×3) katı.
   * İki adımlı onaydan sonra para, otobüsler, hatlar ve garaj seviyesi sıfırlanır.
   * Kalıcı gelir çarpanı `1 + 0,5 × rebirth` olur; yalnız sefer gelirine uygulanır (2x Gelir geçişiyle çarpılır).
   * Sıradaki bölge açılır. Hepsi açıksa rebirth yine yapılır: "yeni bölgeler yakında".
@@ -83,9 +103,9 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 | `src/client/Ui` | StarterPlayerScripts/Client/Ui | Paneller (hatlar, filo, garaj, galeri, hedefler, geçişler, rebirth), hat kurma akışı, rehber kartı, günlük ödül kartı, şehir kartı, ses kartı, tema, metinler |
 | `tests/run.luau` | — | Saf testler (Roblox'suz): ekonomi, yol ağı, bütün şehirlerin verisi, yer kaydı, rebirth kuralları ve ilk rebirth süresi, eşleştirme, ses bölgeleri ve ayarlar |
 | `tests/sim` | — | Sahte Roblox (`Roblox.luau`) üstünde sunucu ve istemcinin baştan sona denemesi (`main.luau`) ve öteki şehirlerin sunucu açılışları (`boot.luau`) |
-| `tools/` | — | Şehir verisi üretici, ses üretici, sahte Roblox paketleyici, harita resmi çizici, Open Cloud yardımcısı |
+| `tools/` | — | Şehir verisi üretici, ses üretici, sahte Roblox paketleyici, harita resmi çizici, mağaza görseli üretici, Open Cloud yardımcısı |
 | `assets/audio` | — (Open Cloud ile yüklenir) | Oyunun iki ses dosyası (efektler, müzik) ve efekt bölgeleri (`sounds.json`) |
-| `store/` | — | Oyun simgesi, tanıtım görseli, TR/EN açıklama metinleri |
+| `store/` | — | EN/TR oyun simgesi, tanıtım görselleri (`thumbnails/`), TR/EN açıklama metinleri |
 
 ## Denetimler (CI)
 
@@ -97,9 +117,11 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 4. **Canlandırma** (`tools/sim_bundle.py` + `luau tests/sim/main.luau`): oyun sahte bir Roblox API'si üstünde
    baştan sona çalışır. Şehir kurulur, bir oyuncu katılır, garaj alır, hat açar, otobüs alır, seferler yapılır, kayıt
    ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Sesler: çalan her efektin bölgesi, gelir sesinin seyreltilmesi, müzik ve efektlerin
-   ses kartından kapatılması ve kayıtta kalması denetlenir. Rebirth akışı (eşik, iki adımlı onay, sıfırlanan ve
-   korunan alanlar, şehir kartı, başarısız ve başarılı ışınlanma, "Burada devam et") ve başlangıç şehri seçimi de
-   denenir. Ayrıca parça bütçeleri denetlenir (şehir en çok 56 000 parça). Ardından `tests/sim/boot.luau` öteki
+   ses kartından kapatılması ve kayıtta kalması denetlenir. "Otobüsleri ayarla" gerçek bir hatta basılır: otobüs sayıları, para ve gerçek tur süresi
+   tahminle karşılaştırılır. Rebirth akışı (eşik, iki adımlı onay, sıfırlanan ve korunan alanlar, şehir kartı,
+   telefon boyu ekranda şehir kartı, başarısız ve başarılı ışınlanma, "Burada devam et") ve başlangıç şehri seçimi de
+   denenir. Ayrıca parça bütçeleri denetlenir (şehir en çok 56 000 parça; istemcinin kenar halkası en çok 2 500, süs
+   ve harita dışında). Ardından `tests/sim/boot.luau` öteki
    şehirlerin ayrılmış sunucu açılışlarını ayrı süreçlerde dener (kayıttan, TeleportData'dan, başka yerden gelen
    TeleportData'yı yok sayma, bozuk kayıtta varsayılan şehre dönüş): şehir niteliği, istemciye giden tek özet, karadaki
    simge yapılar, parça bütçesi, nabız, oyuncunun yerleşmesi, durak kimliklerinin istek kapısından geçmesi, araç alıp
@@ -117,7 +139,8 @@ git show origin/roblox-build:stylua.patch | git apply     # biçim farkını uyg
 ```
 
 **Harita resmi:** `python3 tools/render_sim.py sim-world.txt.gz out/` dökümden kuşbakışı genel resim ve oyun
-kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). Bu resimler Roblox ekran görüntüsü değildir;
+kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). `--pad 2500` genel resmi harita dışına taşırır
+(kenar halkası görünsün). Bu resimler Roblox ekran görüntüsü değildir;
 Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir. `--size 1920x1080` ile boyut seçilir.
 
 **Kapak görseli:** vitrin dökümünden çizilen bir görünümün üstüne başlık kartı konur:
@@ -126,6 +149,21 @@ Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir. `--size 1920x1080` 
 python3 tools/render_sim.py sim-showcase.txt.gz out/ --views merkez --size 1920x1080
 python3 tools/make_thumbnail.py out/view-merkez.png store/thumbnail-1920x1080.jpg
 ```
+
+**Mağaza görselleri:** simge ve beş tanıtım görseli (EN ve TR) tek komutla vitrin dökümünden üretilir:
+
+```sh
+git show origin/roblox-build:sim-showcase.txt.gz > sim-showcase.txt.gz
+python3 tools/make_store_art.py sim-showcase.txt.gz            # numpy ve Pillow gerekir
+python3 tools/make_store_art.py sim-showcase.txt.gz --only icon,en-1   # yalnız bazıları
+```
+
+Çıktılar: `store/icon-512.png`, `store/icon-512-tr.png` ve `store/thumbnails/{en,tr}-{1..5}.jpg` (1920×1080).
+`en-1` ayrıca `store/thumbnail-1920x1080.jpg` olarak yazılır. Sıra: 1 başlık, 2 gerçek şehir haritası, 3 filo,
+4 birlikte oynama, 5 günlük ödüller ve hedefler. Arka planlar `render_sim.py` ile oyunun kendi haritasından çizilir;
+otobüsler `Models/BusModels.luau` modellerinin aynısıdır. Görsellerde yalnız oyunda olan özellikler gösterilir;
+henüz olmayanlar (rebirth, yeni şehirler) "YAKINDA" etiketiyle yazılır. Yazı tipi depodaki Inter ExtraBold'dur (OFL).
+Görünüm çizimleri geçici klasörde önbelleğe alınır; `--cache` ile yeri seçilir.
 
 ## Sesler
 
@@ -191,8 +229,9 @@ Open Cloud anahtarının izinleri (Creator Hub ▸ Open Cloud ▸ API Keys):
 | Ses yükleme ve denetim durumu (`audio`, `operation`, `asset`) | `asset` ▸ Read, Write |
 
 Kaynak dilin (İngilizce) simgesi ve tanıtım görseli Open Cloud ile yüklenemez. Bunları Studio'da **Game Settings ▸
-Basic Info** bölümünden yükleyin: `store/icon-512.png`, `store/thumbnail-1920x1080.jpg`. Açıklama metinleri
-`store/description-en.txt` ve `store/description-tr.txt` dosyalarındadır.
+Basic Info** bölümünden yükleyin: `store/icon-512.png` ve `store/thumbnails/en-1.jpg` … `en-5.jpg` (bu sırayla).
+Türkçe simge ve görseller (`store/icon-512-tr.png`, `store/thumbnails/tr-*.jpg`) `l10n-icon` ve `l10n-thumbnail`
+komutlarıyla yüklenir. Açıklama metinleri `store/description-en.txt` ve `store/description-tr.txt` dosyalarındadır.
 
 Oyun geçişlerinin numaraları `src/shared/Config.luau` ▸ `GAME_PASSES` listesindedir. Numarası 0 olan geçiş oyunda
 "Yakında" görünür ve satın alınamaz.

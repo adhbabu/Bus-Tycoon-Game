@@ -29,6 +29,21 @@ local TR = table.freeze({
 	GarageUpgraded = "Garaj {level}. seviyeye çıktı: {slots} park yeri!",
 	GarageMaxed = "Garajın en üst seviyede.",
 
+	-- "Otobüsleri ayarla" (Systems/AutoFleet)
+	BusCountOne = "{n} otobüs",
+	BusCountMany = "{n} otobüs",
+	AutoFleetDone = "{line} hattında artık {buses} çalışıyor ({details}).",
+	AutoFleetFromGarage = "{n} garajdan",
+	AutoFleetBought = "{n} yeni: {cost}",
+	AutoFleetToGarage = "{n} garaja döndü",
+	AutoFleetEnough = "{line} hattının otobüsleri zaten yeterli ({buses}).",
+	AutoFleetShort = "{line} hattına {buses} gerekiyor: {reason}.",
+	AutoFleetMore = "Talebin tamamı için {buses} gerekiyor: {reason}.",
+	LimitMoney = "para yetmiyor",
+	LimitSlots = "garajda boş park yeri yok",
+	LimitMax = "bir hatta en çok {max} otobüs",
+	AutoFleetChanged = "Plan değişti: güncel öneriye bak, yeniden onayla.",
+
 	PassThanks = "Teşekkürler! “{pass}” etkin.",
 
 	DailyClaimed = "Günlük ödül alındı: +{amount} ({day}. gün)",
@@ -74,6 +89,20 @@ local EN: Table = table.freeze({
 
 	GarageUpgraded = "Garage upgraded to level {level}: {slots} parking spots!",
 	GarageMaxed = "Your garage is at the top level.",
+
+	BusCountOne = "{n} bus",
+	BusCountMany = "{n} buses",
+	AutoFleetDone = "{line} now runs {buses} ({details}).",
+	AutoFleetFromGarage = "{n} from the garage",
+	AutoFleetBought = "{n} new: {cost}",
+	AutoFleetToGarage = "{n} back to the garage",
+	AutoFleetEnough = "{line} already has enough buses ({buses}).",
+	AutoFleetShort = "{line} needs {buses}: {reason}.",
+	AutoFleetMore = "Full demand needs {buses}: {reason}.",
+	LimitMoney = "not enough money",
+	LimitSlots = "no free parking spot in your garage",
+	LimitMax = "at most {max} buses per line",
+	AutoFleetChanged = "The plan changed: check the new suggestion and confirm again.",
 
 	PassThanks = "Thank you! “{pass}” is active.",
 

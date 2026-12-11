@@ -4,6 +4,9 @@
 -- "+ Yeni hat" paneli kapatır ve haritada durak seçimini başlatır (Hud → Ui/LinePicker). Bilet tahmini
 -- istemcide hesaplanır; asıl hesabı sunucu yapar. Her satırın solunda hattın kendi renginde kısa bir şerit ve iki
 -- ucunda durak simgeleri durur (haritadaki şerit ve otobüslerle aynı renk: Style.lineColorFor).
+-- Satırın altında "Otobüsleri ayarla" şeridi: solda hattın yolcu talebine göre önerilen otobüs sayısı ve değişim
+-- ("Önerilen: 4 otobüs (+2, $18.000)"; plan Controllers/AutoFleet), sağda düğme. İlk dokunuş sunucudan planı ister ve
+-- ayrıntısını yazar, ikinci dokunuş (birkaç saniye içinde) onaylar; yapılacak bir şey yoksa kısa bir bildirim çıkar.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
+local FleetPlanner = require(Shared:WaitForChild("Util"):WaitForChild("FleetPlanner"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
@@ -20,7 +24,9 @@ local Router = require(script.Parent.Router)
 local Text = require(script.Parent.Text)
 local Theme = require(script.Parent.Theme)
 
+local AutoFleet = require(script.Parent.Parent.Controllers.AutoFleet)
 local Camera = require(script.Parent.Parent.Controllers.Camera)
+local Notifications = require(script.Parent.Parent.Controllers.Notifications)
 local Store = require(script.Parent.Parent.Controllers.Store)
 
 type LineRow = {
@@ -33,11 +39,16 @@ type LineRow = {
 	stats: TextLabel,
 	add: Components.Button,
 	close: Components.Button,
+	autoBar: Frame,
+	autoLabel: TextLabel,
+	auto: Components.Button,
 }
 
 local CONFIRM_SECONDS = 3
-local ROW_WIDE = 88
-local ROW_NARROW = 134
+local AUTO_CONFIRM_SECONDS = 5 -- "Otobüsleri ayarla": planı okuyup onaylamaya süre
+local AUTO_BAR = 52 -- satırın altındaki "Otobüsleri ayarla" şeridi (piksel, 8 boşluk dahil: düğme 44 piksel)
+local ROW_WIDE = 88 + AUTO_BAR
+local ROW_NARROW = 134 + AUTO_BAR
 local RIBBON_WIDTH = 6 -- satırın solundaki hat şeridi (piksel)
 local RIBBON_STOP = 14 -- şeridin uçlarındaki durak simgesinin çapı
 local INFO_LEFT = 40 -- bilgi yazılarının soldan başladığı yer (şeride yer)
@@ -47,6 +58,7 @@ local FOCUS_MAX = 1600
 
 local rows: { [string]: LineRow } = {}
 local confirmUntil: { [string]: number } = {}
+local autoUntil: { [string]: number } = {} -- "Otobüsleri ayarla" onay bekliyor
 local wide = false
 
 local listScroll: ScrollingFrame? = nil
@@ -111,19 +123,52 @@ local function onDelete(lineId: string)
 	rerender()
 end
 
--- Geniş listede düğmeler bilginin sağında; dar ekranda (telefon) altında, tam genişlikte
+-- "Otobüsleri ayarla": ilk dokunuş planı sunucudan ister ve onay bekler, ikinci dokunuş onaylar. Yapılacak bir şey
+-- yoksa (yeterli ya da para/park yeri yetmiyor) yalnız kısa bir bildirim.
+local function onAuto(lineId: string)
+	local state = Store.get()
+	if not state then
+		return
+	end
+	local now = os.clock()
+	local deadline = autoUntil[lineId]
+	if deadline and now <= deadline then
+		autoUntil[lineId] = nil
+		-- onay, oyuncunun gördüğü planın bedeliyle (sunucunun önizlemesi geldiyse o)
+		local shown = AutoFleet.serverPlan(lineId) or AutoFleet.planFor(state, lineId)
+		if shown then
+			AutoFleet.confirm(lineId, shown.cost)
+		end
+	else
+		local plan = AutoFleet.planFor(state, lineId)
+		if not plan then
+			return
+		end
+		if not AutoFleet.hasChanges(plan) then
+			Notifications.show(AutoFleet.summary(plan), "info")
+			return
+		end
+		autoUntil[lineId] = now + AUTO_CONFIRM_SECONDS
+		AutoFleet.preview(lineId)
+		task.delay(AUTO_CONFIRM_SECONDS + 0.05, rerender)
+	end
+	rerender()
+end
+
+-- Geniş listede düğmeler bilginin sağında; dar ekranda (telefon) altında, tam genişlikte. "Otobüsleri ayarla"
+-- şeridi ikisinde de en altta.
 local function layoutRow(row: LineRow)
 	if wide then
 		row.frame.Size = UDim2.new(1, -8, 0, ROW_WIDE)
 		row.info.Size = UDim2.new(0.5, -INFO_LEFT, 0, 66)
 		row.actions.AnchorPoint = Vector2.new(1, 0.5)
-		row.actions.Position = UDim2.new(1, -10, 0.5, 0)
+		row.actions.Position = UDim2.new(1, -10, 0, (ROW_WIDE - AUTO_BAR) / 2)
 		row.actions.Size = UDim2.new(0.5, -14, 0, 46)
 	else
 		row.frame.Size = UDim2.new(1, -8, 0, ROW_NARROW)
 		row.info.Size = UDim2.new(1, -(INFO_LEFT + 12), 0, 66)
 		row.actions.AnchorPoint = Vector2.new(0.5, 1)
-		row.actions.Position = UDim2.new(0.5, 0, 1, -8)
+		row.actions.Position = UDim2.new(0.5, 0, 1, -8 - AUTO_BAR)
 		row.actions.Size = UDim2.new(1, -20, 0, 46)
 	end
 end
@@ -172,8 +217,37 @@ local function makeRibbon(parent: Frame): Frame
 	return ribbon
 end
 
+-- Satırın altındaki şerit: solda öneri yazısı, sağda düğme
+local function makeAutoBar(lineId: string, parent: Frame): (Frame, TextLabel, Components.Button)
+	local bar = Instance.new("Frame")
+	bar.Name = "OtoFilo"
+	bar.BackgroundTransparency = 1
+	bar.AnchorPoint = Vector2.new(0.5, 1)
+	bar.Position = UDim2.new(0.5, 0, 1, -8)
+	bar.Size = UDim2.new(1, -20, 0, AUTO_BAR - 8)
+	bar.Parent = parent
+
+	local label = Components.scaledLabel("", Theme.Fonts.bold, 10, 14)
+	label.Name = "Oneri"
+	label.TextWrapped = true
+	label.Position = UDim2.fromOffset(INFO_LEFT - 10, 0)
+	label.Size = UDim2.new(0.58, -(INFO_LEFT - 10 + 8), 1, 0)
+	label.Parent = bar
+
+	local button = Components.button(Text.Lines.autoButton, "secondary", function()
+		onAuto(lineId)
+	end)
+	button.instance.Name = "OtobusAyarla"
+	button.instance.AnchorPoint = Vector2.new(1, 0)
+	button.instance.Position = UDim2.fromScale(1, 0)
+	button.instance.Size = UDim2.fromScale(0.42, 1)
+	button.instance.Parent = bar
+	return bar, label, button
+end
+
 local function makeRow(lineId: string, parent: ScrollingFrame): LineRow
 	local frame = Components.card("Hat", Theme.Colors.paper)
+	frame:SetAttribute("LineId", lineId)
 	local ribbon = makeRibbon(frame)
 
 	local info = Instance.new("Frame")
@@ -222,6 +296,8 @@ local function makeRow(lineId: string, parent: ScrollingFrame): LineRow
 	close.instance.LayoutOrder = 3
 	close.instance.Parent = actions
 
+	local autoBar, autoLabel, auto = makeAutoBar(lineId, frame)
+
 	local row: LineRow = {
 		frame = frame,
 		ribbon = ribbon,
@@ -232,13 +308,46 @@ local function makeRow(lineId: string, parent: ScrollingFrame): LineRow
 		stats = stats,
 		add = add,
 		close = close,
+		autoBar = autoBar,
+		autoLabel = autoLabel,
+		auto = auto,
 	}
 	layoutRow(row)
 	frame.Parent = parent
 	return row
 end
 
-local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasIdle: boolean)
+-- "Otobüsleri ayarla" şeridi: öneri ya da (onay beklerken) planın ayrıntısı; sunucunun planı geldiyse o yazılır
+local function updateAuto(row: LineRow, lineId: string, plan: FleetPlanner.Plan?)
+	local deadline = autoUntil[lineId]
+	if deadline and os.clock() <= deadline then
+		local shown = AutoFleet.serverPlan(lineId) or plan
+		row.autoLabel.Text = if shown then AutoFleet.details(shown) else ""
+		row.autoLabel.TextColor3 = Theme.Colors.text
+		row.auto.setText(Text.Lines.autoConfirm)
+		row.auto.setStyle("primary")
+		return
+	end
+	if not plan then
+		row.autoLabel.Text = ""
+		row.auto.setText(Text.Lines.autoButton)
+		row.auto.setStyle("secondary")
+		return
+	end
+	local changes = AutoFleet.hasChanges(plan)
+	row.autoLabel.Text = AutoFleet.summary(plan)
+	if changes then
+		row.autoLabel.TextColor3 = Theme.Colors.text
+	elseif plan.limit then
+		row.autoLabel.TextColor3 = Theme.Colors.textSoft
+	else
+		row.autoLabel.TextColor3 = Theme.Colors.money
+	end
+	row.auto.setText(Text.Lines.autoButton)
+	row.auto.setStyle(if changes then "success" else "secondary")
+end
+
+local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasIdle: boolean, plan: FleetPlanner.Plan?)
 	local length = line.length or 0
 	local fare = Economy.fare(Store.RULES, length)
 	local km = Text.decimal(length * City.METERS_PER_STUD / 1000)
@@ -262,6 +371,7 @@ local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasI
 		row.close.setText(Text.Lines.close)
 		row.close.setStyle("secondary")
 	end
+	updateAuto(row, line.id, plan)
 end
 
 render = function(state: Types.PlayerState?)
@@ -282,18 +392,20 @@ render = function(state: Types.PlayerState?)
 	create.setEnabled(not full)
 
 	local hasIdle = Store.idleBus(state) ~= nil
+	local snapshot = AutoFleet.snapshot(state) -- bütün hatların planı aynı girdiden
 	local seen: { [string]: boolean } = {}
 	for index, line in state.lines do
 		seen[line.id] = true
 		local row = rows[line.id] or makeRow(line.id, scroll)
 		rows[line.id] = row
-		updateRow(row, line, index, hasIdle)
+		updateRow(row, line, index, hasIdle, AutoFleet.planFor(state, line.id, snapshot))
 	end
 	for id, row in rows do
 		if not seen[id] then
 			row.frame:Destroy()
 			rows[id] = nil
 			confirmUntil[id] = nil
+			autoUntil[id] = nil
 		end
 	end
 end
@@ -335,12 +447,16 @@ local function build(content: Frame)
 
 	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
 	relayout()
+	AutoFleet.planned.connect(function(_lineId: string)
+		rerender() -- sunucunun planı geldi: onay bekleyen satır onu yazsın
+	end)
 end
 
 local function onOpen(_arg: string?) end
 
 local function onClose()
 	table.clear(confirmUntil)
+	table.clear(autoUntil)
 end
 
 local panel: Router.Panel = {
