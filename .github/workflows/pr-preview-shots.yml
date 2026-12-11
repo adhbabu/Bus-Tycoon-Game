@@ -1,0 +1,47 @@
+# Bir derlemenin "webgl" çıktısından telefon boyutunda ekran görüntüsü alır ve bu dala kaydeder (deneme için).
+name: Deneme ekran görüntüleri
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "webgl çıktısını üreten iş akışı çalıştırmasının numarası"
+        required: true
+      only:
+        description: "Cihaz (store-screenshots.mjs --only)"
+        default: "google-play/telefon"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: webgl
+          path: webgl
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Sun ve görüntü al
+        run: |
+          (cd webgl && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          node Tools/store-screenshots.mjs --url http://localhost:8080/ --out preview-shots/run-${{ inputs.run_id }} --only "${{ inputs.only }}" --timeout 1500 || true
+      - name: Dala kaydet
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add preview-shots
+          git commit -m "Deneme ekran görüntüleri (run ${{ inputs.run_id }})" || exit 0
+          git push
