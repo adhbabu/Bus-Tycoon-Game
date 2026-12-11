@@ -126,7 +126,11 @@ check("compact en billion", Format.compact(2e9, "en") == "2B TL")
 check("duration en", Format.duration(75, "en") == "1 min 15 s" and Format.duration(40, "en") == "40 s")
 check("default stays tr", Format.money(1000) == "1.000 TL")
 check("decimal tr", Format.decimal(1.5) == "1,5" and Format.decimal(2) == "2", Format.decimal(1.5))
-check("decimal en", Format.decimal(1.5, "en") == "1.5" and Format.decimal(3.04, "en") == "3", Format.decimal(3.04, "en"))
+check(
+	"decimal en",
+	Format.decimal(1.5, "en") == "1.5" and Format.decimal(3.04, "en") == "3",
+	Format.decimal(3.04, "en")
+)
 
 -- Para birimsiz kısa sayı (dar kutular: seri şeridi, hedef satırları)
 check("short small", Format.short(950) == "950" and Format.short(1500) == "1.500", Format.short(1500))
@@ -159,7 +163,9 @@ do
 		check(`strings placeholders {key}`, holes(value) == holes(en[key] or ""))
 	end
 	check("fill", Strings.fill(tr.BusBought, { name = "Dolmuş" }) == "Dolmuş garajına geldi!")
-	for _, key in { "RebirthNotReady", "RebirthDone", "RebirthDoneNoRegion", "TravelFailed", "TravelStudio", "CityWelcome" } do
+	for _, key in
+		{ "RebirthNotReady", "RebirthDone", "RebirthDoneNoRegion", "TravelFailed", "TravelStudio", "CityWelcome" }
+	do
 		check(`strings has {key}`, typeof(tr[key]) == "string" and tr[key] ~= "")
 	end
 	check(
@@ -1050,7 +1056,10 @@ do
 		check(`city {id} kind`, destination.kind == "city" or destination.kind == "region")
 		check(
 			`city {id} names`,
-			destination.name ~= "" and destination.nameEn ~= "" and destination.country ~= "" and destination.countryEn ~= ""
+			destination.name ~= ""
+				and destination.nameEn ~= ""
+				and destination.country ~= ""
+				and destination.countryEn ~= ""
 		)
 		check(`city {id} get`, Cities.get(id) == destination)
 		check(`city {id} in start or region`, Cities.isStart(id) or Cities.regionOf(id) ~= nil)
@@ -1060,7 +1069,10 @@ do
 	check("get unknown", Cities.get("mars") == nil and Cities.get(5) == nil and Cities.get(nil) == nil)
 	check("names tr/en", Cities.name("london", "tr") == "Londra" and Cities.name("london", "en") == "London")
 	check("rome tr", Cities.name("rome", "tr") == "Roma" and Cities.name("rome", "en") == "Rome")
-	check("istanbul names", Cities.name("istanbul", "tr") == "İstanbul" and Cities.name("istanbul", "en") == "Istanbul")
+	check(
+		"istanbul names",
+		Cities.name("istanbul", "tr") == "İstanbul" and Cities.name("istanbul", "en") == "Istanbul"
+	)
 	check("unknown name", Cities.name("mars", "tr") == "mars" and Cities.country("mars", "en") == "")
 	check("country", Cities.country("berlin", "tr") == "Almanya" and Cities.country("berlin", "en") == "Germany")
 
@@ -1083,15 +1095,15 @@ do
 		if europe then table.concat(europe.destinations, ",") else "yok"
 	)
 	check("first region is europe", Cities.REGIONS[1].id == "europe")
-	check("region names", Cities.regionName("europe", "tr") == "Avrupa" and Cities.regionName("europe", "en") == "Europe")
+	check(
+		"region names",
+		Cities.regionName("europe", "tr") == "Avrupa" and Cities.regionName("europe", "en") == "Europe"
+	)
 	check("region of", (Cities.regionOf("paris") or {} :: any).id == "europe" and Cities.regionOf("istanbul") == nil)
 	check("region unknown", Cities.region("mars") == nil and Cities.region(3) == nil)
 
 	-- Açılan bölgeler: temizlik, sıradaki bölge, gidilebilen yerler
-	check(
-		"sanitize regions",
-		table.concat(Cities.sanitizeRegions({ "europe", "mars", 3, "europe" }), ",") == "europe"
-	)
+	check("sanitize regions", table.concat(Cities.sanitizeRegions({ "europe", "mars", 3, "europe" }), ",") == "europe")
 	check("sanitize junk", #Cities.sanitizeRegions("europe") == 0 and #Cities.sanitizeRegions(nil) == 0)
 	check("next region fresh", (Cities.nextRegion({}) or {} :: any).id == "europe")
 	check("next region done", Cities.nextRegion({ "europe" }) == nil)
@@ -1109,7 +1121,10 @@ do
 	table.insert(Cities.START, "paris")
 	check("start picker two cities", table.concat(Cities.available({}), ",") == "istanbul,paris")
 	check("start picker visit", Cities.isStart("paris") and Cities.canVisit("paris", {}))
-	check("start picker dedupe", table.concat(Cities.available({ "europe" }), ",") == "istanbul,paris,berlin,london,rome")
+	check(
+		"start picker dedupe",
+		table.concat(Cities.available({ "europe" }), ",") == "istanbul,paris,berlin,london,rome"
+	)
 	table.remove(Cities.START)
 	check("start restored", #Cities.START == 1 and not Cities.isStart("paris"))
 end
@@ -1398,7 +1413,10 @@ do
 	check("timing", Matchmaking.HEARTBEAT * 2 < Matchmaking.STALE and Matchmaking.STALE < Matchmaking.EXPIRY)
 
 	local record = Matchmaking.readRecord(Matchmaking.record("berlin", "CODE-1", 100), isCity)
-	check("record roundtrip", record ~= nil and record.city == "berlin" and record.code == "CODE-1" and record.time == 100)
+	check(
+		"record roundtrip",
+		record ~= nil and record.city == "berlin" and record.code == "CODE-1" and record.time == 100
+	)
 	check("record unknown city", Matchmaking.readRecord({ city = "mars", code = "c", time = 1 }, isCity) == nil)
 	check("record missing code", Matchmaking.readRecord({ city = "paris", time = 1 }, isCity) == nil)
 	check("record long code", Matchmaking.readRecord({ city = "paris", code = string.rep("x", 201) }, isCity) == nil)
@@ -1485,7 +1503,11 @@ local function checkCity(id: string, data: CityData): CityCheck
 	check(`{id} meta cell`, meta.cell == 4 and meta.metersPerStud > 0)
 	check(
 		`{id} meta bounds`,
-		meta.minX < 0 and meta.maxX > 0 and meta.minZ < 0 and meta.maxZ > 0 and meta.cols * meta.cell >= meta.maxX - meta.minX
+		meta.minX < 0
+			and meta.maxX > 0
+			and meta.minZ < 0
+			and meta.maxZ > 0
+			and meta.cols * meta.cell >= meta.maxX - meta.minX
 	)
 	check(
 		`{id} chunk counts`,
@@ -1530,10 +1552,7 @@ local function checkCity(id: string, data: CityData): CityCheck
 		check(`{id} stop {stop.id} name`, typeof(stop.name) == "string" and stop.name ~= "")
 		local node = stop.node
 		local ok = node >= 1 and node <= graph.nodeCount
-		check(
-			`{id} stop {stop.id} node`,
-			ok and near(graph.x[node], stop.x, 0.3) and near(graph.z[node], stop.z, 0.3)
-		)
+		check(`{id} stop {stop.id} node`, ok and near(graph.x[node], stop.x, 0.3) and near(graph.z[node], stop.z, 0.3))
 		check(`{id} stop {stop.id} weight`, stop.weight > 0 and stop.weight <= 1)
 		check(`{id} stop {stop.id} on land`, classAt(meta, land, stop.x, stop.z) ~= WATER, `{stop.x},{stop.z}`)
 	end
@@ -1556,10 +1575,7 @@ local function checkCity(id: string, data: CityData): CityCheck
 	end
 	for _, depot in meta.depots do
 		check(`{id} depot {depot.index} index`, meta.depots[depot.index] == depot)
-		check(
-			`{id} depot {depot.index} node`,
-			depot.node >= 1 and depot.node <= graph.nodeCount
-		)
+		check(`{id} depot {depot.index} node`, depot.node >= 1 and depot.node <= graph.nodeCount)
 		local path = PathFinder.path(finder, depot.node, first.node)
 		check(`{id} depot {depot.index} reachable`, path ~= nil)
 		local dir = math.sqrt(depot.dirX ^ 2 + depot.dirZ ^ 2)

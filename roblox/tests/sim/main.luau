@@ -133,7 +133,11 @@ do
 			otherData += 1
 		end
 	end
-	check("istemciye tek şehir özeti gidiyor", metas == 1 and otherData == 0, `{metas} özet, {otherData} başka veri`)
+	check(
+		"istemciye tek şehir özeti gidiyor",
+		metas == 1 and otherData == 0,
+		`{metas} özet, {otherData} başka veri`
+	)
 end
 
 local serverRoot = game:GetService("ServerScriptService"):FindFirstChild("Server")
@@ -1962,7 +1966,11 @@ if remotes and Systems then
 
 	local ready = check(
 		"rebirth denemesi kuruldu",
-		Rebirth ~= nil and Strings ~= nil and PlayerData ~= nil and clientText ~= nil and clientFormat ~= nil
+		Rebirth ~= nil
+			and Strings ~= nil
+			and PlayerData ~= nil
+			and clientText ~= nil
+			and clientFormat ~= nil
 			and serverProfile(player) ~= nil
 	)
 	if ready then
@@ -2044,11 +2052,17 @@ if remotes and Systems then
 		)
 		check(
 			"kalıcı çarpan ×1,5 (sonraki ×2)",
-			state ~= nil and state.rebirth.multiplier == 1.5 and state.rebirth.nextMultiplier == 2 and state.multiplier == 1.5,
+			state ~= nil
+				and state.rebirth.multiplier == 1.5
+				and state.rebirth.nextMultiplier == 2
+				and state.multiplier == 1.5,
 			state and tostring(state.multiplier)
 		)
 		check("rebirth sonrası garaj bırakıldı", state ~= nil and state.garageIndex == 0)
-		check("rebirth bildirimi geldi", notified(Strings.fill(Strings.tr.RebirthDone, { multiplier = "1,5", region = "Avrupa" })))
+		check(
+			"rebirth bildirimi geldi",
+			notified(Strings.fill(Strings.tr.RebirthDone, { multiplier = "1,5", region = "Avrupa" }))
+		)
 		check(
 			"şehir kartı açık (seçim)",
 			cardMode() == "pick" and guiNamed("Sehir_berlin") ~= nil and guiNamed("Sehir_rome") ~= nil,
@@ -2119,7 +2133,10 @@ if remotes and Systems then
 		-- oyuncu sunucudan hiç çıkmadı: süre dolunca başarısız sayılır; "Burada devam et" İstanbul'u benimser
 		Sim.advance(50)
 		state = lastState()
-		check("süre doldu: yeniden hata kartı", state ~= nil and state.city.travel == "failed" and cardMode() == "failed")
+		check(
+			"süre doldu: yeniden hata kartı",
+			state ~= nil and state.city.travel == "failed" and cardMode() == "failed"
+		)
 		click(guiNamed("BuradaKal"))
 		Sim.advance(2)
 		profile = serverProfile(player)
@@ -2141,14 +2158,19 @@ if remotes and Systems then
 		local cityLabel = guiNamed("SehirAdi")
 		check(
 			"üst bilgide şehir ve çarpan",
-			cityLabel ~= nil and string.find(cityLabel.Text, "İstanbul", 1, true) ~= nil and string.find(cityLabel.Text, "1,5", 1, true) ~= nil,
+			cityLabel ~= nil
+				and string.find(cityLabel.Text, "İstanbul", 1, true) ~= nil
+				and string.find(cityLabel.Text, "1,5", 1, true) ~= nil,
 			cityLabel and cityLabel.Text
 		)
-		check("yeni turda yine araç alınabiliyor", (function()
-			send("BuyBus", "dolmus")
-			local after = serverProfile(player)
-			return after ~= nil and #after.buses == 1
-		end)())
+		check(
+			"yeni turda yine araç alınabiliyor",
+			(function()
+				send("BuyBus", "dolmus")
+				local after = serverProfile(player)
+				return after ~= nil and #after.buses == 1
+			end)()
+		)
 
 		-- Başlangıç şehri seçimi: birden çok başlangıç şehri varken yeni oyuncu seçer (tek şehirde kart kendiliğinden geçer)
 		table.insert(Cities.START, "paris")
@@ -2163,7 +2185,10 @@ if remotes and Systems then
 		)
 		Sim.fireServerAs(newcomer, chooseRemote, "berlin")
 		Sim.advance(1)
-		check("başlangıçta olmayan şehir seçilemez", fresh ~= nil and fresh.pick == "start" and fresh.cityId == Cities.DEFAULT)
+		check(
+			"başlangıçta olmayan şehir seçilemez",
+			fresh ~= nil and fresh.pick == "start" and fresh.cityId == Cities.DEFAULT
+		)
 		Sim.fireServerAs(newcomer, chooseRemote, "istanbul")
 		Sim.advance(1)
 		check(
@@ -2180,7 +2205,9 @@ if remotes and Systems then
 		teleport = Sim.teleports[#Sim.teleports]
 		check(
 			"Paris'i seçen Paris sunucusuna ışınlandı",
-			#Sim.teleports == teleportsBefore + 1 and teleport.players[1] == traveller and teleport.data.cityId == "paris"
+			#Sim.teleports == teleportsBefore + 1
+				and teleport.players[1] == traveller
+				and teleport.data.cityId == "paris"
 				and teleport.code ~= nil,
 			`{#Sim.teleports - teleportsBefore} ışınlanma`
 		)
@@ -2188,7 +2215,6 @@ if remotes and Systems then
 		Sim.removePlayer(traveller)
 		Sim.advance(2)
 		table.remove(Cities.START)
-
 	end
 	check("rebirth ve yolculukta hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end

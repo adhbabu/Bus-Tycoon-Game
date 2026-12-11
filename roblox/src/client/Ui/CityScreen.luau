@@ -182,17 +182,16 @@ end
 
 --- Duruma göre kartı açar, kapatır ya da yeniler. Kart görünüyorsa true (Hud öbür kartları ve paneli kapatır).
 function CityScreen.update(state: Types.PlayerState?): boolean
-	local nextMode = modeFor(state)
-	local hidden = nextMode == "hidden" -- (ayrı değişken: daraltma nextMode'un türünü bozmasın)
-	if hidden or not state then
+	local nextMode: Mode = modeFor(state)
+	if nextMode == "hidden" or not state then
 		mode = "hidden"
 		signature = ""
 		waiting = false
 		show(false)
 		return false
 	end
-	fill(state, nextMode)
-	mode = nextMode
+	fill(state, nextMode :: Mode)
+	mode = nextMode :: Mode
 	show(true)
 	return true
 end

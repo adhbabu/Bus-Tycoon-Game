@@ -171,12 +171,19 @@ return function(name)
 			otherData += 1
 		end
 	end
-	check("istemciye tek şehir özeti gidiyor", metas == 1 and otherData == 0, `{metas} özet, {otherData} başka veri`)
+	check(
+		"istemciye tek şehir özeti gidiyor",
+		metas == 1 and otherData == 0,
+		`{metas} özet, {otherData} başka veri`
+	)
 	local clientCity
 	runIn("client", "istemcide şehir modülü", function()
 		clientCity = Sim.require("client", Shared.City)
 	end)
-	check("istemci aynı şehri okuyor", clientCity ~= nil and clientCity.ID == case.city and #clientCity.STOPS == #meta.stops)
+	check(
+		"istemci aynı şehri okuyor",
+		clientCity ~= nil and clientCity.ID == case.city and #clientCity.STOPS == #meta.stops
+	)
 
 	-- Dünya: duraklar, garajlar, simge yapılar karada
 	local cityFolder = workspace:FindFirstChild("City")
