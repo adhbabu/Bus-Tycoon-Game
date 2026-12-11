@@ -639,6 +639,57 @@ if remotes then
 	local opened = showState and #showState.lines - linesBefore or 0
 	print(`  vitrin: {hub.name} çevresinde {opened} yeni hat, {showState and #showState.buses or 0} araç`)
 	check("vitrin hatları açıldı", opened >= 2, `{opened} hat`)
+
+	-- Sayı olmayan konum (NaN / sonsuz) aracı görünmez yapar: önce sunucunun ayaklarına, sonra çizilen araçlara bak
+	local function broken(value)
+		return type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge
+	end
+	local badLeg = nil
+	local legCount = 0
+	for _, packed in inbox.BusLeg do
+		local leg = packed[1]
+		legCount += 1
+		local bad = broken(leg.startTime) or broken(leg.speed) or broken(leg.duration)
+		for _, value in leg.points do
+			bad = bad or broken(value)
+		end
+		if bad and not badLeg then
+			badLeg = leg
+		end
+	end
+	local legDetail = nil
+	if badLeg then
+		local shown = {}
+		for index = 1, math.min(#badLeg.points, 16) do
+			table.insert(shown, tostring(badLeg.points[index]))
+		end
+		legDetail = `{badLeg.key} {badLeg.kind} {#badLeg.points // 2} nokta, hız {badLeg.speed}, `
+			.. `süre {badLeg.duration}: {table.concat(shown, " ")}`
+	end
+	check("araç ayaklarında bozuk sayı yok", badLeg == nil, legDetail or `{legCount} ayak`)
+	local busFolder = workspace:FindFirstChild("ClientBuses")
+	local busRenderer = scripts and scripts:FindFirstChild("BusRenderer", true)
+	local drawn, badBus = 0, nil
+	if busFolder then
+		for _, model in busFolder:GetChildren() do
+			drawn += 1
+			local position = model:GetPivot().Position
+			if not badBus and (broken(position.X) or broken(position.Z)) then
+				badBus = model.Name
+			end
+		end
+	end
+	local busDetail = `{drawn} araç çizildi`
+	if badBus then
+		busDetail = `{badBus} bozuk konumda`
+		if busRenderer and busRenderer.ClassName == "ModuleScript" then
+			runIn("client", "araç konumu okundu", function()
+				local position = Sim.require("client", busRenderer).position(badBus)
+				busDetail ..= ` (çizicinin tuttuğu konum: {tostring(position)})`
+			end)
+		end
+	end
+	check("çizilen araçlar sayı konumda", drawn > 0 and badBus == nil, busDetail)
 	check("vitrinde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 	local function showcase(line)
 		print("V" .. line)
