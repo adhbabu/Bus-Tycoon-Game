@@ -2351,6 +2351,340 @@ if remotes then
 		check("kamera modülü bulundu", false)
 	end
 
+	-- ---------------------------------------------------------------- efektler ve yaşayan şehir
+	-- Uçan para yazısı (kademe, birleşme, sınır), duraktaki kıvılcım, para hapına uçan paralar, kutlamalar (konfeti,
+	-- havai fişek), yollarda arabalar ve duraklarda yolcular; hepsi havuzdan (örnek sayısı zamanla büyümez). Ses
+	-- kartındaki "Efektler" seçicisi düzeyi kayda yazar; "Kapalı" hepsini kapatır, "Az" bütçeyi küçültür.
+	section("Efektler ve yaşayan şehir")
+	do
+		local fxErrors = #Sim.errors
+		local scriptsFolder = player:FindFirstChild("PlayerScripts")
+		local function clientModule(name)
+			local module = scriptsFolder and scriptsFolder:FindFirstChild(name, true)
+			local api = nil
+			if module and module.ClassName == "ModuleScript" then
+				runIn("client", name .. " okundu", function()
+					api = Sim.require("client", module)
+				end)
+			end
+			return api
+		end
+		local SoundApi = clientModule("SoundController")
+		local EffectsApi = clientModule("Effects")
+		local CelebrateApi = clientModule("Celebrate")
+		local LifeApi = clientModule("CityLife")
+		local CameraApi = clientModule("Camera")
+		local earnedRemote = remotes and remotes:FindFirstChild("Earned")
+		check(
+			"efekt modülleri yüklendi",
+			SoundApi ~= nil and EffectsApi ~= nil and CelebrateApi ~= nil and LifeApi ~= nil and CameraApi ~= nil
+		)
+		if SoundApi and EffectsApi and CelebrateApi and LifeApi and CameraApi and earnedRemote then
+			local function level()
+				local value = nil
+				runIn("client", "efekt düzeyi", function()
+					value = SoundApi.effects()
+				end)
+				return value
+			end
+			local function life()
+				local cars, flyers, people, pooled, pieces = 0, 0, 0, 0, 0
+				runIn("client", "yaşayan şehir sayıldı", function()
+					cars, flyers, people, pooled, pieces = LifeApi.stats()
+				end)
+				return { cars = cars, flyers = flyers, people = people, pooled = pooled, pieces = pieces }
+			end
+			local function effectStats()
+				local shown, flying, pooled = 0, 0, 0
+				runIn("client", "efektler sayıldı", function()
+					shown, flying, pooled = EffectsApi.stats()
+				end)
+				return { shown = shown, flying = flying, pooled = pooled }
+			end
+			local function party()
+				local confetti, stars, sparks, pooled = 0, 0, 0, 0
+				runIn("client", "kutlama sayıldı", function()
+					confetti, stars, sparks, pooled = CelebrateApi.stats()
+				end)
+				return { confetti = confetti, stars = stars, sparks = sparks, pooled = pooled }
+			end
+			local function earn(amount, x, z)
+				Sim.run("server", function()
+					earnedRemote:FireClient(player, { key = `{player.UserId}:efekt`, amount = amount, x = x, z = z })
+				end)
+			end
+			local function look(x, z, distance)
+				runIn("client", "kamera efekt denemesine", function()
+					CameraApi.focusOn(x, z, distance)
+				end)
+				Sim.advance(2.5)
+			end
+
+			-- seçici: üç bölme, 44 px; "Az" kayda yazılır, sonra tam düzeye dönülür
+			local segmentFull, segmentLow, segmentOff = guiNamed("EfektTam"), guiNamed("EfektAz"), guiNamed("EfektKapali")
+			local holder = segmentFull and segmentFull.Parent
+			check(
+				"ses kartında efekt seçicisi (Tam / Az / Kapalı, 44 px)",
+				segmentFull ~= nil
+					and segmentLow ~= nil
+					and segmentOff ~= nil
+					and holder ~= nil
+					and holder.Size.Y.Offset >= 44
+					and segmentFull.Size.Y.Scale == 1
+			)
+			click(segmentLow)
+			Sim.advance(0.5)
+			local profile = serverProfile(player)
+			check(
+				'"Az" seçildi ve kayda yazıldı',
+				profile ~= nil and profile.settings.effects == "low" and level() == "low",
+				profile and tostring(profile.settings.effects)
+			)
+			check("seçili bölme işaretli", segmentLow ~= nil and segmentLow:GetAttribute("Secili") == true)
+			send("SetSetting", "effects", "full")
+			send("SetSetting", "effects", "turbo") -- geçersiz: düşer
+			Sim.advance(3) -- yerel seçim ("Az") sunucu onayı beklemeyi bitirir, kayıttaki değer geçerli olur
+			profile = serverProfile(player)
+			local synced = lastState()
+			check(
+				"tam düzey kayıtta ve State'te (geçersiz değer düştü)",
+				profile ~= nil
+					and profile.settings.effects == "full"
+					and synced ~= nil
+					and synced.settings.effects == "full"
+					and level() == "full",
+				profile and tostring(profile.settings.effects)
+			)
+
+			-- yaşayan şehir: en kalabalık durağa yakından bakılır
+			local busiest, most = nil, -1
+			local cityFolder = workspace:FindFirstChild("City")
+			local stopsFolder = cityFolder and cityFolder:FindFirstChild("Stops")
+			for _, model in (if stopsFolder then stopsFolder:GetChildren() else {}) do
+				local waiting = model:GetAttribute("Waiting")
+				local platform = model:FindFirstChild("Platform")
+				if typeof(waiting) == "number" and waiting > most and platform then
+					busiest, most = platform, waiting
+				end
+			end
+			local hx = if busiest then busiest.Position.X else 0
+			local hz = if busiest then busiest.Position.Z else 0
+			look(hx, hz, 400)
+			local near = life()
+			print(
+				`  yakında: {near.cars} araba, {near.people} yolcu, {near.flyers} dron; dizin {near.pieces} yol parçası, en kalabalık durakta {most} bekleyen`
+			)
+			check("yol dizini kuruldu", near.pieces > 1000, `{near.pieces} parça`)
+			check("yakında arabalar yolda", near.cars > 0 and near.cars <= 40, `{near.cars} araba`)
+			check("yakında dronlar uçuyor (en çok 4)", near.flyers > 0 and near.flyers <= 4, `{near.flyers}`)
+			if most > 0 then
+				check("duraklarda yolcular bekliyor", near.people > 0 and near.people <= 72, `{near.people} yolcu`)
+			end
+			local lifeFolder = workspace:FindFirstChild("ClientLife")
+			local loose = 0
+			local lifeParts = 0
+			for _, part in (if lifeFolder then lifeFolder:GetDescendants() else {}) do
+				if Sim.isA(part.ClassName, "BasePart") then
+					lifeParts += 1
+					if not part.Anchored or part.CanCollide or part.CanQuery or part.CastShadow then
+						loose += 1
+					end
+				end
+			end
+			check("yaşayan şehir süs: sabit, çarpışmasız, sorgusuz, gölgesiz", lifeParts > 0 and loose == 0, `{loose}/{lifeParts}`)
+			-- arabalar yürüyor
+			local carPart = lifeFolder and lifeFolder:FindFirstChild("Araba")
+			local before = carPart and carPart.Position
+			Sim.advance(1)
+			local after = carPart and carPart.Position
+			check(
+				"arabalar ilerliyor",
+				before ~= nil and after ~= nil and (after - before).Magnitude > 2,
+				before and after and string.format("%.2f stud", (after - before).Magnitude)
+			)
+			Sim.advance(10)
+			local later = life()
+			check(
+				"havuz büyümüyor (10 sn sonra aynı örnekler)",
+				later.pooled <= near.pooled + 6 and later.cars > 0,
+				`{near.pooled} → {later.pooled} parça, {later.cars} araba`
+			)
+
+			-- uçan para yazısı: "+$76" belirir, aynı durakta birleşir, en çok 8 yazı. Deneme kazançları durağın biraz
+			-- yanına düşer (gerçek seferlerin yazısı başka yerde: sayımlar "en az" ile)
+			local landed = 0
+			local componentsModule = scriptsFolder and scriptsFolder:FindFirstChild("Components", true)
+			if componentsModule then
+				runIn("client", "para hapı dinlendi", function()
+					Sim.require("client", componentsModule).moneyLanded.connect(function()
+						landed += 1
+					end)
+				end)
+			end
+			local effectsFolder = workspace:FindFirstChild("ClientEffects")
+			local ex, ez = hx + 26, hz + 18
+			local function boardAt(x, z)
+				for _, part in (if effectsFolder then effectsFolder:GetChildren() else {}) do
+					local board = part.Name == "KazancYazisi" and part:FindFirstChild("Yazi")
+					local spot = part.Position
+					if board and board.Enabled and math.abs(spot.X - x) < 3 and math.abs(spot.Z - z) < 3 then
+						return board
+					end
+				end
+				return nil
+			end
+			Sim.advance(1) -- önceki uçuşun kapısı kapansın
+			earn(76, ex, ez)
+			Sim.advance(0.05)
+			local first = effectStats()
+			local board = boardAt(ex, ez)
+			local label = board and board:FindFirstChild("Tutar")
+			local expected = if clientFormat then "+" .. clientFormat.compact(76) else "?"
+			check("kazanç yazısı belirdi", first.shown >= 1 and label ~= nil and label.Text == expected, label and label.Text)
+			check(
+				'yazı "pıt" der (UIScale) ve konturlu',
+				label ~= nil and label:FindFirstChildOfClass("UIScale") ~= nil and label:FindFirstChildOfClass("UIStroke") ~= nil
+			)
+			local function burstsOn()
+				local count = 0
+				for _, part in (if effectsFolder then effectsFolder:GetChildren() else {}) do
+					local paralar = part.Name == "Kivilcim" and part:FindFirstChild("Paralar")
+					if paralar and paralar.Enabled then
+						count += 1
+					end
+				end
+				return count
+			end
+			check("durakta altın kıvılcım", burstsOn() >= 1)
+			local shownBefore = first.shown
+			earn(76, ex, ez)
+			earn(76, ex, ez)
+			Sim.advance(0.05)
+			local merged = effectStats()
+			local mergedText = if clientFormat then "+" .. clientFormat.compact(228) else "?"
+			check(
+				"aynı duraktaki kazançlar tek yazıda toplandı",
+				merged.shown <= shownBefore and label ~= nil and label.Text == mergedText and boardAt(ex, ez) == board,
+				`{shownBefore} → {merged.shown} yazı, "{label and label.Text}"`
+			)
+			-- uçan paralar: en çok 0,6 sn'de bir sefer (gerçek bir sefer kapıyı az önce kapatmış olabilir: yeniden denenir)
+			local flyingMax = first.flying
+			for attempt = 1, 4 do
+				if flyingMax >= 3 then
+					break
+				end
+				Sim.advance(0.7)
+				earn(30, ex - 40, ez - 12 * attempt)
+				Sim.advance(0.05)
+				flyingMax = math.max(flyingMax, effectStats().flying)
+			end
+			check("madeni paralar para hapına uçuyor (3–5 para)", flyingMax >= 3 and flyingMax <= 10, `{flyingMax} para`)
+			Sim.advance(1.6)
+			check("uçan paralar hapa vardı (hap vuruldu)", landed >= 1, `{landed} varış`)
+			local poolBefore = effectStats().pooled
+			for round = 1, 3 do
+				for k = 1, 20 do
+					earn(40 + k, ex + k * 30, ez + round * 3)
+				end
+				Sim.advance(0.1)
+				local crowd = effectStats()
+				check(`kalabalıkta en çok 8 yazı ({round}. dalga)`, crowd.shown <= 8 and crowd.shown >= 1, `{crowd.shown}`)
+				Sim.advance(2)
+			end
+			local poolAfter = effectStats().pooled
+			check("efekt havuzu sınırlı", poolAfter <= 10 + 4 + 15, `{poolBefore} → {poolAfter} örnek`)
+
+			-- kutlamalar: konfeti ve havai fişek havuzdan; kısa sürer
+			runIn("client", "konfeti", function()
+				CelebrateApi.play("confetti")
+			end)
+			Sim.advance(0.1)
+			local confetti = party()
+			check("konfeti ve ışıltı", confetti.confetti == 36 and confetti.stars > 0, `{confetti.confetti} / {confetti.stars}`)
+			Sim.advance(2.6)
+			check("konfeti 2,5 sn içinde bitti", party().confetti == 0 and party().stars == 0)
+			runIn("client", "havai fişek", function()
+				CelebrateApi.play("fireworks")
+			end)
+			Sim.advance(0.6)
+			local fireworks = party()
+			check("havai fişek patladı", fireworks.sparks >= 16, `{fireworks.sparks} kıvılcım`)
+			Sim.advance(2.6)
+			local quiet = party()
+			check("havai fişek bitti", quiet.sparks == 0 and quiet.confetti == 0)
+			runIn("client", "ikinci konfeti", function()
+				CelebrateApi.play("confetti")
+			end)
+			Sim.advance(3)
+			check("kutlama havuzu büyümedi", party().pooled == quiet.pooled, `{quiet.pooled} → {party().pooled}`)
+			local base = lastState()
+			if base then
+				local fewer = table.clone(base)
+				fewer.buses = {}
+				local older = table.clone(base)
+				older.rebirth = table.clone(base.rebirth)
+				older.rebirth.count = base.rebirth.count - 1
+				local kindBus, kindRebirth, kindSame = nil, nil, "?"
+				runIn("client", "kutlama türü", function()
+					kindBus = CelebrateApi.kindFor(fewer, base)
+					kindRebirth = CelebrateApi.kindFor(older, base)
+					kindSame = CelebrateApi.kindFor(base, base)
+				end)
+				check(
+					"kutlama türü: yeni otobüs konfeti, rebirth havai fişek, fark yoksa yok",
+					(#base.buses == 0 or kindBus == "confetti") and kindRebirth == "fireworks" and kindSame == nil,
+					`{tostring(kindBus)} {tostring(kindRebirth)} {tostring(kindSame)}`
+				)
+			end
+
+			-- uzakta: araba ve yolcu yok
+			look(hx, hz, 3200)
+			local far = life()
+			check("uzak görünümde araba, yolcu ve dron yok", far.cars == 0 and far.people == 0 and far.flyers == 0, `{far.cars}/{far.people}/{far.flyers}`)
+
+			-- "Az": daha az araba
+			look(hx, hz, 400)
+			send("SetSetting", "effects", "low")
+			Sim.advance(1.5)
+			local fewerLife = life()
+			check("az düzeyde en çok 14 araba, dron yok", fewerLife.cars > 0 and fewerLife.cars <= 14 and fewerLife.flyers == 0, `{fewerLife.cars} / {fewerLife.flyers}`)
+
+			-- "Kapalı": yaşayan şehir, kıvılcım, uçan para ve kutlama yok; yalnız sade yazı
+			send("SetSetting", "effects", "off")
+			Sim.advance(1.5)
+			local off = life()
+			local visibleLife = 0
+			for _, part in (if lifeFolder then lifeFolder:GetDescendants() else {}) do
+				if Sim.isA(part.ClassName, "BasePart") then
+					visibleLife += 1
+				end
+			end
+			check("efektler kapalıyken şehirde süs yok", off.cars == 0 and off.people == 0 and off.flyers == 0 and visibleLife == 0, `{off.cars}/{off.people}/{visibleLife}`)
+			Sim.advance(2)
+			earn(500, ex, ez)
+			Sim.advance(0.05)
+			local plain = effectStats()
+			local plainBoard = boardAt(ex, ez)
+			check("kapalıyken yalnız sade yazı (para uçmaz)", plain.shown >= 1 and plain.flying == 0, `{plain.shown}/{plain.flying}`)
+			check("kapalıyken kıvılcım yok", burstsOn() == 0)
+			check("sade yazı küçük", plainBoard ~= nil and plainBoard.Size.Y.Offset <= 26)
+			runIn("client", "kapalıyken konfeti", function()
+				CelebrateApi.play("confetti")
+			end)
+			Sim.advance(0.1)
+			check("kapalıyken kutlama yok", party().confetti == 0)
+
+			-- tam düzeye ve eve dönülür (vitrin dökümünde arabalar görünsün)
+			send("SetSetting", "effects", "full")
+			Sim.advance(2)
+			runIn("client", "kamera eve (efektler)", function()
+				CameraApi.home()
+			end)
+			Sim.advance(1)
+		end
+		check("efekt denemesinde hata yok", #Sim.errors == fxErrors, Sim.errors[fxErrors + 1])
+	end
+
 	-- ---------------------------------------------------------------- vitrin (kapak resmi için dünya dökümü)
 	-- En işlek durağın çevresinde birbirini kesen birkaç hat açılır, araçlar hatlara verilir, kamera oraya alınır.
 	-- O anki dünya "V" önekiyle dökülür; CI bunu sim-showcase.txt.gz olarak ayırır (tools/make_thumbnail.py).

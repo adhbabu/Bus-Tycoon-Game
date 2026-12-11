@@ -1,8 +1,10 @@
 --!strict
 -- Ses menüsü: sağ kenardaki harita düğmelerinin altında yuvarlak bir hoparlör düğmesi (Hud kurar) ve ona dokununca
--- düğmelerin solunda açılan küçük beyaz kart: başlık ve iki satır, "Müzik" ve "Efektler". Satırın her yerine
--- dokunmak o sesi açar/kapatır (sağda yeşil/gri anahtar ve "Açık/Kapalı" yazısı; renk görmeyen de anlasın). Seçim
--- SoundController üstünden hemen uygulanır ve kayda yazılır (SetSetting). Hoparlör simgesi iki ses de kapalıysa
+-- düğmelerin solunda açılan küçük kart: başlık, iki ses satırı ("Müzik", "Ses efektleri") ve görsel efekt düzeyi
+-- ("Efektler": üç bölmeli seçici Tam / Az / Kapalı; her bölme 44 px yüksek). Ses satırının her yerine dokunmak o
+-- sesi açar/kapatır (sağda yeşil/gri anahtar ve "Açık/Kapalı" yazısı; renk görmeyen de anlasın). Seçimler
+-- SoundController üstünden hemen uygulanır ve kayda yazılır (SetSetting). Oyuncu efekt düzeyi seçmediyse seçili
+-- bölme cihazın varsayılanıdır (SoundController.effects). Hoparlör simgesi iki ses de kapalıysa
 -- çarpılı görünür. Kart açıkken arkasındaki saydam örtüye dokunmak kartı kapatır (haritaya geçmez); hoparlöre yeniden
 -- dokunmak, Esc ya da bir panelin açılması da kapatır.
 
@@ -14,6 +16,13 @@ local Theme = require(script.Parent.Theme)
 local SoundController = require(script.Parent.Parent.Controllers.SoundController)
 
 type Key = "music" | "sfx" -- Util/Settings.Key
+type Level = "full" | "low" | "off" -- Util/Fx.Level
+
+type Segment = {
+	button: TextButton,
+	stroke: UIStroke,
+	level: Level,
+}
 
 type Row = {
 	button: TextButton,
@@ -31,6 +40,11 @@ local TRACK_WIDTH = 40
 local TRACK_HEIGHT = 24
 local KNOB = 18
 local STATE_WIDTH = 56
+local LEVEL_ROW_HEIGHT = 24 + 4 + 44 + 6 -- ad, boşluk, bölmeler (44 px dokunma), alt pay
+local SEGMENT_HEIGHT = 44
+local SEGMENT_GAP = 4
+local LEVELS: { Level } = { "full", "low", "off" }
+local SEGMENT_NAMES: { [Level]: string } = { full = "EfektTam", low = "EfektAz", off = "EfektKapali" }
 local GAP_FROM_BUTTONS = 10 -- kart ile harita düğmeleri arası
 local ENTER_SCALE = 0.94
 
@@ -41,6 +55,7 @@ local cardScale: UIScale? = nil
 local catcher: TextButton? = nil
 local speaker: TextButton? = nil
 local rows: { [string]: Row } = {}
+local segments: { Segment } = {}
 local subscription: { disconnect: () -> () }? = nil
 local open = false
 local shownGlyph = ""
@@ -84,7 +99,66 @@ local function refresh()
 	if sfx then
 		paintRow(sfx, now.sfx)
 	end
+	local level = SoundController.effects()
+	for _, segment in segments do
+		local chosen = segment.level == level
+		segment.button.BackgroundColor3 = if chosen then Theme.Colors.info else Theme.Colors.paper
+		segment.button.TextColor3 = if chosen then Theme.Colors.inkDark else Theme.Colors.textSoft
+		segment.stroke.Color = if chosen then Theme.Colors.white else Theme.Colors.stroke
+		segment.button:SetAttribute("Secili", chosen) -- deneme okur
+	end
 	paintSpeaker()
+end
+
+-- Görsel efekt düzeyi: ad ve altında üç bölme (Tam / Az / Kapalı)
+local function makeLevelRow(order: number, parent: Frame)
+	local row = Instance.new("Frame")
+	row.Name = "GorselEfektSatiri"
+	row.BackgroundColor3 = Theme.Colors.creamDark
+	row.BorderSizePixel = 0
+	row.Size = UDim2.new(1, 0, 0, LEVEL_ROW_HEIGHT)
+	row.LayoutOrder = order
+	Components.corner(row, Theme.RADIUS_SMALL)
+
+	local name = Components.label(Text.Sound.effects, Theme.Fonts.bold, 15, Theme.Colors.text)
+	name.Name = "Ad"
+	name.Position = UDim2.fromOffset(12, 2)
+	name.Size = UDim2.new(1, -24, 0, 24)
+	name.Parent = row
+
+	local holder = Instance.new("Frame")
+	holder.Name = "Bolmeler"
+	holder.BackgroundTransparency = 1
+	holder.Position = UDim2.fromOffset(6, 28)
+	holder.Size = UDim2.new(1, -12, 0, SEGMENT_HEIGHT)
+	Components.listLayout(holder, Enum.FillDirection.Horizontal, SEGMENT_GAP)
+	holder.Parent = row
+
+	local captions: { [Level]: string } = { full = Text.Sound.full, low = Text.Sound.low, off = Text.Sound.none }
+	for index, level in LEVELS do
+		local button = Instance.new("TextButton")
+		button.Name = SEGMENT_NAMES[level]
+		button.AutoButtonColor = false
+		button.Text = captions[level]
+		button.Font = Theme.Fonts.title
+		button.TextSize = 15
+		button.TextColor3 = Theme.Colors.textSoft
+		button.BackgroundColor3 = Theme.Colors.paper
+		button.BorderSizePixel = 0
+		button.LayoutOrder = index
+		button.Size = UDim2.new(1 / 3, -SEGMENT_GAP * 2 / 3, 1, 0)
+		button:SetAttribute("Duzey", level)
+		Components.corner(button, Theme.RADIUS_SMALL)
+		local stroke = Components.stroke(button, 2, Theme.Colors.stroke)
+		button.Activated:Connect(function()
+			Sfx.play("tap")
+			SoundController.setEffects(level)
+			refresh()
+		end)
+		button.Parent = holder
+		table.insert(segments, { button = button, stroke = stroke, level = level })
+	end
+	row.Parent = parent
 end
 
 local function makeRow(key: Key, label: string, order: number, parent: Frame): Row
@@ -213,7 +287,8 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	local frame = Components.card("SesMenusu")
 	frame.AnchorPoint = Vector2.new(1, 0.5)
 	frame.Position = UDim2.new(1, -(rightInset + GAP_FROM_BUTTONS), 0.5, 0)
-	frame.Size = UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + ROW_HEIGHT * 2 + ROW_GAP)
+	frame.Size =
+		UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + ROW_HEIGHT * 2 + LEVEL_ROW_HEIGHT + ROW_GAP * 2)
 	frame.ZIndex = 10
 	frame.Active = true -- karta dokunmak arkadaki örtüye geçmesin
 	frame.Visible = false
@@ -231,12 +306,13 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	list.Name = "Satirlar"
 	list.BackgroundTransparency = 1
 	list.Position = UDim2.fromOffset(PAD, PAD + TITLE_HEIGHT + 8)
-	list.Size = UDim2.new(1, -PAD * 2, 0, ROW_HEIGHT * 2 + ROW_GAP)
+	list.Size = UDim2.new(1, -PAD * 2, 0, ROW_HEIGHT * 2 + LEVEL_ROW_HEIGHT + ROW_GAP * 2)
 	Components.listLayout(list, Enum.FillDirection.Vertical, ROW_GAP)
 	list.Parent = frame
 
 	rows.music = makeRow("music", Text.Sound.music, 1, list)
 	rows.sfx = makeRow("sfx", Text.Sound.sfx, 2, list)
+	makeLevelRow(3, list)
 
 	frame.Parent = screen
 	card = frame
@@ -265,6 +341,7 @@ function SoundMenu.destroy()
 	catcher = nil
 	speaker = nil
 	table.clear(rows)
+	table.clear(segments)
 	open = false
 	shownGlyph = ""
 end

@@ -7,8 +7,8 @@
 local Net = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Net"))
 
 -- Bağımlılık sırası: önce depo, sonra harita görünümü (zemin yedeği → kamera → seçici → hatlar → başka oyuncuların
--- hatları → duraklar → araçlar → efektler → gün döngüsü), en son bildirimler, sesler ve bunların hepsini kullanan
--- arayüz
+-- hatları → duraklar → araçlar → efektler → kutlamalar → yaşayan şehir → gün döngüsü), en son bildirimler, sesler
+-- ve bunların hepsini kullanan arayüz
 local ORDER = {
 	"Store",
 	"Backdrop",
@@ -19,6 +19,8 @@ local ORDER = {
 	"StopVisuals",
 	"BusRenderer",
 	"Effects",
+	"Celebrate",
+	"CityLife",
 	"DayNight",
 	"Notifications",
 	"SoundController",

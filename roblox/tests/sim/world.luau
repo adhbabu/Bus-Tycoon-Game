@@ -358,6 +358,26 @@ return function()
 		end
 		return result
 	end
+
+	-- yaşayan dünya: büyük şehirler arasında uçaklar, otoyollarda kayan araba ışıkları (az sayıda), yolcu figürü yok
+	do
+		local Life = clientModule("CityLife")
+		if Life then
+			Sim.advance(2)
+			local cars, planes, people, pieces = 0, 0, 0, 0
+			runIn("client", "dünya yaşamı sayıldı", function()
+				local a, b, c, _, e = Life.stats()
+				cars, planes, people, pieces = a, b, c, e
+			end)
+			check(
+				"dünya haritası: uçaklar ve otoyol ışıkları (en çok 4 + 12), yolcu yok",
+				pieces > 0 and planes >= 1 and planes <= 4 and cars <= 12 and people == 0,
+				`{planes} uçak, {cars} ışık, {people} yolcu, {pieces} yol parçası`
+			)
+		else
+			check("yaşayan şehir modülü bulundu", false)
+		end
+	end
 	local clickInput = {
 		UserInputType = Types.Enum.UserInputType.MouseButton1,
 		UserInputState = Types.Enum.UserInputState.End,

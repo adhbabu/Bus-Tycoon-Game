@@ -99,6 +99,25 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   `Controllers/SoundController.luau`). Harita düğmelerinin altındaki hoparlör düğmesi küçük bir kart açar: müzik ve
   efektler ayrı ayrı açılıp kapanır. Seçim kayıttadır (`SetSetting`, `Profile.settings`, kayıt sürümü 4) ve ömür
   boyudur (ileride rebirth'te de korunur).
+* **Efektler ve yaşayan şehir** (yalnız istemcide; kurallar ve bütçeler `src/shared/Util/Fx.luau`):
+  * Kendi otobüsün durakta para toplayınca durağın üstünde parlayan **"+$76"** yazısı "pıt" diye belirir (UIScale
+    0 → 1,2 → 1), yükselir ve söner (1,6 sn). Kademesi son kazançlarının ortalamasına göredir: beyaz (hattın renginde
+    neon kontur), altın (ortalamanın 1,25 katı), dönen gökkuşağı (2,5 katı). Aynı duraktaki kazançlar 0,45 sn içinde
+    tek yazıda toplanır; aynı anda en çok 8 yazı. Durakta 8 altın para dışa saçılır; en çok 0,6 sn'de bir 3–5 madeni
+    para otobüsün ekrandaki yerinden sol üstteki para hapına uçar, hap vurulur, tutar sayarak artar. Art arda gelen
+    kazançlarda (1,5 sn içinde) gelir "dinn"i adım adım tizleşir (perde 1 → 1,42). (`Controllers/Effects.luau`)
+  * Kutlamalar (`Controllers/Celebrate.luau`, ekran uzayında, ≤ 2,5 sn): yeni otobüs, yeni hat, garaj büyütme, durak
+    yükseltme, tamamlanan hedef ve günlük ödülde konfeti + ışıltı; rebirth ve yeni bölgede havai fişek. Sesler var olan
+    efektlerin farklı perdeleridir (yeni ses varlığı yok).
+  * Yaşayan şehir (`Controllers/CityLife.luau`): yollarda neon farlı ve stop lambalı küçük renkli arabalar (yol ağı
+    sunucunun kurduğu yol parçalarından okunur; yakında ≤ 40, 1 800 stud'dan uzakta yok), duraklarda bekleyenle
+    orantılı minik yolcular (durak başına ≤ 6, yalnız yakında), gökte yanıp sönen ışıklı dronlar; dünya haritasında
+    büyük şehirler arasında uçaklar ve otoyollarda kayan araba ışıkları. Hepsi havuzdan, çarpışmasız ve sorgusuz;
+    kare başına tek `BulkMoveTo`. Hatlar ve kendi otobüslerin en okunur şey kalsın diye arabalar mat ve küçüktür.
+  * Ses kartında **Efektler: Tam / Az / Kapalı** seçicisi (`Profile.settings.effects`, kayıt sürümü değişmedi: eski
+    kayıtta yoktur). Seçilmediyse cihaza göre: klavyesiz, kısa kenarı 600 pikselden küçük dokunmatik ekran "Az", öteki
+    "Tam" (Roblox'ta güvenilir cihaz sınıfı yok; yanılırsa yalnız varsayılan değişir). "Az" bütçeleri küçültür (4 yazı,
+    14 araba, 12 konfeti, dron yok), "Kapalı" hepsini kapatır, yalnız sade "+$" yazısı kalır.
 * **Robux:** üç oyun geçişi vardır: **2x Gelir**, **Altın VIP Otobüs** ve **Büyük Garaj** (`Config.GAME_PASSES`).
 * **Şehirler:** her sunucu tek bir şehir çalıştırır. Herkese açık sunucular varsayılan şehri (İstanbul), öteki
   şehirler ayrılmış sunucuları çalıştırır: Türkiye'nin on şehri (İstanbul, Ankara, İzmir, Antalya, Bursa, Konya, Adana,
@@ -205,7 +224,9 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 4. **Canlandırma** (`tools/sim_bundle.py` + `luau tests/sim/main.luau`): oyun sahte bir Roblox API'si üstünde
    baştan sona çalışır. Şehir kurulur, bir oyuncu katılır, garaj alır, hat açar, otobüs alır, seferler yapılır, kayıt
    ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Sesler: çalan her efektin bölgesi, gelir sesinin seyreltilmesi, müzik ve efektlerin
-   ses kartından kapatılması ve kayıtta kalması denetlenir. "Otobüsleri ayarla" gerçek bir hatta basılır: otobüs sayıları, para ve gerçek tur süresi
+   ses kartından kapatılması ve kayıtta kalması denetlenir. Efektler: uçan para yazısı (birleşme, 8 yazı sınırı), durak
+   kıvılcımı, para hapına uçan paralar, konfeti ve havai fişek, yakında arabalar, dronlar ve duraklarda yolcular,
+   uzakta hiçbiri; havuzların zamanla büyümediği, "Az"ın bütçeyi küçülttüğü ve "Kapalı"nın hepsini kapattığı denetlenir. "Otobüsleri ayarla" gerçek bir hatta basılır: otobüs sayıları, para ve gerçek tur süresi
    tahminle karşılaştırılır. Garaj binası her seviyede kurulur; her seviyede büyüdüğü, arsadan ve park bölmelerinden
    taşmadığı, panelden büyütmede kameranın garaja gittiği ve kutlamanın çıktığı denetlenir. Rebirth akışı (eşik, iki
    adımlı onay, sıfırlanan ve korunan alanlar; durak yükseltmeleri ve garaj binası da sıfırlanır, şehir kartı,

@@ -279,11 +279,15 @@ local TR = {
 
 	-- Harita düğmelerindeki hoparlör ve açılan küçük ses menüsü (Ui/SoundMenu); seçim kayda yazılır
 	Sound = table.freeze({
-		title = "Ses",
+		title = "Ses ve efektler",
 		music = "Müzik",
-		sfx = "Efektler",
+		sfx = "Ses efektleri",
 		on = "Açık",
 		off = "Kapalı",
+		effects = "Efektler", -- görsel efekt düzeyi (uçan paralar, konfeti, şehirdeki arabalar ve yolcular)
+		full = "Tam",
+		low = "Az",
+		none = "Kapalı",
 	}),
 
 	-- Şehir seçimi ve yolculuk (Ui/CityScreen): başlangıç şehri, rebirth sonrası sıradaki şehir, ışınlanma ekranı
@@ -599,11 +603,15 @@ local EN: Texts = {
 	}),
 
 	Sound = table.freeze({
-		title = "Sound",
+		title = "Sound & effects",
 		music = "Music",
-		sfx = "Effects",
+		sfx = "Sound effects",
 		on = "On",
 		off = "Off",
+		effects = "Effects",
+		full = "Full",
+		low = "Low",
+		none = "Off",
 	}),
 
 	-- City choice and travel (Ui/CityScreen)
