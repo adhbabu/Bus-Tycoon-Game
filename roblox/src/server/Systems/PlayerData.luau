@@ -57,6 +57,9 @@ type LoadResult = "ok" | "locked" | "error" | "studio"
 
 local PlayerData = {}
 
+--- Kasadaki paranın üst sınırı (addMoney bunu aşmaz).
+PlayerData.MAX_MONEY = MAX_MONEY
+
 --- Profil yüklendi (oyuncu oyunda): (player, profile)
 PlayerData.loaded = Signal.new() :: Signal.Signal<Player, Types.Profile>
 --- Oyuncu çıkıyor: son kayıttan ÖNCE ateşlenir (araçlar, garaj bırakılır).

@@ -1,6 +1,7 @@
 --!strict
--- Gizli QA paneli (yalnız Studio'da görünür; yetkiyi yine sunucu denetler). Sunucu komutları: money, level,
--- pass, day, reset. Gece/gündüz düğmeleri yalnız bu istemcinin ışık görünümünü zorlar (DayNight.setOverride).
+-- Yönetici paneli: yalnız Studio'da ya da oyunun sahibinde kurulur (Hud, Util/Admin kuralıyla); yetkiyi yine her
+-- istekte sunucu denetler (Systems/Cheats). Sunucu komutları: money, maxmoney, level, pass, passes, day, reset.
+-- Gece/gündüz düğmeleri yalnız bu istemcinin ışık görünümünü zorlar (DayNight.setOverride).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -52,16 +53,22 @@ local function build(content: Frame)
 		return order
 	end
 
-	for _, amount in { 10000, 1000000 } do
+	for _, amount in { 1e6, 1e9 } do
 		add(scroll, nextOrder(), Text.fill(Text.Qa.money, { n = Format.compact(amount) }), "success", function()
 			Store.send("Cheat", "money", amount)
 		end)
 	end
+	add(scroll, nextOrder(), Text.Qa.fill, "success", function()
+		Store.send("Cheat", "maxmoney")
+	end)
 	add(scroll, nextOrder(), Text.Qa.levelMax, "primary", function()
 		Store.send("Cheat", "level")
 	end)
 	add(scroll, nextOrder(), Text.Qa.levelMin, "secondary", function()
 		Store.send("Cheat", "level", 1)
+	end)
+	add(scroll, nextOrder(), Text.Qa.allPasses, "primary", function()
+		Store.send("Cheat", "passes")
 	end)
 	for index, pass in Config.GAME_PASSES do
 		local label = Text.fill(Text.Qa.pass, { name = Config.passName(pass, Text.lang) })

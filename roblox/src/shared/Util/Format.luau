@@ -25,7 +25,7 @@ end
 function Format.thousands(value: number, lang: Lang?): string
 	local rounded = math.round(value)
 	local negative = rounded < 0
-	local digits = tostring(math.abs(rounded))
+	local digits = string.format("%.0f", math.abs(rounded)) -- tostring büyük sayıda üslü yazabilir (1e+15)
 	local parts = {}
 	local first = #digits % 3
 	if first > 0 then

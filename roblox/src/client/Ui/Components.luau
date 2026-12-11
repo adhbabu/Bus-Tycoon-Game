@@ -608,7 +608,8 @@ function Components.scroll(gap: number): (ScrollingFrame, UIListLayout)
 	return frame, layout
 end
 
---- İnce ilerleme çubuğu (0..1): düz iz, düz dolgu.
+--- İnce ilerleme çubuğu (0..1): düz iz, düz dolgu. Değer değişmediyse yeni geçiş başlatmaz (paneller her durumda
+--- set çağırır; Hedefler'de bu saniyede onlarca boşa geçiş demekti).
 function Components.progress(color: Color3): Progress
 	local frame = Instance.new("Frame")
 	frame.Name = "Progress"
@@ -623,10 +624,15 @@ function Components.progress(color: Color3): Progress
 	fill.Size = UDim2.fromScale(0, 1)
 	Components.corner(fill, CIRCLE)
 	fill.Parent = frame
+	local shown = 0 -- dolgunun gittiği son değer
 	return {
 		instance = frame,
 		set = function(fraction: number)
 			local value = if fraction ~= fraction then 0 else math.clamp(fraction, 0, 1)
+			if value == shown then
+				return
+			end
+			shown = value
 			Components.tween(fill, Theme.Tween.slide, { Size = UDim2.fromScale(value, 1) })
 		end,
 	}

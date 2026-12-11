@@ -3,7 +3,9 @@
 --   * Günlük ödül kartı: ekranın ortasında küçük beyaz kart; başlık, kısa açıklama, yedi günlük seri şeridi ve
 --     "Ödülü al". Ödül alınabiliyorsa günde bir kez (PlayerState.daily.today değişince) kendiliğinden açılır. İlk
 --     dakika rehberi sürerken açılmaz (rehber bitince ya da atlanınca açılır). Bir panel ya da hat seçimi açılınca
---     kapanır ve o gün yeniden açılmaz: alt çubuktaki Hedefler rozeti ve paneldeki şerit kalır.
+--     kapanır ve o gün yeniden açılmaz: alt çubuktaki Hedefler rozeti ve paneldeki şerit kalır. Oyuncu kartı kapatınca
+--     (çarpı, Esc / oyun kolunda geri, "Ödülü al") Rewards.closed ateşlenir: Hud kart açıkken gizlediği ipucu
+--     balonunu hemen geri getirir (yeni bir durum beklemeden).
 --   * Seri şeridi (Rewards.strip): yedi kutu; alınan günler yeşil ✓, bugünün kutusu koyu (alındıysa yeşil),
 --     sonrakiler soluk; 7. kutunun çevresi vurgulu (en büyük ödül). Kart ve Hedefler paneli aynı şeridi kullanır.
 --   * Hedef bildirimi: durumda bir hedef "active" → "done" olunca kısa bir bildirim (ilk durumda bildirim yok).
@@ -19,6 +21,7 @@ local Goals = require(Shared:WaitForChild("Util"):WaitForChild("Goals"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Components = require(script.Parent.Components)
+local Signal = require(script.Parent.Signal)
 local Text = require(script.Parent.Text)
 local Theme = require(script.Parent.Theme)
 
@@ -63,6 +66,10 @@ local GAP = 12
 local ENTER_SCALE = 0.94
 
 local Rewards = {}
+
+--- Oyuncu kartı kapattı (çarpı, Esc / geri ya da "Ödülü al"): Hud ipucu balonunu yeniden çizer.
+local closed: Signal.Signal<()> = Signal.new()
+Rewards.closed = closed
 
 local widgets: Widgets? = nil
 local screenGui: ScreenGui? = nil
@@ -174,9 +181,18 @@ local function setShown(value: boolean)
 	end
 end
 
+-- Oyuncu kartı kapattı: kart gizlenir ve Hud'a haber verilir (kart açıkken gizlenen ipucu balonu geri gelsin)
+local function dismiss()
+	if not shown then
+		return
+	end
+	setShown(false)
+	closed.fire()
+end
+
 local function onClaim()
 	Store.send("ClaimDaily")
-	setShown(false) -- tutarı sunucu bildirir; rozet ve şerit yeni durumla güncellenir
+	dismiss() -- tutarı sunucu bildirir; rozet ve şerit yeni durumla güncellenir
 end
 
 -- Kartın yazıları ve şeridi
@@ -239,6 +255,11 @@ function Rewards.isShown(): boolean
 	return shown
 end
 
+--- Kartı oyuncu adına kapatır (Hud: Esc / oyun kolunda geri). Kart kapalıysa hiçbir şey yapmaz; o gün yeniden açılmaz.
+function Rewards.dismiss()
+	dismiss()
+end
+
 --- Kartı kurar: ekranın ortasında, öbür arayüzün üstünde (panel kabuğundan önce kapanır).
 function Rewards.mount(screen: ScreenGui)
 	if widgets then
@@ -260,9 +281,7 @@ function Rewards.mount(screen: ScreenGui)
 	title.Size = UDim2.new(1, -(PAD * 2 + CLOSE_SIZE + 8), 0, TITLE_HEIGHT)
 	title.Parent = card
 
-	local close = Components.roundButton("", function()
-		setShown(false)
-	end)
+	local close = Components.roundButton("", dismiss)
 	close.Name = "OdulKapat" -- panelin "Kapat" düğmesiyle karışmasın
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.new(1, -(PAD - 4), 0, PAD - 4)
