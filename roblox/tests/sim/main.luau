@@ -1460,6 +1460,41 @@ if remotes then
 	check("kamera hâlâ yukarıda", camera.CFrame.Y > 20, tostring(camera.CFrame.Position))
 	print(`  kamera: {tostring(focusBefore)} → {tostring(camera.CFrame.Position)}`)
 
+	-- Kenar: odak harita köşesine gidemez (ekranın büyüğü harita içinde kalır); en uzakta merkeze çekilir
+	local edgeScripts = player:FindFirstChild("PlayerScripts")
+	local edgeCamera = edgeScripts and edgeScripts:FindFirstChild("Camera", true)
+	if edgeCamera and edgeCamera.ClassName == "ModuleScript" then
+		local function focusAt(distance)
+			runIn("client", `kamera köşeye ({distance})`, function()
+				Sim.require("client", edgeCamera).focusOn(City.MAX_X, City.MIN_Z, distance)
+			end)
+			Sim.advance(2)
+			local x, z = 0, 0
+			runIn("client", "kamera odağı", function()
+				x, z = Sim.require("client", edgeCamera).focus()
+			end)
+			return x, z
+		end
+		local nearX, nearZ = focusAt(650)
+		check(
+			"kamera köşede: odak kenardan içeride (ham kenar ekranın dışında)",
+			nearX <= City.MAX_X - 150 and nearZ >= City.MIN_Z + 90,
+			string.format("odak %.0f, %.0f", nearX, nearZ)
+		)
+		local farX, farZ = focusAt(6800)
+		check(
+			"kamera en uzakta: odak merkeze çekilir",
+			math.abs(farX) < 800 and math.abs(farZ - (City.MIN_Z + City.MAX_Z) / 2) < 200,
+			string.format("odak %.0f, %.0f", farX, farZ)
+		)
+		runIn("client", "kamera eve", function()
+			Sim.require("client", edgeCamera).home()
+		end)
+		Sim.advance(1)
+	else
+		check("kamera modülü bulundu", false)
+	end
+
 	-- ---------------------------------------------------------------- vitrin (kapak resmi için dünya dökümü)
 	-- En işlek durağın çevresinde birbirini kesen birkaç hat açılır, araçlar hatlara verilir, kamera oraya alınır.
 	-- O anki dünya "V" önekiyle dökülür; CI bunu sim-showcase.txt.gz olarak ayırır (tools/make_thumbnail.py).
@@ -2567,6 +2602,45 @@ check(
 	`zemin {stats.groups["City/Ground"] or 0}, deniz {stats.groups["City/Sea"] or 0}`
 )
 check("Roblox arazisi boş (düz harita)", filled == 0, `{filled} hücre dolu`)
+-- Kenar halkası (yalnız istemcide, harita dışı): sunucunun kenar profilinden kuruldu, süs, harita dışında, bütçede
+local ringGround = stats.groups["ClientOutskirts/Ground"] or 0
+local ringRoads = stats.groups["ClientOutskirts/Roads"] or 0
+local ringBlocks = stats.groups["ClientOutskirts/Blocks"] or 0
+local ringTotal = ringGround + ringRoads + ringBlocks
+local cityFolder = workspace:FindFirstChild("City")
+check(
+	"kenar profili şehir klasöründe",
+	cityFolder ~= nil and type(cityFolder:GetAttribute("Outskirts")) == "string",
+	if cityFolder then tostring(cityFolder:GetAttribute("Outskirts")):sub(1, 40) else "şehir yok"
+)
+check(
+	"kenar halkası kuruldu (zemin, yol, blok)",
+	ringGround > 100 and ringRoads > 30 and ringBlocks > 100,
+	`zemin {ringGround}, yol {ringRoads}, blok {ringBlocks}`
+)
+check("kenar halkası bütçesi (≤ 2.500)", ringTotal <= 2500, `{ringTotal} parça`)
+local ringFolder = workspace:FindFirstChild("ClientOutskirts")
+local ringActive, ringInside = 0, 0
+if ringFolder then
+	for _, part in ringFolder:GetDescendants() do
+		if Sim.isA(part.ClassName, "BasePart") then
+			if part.CanCollide or part.CanQuery or part.CanTouch or part.CastShadow or not part.Anchored then
+				ringActive += 1
+			end
+			local cf = part.CFrame
+			local depth = math.min(cf.X - City.MIN_X, City.MAX_X - cf.X, cf.Z - City.MIN_Z, City.MAX_Z - cf.Z)
+			if depth > 8 then
+				ringInside += 1
+			end
+		end
+	end
+end
+check(
+	"kenar halkası süs (çarpışma, sorgu, dokunma, gölge yok)",
+	ringFolder ~= nil and ringActive == 0,
+	`{ringActive} parça`
+)
+check("kenar halkası harita dışında", ringFolder ~= nil and ringInside == 0, `{ringInside} parça içeride`)
 check(
 	"parçalar harita sınırında",
 	stats.minX >= City.MIN_X - 400

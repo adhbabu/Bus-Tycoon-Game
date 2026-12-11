@@ -9,6 +9,9 @@
 -- Oyun kolu: sol çubuk kaydırır, sağ çubuk döndürür/eğer, tetikler yakınlaştırır.
 -- Arayüzün yuttuğu girdi (gameProcessed) sayılmaz; yazı kutusu odaktayken tuşlar haritayı oynatmaz.
 -- İlk garajlı State'te kamera oyuncunun garajına atlar (süzülmeden); ondan önce şehir merkezine (Boğaz) bakar.
+-- Kenar: odak harita sınırına, ekranda görünen yarı genişliğin (yakınlık, eğim, dönüş ve ekran oranına göre)
+-- EDGE_VIEW_SHARE katı kadar yaklaşabilir; uzaklaştıkça odak merkeze çekilir. Ekranın kenar dışına taşan küçük
+-- payı istemcinin kenar halkası (Controllers/Backdrop) doldurur: haritanın ham köşesi hiçbir görünümde çıkmaz.
 -- Alan derinliği (bulanıklık) yok: düz harita her yakınlıkta keskin kalır; eski sürümden kalan efekt silinir.
 
 local GuiService = game:GetService("GuiService")
@@ -41,7 +44,10 @@ local MIN_DISTANCE = Style.CAMERA_DISTANCE_MIN
 local MAX_DISTANCE = Style.CAMERA_DISTANCE_MAX
 local DEFAULT_DISTANCE = Style.CAMERA_DISTANCE_DEFAULT
 local HOME_DISTANCE = Style.CAMERA_DISTANCE_HOME -- garaja bakarken
-local EDGE_MARGIN = 40 -- odak, harita kenarına bundan çok yaklaşmaz
+local EDGE_MARGIN = 40 -- odak, harita kenarına bundan çok yaklaşmaz (en yakın görünümde de)
+local EDGE_VIEW_SHARE = 0.8 -- … ve görünen yarı genişliğin bu katından çok (ekranın en çok %10'u harita dışı)
+local HALF_VIEW = math.tan(math.rad(Style.CAMERA_FOV / 2))
+local DEFAULT_ASPECT = 16 / 9
 local SMOOTHING = 10 -- üstel yumuşatma hızı (1/sn)
 local PAN_SPEED = 0.42 -- tuşla kaydırma: saniyede uzaklığın bu katı (dar açıda ≈ saniyede bir ekran boyu)
 local TURN_SPEED = 1.6 -- Q/E ve sağ çubuk: radyan/sn
@@ -55,9 +61,6 @@ local MAX_GRAB = 0.6 -- tek olayda en çok uzaklığın bu katı kadar çekilir 
 local PINCH_MIN = 8 -- iki parmak arası bundan kısaysa (piksel) açı ve oran güvenilmez
 local STICK_DEADZONE = 0.18
 local OLD_BLUR = "MapTiltShift" -- eski sürümün alan derinliği efekti (varsa silinir)
-
-local MIN_X, MAX_X = City.MIN_X + EDGE_MARGIN, City.MAX_X - EDGE_MARGIN
-local MIN_Z, MAX_Z = City.MIN_Z + EDGE_MARGIN, City.MAX_Z - EDGE_MARGIN
 
 -- hedef (girdi bunu değiştirir) ve görünen (her kare hedefe yaklaşır) durum
 local goal: View = { x = 0, z = 0, yaw = 0, pitch = DEFAULT_PITCH, distance = DEFAULT_DISTANCE }
@@ -86,8 +89,36 @@ local function wrapAngle(angle: number): number
 	return (angle + math.pi) % (2 * math.pi) - math.pi
 end
 
+-- Hedef görünümde odağın harita kenarına en çok yaklaşabileceği pay (x, z): ekranın yerde kapladığı yarı genişlik
+-- (yatay: uzaklık × tan(FOV/2) × oran; dikey: eğimle uzar) dönüşe göre eksenlere dağıtılır.
+local function edgeMargins(): (number, number)
+	local camera = workspace.CurrentCamera
+	local aspect = DEFAULT_ASPECT
+	if camera then
+		local size = camera.ViewportSize
+		if size.X > 0 and size.Y > 0 then
+			aspect = math.clamp(size.X / size.Y, 0.5, 2.6)
+		end
+	end
+	local across = goal.distance * HALF_VIEW * aspect
+	local along = goal.distance * HALF_VIEW / math.max(math.sin(goal.pitch), 0.2)
+	local cosYaw, sinYaw = math.abs(math.cos(goal.yaw)), math.abs(math.sin(goal.yaw))
+	local marginX = math.max(EDGE_MARGIN, EDGE_VIEW_SHARE * (cosYaw * across + sinYaw * along))
+	local marginZ = math.max(EDGE_MARGIN, EDGE_VIEW_SHARE * (sinYaw * across + cosYaw * along))
+	return marginX, marginZ
+end
+
+local function clampAxis(value: number, low: number, high: number, margin: number): number
+	local first, last = low + margin, high - margin
+	if first > last then
+		return (low + high) / 2 -- görünüm haritadan geniş: o eksende ortada kalır
+	end
+	return math.clamp(value, first, last)
+end
+
 local function clampFocus(x: number, z: number): (number, number)
-	return math.clamp(x, MIN_X, MAX_X), math.clamp(z, MIN_Z, MAX_Z)
+	local marginX, marginZ = edgeMargins()
+	return clampAxis(x, City.MIN_X, City.MAX_X, marginX), clampAxis(z, City.MIN_Z, City.MAX_Z, marginZ)
 end
 
 -- Görüntü noktasından (inset dahil koordinat) geçen ışının zemine (Y = 0) değdiği yer
@@ -393,6 +424,8 @@ local function onRender(dt: number)
 	if zoom ~= 0 then
 		zoomAt(math.exp(-zoom * KEY_ZOOM_SPEED * step), nil)
 	end
+	-- uzaklaşma, eğme ya da dönüş görünen alanı büyüttüyse odak içeri süzülür (kenar dışı ekranı doldurmasın)
+	goal.x, goal.z = clampFocus(goal.x, goal.z)
 
 	local alpha = 1 - math.exp(-SMOOTHING * step)
 	view.x += (goal.x - view.x) * alpha
@@ -413,8 +446,8 @@ local function onState(state: Types.PlayerState)
 		return
 	end
 	homed = true
-	goal.x, goal.z = clampFocus(depot.plotX, depot.plotZ)
 	goal.distance = HOME_DISTANCE
+	goal.x, goal.z = clampFocus(depot.plotX, depot.plotZ) -- kenardaki garajda odak içeride: garaj ekranda kalır
 	snap()
 	bindCamera()
 end
@@ -424,10 +457,10 @@ function Camera.focusOn(x: number, z: number, distance: number?)
 	if x ~= x or z ~= z then
 		return
 	end
-	goal.x, goal.z = clampFocus(x, z)
 	if distance and distance == distance then
 		goal.distance = math.clamp(distance, MIN_DISTANCE, MAX_DISTANCE)
 	end
+	goal.x, goal.z = clampFocus(x, z)
 end
 
 --- Eve dön: garaj atandıysa garaja, yoksa şehir merkezine; kuzey yukarı, varsayılan eğim.

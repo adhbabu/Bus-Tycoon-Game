@@ -13,6 +13,14 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 * **Görünüm:** sade, renkli bir toplu taşıma haritası. Kara krem, deniz açık mavi, parklar soluk yeşil, yollar
   beyaz. Yapılar soluk "kâğıt maket" tonundadır. Canlı renk yalnızca oyuncunun hatlarında ve otobüslerindedir.
   Bütün renkler ve görünüm sabitleri tek dosyadadır: `src/shared/Style.luau`.
+* **Harita kenarı:** şehir oynanan alanın sınırında kesilmez. Sunucu haritanın kenar profilini (dört kenarda kara,
+  yeşil ve deniz koşuları, kenar boyunca yapı yoğunluğu, sınıra değen yollar; ~2 KB) şehir klasörünün `Outskirts`
+  niteliğine yazar; her istemci bundan haritanın çevresine yalnız kendi ekranında bir kenar halkası kurar
+  (`src/shared/Util/Outskirts.luau`, `Controllers/Backdrop.luau`): kara, park ve deniz dışarı sürer (kıyılar bant
+  bant kıvrılır), yollar dışarıda incelerek zemine karışır, kenarın yapılı yerlerinde ve yol boylarında seyrek alçak
+  bloklar uzaklaştıkça azalır, renkler ufka doğru hafif bir pusa yaklaşır. Halka süstür (çarpışma, sorgu, gölge
+  yok; ~1 600 parça, en çok 2 500). Kamera odağı harita sınırına ekranda görünen yarı genişliğin %80'inden çok
+  yaklaşmaz, uzaklaştıkça merkeze çekilir: kenardaki garajlarda da ilk görünümde ham kenar ya da köşe çıkmaz.
 * **Ortak harita:** başka oyuncuların hatları da haritada görünür ama açıkça ikincildir: kendi hatlarının ~%55'i
   kadar ince, rengi soluk, hep kendi hatlarının altında. Onların otobüsleri de bu soluk şeritlerin üstünden gider.
   Sunucu hatları `LineMap` olayıyla küçük bir buffer olarak yollar: güzergâh yol ağının düğüm numaralarıdır, bir
@@ -84,7 +92,7 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
    ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Sesler: çalan her efektin bölgesi, gelir sesinin seyreltilmesi, müzik ve efektlerin
    ses kartından kapatılması ve kayıtta kalması denetlenir. "Otobüsleri ayarla" gerçek bir hatta basılır: otobüs sayıları, para ve gerçek tur süresi
    tahminle karşılaştırılır. Ayrıca parça bütçeleri denetlenir
-   (şehir en çok 56 000 parça). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
+   (şehir en çok 56 000 parça; istemcinin kenar halkası en çok 2 500, süs ve harita dışında). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`
 (biçim farkı varsa), `selene.log`, `types.log`, `tests.log`, `rojo.log`, `sim.log`, `sim-world.txt.gz`
@@ -97,7 +105,8 @@ git show origin/roblox-build:stylua.patch | git apply     # biçim farkını uyg
 ```
 
 **Harita resmi:** `python3 tools/render_sim.py sim-world.txt.gz out/` dökümden kuşbakışı genel resim ve oyun
-kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). Bu resimler Roblox ekran görüntüsü değildir;
+kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). `--pad 2500` genel resmi harita dışına taşırır
+(kenar halkası görünsün). Bu resimler Roblox ekran görüntüsü değildir;
 Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir. `--size 1920x1080` ile boyut seçilir.
 
 **Kapak görseli:** vitrin dökümünden çizilen bir görünümün üstüne başlık kartı konur:

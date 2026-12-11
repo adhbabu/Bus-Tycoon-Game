@@ -15,6 +15,7 @@ local LineMapCodec = require("../src/shared/Util/LineMapCodec")
 local Settings = require("../src/shared/Util/Settings")
 local Admin = require("../src/shared/Util/Admin")
 local FleetPlanner = require("../src/shared/Util/FleetPlanner")
+local Outskirts = require("../src/shared/Util/Outskirts")
 local Sounds = require("../src/shared/Sounds")
 local City = require("../src/shared/Data/Istanbul")
 
@@ -1441,6 +1442,140 @@ do
 		end
 	end
 	check("fleet random states safe and idempotent", broken == nil, broken)
+end
+
+-- ---------------------------------------------------------------- Kenar halkası (harita dışı, gerçek kenar profili)
+do
+	local meta = City
+	local function decodeAll(kind: string, total: number): buffer
+		local list: { string } = {}
+		for i = 1, total do
+			list[i] = requireChunk(kind, i)
+		end
+		return CityCodec.decode(list)
+	end
+	local graph = CityCodec.graph(decodeAll("Graph", meta.graphChunks))
+	local land = CityCodec.cells(decodeAll("Land", meta.landChunks), 3, meta.cols, meta.rows)
+	local buildings = CityCodec.cells(decodeAll("Build", meta.buildChunks), 4, meta.cols, meta.rows)
+	local grid = { cols = meta.cols, rows = meta.rows, cell = meta.cell, minX = meta.minX, minZ = meta.minZ }
+	local bounds = { minX = meta.minX, minZ = meta.minZ, maxX = meta.maxX, maxZ = meta.maxZ }
+	local profile = Outskirts.profile(land, buildings, graph, grid)
+
+	local classes: { [number]: boolean } = {}
+	for side = 1, 4 do
+		local data = profile.sides[side]
+		local span = if side <= 2 then meta.maxX - meta.minX else meta.maxZ - meta.minZ
+		local total = 0
+		for _, run in data.runs do
+			total += run.length
+			classes[run.class] = true
+		end
+		check(`outskirts side {side} runs cover the edge`, near(total, span, 0.01), `{total} / {span}`)
+		check(`outskirts side {side} density samples`, #data.density == math.ceil(span / profile.step))
+	end
+	check("outskirts edge has land, green and sea", classes[0] and classes[1] and classes[2] or false)
+	check("outskirts roads found", #profile.roads >= 40 and #profile.roads <= 240, `{#profile.roads}`)
+
+	local text = Outskirts.encode(profile)
+	check("outskirts profile text is small", #text < 8000, `{#text}`)
+	local decoded = Outskirts.decode(text, bounds)
+	check("outskirts profile decodes", decoded ~= nil)
+	local same = decoded ~= nil and #decoded.roads == #profile.roads
+	if decoded and same then
+		for side = 1, 4 do
+			same = same and #decoded.sides[side].runs == #profile.sides[side].runs
+			for i, run in profile.sides[side].runs do
+				local other = decoded.sides[side].runs[i]
+				same = same and other ~= nil and other.class == run.class and near(other.length, run.length, 0.05)
+			end
+		end
+		for i, road in profile.roads do
+			local other = decoded.roads[i]
+			same = same and other.side == road.side and other.kind == road.kind and near(other.at, road.at, 0.06)
+		end
+	end
+	check("outskirts profile round trip", same)
+	check("outskirts decode rejects empty", Outskirts.decode("", bounds) == nil)
+	check("outskirts decode rejects other version", Outskirts.decode("9" .. string.sub(text, 2), bounds) == nil)
+	check("outskirts decode rejects truncated", Outskirts.decode(string.sub(text, 1, #text // 2), bounds) == nil)
+	local wider = { minX = bounds.minX, minZ = bounds.minZ, maxX = bounds.maxX + 400, maxZ = bounds.maxZ }
+	check("outskirts decode rejects other bounds", Outskirts.decode(text, wider) == nil)
+
+	local layout = Outskirts.layout(assert(decoded), bounds)
+	local again = Outskirts.layout(assert(Outskirts.decode(text, bounds)), bounds)
+	check("outskirts layout counts", layout.ground >= 100 and layout.roads >= 40 and layout.blocks >= 100)
+	check("outskirts layout part budget", #layout.pieces <= 2500, `{#layout.pieces}`)
+	local deterministic = #again.pieces == #layout.pieces
+	for i = 1, #layout.pieces, 37 do
+		local a, b = layout.pieces[i], again.pieces[i]
+		deterministic = deterministic and b ~= nil and a.x == b.x and a.z == b.z and a.sx == b.sx and a.kind == b.kind
+	end
+	check("outskirts layout is deterministic", deterministic)
+
+	local valid, inside, overlaps, gaps = true, 0, 0, 0
+	local ground: { Outskirts.Piece } = {}
+	for _, piece in layout.pieces do
+		for _, value in { piece.x, piece.y, piece.z, piece.sx, piece.sy, piece.sz, piece.yaw } do
+			if value ~= value or math.abs(value) > 1e6 then
+				valid = false
+			end
+		end
+		if piece.sx <= 0 or piece.sy <= 0 or piece.sz <= 0 or piece.sx > 2048 or piece.sz > 2048 then
+			valid = false
+		end
+		if piece.fade < 0 or piece.fade > 1 or piece.blend < 0 or piece.blend > 1 then
+			valid = false
+		end
+		-- parçanın kutusu haritanın içine ne kadar girer (≤ 0: dışarıda; dönük parça ortasıyla). Yol şeridinin ilk
+		-- parçası sınırdaki düğümden başlar (en çok 8 stud içeride); başka hiçbir parça içeri girmez.
+		local halfX = if piece.yaw == 0 then piece.sx / 2 else 0
+		local halfZ = if piece.yaw == 0 then piece.sz / 2 else 0
+		local depth = math.min(
+			piece.x + halfX - bounds.minX,
+			bounds.maxX - (piece.x - halfX),
+			piece.z + halfZ - bounds.minZ,
+			bounds.maxZ - (piece.z - halfZ)
+		)
+		if depth > (if piece.kind == "Road" then 8.01 else 0.01) then
+			inside += 1
+		end
+		if piece.kind == "Land" or piece.kind == "Green" or piece.kind == "Sea" then
+			table.insert(ground, piece)
+		end
+	end
+	check("outskirts pieces valid", valid)
+	check("outskirts pieces stay outside the map", inside == 0, `{inside}`)
+	-- zemin bantları harita dışını (REACH'e kadar) boşluksuz ve çakışmasız kaplar
+	local reach = Outskirts.REACH
+	for x = bounds.minX - reach + 13, bounds.maxX + reach, 731 do
+		for z = bounds.minZ - reach + 7, bounds.maxZ + reach, 617 do
+			local outX = math.max(bounds.minX - x, x - bounds.maxX, 0)
+			local outZ = math.max(bounds.minZ - z, z - bounds.maxZ, 0)
+			local distance = math.max(outX, outZ)
+			if distance > 0 and distance < reach - 1 then
+				local covered = 0
+				for _, piece in ground do
+					if math.abs(x - piece.x) < piece.sx / 2 and math.abs(z - piece.z) < piece.sz / 2 then
+						covered += 1
+					end
+				end
+				if covered == 0 then
+					gaps += 1
+				elseif covered > 1 then
+					overlaps += 1
+				end
+			end
+		end
+	end
+	check("outskirts ground has no gaps", gaps == 0, `{gaps}`)
+	check("outskirts ground has no overlaps", overlaps == 0, `{overlaps}`)
+	check("outskirts fade ends", Outskirts.fade(0) == 0 and Outskirts.fade(reach) == 1)
+	check(
+		"outskirts fade grows",
+		Outskirts.fade(400) < Outskirts.fade(1200) and Outskirts.fade(1200) < Outskirts.fade(2000)
+	)
+	local summary = `{layout.ground} zemin + {layout.roads} yol + {layout.blocks} blok = {#layout.pieces} parça`
+	print(`kenar halkası: {#text} bayt profil, {#profile.roads} yol; {summary}`)
 end
 
 print(`{count - failures}/{count} test geçti`)
