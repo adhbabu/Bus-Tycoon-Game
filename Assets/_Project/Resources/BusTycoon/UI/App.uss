@@ -2522,6 +2522,16 @@
     flex-shrink: 0;
 }
 
+.bt-home-city.is-compact {
+    min-height: 96px;
+    margin-top: 8px;
+    padding: 8px 10px 10px 10px;
+}
+
+.bt-home-city.is-compact .bt-home-city__head {
+    margin-bottom: 4px;
+}
+
 .bt-home-city__icon {
     width: 18px;
     height: 18px;
