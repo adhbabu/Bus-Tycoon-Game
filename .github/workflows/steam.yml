@@ -1,0 +1,130 @@
+# Steam (Windows) derlemesi — bilgisayarınızda Unity açmadan, GitHub'ın sunucusunda.
+# Kullanım: GitHub ▸ Actions ▸ "Steam (Windows)" ▸ Run workflow. Derleme "steam-windows" adlı dosya olarak indirilir;
+# "Steam'e yükle" işaretliyse ve Steam sırları ekliyse Steamworks'e de yüklenir.
+# Kurulum (Steamworks hesabı, uygulama/depo numaraları, sırlar): store/STEAM.md
+# Pull request'lerde, derleme betiği ya da bu dosya değişince yalnız derlenir (yükleme yok).
+name: Steam (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Steam'e yükle (STEAM_USERNAME, STEAM_CONFIG_VDF sırları ve STEAM_APP_ID değişkeni gerekir)"
+        type: boolean
+        default: false
+      branch:
+        description: "Yüklenen derleme bu Steam dalında hemen yayına girsin (ör. beta; boş = yalnız yükle, herkese açık dalı Steamworks'ten elle yayınlayın)"
+        required: false
+        default: ""
+  pull_request:
+    branches: [main]
+    paths:
+      - "Assets/_Project/Scripts/Editor/StoreBuild.cs"
+      - ".github/workflows/steam.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: steam-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Sırlar var mı?
+    runs-on: ubuntu-latest
+    outputs:
+      unity: ${{ steps.check.outputs.unity }}
+      steam: ${{ steps.check.outputs.steam }}
+    steps:
+      - id: check
+        env:
+          HAS_UNITY: ${{ secrets.UNITY_LICENSE != '' && secrets.UNITY_EMAIL != '' && secrets.UNITY_PASSWORD != '' }}
+          HAS_STEAM: ${{ secrets.STEAM_USERNAME != '' && secrets.STEAM_CONFIG_VDF != '' && vars.STEAM_APP_ID != '' }}
+        run: |
+          echo "unity=$HAS_UNITY" >> "$GITHUB_OUTPUT"
+          echo "steam=$HAS_STEAM" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_UNITY" != "true" ]; then echo "::error::Unity sırları eksik. Bkz. store/BULUT-DERLEME.md §1"; exit 1; fi
+
+  windows:
+    name: Unity ▸ Windows (Steam)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Disk alanı aç
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          large-packages: false
+
+      # Steam'de uygulama içi satın alma yok (dükkan "Yalnız mobil uygulamada" der): paket derlemeye girmesin.
+      - name: Satın alma paketini Steam derlemesinden çıkar
+        run: |
+          python3 - <<'PY'
+          import json
+          path = "Packages/manifest.json"
+          manifest = json.load(open(path))
+          manifest["dependencies"].pop("com.unity.purchasing", None)
+          json.dump(manifest, open(path, "w"), indent=2)
+          PY
+
+      - name: Unity ile Windows sürümünü derle
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneWindows64
+          buildName: OtobusImparatoru
+          versioning: None
+          buildMethod: BusTycoon.EditorTools.StoreBuild.BuildFromCommandLine
+
+      # Steam'e gitmeyecek dosyalar: Unity'nin hata ayıklama klasörleri (oyun bunlarsız çalışır)
+      - name: Derlemeyi temizle
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" build
+          rm -rf build/StandaloneWindows64/*_BurstDebugInformation_DoNotShip build/StandaloneWindows64/*_BackUpThisFolder_ButDontShipItWithYourGame
+          du -sh build/StandaloneWindows64
+          ls build/StandaloneWindows64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: steam-windows
+          path: build/StandaloneWindows64
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Steam'e yükle
+        id: deploy
+        if: github.event_name == 'workflow_dispatch' && inputs.upload && needs.check.outputs.steam == 'true'
+        uses: game-ci/steam-deploy@v3
+        with:
+          username: ${{ secrets.STEAM_USERNAME }}
+          configVdf: ${{ secrets.STEAM_CONFIG_VDF }}
+          appId: ${{ vars.STEAM_APP_ID }}
+          firstDepotIdOverride: ${{ vars.STEAM_DEPOT_ID }}
+          buildDescription: "GitHub ${{ github.sha }}"
+          rootPath: build
+          depot1Path: StandaloneWindows64
+          releaseBranch: ${{ inputs.branch }}
+
+      - name: Özet
+        if: always()
+        env:
+          UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
+          HAS_STEAM: ${{ needs.check.outputs.steam }}
+          BUILD_ID: ${{ steps.deploy.outputs.buildId }}
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          {
+            echo "### Steam (Windows) derlemesi"
+            echo "- İndir: bu sayfanın altındaki **steam-windows** dosyası (zip içinde OtobusImparatoru.exe)"
+            if [ "$UPLOAD" = "true" ] && [ "$HAS_STEAM" != "true" ]; then
+              echo "- Steam'e yüklenmedi: STEAM_USERNAME / STEAM_CONFIG_VDF sırları ya da STEAM_APP_ID değişkeni eksik (store/STEAM.md)"
+            elif [ -n "$BUILD_ID" ]; then
+              echo "- Steam'e yüklendi: BuildID $BUILD_ID${BRANCH:+ (dal: $BRANCH)}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

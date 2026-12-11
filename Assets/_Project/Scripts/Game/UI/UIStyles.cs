@@ -196,6 +196,12 @@ namespace BusTycoon.Game
             // Şehir adları: açık renkli haritada koyu yazı + beyaz hale; koyu haritada açık yazı + koyu hale
             var mapInk = DarkMap ? new Color(0.91f, 0.94f, 0.95f) : new Color(0.13f, 0.15f, 0.19f);
             var mapHalo = DarkMap ? new Color(0.055f, 0.1f, 0.13f, 0.92f) : new Color(1f, 1f, 1f, 0.9f);
+            if (ArtStyle.Pixel)
+            {
+                // Piksel haritalar: krem yazı, koyu kahve hale (gündüz ve akşam paletinde de okunur)
+                mapInk = new Color32(0xFF, 0xF6, 0xE0, 0xFF);
+                mapHalo = new Color32(0x3A, 0x2A, 0x1E, 0xF0);
+            }
             MapLabel = MakeLabel(13, Weight.Regular, mapInk);
             MapLabel.alignment = TextAnchor.MiddleCenter;
             MapLabelBold = MakeLabel(15, Weight.Bold, mapInk);
@@ -223,9 +229,10 @@ namespace BusTycoon.Game
         {
             if (fontsLoaded) return;
             fontsLoaded = true;
-            regularFont = Resources.Load<Font>(DefaultContent.RegularFontResourcePath);
-            heavyFont = Resources.Load<Font>(DefaultContent.HeavyFontResourcePath);
-            displayFont = Resources.Load<Font>(DefaultContent.DisplayFontResourcePath);
+            bool pixel = ArtStyle.Pixel; // Steam sürümü: harita adları da piksel yazı tipinde
+            regularFont = Resources.Load<Font>(pixel ? DefaultContent.PixelRegularFontResourcePath : DefaultContent.RegularFontResourcePath);
+            heavyFont = Resources.Load<Font>(pixel ? DefaultContent.PixelHeavyFontResourcePath : DefaultContent.HeavyFontResourcePath);
+            displayFont = Resources.Load<Font>(pixel ? DefaultContent.PixelHeavyFontResourcePath : DefaultContent.DisplayFontResourcePath);
             if (regularFont == null || heavyFont == null || displayFont == null)
                 Debug.LogWarning("[UI] Inter yazı tipi bulunamadı; Unity'nin varsayılan yazı tipi kullanılıyor.");
         }

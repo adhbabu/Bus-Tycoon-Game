@@ -189,6 +189,7 @@ namespace BusTycoon.Game
         }
 
         static void Credits(VisualElement parent) =>
-            Ui.Text("bt-menu__credits", "Harita: Natural Earth · Şehirler: GeoNames (CC BY 4.0) · Simgeler: Twemoji (CC BY 4.0) · Yazı tipi: Inter (SIL OFL)", UiWeight.Regular, parent);
+            Ui.Text("bt-menu__credits", "Harita: Natural Earth · Şehirler: GeoNames (CC BY 4.0) · Simgeler: Twemoji (CC BY 4.0) · Yazı tipi: " +
+                (ArtStyle.Pixel ? "Jersey (SIL OFL)" : "Inter (SIL OFL)"), UiWeight.Regular, parent);
     }
 }

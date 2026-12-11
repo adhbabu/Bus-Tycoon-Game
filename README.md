@@ -130,15 +130,18 @@ Assets/WebGLTemplates/     Web sürümünün sayfa şablonu (tam ekran, yükleme
 site/                      Web sitesinin giriş sayfası (Tools/build_site.py ile üretilir)
 Tools/store-screenshots.mjs Web sürümünden mağaza ekran görüntüleri (Playwright)
 Tools/build_world_data.py  GeoNames → cities.csv üretir
+Tools/build_pixel_city.py  Steam (piksel-art) sürümünün şehir haritaları: gündüz + akşam paleti (StreamingAssets/PixelCities)
 Tools/build_map.py         Natural Earth 1:10m → sade harita dokuları (StreamingAssets/Map: harita, çevre, deniz maskesi; --tiles ile yakın plan döşemeleri) ve roads.txt (yol ağı) üretir
 Tools/make_store_art.py    Uygulama ikonu, mağaza tanıtım görseli ve ana menüdeki otobüs çizimi
 Tools/make_fonts.py        Inter yazı tipinden arayüzün üç kalınlığını üretir (Resources/BusTycoon/Fonts)
+Tools/make_pixel_fonts.py  Steam sürümünün piksel yazı tipleri: Jersey 10/15 + ₺ (Resources/BusTycoon/Fonts)
+Tools/make_pixel_uss.py    Steam sürümünün piksel arayüz teması: App.uss'ten Pixel.uss üretir (App.uss değişince çalıştırın)
 Tools/make_icons.py        Twemoji ikonlarından arayüz ikon atlasını üretir (Resources/BusTycoon/UI/icons.png)
 Tools/vehicles/            Araç modelleri (SketchUp), galeri atlası ve harita örgüleri (bkz. Tools/vehicles/README.md)
 Tools/make_city_icons.py   Her şehrin ikonu ve "nesiyle ünlü" açıklaması (Resources/BusTycoon/UI/cities.png, city_icons.txt)
 Tools/make_sounds.py       Oyun sesleri: tıklama, para, korna, bildirim, uyarı, başarı, hata (Resources/BusTycoon/Audio)
 Tools/webtest/             Web eklentilerinin (jslib) Unity'siz tarayıcı testleri: dokunuş/klavye/paylaşım ve çok oyunculu bağlantı
-store/                     Mağaza metinleri, gizlilik politikası, görseller, YAYIN-REHBERI.md, BULUT-DERLEME.md
+store/                     Mağaza metinleri, gizlilik politikası, görseller, YAYIN-REHBERI.md, BULUT-DERLEME.md, STEAM.md
 ```
 
 **Arayüz:** Oynanabilir sürüm UI Toolkit ile kodla kurulan arayüzü kullanır (sıfır kurulum; stiller
@@ -148,6 +151,13 @@ yazılır. Eski IMGUI arayüzü bir süre daha `?arayuz=eski` (masaüstünde `-a
 `BusTycoon.Presentation` ise sahne/prefab ile kurulacak bir uGUI arayüzünün scriptleridir; sahneye kendi
 `GameSession`'ınızı koyarsanız `GameBootstrap` devre dışı kalır ve o yolu kullanabilirsiniz. uGUI/TextMeshPro
 paketleri yoksa bu assembly derlenmez, oyunu etkilemez.
+
+**Görünüm:** Steam (bilgisayar) sürümü piksel-art "cozy" görünümdedir: şehir haritaları piksel çizimdir
+(`Tools/build_pixel_city.py`; gündüz ve akşam paleti oyun saatine göre karışır), dünya ~360 satırlık dokuya çizilip
+keskin büyütülür (`Game/PixelCamera.cs`). Türkiye/Avrupa haritası da aynı paletle piksel suya (köpük, sığ, derin), kıyı
+kumuna ve akşam geçişine döner (`MapSurface.shader`). Arayüz mor panelli piksel temaya (`Resources/BusTycoon/UI/Pixel.uss`) ve
+Jersey piksel yazı tiplerine geçer. Telefon ve web sürümü klasik koyu temadadır. Web'de `?stil=piksel`
+(masaüstünde `-stil piksel`/`-stil klasik`) görünümü zorlar (`Game/ArtStyle.cs`).
 
 **Dengeyi değiştirmek:** Tüm katsayılar `DefaultContent.cs` (otobüsler, bölgeler) ve `EconomyConfig` /
 `ProgressionConfig` varsayılanlarındadır. Inspector'da düzenlemek için **Bus Tycoon ▸ Create Default Content**

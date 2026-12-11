@@ -9,6 +9,7 @@ derleme yapmanız veya Mac sahibi olmanız gerekmez:
 | **iOS (App Store)** | Unity'den Xcode projesi üretir, kiralık Mac'te imzalar, `.ipa` yapar ve **TestFlight**'a yükler | Linux + macOS sunucusu |
 | **Web sitesi ve web oyunu** | `main`'e her gönderimde oyunun tarayıcı sürümünü, gizlilik ve destek sayfalarını GitHub Pages'te yayınlar | Linux sunucusu |
 | **Mağaza ekran görüntüleri** | Web sürümünü mağaza boyutlarında açıp 4 cihaz × 7 ekran görüntüsü üretir | Linux sunucusu |
+| **Steam (Windows)** | Piksel-art görünümlü Windows sürümünü derler; isterseniz Steamworks'e yükler (bkz. [STEAM.md](STEAM.md)) | Linux sunucusu |
 
 Kurulum **bir kerelik**: aşağıdaki "sırları" (şifre/anahtar) GitHub'a girersiniz. Sonra her yeni sürüm için
 yalnızca **Actions ▸ iş akışı ▸ Run workflow** düğmesine basarsınız. Sürüm/build numarası her çalıştırmada
