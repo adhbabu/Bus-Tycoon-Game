@@ -138,7 +138,7 @@ namespace BusTycoon.Game
             tkHomeHelpTile.AddToClassList("bt-tile--wide");
             tkHomeTileSubs["help"].text = "İpuçları ve kısayollar";
 
-            Ui.El("bt-grow", right).pickingMode = PickingMode.Ignore;
+            // Kutular sütunun boş kalan yüksekliğini doldurur (bt-home-tiles büyür), "Haritayı keşfet" en altta kalır
             Button cta = Ui.Button("bt-row bt-cta bt-cta--big", string.Empty, () => SelectTab(Tab.Map), right);
             cta.name = "home-map";
             VisualElement ctaText = Ui.El("bt-col bt-grow", cta);

@@ -2656,8 +2656,38 @@
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: space-between;
-    margin-top: 10px;
+    align-content: stretch;
+    margin-top: 1px;
+    margin-bottom: 9px;
+    flex-grow: 1;
     flex-shrink: 0;
+}
+
+/* Ana ekranın sağ sütunundaki kutular boş yüksekliği doldurur: satırlar uzar, simge ve yazı büyür */
+.bt-home-tiles .bt-tile {
+    margin-bottom: 0;
+    margin-top: 9px;
+    padding: 8px 12px 8px 10px;
+}
+
+.bt-home-tiles .bt-tile__box {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    margin-right: 12px;
+}
+
+.bt-home-tiles .bt-tile__icon {
+    width: 26px;
+    height: 26px;
+}
+
+.bt-home-tiles .bt-tile__title {
+    font-size: 17px;
+}
+
+.bt-home-tiles .bt-tile__sub {
+    font-size: 13px;
 }
 
 .bt-tile {
@@ -2759,7 +2789,32 @@
 }
 
 .bt-home.is-phone .bt-home-tiles {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.bt-home.is-phone .bt-home-tiles .bt-tile {
     margin-top: 6px;
+    margin-bottom: 0;
+}
+
+.bt-home.is-phone .bt-home-tiles .bt-tile__box {
+    width: 36px;
+    height: 36px;
+    margin-right: 8px;
+}
+
+.bt-home.is-phone .bt-home-tiles .bt-tile__icon {
+    width: 20px;
+    height: 20px;
+}
+
+.bt-home.is-phone .bt-home-tiles .bt-tile__title {
+    font-size: 15px;
+}
+
+.bt-home.is-phone .bt-home-tiles .bt-tile__sub {
+    font-size: 12px;
 }
 
 .bt-tile.is-highlight {
