@@ -68,7 +68,7 @@ end
 
 --- Oyuncunun bütün hatlarının güzergâhını yollar (LineRoute; her hat için bir olay).
 function Lines.sendRoutesTo(player: Player)
-	local profile = PlayerData.get(player)
+	local profile = PlayerData.home(player) -- başka şehrin hatları bu haritada çizilmez
 	if not profile or player.Parent ~= Players then
 		return
 	end
@@ -136,7 +136,7 @@ end
 
 local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 	local idA, idB = Guard.id(rawA), Guard.id(rawB)
-	local profile = PlayerData.get(player)
+	local profile = PlayerData.home(player)
 	if not idA or not idB or not profile then
 		return
 	end
@@ -199,7 +199,7 @@ end
 
 local function onDeleteLine(player: Player, rawLine: unknown)
 	local lineId = Guard.id(rawLine)
-	local profile = PlayerData.get(player)
+	local profile = PlayerData.home(player)
 	if not lineId or not profile then
 		return
 	end

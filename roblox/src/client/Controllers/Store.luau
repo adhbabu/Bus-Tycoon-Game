@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cities = require(Shared:WaitForChild("Cities"))
 local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
 local DailyReward = require(Shared:WaitForChild("Util"):WaitForChild("DailyReward"))
@@ -103,6 +104,11 @@ function Store.ownsPass(state: Types.PlayerState?, key: string): boolean
 	return state ~= nil and state.passes[key] == true
 end
 
+--- Oyuncu kendi şehrinde oynuyor mu (seçim kartı ya da yolculuk ekranı açık değil)?
+function Store.playing(state: Types.PlayerState?): boolean
+	return state ~= nil and state.city.settled and state.city.pick == "none" and state.city.travel == "idle"
+end
+
 --- Bu oyuncunun araç anahtarı mı ("<UserId>:<busId>")?
 local ownPrefix = tostring(Players.LocalPlayer.UserId) .. ":"
 function Store.isOwnKey(key: string): boolean
@@ -148,6 +154,76 @@ local function normalizeGoals(raw: any): { Types.GoalInfo }
 		end
 	end
 	return goals
+end
+
+-- Bilinen şehir kimlikleri listesi (bozuk ya da bilinmeyenler atılır)
+local function cityList(raw: any): { string }
+	local list: { string } = {}
+	if typeof(raw) ~= "table" then
+		return list
+	end
+	for _, id in raw do
+		if Cities.get(id) and not table.find(list, id) then
+			table.insert(list, id)
+		end
+	end
+	return list
+end
+
+-- Şehir ve yolculuk: bozuksa oyuncu bu sunucunun şehrinde yerleşik sayılır (kart açılmaz, oyun sürer)
+local function normalizeCity(raw: any): Types.CityInfo
+	local data = if typeof(raw) == "table" then raw else {}
+	local server = if Cities.get(data.server) then data.server else City.ID
+	local pick: Types.CityPick = "none"
+	if data.pick == "start" then
+		pick = "start"
+	elseif data.pick == "travel" then
+		pick = "travel"
+	end
+	local travel: Types.TravelStatus = "idle"
+	if data.travel == "going" then
+		travel = "going"
+	elseif data.travel == "failed" then
+		travel = "failed"
+	end
+	local choices = cityList(data.choices)
+	if pick ~= "none" and #choices == 0 then
+		pick = "none" -- seçeneksiz kart açılmaz
+	end
+	return {
+		server = server,
+		home = if Cities.get(data.home) then data.home else server,
+		settled = if data.settled == nil then true else data.settled == true,
+		pick = pick,
+		choices = choices,
+		travel = travel,
+		target = if Cities.get(data.target) then data.target else "",
+		canStay = data.canStay == true,
+	}
+end
+
+-- Rebirth paneli: bozuksa hiç rebirth yok, eşik ulaşılmamış
+local function normalizeRebirth(raw: any): Types.RebirthInfo
+	local data = if typeof(raw) == "table" then raw else {}
+	local regions: { string } = {}
+	if typeof(data.regions) == "table" then
+		for _, id in data.regions do
+			if Cities.region(id) and not table.find(regions, id) then
+				table.insert(regions, id)
+			end
+		end
+	end
+	local count = math.max(math.floor(num(data.count, 0)), 0)
+	return {
+		count = count,
+		multiplier = math.max(num(data.multiplier, 1), 1),
+		nextMultiplier = math.max(num(data.nextMultiplier, 1), 1),
+		required = math.max(num(data.required, 0), 0),
+		earned = math.max(num(data.earned, 0), 0),
+		ready = data.ready == true,
+		nextRegion = if Cities.region(data.nextRegion) then data.nextRegion else "",
+		regions = regions,
+	}
 end
 
 -- Gelen durumu sağlamlaştır: eksik alanlar boş/varsayılan olsun (arayüz hiç patlamasın)
@@ -208,6 +284,8 @@ local function normalize(raw: any): Types.PlayerState?
 		daily = normalizeDaily(raw.daily),
 		goals = normalizeGoals(raw.goals),
 		settings = Settings.sanitize(raw.settings), -- bozuk ya da eksikse bütün sesler açık
+		city = normalizeCity(raw.city),
+		rebirth = normalizeRebirth(raw.rebirth),
 	}
 end
 

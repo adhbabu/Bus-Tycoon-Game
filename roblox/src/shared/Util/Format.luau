@@ -55,6 +55,11 @@ local function oneDecimal(value: number, lang: Lang): string
 	return (string.gsub(text, "%.", ","))
 end
 
+--- Bir ondalıklı sayı (çarpan): 1.5 → "1,5" (en: "1.5"), 2 → "2".
+function Format.decimal(value: number, lang: Lang?): string
+	return oneDecimal(value, pick(lang))
+end
+
 --- Para birimsiz kısa sayı (dar kutular için): 950 → "950", 1500 → "1.500", 12500 → "12,5 B", 3400000 → "3,4 Mn",
 --- 2e9 → "2 Mr" (en: "1,500", "12.5K", "3.4M", "2B").
 function Format.short(value: number, lang: Lang?): string

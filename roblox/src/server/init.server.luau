@@ -6,6 +6,9 @@ local Net = require(game:GetService("ReplicatedStorage").Shared.Net)
 
 Net.setup()
 
+-- Sunucunun şehri, hiçbir sistem şehir verisini istemeden önce seçilir (ortak City.luau "CityId" niteliğini bekler)
+require(script.Lib.CityBoot).run()
+
 -- Sıra önemli olanlar önce; listede olmayan sistemler ada göre sonra gelir.
 local ORDER = {
 	"World",
@@ -19,6 +22,8 @@ local ORDER = {
 	"Lines",
 	"LineMap",
 	"Leaderstats",
+	"Travel",
+	"Progress",
 	"Cheats",
 }
 

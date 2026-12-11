@@ -148,6 +148,13 @@ Config.PASSENGER_RATE = 1.5 -- saniyede gelen yolcu (durağın ağırlığıyla 
 Config.PASSENGER_CAP = 60 -- durakta en çok bekleyen
 Config.WALK_UP_SHARE = 0.25 -- kalabalık olmasa da araç kapasitesinin bu kadarı mutlaka biner
 
+-- Rebirth (Util/Rebirth): bu turda seferlerden kazanılan REBIRTH_BASE TL'ye varınca ilk rebirth açılır (olağan oyunla
+-- ~60 dakika; tests/run.luau ekonomi modeliyle 45–75 dakika aralığını denetler); her sonraki eşik REBIRTH_GROWTH katı.
+-- Her rebirth sefer gelirine kalıcı REBIRTH_BONUS ekler (1 rebirth ×1,5; 2 rebirth ×2).
+Config.REBIRTH_BASE = 400000
+Config.REBIRTH_GROWTH = 3
+Config.REBIRTH_BONUS = 0.5
+
 -- Gün döngüsü: bir tam gün (gerçek saniye)
 Config.DAY_SECONDS = 600
 

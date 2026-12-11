@@ -46,6 +46,9 @@ export type Settings = {
 	sfx: boolean, -- ses efektleri açık mı
 }
 
+-- Şehir seçimi (Util/Rebirth.Pick ile aynı): "none" şehrinde oynuyor
+export type CityPick = "none" | "start" | "travel"
+
 export type Profile = {
 	version: number,
 	money: number,
@@ -61,6 +64,12 @@ export type Profile = {
 	stats: LifetimeStats, -- ömür boyu
 	goals: { [string]: GoalStatus }, -- ömür boyu: hedef kimliği → "done" | "claimed" (sürenler yazılmaz)
 	settings: Settings, -- v4: ses ayarları; ömür boyu
+	-- v5: çok şehir ve rebirth (Cities, Util/Rebirth)
+	cityId: string, -- oyuncunun şehri (Cities kimliği); sunucunun şehri başkaysa oyuncu oraya gönderilir
+	rebirths: number, -- ömür boyu: yapılan rebirth (kalıcı gelir çarpanı 1 + 0,5 × rebirths)
+	regions: { string }, -- ömür boyu: rebirth'lerle açılan bölgeler (Cities.REGIONS kimlikleri)
+	runEarned: number, -- tur başına: bu turda seferlerden kazanılan (rebirth eşiği buna bakar)
+	pick: CityPick, -- "start" yeni oyuncu başlangıç şehrini, "travel" rebirth sonrası sıradaki şehrini seçecek
 }
 
 -- ---------------------------------------------------------------- istemciye giden durum (State)
@@ -99,6 +108,31 @@ export type GoalInfo = {
 	status: GoalStatus,
 }
 
+-- Şehir yolculuğu (Systems/Travel): "idle" yolculuk yok, "going" ışınlanıyor, "failed" ışınlanamadı
+export type TravelStatus = "idle" | "going" | "failed"
+
+export type CityInfo = {
+	server: string, -- bu sunucunun şehri (Cities kimliği)
+	home: string, -- oyuncunun şehri (kayıtta)
+	settled: boolean, -- oyuncu kendi şehrinde oynuyor (garajı, hatları burada)
+	pick: CityPick, -- seçim kartı: "start" başlangıç şehri, "travel" rebirth sonrası sıradaki durak
+	choices: { string }, -- seçim kartındaki şehirler (Cities kimlikleri)
+	travel: TravelStatus,
+	target: string, -- gidilen şehir ("" yolculuk yoksa)
+	canStay: boolean, -- yolculuk olmadıysa "burada devam et" seçeneği (yeni tur: bu sunucunun şehrini benimser)
+}
+
+export type RebirthInfo = {
+	count: number, -- yapılan rebirth
+	multiplier: number, -- kalıcı gelir çarpanı (1 + 0,5 × count)
+	nextMultiplier: number, -- rebirth sonrası çarpan
+	required: number, -- bu turun eşiği (TL)
+	earned: number, -- bu turda seferlerden kazanılan
+	ready: boolean,
+	nextRegion: string, -- rebirth'in açacağı bölge ("" hepsi açık: yeni bölgeler yakında)
+	regions: { string }, -- açılmış bölgeler
+}
+
 export type PlayerState = {
 	money: number,
 	totalEarned: number,
@@ -106,7 +140,7 @@ export type PlayerState = {
 	garageLevel: number,
 	slots: number, -- park yeri (geçiş dahil)
 	nextUpgradeCost: number?, -- nil: en üst seviye
-	multiplier: number, -- gelir çarpanı (2x geçişi)
+	multiplier: number, -- sefer gelirinin toplam çarpanı (2x geçişi × rebirth çarpanı)
 	passes: { [string]: boolean }, -- Config.GAME_PASSES[].key → sahip mi
 	buses: { BusInfo },
 	lines: { LineInfo },
@@ -115,6 +149,8 @@ export type PlayerState = {
 	daily: DailyInfo, -- günlük ödül
 	goals: { GoalInfo }, -- hedefler (Config.GOALS sırasıyla)
 	settings: Settings, -- ses ayarları (istemci müziği ve efektleri buna göre açar/kapatır)
+	city: CityInfo, -- şehir, seçim ve yolculuk
+	rebirth: RebirthInfo, -- rebirth paneli
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)

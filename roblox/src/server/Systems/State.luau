@@ -4,18 +4,25 @@
 -- hemen önce hedefe varan hedefler tamamlanır (Rewards.evaluate): durum hep güncel hedefleri taşır. RequestSync de
 -- burada: tam durum ve bütün araçların ayakları buradan gider, sonra syncRequested ateşlenir (Lines hat
 -- güzergâhlarını yollar).
+-- Şehir ve rebirth: oyuncu kendi şehrinde yerleşik değilse (yolculuk ya da seçim bekliyor) araç ve hat listesi boş
+-- gider (öteki şehrin durakları bu haritada yok); seçim kartı, yolculuk ekranı ve rebirth paneli "city" ve
+-- "rebirth" alanlarından okur.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Cities = require(ReplicatedStorage.Shared.Cities)
+local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
+local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
+local TravelState = require(script.Parent.Parent.Lib.TravelState)
 local BusSim = require(script.Parent.BusSim)
 local GamePasses = require(script.Parent.GamePasses)
 local Garages = require(script.Parent.Garages)
@@ -23,6 +30,7 @@ local PlayerData = require(script.Parent.PlayerData)
 local Rewards = require(script.Parent.Rewards)
 
 local RULES: Economy.Rules = Config :: any
+local REBIRTH: Rebirth.Rules = Config :: any
 local FLUSH_INTERVAL = 0.2
 
 local State = {}
@@ -36,6 +44,40 @@ State.syncRequested = Signal.new() :: Signal.Signal<Player>
 local dirty: { [Player]: boolean } = {}
 local stateEvent: RemoteEvent
 
+local function cityInfo(player: Player, profile: Types.Profile, settled: boolean): Types.CityInfo
+	local travel = TravelState.get(player)
+	local choices: { string } = {}
+	if profile.pick == "start" then
+		choices = table.clone(Cities.START)
+	elseif profile.pick == "travel" then
+		choices = Cities.available(profile.regions)
+	end
+	return {
+		server = City.ID,
+		home = profile.cityId,
+		settled = settled,
+		pick = profile.pick,
+		choices = choices,
+		travel = travel.status,
+		target = travel.target,
+		canStay = travel.canStay,
+	}
+end
+
+local function rebirthInfo(profile: Types.Profile): Types.RebirthInfo
+	local region = Cities.nextRegion(profile.regions)
+	return {
+		count = profile.rebirths,
+		multiplier = Rebirth.multiplier(REBIRTH, profile.rebirths),
+		nextMultiplier = Rebirth.multiplier(REBIRTH, profile.rebirths + 1),
+		required = Rebirth.requirement(REBIRTH, profile.rebirths),
+		earned = profile.runEarned,
+		ready = Rebirth.ready(REBIRTH, profile.rebirths, profile.runEarned),
+		nextRegion = if region then region.id else "",
+		regions = table.clone(profile.regions),
+	}
+end
+
 --- Oyuncunun güncel durumu (profil yüklenmediyse nil).
 function State.build(player: Player): Types.PlayerState?
 	local profile = PlayerData.get(player)
@@ -43,10 +85,13 @@ function State.build(player: Player): Types.PlayerState?
 		return nil
 	end
 
-	local buses: { Types.BusInfo } = table.create(#profile.buses)
+	local settled = PlayerData.isSettled(player)
+	local savedBuses: { Types.SavedBus } = if settled then profile.buses else {}
+	local savedLines: { Types.SavedLine } = if settled then profile.lines else {}
+	local buses: { Types.BusInfo } = table.create(#savedBuses)
 	local perLine: { [string]: number } = {}
 	local assigned = 0 -- bir hatta atanmış araç (ilk dakika rehberinin adımı için)
-	for _, bus in profile.buses do
+	for _, bus in savedBuses do
 		local status, passengers = BusSim.status(player, bus.id)
 		local info: Types.BusInfo = {
 			id = bus.id,
@@ -63,8 +108,8 @@ function State.build(player: Player): Types.PlayerState?
 		end
 	end
 
-	local lines: { Types.LineInfo } = table.create(#profile.lines)
-	for _, line in profile.lines do
+	local lines: { Types.LineInfo } = table.create(#savedLines)
+	for _, line in savedLines do
 		table.insert(lines, {
 			id = line.id,
 			a = line.a,
@@ -82,15 +127,17 @@ function State.build(player: Player): Types.PlayerState?
 		garageLevel = profile.garageLevel,
 		slots = Economy.slots(RULES, profile.garageLevel, GamePasses.has(player, "bigGarage")),
 		nextUpgradeCost = Economy.upgradeCost(RULES, profile.garageLevel),
-		multiplier = if GamePasses.has(player, "doubleIncome") then 2 else 1,
+		multiplier = Rebirth.incomeMultiplier(REBIRTH, GamePasses.has(player, "doubleIncome"), profile.rebirths),
 		passes = GamePasses.all(player),
 		buses = buses,
 		lines = lines,
 		tutorial = profile.tutorial,
-		tutorialStep = TutorialFlow.visibleStep(profile.tutorial, #profile.buses, #profile.lines, assigned),
+		tutorialStep = TutorialFlow.visibleStep(profile.tutorial, #savedBuses, #savedLines, assigned),
 		daily = Rewards.daily(profile),
 		goals = Rewards.goals(profile),
 		settings = table.clone(profile.settings), -- ses ayarları (PlayerSettings)
+		city = cityInfo(player, profile, settled),
+		rebirth = rebirthInfo(profile),
 	}
 	return state
 end

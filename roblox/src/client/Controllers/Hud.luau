@@ -9,6 +9,10 @@
 -- Günlük ödül alınabiliyorsa günde bir kez ortada ödül kartı açılır (Ui/Rewards; açıkken ipucu balonu gizli, oyuncu
 -- kartı kapatınca hemen geri gelir; Esc / oyun kolunda geri de kartı kapatır). Alınacak bir ödül varsa (günlük ödül
 -- ya da tamamlanan hedef) çubuktaki Hedefler düğmesinin köşesinde küçük bir rozet yanar.
+-- Şirket hapının altında bu sunucunun şehri ve (rebirth yapıldıysa) kalıcı gelir çarpanı durur; dokununca Rebirth
+-- paneli açılır. Rebirth eşiği aşılınca çubuktaki Rebirth düğmesinde rozet yanar. Oyuncu kendi şehrinde değilse
+-- (seçim kartı ya da yolculuk) ekranın ortasında şehir kartı açılır (Ui/CityScreen): o sırada panel kapanır,
+-- rehber, ödül kartı ve ipucu balonu gizlenir.
 -- Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
 -- Esc / gamepad B / örtüye dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
 
@@ -19,6 +23,7 @@ local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cities = require(Shared:WaitForChild("Cities"))
 local Admin = require(Shared:WaitForChild("Util"):WaitForChild("Admin"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local TutorialFlow = require(Shared:WaitForChild("Util"):WaitForChild("TutorialFlow"))
@@ -27,6 +32,7 @@ local Types = require(Shared:WaitForChild("Types"))
 
 local Ui = script.Parent.Parent.Ui
 local CheatPanel = require(Ui.CheatPanel)
+local CityScreen = require(Ui.CityScreen)
 local Components = require(Ui.Components)
 local FleetPanel = require(Ui.FleetPanel)
 local GalleryPanel = require(Ui.GalleryPanel)
@@ -35,6 +41,7 @@ local GoalsPanel = require(Ui.GoalsPanel)
 local LinePicker = require(Ui.LinePicker)
 local LinesPanel = require(Ui.LinesPanel)
 local PassesPanel = require(Ui.PassesPanel)
+local RebirthPanel = require(Ui.RebirthPanel)
 local Rewards = require(Ui.Rewards)
 local Router = require(Ui.Router)
 local Sfx = require(Ui.Sfx)
@@ -69,8 +76,9 @@ type BarButton = {
 
 type Earning = { at: number, amount: number }
 
-local BAR_ORDER = { "gallery", "lines", "fleet", "garage", "goals", "passes" }
+local BAR_ORDER = { "gallery", "lines", "fleet", "garage", "goals", "passes", "rebirth" }
 local BADGE_BUTTON = "goals" -- rozeti yanan düğme (alınacak ödül)
+local REBIRTH_BUTTON = "rebirth" -- eşik aşılınca rozeti yanar
 local BADGE_SIZE = 12
 local BAR_ITEM_WIDTH = 62 -- bir düğmenin alanı: daire ve altındaki küçük yazı
 local BAR_ITEM_HEIGHT = 56
@@ -117,6 +125,8 @@ local moneyScale: UIScale? = nil
 local moneyLabel: TextLabel? = nil
 local incomeLabel: TextLabel? = nil
 local companyLabel: TextLabel? = nil
+local cityLabel: TextLabel? = nil
+local lastRebirths = -1 -- rebirth sayısı arttı mı (kutlama sesi)
 local moneyValue: NumberValue? = nil
 local bar: Frame? = nil
 local hintButton: TextButton? = nil
@@ -157,7 +167,7 @@ local function companyText(state: Types.PlayerState?): string
 	local name = LocalPlayer.DisplayName
 	if state and state.garageIndex > 0 then
 		local text = Text.fill(Text.CompanyGarage, { name = name, garage = state.garageIndex })
-		return if state.multiplier > 1 then `{text} · {Text.DoubleIncome}` else text
+		return if Store.ownsPass(state, "doubleIncome") then `{text} · {Text.DoubleIncome}` else text
 	end
 	return Text.fill(Text.Company, { name = name })
 end
@@ -168,6 +178,15 @@ local function renderMoney(state: Types.PlayerState?)
 		return
 	end
 	company.Text = companyText(state)
+	local city = cityLabel
+	if city then
+		local id = if state then state.city.server else ""
+		local name = if id ~= "" then Cities.name(id, Text.lang) else Text.Loading
+		local multiplier = if state then state.rebirth.multiplier else 1
+		city.Text = if multiplier > 1
+			then Text.fill(Text.City.pillMultiplier, { city = name, m = Format.decimal(multiplier) })
+			else Text.fill(Text.City.pill, { city = name })
+	end
 	if not state then
 		label.Text = Text.Loading
 		return
@@ -262,6 +281,41 @@ local function buildInfo(parent: ScreenGui)
 	company.Name = "Sirket"
 	company.Parent = sub
 
+	-- şehir hapı: bu sunucunun şehri ve kalıcı çarpan; dokununca Rebirth paneli (hap düğme olarak kurulur)
+	local cityPill = Instance.new("TextButton")
+	cityPill.Name = "Sehir"
+	cityPill.AutoButtonColor = false
+	cityPill.Text = ""
+	cityPill.BackgroundColor3 = Theme.Colors.cream
+	cityPill.BorderSizePixel = 0
+	cityPill.Size = UDim2.fromOffset(0, 26)
+	cityPill.AutomaticSize = Enum.AutomaticSize.X
+	cityPill.LayoutOrder = 3
+	Components.corner(cityPill, UDim.new(1, 0))
+	Components.stroke(cityPill)
+	local cityLayout = Components.listLayout(cityPill, Enum.FillDirection.Horizontal, 5)
+	cityLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	local cityPad = Instance.new("UIPadding")
+	cityPad.PaddingLeft = UDim.new(0, 9)
+	cityPad.PaddingRight = UDim.new(0, 10)
+	cityPad.Parent = cityPill
+	local pin = Instance.new("Frame")
+	pin.Name = "Igne"
+	pin.BackgroundTransparency = 1
+	pin.Size = UDim2.fromOffset(13, 13)
+	pin.LayoutOrder = 1
+	Components.glyph("city", Theme.Colors.accent, Theme.Colors.cream).Parent = pin
+	pin.Parent = cityPill
+	local cityText = Components.inlineLabel("", Theme.Fonts.bold, 13, Theme.Colors.textSoft)
+	cityText.Name = "SehirAdi"
+	cityText.LayoutOrder = 2
+	cityText.Parent = cityPill
+	cityPill.Activated:Connect(function()
+		Router.open(RebirthPanel.id)
+	end)
+	cityPill.Parent = holder
+	cityLabel = cityText
+
 	local value = Instance.new("NumberValue")
 	value.Name = "GosterilenPara"
 	value.Parent = holder
@@ -323,8 +377,10 @@ local function renderHint(state: Types.PlayerState?)
 	if not hint then
 		return
 	end
-	-- ilk dakika rehberi sürüyorsa balon yerine rehber kartı: panel ya da hat seçimi açıkken o da gizlenir
-	local free = openId == nil and not LinePicker.isActive()
+	-- ilk dakika rehberi sürüyorsa balon yerine rehber kartı: panel ya da hat seçimi açıkken o da gizlenir; şehir
+	-- kartı (seçim ya da yolculuk) açıkken hepsi gizli
+	local cityShown = CityScreen.update(state)
+	local free = openId == nil and not LinePicker.isActive() and not cityShown
 	local step = TutorialCard.update(state, free)
 	local rewardShown = Rewards.update(state, free) -- günlük ödül kartı (rehber sürerken açılmaz)
 	local text: string?, target: string?, arg: string? = nil, nil, nil
@@ -346,6 +402,10 @@ local function renderHint(state: Types.PlayerState?)
 	local badged = barButtons[BADGE_BUTTON]
 	if badged then
 		badged.badge.Visible = Rewards.pending(state) > 0
+	end
+	local rebirthButton = barButtons[REBIRTH_BUTTON]
+	if rebirthButton then
+		rebirthButton.badge.Visible = state ~= nil and state.rebirth.ready and Store.playing(state)
 	end
 end
 
@@ -788,6 +848,9 @@ local function closePanel(quiet: boolean?)
 end
 
 local function openPanel(id: string, arg: string?)
+	if CityScreen.isShown() then
+		return -- şehir kartı (seçim ya da yolculuk) açıkken panel açılmaz
+	end
 	SoundMenu.close(true) -- ses menüsü panelin altında kalmasın (panelin açılış sesi yeter)
 	if id == "lines" and arg == "new" then
 		-- yeni hat panelde değil haritada seçilir: panel kapanır, seçim kartı açılır
@@ -859,6 +922,20 @@ local function openPanel(id: string, arg: string?)
 end
 
 local function onState(state: Types.PlayerState)
+	-- rebirth oldu: kutlama sesi (ardından şehir kartı açılır)
+	if lastRebirths >= 0 and state.rebirth.count > lastRebirths then
+		Sfx.play("fanfare")
+	end
+	lastRebirths = state.rebirth.count
+	-- şehir kartı açılacaksa açık panel ve hat seçimi kapanır
+	if not Store.playing(state) then
+		if LinePicker.isActive() then
+			LinePicker.cancel()
+		end
+		if openId then
+			closePanel(true)
+		end
+	end
 	renderMoney(state)
 	renderHint(state)
 	local id = openId
@@ -915,6 +992,7 @@ function Hud.init()
 		TutorialCard.mount(barFrame, gui) -- ilk dakika rehberi: ipucu balonunun yerinde
 	end
 	Rewards.mount(gui) -- günlük ödül kartı: ekranın ortasında
+	CityScreen.mount(gui) -- şehir seçimi ve yolculuk: her şeyin üstünde
 	pickerConnection = LinePicker.changed.connect(onPickerChanged)
 	tutorialConnection = TutorialCard.changed.connect(function()
 		renderHint(Store.get()) -- "Atla": kart kapandı, balon ve çubuk eski hâline döner
@@ -929,6 +1007,7 @@ function Hud.init()
 	register(GaragePanel)
 	register(GoalsPanel)
 	register(PassesPanel)
+	register(RebirthPanel)
 	-- yönetici düğmesi ve paneli yalnız Studio'da ya da oyunun sahibinde kurulur (başkasında hiç oluşmaz);
 	-- bu yalnız görünüş: komutları her istekte sunucu denetler (Systems/Cheats)
 	if Admin.allowed(LocalPlayer.UserId, Admin.place()) then
@@ -960,6 +1039,7 @@ local SHORTCUTS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.Four] = "garage",
 	[Enum.KeyCode.Five] = "goals",
 	[Enum.KeyCode.Six] = "passes",
+	[Enum.KeyCode.Seven] = "rebirth",
 }
 
 function Hud.start()
@@ -992,7 +1072,7 @@ function Hud.start()
 				return
 			end
 			local target = SHORTCUTS[key]
-			if target then
+			if target and not CityScreen.isShown() then
 				Router.open(target)
 			end
 		end)
@@ -1057,6 +1137,7 @@ function Hud.destroy()
 	LinePicker.destroy()
 	TutorialCard.destroy()
 	Rewards.destroy()
+	CityScreen.destroy()
 	SoundMenu.destroy()
 	pulseTarget = nil
 	pulseShown = nil
@@ -1070,6 +1151,8 @@ function Hud.destroy()
 	table.clear(entries)
 	table.clear(barButtons)
 	table.clear(earnings)
+	cityLabel = nil
+	lastRebirths = -1
 end
 
 return Hud

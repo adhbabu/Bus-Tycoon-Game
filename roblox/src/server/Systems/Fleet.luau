@@ -1,6 +1,7 @@
 --!strict
 -- Filo istekleri: araç al / sat, hatta ata / garaja çek, garajı büyüt. Her istek: hız sınırı → tür → aralık →
--- yetki (profil, garaj, geçiş) → akla yatkınlık (park yeri, para). Fiyatlar yalnız Config'ten okunur.
+-- yetki (profil, garaj, geçiş) → akla yatkınlık (park yeri, para). Fiyatlar yalnız Config'ten okunur. Profil
+-- PlayerData.home'dan: başka şehrin oyuncusu (yolculuk ya da seçim bekleyen) bu sunucuda filo değiştiremez.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -88,7 +89,7 @@ local function onBuyBus(player: Player, rawModel: unknown)
 		return
 	end
 	local model = Config.busModel(modelId)
-	local profile = PlayerData.get(player)
+	local profile = PlayerData.home(player)
 	if not model or not profile or not Garages.indexOf(player) then
 		return
 	end
@@ -134,7 +135,7 @@ end
 
 local function onSellBus(player: Player, rawBus: unknown)
 	local busId = Guard.id(rawBus)
-	local profile = PlayerData.get(player)
+	local profile = PlayerData.home(player)
 	if not busId or not profile then
 		return
 	end
@@ -162,7 +163,7 @@ end
 
 local function onAssignBus(player: Player, rawBus: unknown, rawLine: unknown)
 	local busId = Guard.id(rawBus)
-	local profile = PlayerData.get(player)
+	local profile = PlayerData.home(player)
 	if not busId or not profile or typeof(rawLine) ~= "string" then
 		return
 	end
@@ -189,7 +190,7 @@ local function onAssignBus(player: Player, rawBus: unknown, rawLine: unknown)
 end
 
 local function onUpgradeGarage(player: Player)
-	local profile = PlayerData.get(player)
+	local profile = PlayerData.home(player)
 	if not profile then
 		return
 	end

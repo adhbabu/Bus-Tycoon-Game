@@ -34,6 +34,13 @@ local TR = table.freeze({
 	DailyClaimed = "Günlük ödül alındı: +{amount} ({day}. gün)",
 	GoalClaimed = "Hedef ödülü alındı: +{amount}",
 
+	RebirthNotReady = "Rebirth için bu turda {need} kazanmalısın.",
+	RebirthDone = "Rebirth! Kalıcı gelir çarpanın artık ×{multiplier}. {region} açıldı: sıradaki şehrini seç.",
+	RebirthDoneNoRegion = "Rebirth! Kalıcı gelir çarpanın artık ×{multiplier}. Yeni bölgeler yakında; sıradaki şehrini seç.",
+	TravelFailed = "{city} şehrine gidilemedi. Yeniden dene.",
+	TravelStudio = "Studio'da ışınlanma yok: {city} sunucusu canlı oyunda açılır.",
+	CityWelcome = "{city} şehrine hoş geldin!",
+
 	Company = "{name} Turizm",
 	GarageLabel = "No. {index} ({side})",
 	North = "kuzey",
@@ -72,6 +79,13 @@ local EN: Table = table.freeze({
 
 	DailyClaimed = "Daily reward claimed: +{amount} (day {day})",
 	GoalClaimed = "Goal reward claimed: +{amount}",
+
+	RebirthNotReady = "To rebirth, earn {need} in this run.",
+	RebirthDone = "Rebirth! Your permanent income multiplier is now ×{multiplier}. {region} unlocked: pick your next city.",
+	RebirthDoneNoRegion = "Rebirth! Your permanent income multiplier is now ×{multiplier}. New regions are coming soon; pick your next city.",
+	TravelFailed = "Couldn't travel to {city}. Try again.",
+	TravelStudio = "No teleports in Studio: the {city} server opens in the live game.",
+	CityWelcome = "Welcome to {city}!",
 
 	Company = "{name} Tours",
 	GarageLabel = "No. {index} ({side})",

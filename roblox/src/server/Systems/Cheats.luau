@@ -8,6 +8,7 @@
 --   level [seviye]  : garaj seviyesini ayarla (varsayılan en üst)
 --   pass <1|2|3>    : Config.GAME_PASSES sırasındaki geçişi bu oturum için aç/kapat
 --   passes          : bütün geçişleri bu oturum için aç
+--   run [miktar]    : bu turun kazancına ekle (rebirth eşiği; varsayılan: eşiğe kalan)
 --   reset           : profili varsayılana döndür, araçları kaldır
 --   day             : günlük ödül için bir gün geçmiş say (seri ve gelir sayacı bir gün geri alınır)
 
@@ -16,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Admin = require(ReplicatedStorage.Shared.Util.Admin)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
+local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local BusSim = require(script.Parent.BusSim)
 local GamePasses = require(script.Parent.GamePasses)
@@ -107,11 +109,26 @@ local function onCheat(player: Player, rawCommand: unknown, rawValue: unknown)
 		State.notify(player, "Yönetici: günlük ödülde ertesi gün", "info")
 		State.markDirty(player)
 		log(player, "günlük ödülde ertesi gün")
+	elseif command == "run" then
+		local profile = PlayerData.get(player)
+		if not profile then
+			return
+		end
+		local need = Rebirth.requirement(Config :: any, profile.rebirths) - profile.runEarned
+		local amount = math.floor(value or math.max(need, 0))
+		if amount <= 0 then
+			return
+		end
+		profile.runEarned = math.min(profile.runEarned + amount, PlayerData.MAX_MONEY)
+		State.notify(player, `Yönetici: bu turun kazancı +{Format.money(amount)}`, "info")
+		State.markDirty(player)
+		log(player, `tur kazancı +{amount}`)
 	elseif command == "reset" then
 		BusSim.clearPlayer(player)
 		if PlayerData.reset(player) then
 			State.notify(player, "Yönetici: profil sıfırlandı", "info")
 			log(player, "profil sıfırlandı")
+			PlayerData.settle(player) -- seçim kartındaysa bu şehirde sürer
 		end
 		State.markDirty(player)
 	end

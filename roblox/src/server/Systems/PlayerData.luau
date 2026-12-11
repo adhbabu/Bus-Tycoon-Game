@@ -12,14 +12,20 @@
 -- Sürüm 3: günlük ödül ve hedefler. Yeni alanlar boş başlar: seri hiç alınmamış (bugün 1. gün alınabilir), gelir
 -- sayacı ve taşınan yolcu sıfır, hiçbir hedef yazılı değil (eski oyuncunun ulaştığı hedefler ilk durumda tamamlanır).
 -- Sürüm 4: oyuncu ayarları (Profile.settings: müzik ve efektler; Util/Settings). Eski kayıtta hepsi açık başlar.
--- Ömür boyu alanlar (tutorial, daily, stats, goals, settings) ileride rebirth'te korunur; tur başına alanlar (money,
--- buses, lines, garageLevel, income) sıfırlanır.
+-- Sürüm 5: çok şehir ve rebirth (Cities, Util/Rebirth). Eski oyuncu İstanbul'daki ilerlemesiyle sürer: cityId
+-- "istanbul", rebirth 0, açılmış bölge yok, bu turun kazancı (runEarned) şimdiye dek kazandığı, seçim yok.
+-- Ömür boyu alanlar (tutorial, daily, stats, goals, settings, totalEarned, rebirths, regions) rebirth'te korunur;
+-- tur başına alanlar (money, buses, lines, garageLevel, income, runEarned) sıfırlanır (Systems/Progress).
+-- Hatlar oyuncunun KENDİ şehrinin duraklarına göre doğrulanır (Lib/CityCatalog): başka şehrin sunucusunda yüklenen
+-- kayıt düşmez. Oyuncu "yerleşik" (settled) olunca, yani şehri bu sunucunun şehriyse ve seçim beklemiyorsa, garaj
+-- ve araçlar kurulur (PlayerData.settled); değilse Systems/Travel onu şehrine gönderir ya da seçim kartını açar.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Cities = require(ReplicatedStorage.Shared.Cities)
 local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Strings = require(ReplicatedStorage.Shared.Strings)
@@ -27,16 +33,18 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local DailyReward = require(ReplicatedStorage.Shared.Util.DailyReward)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
 local Goals = require(ReplicatedStorage.Shared.Util.Goals)
+local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
 local Settings = require(ReplicatedStorage.Shared.Util.Settings)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
+local CityCatalog = require(script.Parent.Parent.Lib.CityCatalog)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 
 local STORE_NAME = "OtobusImparatoru_v1"
-local CURRENT_VERSION = 4
+local CURRENT_VERSION = 5
 local LOCK_EXPIRE = Config.AUTOSAVE_SECONDS * 3 -- bu kadar yenilenmeyen kilit bayattır (çöken sunucu)
 local LOAD_ATTEMPTS = 5
-local LOCK_ATTEMPTS = 6 -- kilit doluysa bekleme turu (her biri LOCK_WAIT sn)
+local LOCK_ATTEMPTS = 10 -- kilit doluysa bekleme turu (her biri LOCK_WAIT sn; şehirler arası ışınlanmada eski sunucu kilidi bırakırken)
 local LOCK_WAIT = 4
 local SAVE_ATTEMPTS = 4
 local CLOSE_TIMEOUT = 25
@@ -68,10 +76,16 @@ PlayerData.removing = Signal.new() :: Signal.Signal<Player>
 PlayerData.changed = Signal.new() :: Signal.Signal<Player>
 --- Seferden gelir kazanıldı: (player, miktar). addMoney(..., earned = true) ateşler (Tutorial ilk geliri dinler).
 PlayerData.earned = Signal.new() :: Signal.Signal<Player, number>
+--- Oyuncu kendi şehrinin sunucusunda oynamaya başladı (garaj ve araçlar kurulur): (player, profile). Yüklemeden hemen
+--- sonra ya da seçim kartı / yolculuk bitince (PlayerData.settle) bir kez ateşlenir.
+PlayerData.settled = Signal.new() :: Signal.Signal<Player, Types.Profile>
+--- Oyuncu yerleşikliğini yitirdi (rebirth sonrası sıradaki şehrini seçiyor): (player). Garaj boşalır.
+PlayerData.unsettled = Signal.new() :: Signal.Signal<Player>
 
 local store: DataStore? = nil
 local isStudio = RunService:IsStudio()
 local sessions: { [Player]: Session } = {}
+local settledPlayers: { [Player]: boolean } = {}
 local loading: { [Player]: boolean } = {}
 local cancelled: { [Player]: boolean } = {}
 local started = false
@@ -93,6 +107,12 @@ local function defaultProfile(): Types.Profile
 		stats = { passengers = 0 },
 		goals = {},
 		settings = Settings.default(), -- bütün sesler açık
+		-- tek başlangıç şehri varken seçim kartı açılmaz: oyuncu doğrudan oradan başlar
+		cityId = if #Cities.START == 1 then Cities.START[1] else Cities.DEFAULT,
+		rebirths = 0,
+		regions = {},
+		runEarned = 0,
+		pick = (if #Cities.START == 1 then "none" else "start") :: Types.CityPick,
 	}
 end
 
@@ -119,6 +139,11 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 		stats = table.clone(profile.stats),
 		goals = table.clone(profile.goals),
 		settings = table.clone(profile.settings),
+		cityId = profile.cityId,
+		rebirths = profile.rebirths,
+		regions = table.clone(profile.regions),
+		runEarned = profile.runEarned,
+		pick = profile.pick,
 	}
 end
 
@@ -143,6 +168,10 @@ local MIGRATIONS: { [number]: (any) -> any } = {
 	[3] = function(data: any): any
 		data.settings = Settings.default()
 		return data
+	end,
+	-- v4 → v5: çok şehir ve rebirth. Eski oyuncu İstanbul'da sürer; eşiğe şimdiye dek kazandığı sayılır.
+	[4] = function(data: any): any
+		return Rebirth.migrate(data, Cities.DEFAULT)
 	end,
 }
 
@@ -184,6 +213,16 @@ local function sanitize(raw: any): (Types.Profile, number)
 	local data = migrate(raw)
 	profile.money = math.floor(finiteNumber(data.money, Config.START_MONEY, 0, MAX_MONEY))
 	profile.totalEarned = math.floor(finiteNumber(data.totalEarned, 0, 0, MAX_MONEY))
+	-- şehir ve rebirth: oyuncunun gidemeyeceği (bilinmeyen ya da bölgesi açılmamış) şehir varsayılana döner
+	profile.rebirths = math.floor(finiteNumber(data.rebirths, 0, 0, Rebirth.MAX))
+	profile.regions = Cities.sanitizeRegions(data.regions)
+	profile.runEarned = math.floor(finiteNumber(data.runEarned, 0, 0, MAX_MONEY))
+	profile.pick = Rebirth.pick(data.pick)
+	local cityId = data.cityId
+	profile.cityId = if typeof(cityId) == "string" and Cities.canVisit(cityId, profile.regions)
+		then cityId
+		else Cities.DEFAULT
+	local home = profile.cityId
 	profile.garageLevel = math.floor(finiteNumber(data.garageLevel, 1, 1, #Config.GARAGE_LEVELS))
 	profile.nextId = math.floor(finiteNumber(data.nextId, 1, 1, 1e9))
 
@@ -197,7 +236,7 @@ local function sanitize(raw: any): (Types.Profile, number)
 			if typeof(line) == "table" and validId(line.id) and not lineIds[line.id] then
 				local a, b = line.a, line.b
 				if typeof(a) == "string" and typeof(b) == "string" and a ~= b then
-					if City.stopById(a) and City.stopById(b) then
+					if CityCatalog.hasStop(home, a) and CityCatalog.hasStop(home, b) then
 						lineIds[line.id] = true
 						table.insert(profile.lines, { id = line.id :: string, a = a :: string, b = b :: string })
 					else
@@ -459,6 +498,7 @@ local function onPlayerAdded(player: Player)
 	if closedLines > 0 then
 		Notify.send(player, closedLinesText(player, closedLines), "info")
 	end
+	PlayerData.settle(player)
 end
 
 -- Son kayıt + kilit bırakma (bir kez).
@@ -468,6 +508,7 @@ local function finalize(player: Player)
 		return
 	end
 	session.closing = true
+	settledPlayers[player] = nil
 	PlayerData.removing.fire(player)
 	saveSession(player.UserId, session, true)
 	if sessions[player] == session then
@@ -535,6 +576,55 @@ function PlayerData.get(player: Player): Types.Profile?
 	return session.profile
 end
 
+--- Oyuncu kendi şehrinde oynuyor mu (garajı ve hatları bu sunucuda)?
+function PlayerData.isSettled(player: Player): boolean
+	return settledPlayers[player] == true and PlayerData.get(player) ~= nil
+end
+
+--- Yerleşik oyuncunun profili; oyuncu başka şehrin oyuncusuysa ya da seçim bekliyorsa nil. Oyun komutları
+--- (hat, araç, garaj) bununla okur: yolcu oyuncu bu sunucunun şehrinde hat açamaz.
+function PlayerData.home(player: Player): Types.Profile?
+	if not settledPlayers[player] then
+		return nil
+	end
+	return PlayerData.get(player)
+end
+
+--- Oyuncunun şehri bu sunucunun şehriyse ve seçim beklemiyorsa yerleşik sayar (bir kez; settled ateşlenir).
+function PlayerData.settle(player: Player): boolean
+	if settledPlayers[player] then
+		return true
+	end
+	local profile = PlayerData.get(player)
+	if not profile or profile.pick ~= "none" or profile.cityId ~= City.ID or player.Parent ~= Players then
+		return false
+	end
+	settledPlayers[player] = true
+	PlayerData.settled.fire(player, profile)
+	PlayerData.changed.fire(player)
+	return true
+end
+
+--- Yerleşikliği kaldırır (rebirth: oyuncu sıradaki şehrini seçene dek garajı yok, oyun komutları kapalı).
+function PlayerData.unsettle(player: Player)
+	if not settledPlayers[player] then
+		return
+	end
+	settledPlayers[player] = nil
+	PlayerData.unsettled.fire(player)
+	PlayerData.changed.fire(player)
+end
+
+--- Profili hemen kaydeder (rebirth'ten sonra; ışınlanmadan önce `release` ile kilidi de bırakır: varılan sunucu
+--- beklemeden yükler). Kilit bırakılsa da oturum sürer; ışınlanma olmazsa sonraki kayıt kilidi yeniden alır.
+function PlayerData.saveNow(player: Player, release: boolean?): boolean
+	local session = sessions[player]
+	if not session or session.closing then
+		return false
+	end
+	return saveSession(player.UserId, session, release == true)
+end
+
 --- Para ekler (pozitif, tam sayıya yuvarlanır). earned: seferden kazanılan (toplam kazanca da yazılır).
 function PlayerData.addMoney(player: Player, amount: number, earned: boolean?): boolean
 	local profile = PlayerData.get(player)
@@ -545,6 +635,7 @@ function PlayerData.addMoney(player: Player, amount: number, earned: boolean?): 
 	profile.money = math.min(profile.money + value, MAX_MONEY)
 	if earned then
 		profile.totalEarned = math.min(profile.totalEarned + value, MAX_MONEY)
+		profile.runEarned = math.min(profile.runEarned + value, MAX_MONEY)
 	end
 	PlayerData.changed.fire(player)
 	if earned then
@@ -599,7 +690,11 @@ function PlayerData.reset(player: Player): boolean
 	profile.income = fresh.income
 	profile.stats = fresh.stats
 	profile.goals = fresh.goals
-	-- ayarlar (sesler) QA sıfırlamasında da korunur: oyuncunun tercihi, ilerleme değil
+	-- QA: rebirth sayacı ve bu turun kazancı da baştan; oyuncu bulunduğu şehirde kalır (seçim kartı açılmaz)
+	profile.rebirths = fresh.rebirths
+	profile.runEarned = fresh.runEarned
+	profile.pick = "none"
+	-- ayarlar (sesler) ve açılmış bölgeler QA sıfırlamasında da korunur
 	PlayerData.changed.fire(player)
 	return true
 end

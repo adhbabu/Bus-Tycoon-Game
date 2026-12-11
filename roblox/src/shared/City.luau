@@ -1,9 +1,28 @@
 --!strict
--- Şehir: gerçek haritanın ortak verisi (duraklar, ünlü mekânlar, garaj yerleri, sınırlar) ve ölçüler.
--- Veri roblox/tools/build_city_data.py ile gerçek oyunun İstanbul haritasından üretilir (Data/Istanbul.luau).
+-- Şehir: bu sunucunun çalıştırdığı şehrin ortak verisi (duraklar, ünlü mekânlar, garaj yerleri, sınırlar) ve ölçüler.
+-- Her sunucu tek şehir çalıştırır: sunucu açılışta şehri seçer (server/Lib/CityBoot), o şehrin özet modülünü
+-- (server/Data/<Şehir>/Meta.luau, roblox/tools/build_city_data.py üretir) ReplicatedStorage'a "CityMeta" adıyla
+-- kopyalar ve "CityId" niteliğini yazar. Bu modül o niteliği bekler: istemciye yalnız etkin şehrin verisi gider.
 -- Koordinatlar stud: X doğu, Z güney (kuzey −Z); 1 stud = 8 metre. Zemin Y = 0.
 
-local data = require(script.Parent.Data.Istanbul)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Cities = require(script.Parent.Cities)
+
+local function activeCity(): string
+	local id = ReplicatedStorage:GetAttribute(Cities.ATTRIBUTE)
+	while typeof(id) ~= "string" do
+		ReplicatedStorage:GetAttributeChangedSignal(Cities.ATTRIBUTE):Wait()
+		id = ReplicatedStorage:GetAttribute(Cities.ATTRIBUTE)
+	end
+	return id
+end
+
+local activeId = activeCity()
+local destination = Cities.get(activeId)
+assert(destination, `bilinmeyen şehir: {activeId}`)
+local data: any = (require :: any)(ReplicatedStorage:WaitForChild(Cities.META_NAME))
+assert(data.id == activeId, `şehir verisi ({data.id}) sunucunun şehriyle ({activeId}) uyuşmuyor`)
 
 export type Stop = {
 	id: string,
@@ -58,7 +77,7 @@ City.LANDMARKS = data.landmarks :: { Landmark }
 City.DEPOTS = data.depots :: { Depot }
 
 -- Sunucudaki veri modülleri (ServerScriptService.Server.Data.<Şehir>)
-City.DATA_FOLDER = "Istanbul"
+City.DATA_FOLDER = destination.folder
 City.GRAPH_CHUNKS = data.graphChunks
 City.LAND_CHUNKS = data.landChunks
 City.BUILD_CHUNKS = data.buildChunks

@@ -21,6 +21,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
+local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
 local RoadGraph = require(ReplicatedStorage.Shared.Util.RoadGraph)
 local Network = require(script.Parent.Parent.Lib.Network)
 local Signal = require(script.Parent.Parent.Lib.Signal)
@@ -75,6 +76,7 @@ type Yard = {
 }
 
 local RULES: Economy.Rules = Config :: any
+local REBIRTH: Rebirth.Rules = Config :: any
 local TICK = 0.1
 local SMOOTH_RADIUS = 2.5 -- köşe yuvarlama yarıçapı (harita ölçeği: 1 stud = 8 m)
 local SMOOTH_STEPS = 2
@@ -405,7 +407,10 @@ local function beginDwell(bus: Bus, start: number)
 	local owner = bus.owner
 	local stopA, stopB = bus.stopA, bus.stopB
 	if bus.passengers > 0 and stopA and stopB then
-		local multiplier = if GamePasses.has(owner, "doubleIncome") then 2 else 1
+		-- 2x geçişi × kalıcı rebirth çarpanı: yalnız sefer gelirine (günlük ödül ve hedef ödülüne değil)
+		local profile = PlayerData.get(owner)
+		local rebirths = if profile then profile.rebirths else 0
+		local multiplier = Rebirth.incomeMultiplier(REBIRTH, GamePasses.has(owner, "doubleIncome"), rebirths)
 		local income = Economy.tripIncome(RULES, Network.lineLength(stopA, stopB), bus.passengers, multiplier)
 		if income > 0 and PlayerData.addMoney(owner, income, true) then
 			PlayerData.addPassengers(owner, bus.passengers) -- ömür boyu yolcu sayacı (hedefler)

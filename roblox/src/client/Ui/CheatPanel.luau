@@ -1,6 +1,6 @@
 --!strict
 -- Yönetici paneli: yalnız Studio'da ya da oyunun sahibinde kurulur (Hud, Util/Admin kuralıyla); yetkiyi yine her
--- istekte sunucu denetler (Systems/Cheats). Sunucu komutları: money, maxmoney, level, pass, passes, day, reset.
+-- istekte sunucu denetler (Systems/Cheats). Sunucu komutları: money, maxmoney, level, pass, passes, day, run, reset.
 -- Gece/gündüz düğmeleri yalnız bu istemcinin ışık görünümünü zorlar (DayNight.setOverride).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -78,6 +78,9 @@ local function build(content: Frame)
 	end
 	add(scroll, nextOrder(), Text.Qa.nextDay, "secondary", function()
 		Store.send("Cheat", "day")
+	end)
+	add(scroll, nextOrder(), Text.Qa.rebirthReady, "primary", function()
+		Store.send("Cheat", "run")
 	end)
 	add(scroll, nextOrder(), Text.Qa.night, "secondary", function()
 		setNight(true)

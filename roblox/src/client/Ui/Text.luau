@@ -38,6 +38,7 @@ local ICONS = table.freeze({
 	garage = "🅿️",
 	passes = "🛒",
 	goals = "🏆",
+	rebirth = "🔁",
 	qa = "🧪",
 	info = "ℹ️",
 	success = "✅",
@@ -76,6 +77,7 @@ local TR = {
 		garage = "Garaj",
 		goals = "Hedefler",
 		passes = "Mağaza",
+		rebirth = "Rebirth",
 		qa = "Yönetici",
 	}),
 
@@ -243,6 +245,43 @@ local TR = {
 		off = "Kapalı",
 	}),
 
+	-- Şehir seçimi ve yolculuk (Ui/CityScreen): başlangıç şehri, rebirth sonrası sıradaki şehir, ışınlanma ekranı
+	City = table.freeze({
+		startTitle = "Başlangıç şehrini seç",
+		startSubtitle = "Otobüs şirketini hangi şehirde kuracaksın?",
+		nextTitle = "Sıradaki şehrini seç",
+		nextSubtitle = "Rebirth tamam! Yeni turuna hangi şehirde başlayacaksın?",
+		choice = "{city} · {country}",
+		here = "{city} · {country} (buradasın)",
+		going = "Şehrine gidiliyor…",
+		goingTo = "{city} yolundasın. Birkaç saniye sürebilir.",
+		failed = "{city} şehrine gidilemedi",
+		failedHint = "Sunucuya ulaşılamadı. Yeniden deneyebilirsin.",
+		retry = "Tekrar dene",
+		stay = "Burada devam et ({city})",
+		pill = "{city}",
+		pillMultiplier = "{city} · ×{m}",
+	}),
+
+	-- Rebirth paneli (Ui/RebirthPanel)
+	Rebirth = table.freeze({
+		title = "Rebirth",
+		multiplier = "Gelir çarpanı ×{now} → ×{next}",
+		count = "Yapılan rebirth: {n}",
+		progress = "Bu turun kazancı: {earned} / {need}",
+		ready = "Hazırsın! Rebirth yapabilirsin.",
+		left = "Eşiğe {left} kaldı.",
+		unlock = "Açılacak bölge: {region} ({cities})",
+		unlockNone = "Bütün bölgeler açık: yeni bölgeler yakında!",
+		resetsTitle = "Sıfırlananlar",
+		resets = "Para başlangıca döner; otobüsler, hatlar ve garaj seviyesi sıfırlanır.",
+		keepsTitle = "Kalanlar",
+		keeps = "Robux geçişleri, ses ayarları, günlük seri, hedefler ve alınmış ödüller, toplam kazanç ve kalıcı çarpan.",
+		button = "Rebirth yap",
+		confirm = "Emin misin? Tekrar dokun",
+		locked = "Eşiğe ulaşınca açılır",
+	}),
+
 	Qa = table.freeze({
 		title = "Yönetici paneli",
 		money = "+{n}",
@@ -255,6 +294,7 @@ local TR = {
 		day = "Gündüz görünümü",
 		auto = "Saat: otomatik",
 		nextDay = "Günlük ödül: ertesi gün",
+		rebirthReady = "Rebirth eşiğine getir",
 		reset = "Kaydı sıfırla",
 		resetConfirm = "Sıfırla? Tekrar dokun",
 		note = "Yalnız oyunun sahibi (ve Studio) kullanabilir; her komutu sunucu denetler.",
@@ -289,6 +329,7 @@ local EN: Texts = {
 		garage = "Garage",
 		goals = "Goals",
 		passes = "Store",
+		rebirth = "Rebirth",
 		qa = "Admin",
 	}),
 
@@ -450,6 +491,43 @@ local EN: Texts = {
 		off = "Off",
 	}),
 
+	-- City choice and travel (Ui/CityScreen)
+	City = table.freeze({
+		startTitle = "Choose your starting city",
+		startSubtitle = "Where will you found your bus company?",
+		nextTitle = "Choose your next city",
+		nextSubtitle = "Rebirth done! Where will your new run begin?",
+		choice = "{city} · {country}",
+		here = "{city} · {country} (you are here)",
+		going = "Heading to your city…",
+		goingTo = "On the way to {city}. This can take a few seconds.",
+		failed = "Couldn't reach {city}",
+		failedHint = "The server couldn't be reached. You can try again.",
+		retry = "Try again",
+		stay = "Keep playing here ({city})",
+		pill = "{city}",
+		pillMultiplier = "{city} · ×{m}",
+	}),
+
+	-- Rebirth panel (Ui/RebirthPanel)
+	Rebirth = table.freeze({
+		title = "Rebirth",
+		multiplier = "Income multiplier ×{now} → ×{next}",
+		count = "Rebirths done: {n}",
+		progress = "Earned this run: {earned} / {need}",
+		ready = "You're ready! You can rebirth now.",
+		left = "{left} to go.",
+		unlock = "Unlocks: {region} ({cities})",
+		unlockNone = "Every region is open: new regions are coming soon!",
+		resetsTitle = "What resets",
+		resets = "Money goes back to the start; buses, lines and garage level reset.",
+		keepsTitle = "What stays",
+		keeps = "Robux passes, sound settings, daily streak, goals and claimed rewards, total earnings and your permanent multiplier.",
+		button = "Rebirth",
+		confirm = "Sure? Tap again",
+		locked = "Unlocks at the goal",
+	}),
+
 	Qa = table.freeze({
 		title = "Admin panel",
 		money = "+{n}",
@@ -462,6 +540,7 @@ local EN: Texts = {
 		day = "Day view",
 		auto = "Clock: automatic",
 		nextDay = "Daily reward: next day",
+		rebirthReady = "Reach rebirth goal",
 		reset = "Reset save",
 		resetConfirm = "Reset? Tap again",
 		note = "Only the game owner (and Studio) can use these; the server checks every command.",

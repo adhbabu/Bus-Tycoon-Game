@@ -303,6 +303,25 @@ local GLYPHS: { [string]: (canvas: Frame) -> () } = {
 		piece(canvas, GLYPH_INK, 0.44, 0.52, 0.12, 0.2, TINY)
 		piece(canvas, GLYPH_INK, 0.28, 0.72, 0.44, 0.14, TINY)
 	end,
+	-- rebirth: dönüş oku (açık halka; sağ üstte boşluk ve ok başı)
+	rebirth = function(canvas: Frame)
+		local loop = piece(canvas, GLYPH_INK, 0.16, 0.16, 0.68, 0.68, CIRCLE)
+		loop.BackgroundTransparency = 1
+		ring(loop, GLYPH_INK, 2.5)
+		piece(canvas, GLYPH_CUT, 0.54, 0.06, 0.34, 0.3, TINY)
+		local head = piece(canvas, GLYPH_INK, 0.5, 0.08, 0.22, 0.22, TINY)
+		head.Rotation = 45
+		head.ZIndex = 3
+	end,
+	-- şehir: harita iğnesi (yuvarlak baş, sivri uç, ortada delik)
+	city = function(canvas: Frame)
+		local tip = piece(canvas, GLYPH_INK, 0.35, 0.44, 0.3, 0.3, TINY)
+		tip.Rotation = 45
+		local head = piece(canvas, GLYPH_INK, 0.22, 0.08, 0.56, 0.56, CIRCLE)
+		head.ZIndex = 2
+		local hole = piece(canvas, GLYPH_CUT, 0.39, 0.25, 0.22, 0.22, CIRCLE)
+		hole.ZIndex = 3
+	end,
 	-- garaja dön: ev (çatı, gövde, kapı)
 	home = function(canvas: Frame)
 		local roof = piece(canvas, GLYPH_INK, 0.3, 0.24, 0.4, 0.4, TINY)
@@ -369,7 +388,7 @@ function Components.paintGlyph(glyph: Frame, ink: Color3?, cutout: Color3?)
 end
 
 --- Düz şekillerden küçük simge: ebeveynini doldurur, kare kalır ve ortalanır. Türler: gallery, lines, fleet,
---- garage, passes, goals, home, zoomIn, zoomOut, sound, mute, close (bilinmeyen tür: nokta). Renkler: simge ve oyuk
+--- garage, passes, goals, rebirth, city, home, zoomIn, zoomOut, sound, mute, close (bilinmeyen tür: nokta). Renkler: simge ve oyuk
 --- (zemin).
 function Components.glyph(kind: string, ink: Color3?, cutout: Color3?): Frame
 	local canvas = Instance.new("Frame")

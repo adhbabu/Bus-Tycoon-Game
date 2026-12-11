@@ -1,6 +1,6 @@
 --!strict
--- Garajlar: şehirdeki 16 garaj arsası (City.DEPOTS; 1 numara en merkezî). Profil yüklenince oyuncuya ilk boş
--- garaj verilir (tabelada "<Ad> Turizm"), çıkınca boşalır. Boş garaj yoksa oyuncu bilgilendirilip birkaç saniye
+-- Garajlar: şehirdeki 16 garaj arsası (City.DEPOTS; 1 numara en merkezî). Oyuncu bu şehirde yerleşik olunca
+-- (PlayerData.settled: şehri bu sunucunun şehri, seçim beklemiyor) ilk boş garaj verilir (tabelada "<Ad> Turizm"), çıkınca boşalır. Boş garaj yoksa oyuncu bilgilendirilip birkaç saniye
 -- sonra atılır. Garaj numarası = City.DEPOTS'taki sıra (State.garageIndex, BusSim, WorldApi aynı numarayı kullanır).
 
 local Players = game:GetService("Players")
@@ -87,7 +87,7 @@ local function onLoaded(player: Player, profile: Types.Profile)
 	local color = COLORS[(index - 1) % #COLORS + 1]
 	WorldApi.setGarageOwner(index, Strings.fill(Strings.of(player).Company, { name = player.DisplayName }), color)
 
-	local fresh = #profile.buses == 0 and profile.totalEarned == 0
+	local fresh = #profile.buses == 0 and profile.runEarned == 0 -- yeni oyuncu ya da rebirth sonrası yeni tur
 	if fresh then
 		-- {garage}: garajın bulunduğu semt
 		Notify.send(player, Strings.fill(Strings.of(player).Welcome, { garage = free.name }), "info")
@@ -108,7 +108,8 @@ function Garages.ownerOf(index: number): Player?
 end
 
 function Garages.init()
-	PlayerData.loaded.connect(onLoaded)
+	PlayerData.settled.connect(onLoaded)
+	PlayerData.unsettled.connect(release)
 	PlayerData.removing.connect(release)
 	Players.PlayerRemoving:Connect(release)
 end
