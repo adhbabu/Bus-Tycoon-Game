@@ -201,9 +201,10 @@ namespace BusTycoon.Game
             }
 
             // Sığan hat satırı sayısı (telefonda 2-3, masaüstünde daha çok) ve sol alttaki mini harita. Yer varsa büyük
-            // harita (en az ~170 birim, en çok 3 hat satırı); yoksa küçük harita (~96 birim) ve bir hat satırı eksik.
+            // harita (en az ~170 birim, en çok 3 hat satırı); yoksa küçük harita (en az ~80 birim, kalan yeri doldurur) ve
+            // bir hat satırı eksik. Telefonda (kısa ekran) bu, 1 hat satırı + mini harita demektir: harita hep görünür.
             // Ülke oyununda Türkiye & Avrupa haritası gösterilir (telefonda "Haritayı keşfet" kartı gizli).
-            const float RowHeight = 66f, FullMap = 170f, SmallMap = 96f + 12f;
+            const float RowHeight = 66f, FullMap = 170f, SmallMap = 80f + 8f;
             float available = content.height * k - 190f - 40f; // kasa kartı ~190, başlık ~40 birim
             bool cityMap = HasCityMap && cityView.Ready;
             Texture2D countryMap = cityMap ? null : world.MapTexture;
