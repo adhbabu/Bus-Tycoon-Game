@@ -18,7 +18,7 @@ yapabileceğiniz** adımları sırayla anlatır: hesaplar, imza anahtarı, derle
 | `store/google-play/feature-graphic.png` | Play Store tanıtım görseli (1024×500) |
 | `store/listing-tr.md`, `store/listing-en.md` | Ad, kısa/uzun açıklama, anahtar kelimeler, kategori |
 | `store/privacy-policy.md` | Gizlilik politikası (TR + EN) — internette yayınlanmalı |
-| `Tools/make_store_art.py` | Görselleri yeniden üretir |
+| `Tools/render_logo_art.js` | Simgeyi ve öne çıkan görseli yeni logodan yeniden üretir |
 | `store/BULUT-DERLEME.md` | **Mac'siz iOS** ve otomatik Android derlemesi (GitHub Actions) |
 
 ---
