@@ -3157,17 +3157,22 @@ if remotes then
 		check("komşunun şeridi parlamaz (düz malzeme)", otherFlat)
 		check("komşunun şeridi kendi hatlarının altında", otherTop < ownTop, `üst yüz {otherTop} / {ownTop}`)
 		-- komşunun bütün parçaları (diskler de) kendi kılıflarının altında: kesişmede aynı yükseklikte yüz yok (titreme)
+		-- dirsek diskleri dik çevrilmiş silindir: dikey boyu Size.X
+		local function topOf(part): number
+			local half = if string.find(part.Name, "Dirsek") then part.Size.X / 2 else part.Size.Y / 2
+			return part.Position.Y + half
+		end
 		local casingTop, otherHigh = math.huge, -math.huge
 		for _, folder in ownRibbons() do
 			for _, part in folder:GetChildren() do
 				if part.Name == "Kilif" or part.Name == "KilifDirsek" then
-					casingTop = math.min(casingTop, part.Position.Y + part.Size.Y / 2)
+					casingTop = math.min(casingTop, topOf(part))
 				end
 			end
 		end
 		for _, part in (if ribbon then ribbon:GetChildren() else {}) do
-			if Sim.isA(part.ClassName, "BasePart") then
-				otherHigh = math.max(otherHigh, part.Position.Y + part.Size.Y / 2)
+			if part.Name == "Serit" or part.Name == "Dirsek" then
+				otherHigh = math.max(otherHigh, topOf(part))
 			end
 		end
 		check(
