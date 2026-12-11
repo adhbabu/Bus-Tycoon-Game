@@ -139,6 +139,11 @@ Config.LINE_BASE_FEE = 300 -- ruhsat: sabit + uzunluk başına
 Config.LINE_FEE_PER_STUD = 0.5
 Config.DWELL_SECONDS = 3 -- durakta bekleme (yolcu iniş-biniş)
 
+-- "Otobüsleri ayarla" (Util/FleetPlanner): hattın otobüslerini yolcu talebine göre ayarlar. Bir hatta en çok bu kadar
+-- otobüs önerilir; talebin bu payı açıkta kalabilir (küçük bir eksik için koca bir otobüs alınmasın)
+Config.AUTO_FLEET_MAX_PER_LINE = 8
+Config.AUTO_FLEET_SLACK = 0.1
+
 -- Bilet: yolcu başına sabit + mesafe başına
 Config.FARE_BASE = 4
 Config.FARE_PER_STUD = 0.03

@@ -10,6 +10,8 @@
 --   AssignBus(busId: string, lineId: string)       -- lineId "" → garaja çek
 --   UpgradeGarage()
 --   PreviewLine(stopA: string, stopB: string)        -- hat açmadan önce güzergâh, uzunluk ve ruhsat (LinePreview döner)
+--   AutoFleet(lineId: string, confirm: boolean)      -- "Otobüsleri ayarla": false → yalnız plan (AutoFleetPlan döner,
+--                                                       hiçbir şey değişmez); true → plan bir kerede uygulanır
 --   RequestSync()                                    -- açılışta tam durum + bütün araçların ayakları + kendi hat güzergâhları
 --   SkipTutorial()                                   -- ilk dakika rehberini atla (argümansız; süren rehber kapanır)
 --   ClaimDaily()                                     -- bugünün günlük ödülünü al (argümansız; günde bir kez)
@@ -24,6 +26,7 @@
 --   Earned(Earned)                                   -- herkese: sefer geliri (+$ yazısı)
 --   Notify(text: string, kind: NotifyKind)           -- yalnız o oyuncuya: bildirim
 --   LinePreview(LinePreview)                         -- yalnız o oyuncuya: PreviewLine'ın yanıtı
+--   AutoFleetPlan(FleetPlanner.Plan)                 -- yalnız o oyuncuya: AutoFleet önizlemesinin yanıtı (hattın planı)
 --   LineRoute(lineId: string, points: {number}?)     -- yalnız o oyuncuya: kendi hattının güzergâhı (düz XZ dizisi);
 --                                                       hat açılınca ve RequestSync'te gelir, hat kapanınca nil
 --   LineMap(buffer)                                  -- yalnız o oyuncuya: BAŞKA oyuncuların hatları (sahip, hat kimliği,
@@ -39,6 +42,7 @@ export type Name =
 	| "AssignBus"
 	| "UpgradeGarage"
 	| "PreviewLine"
+	| "AutoFleet"
 	| "RequestSync"
 	| "SkipTutorial"
 	| "ClaimDaily"
@@ -51,6 +55,7 @@ export type Name =
 	| "Earned"
 	| "Notify"
 	| "LinePreview"
+	| "AutoFleetPlan"
 	| "LineRoute"
 	| "LineMap"
 
@@ -62,6 +67,7 @@ local NAMES: { Name } = {
 	"AssignBus",
 	"UpgradeGarage",
 	"PreviewLine",
+	"AutoFleet",
 	"RequestSync",
 	"SkipTutorial",
 	"ClaimDaily",
@@ -74,6 +80,7 @@ local NAMES: { Name } = {
 	"Earned",
 	"Notify",
 	"LinePreview",
+	"AutoFleetPlan",
 	"LineRoute",
 	"LineMap",
 }
