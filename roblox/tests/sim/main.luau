@@ -1123,8 +1123,7 @@ if remotes then
 			)
 			check(
 				"düğme onay bekliyor, plan ayrıntısı yazıyor",
-				autoButton.Text == clientText.Lines.autoConfirm
-					and autoLabel.Text == autoFleet.details(preview or plan),
+				autoButton.Text == clientText.Lines.autoConfirm and autoLabel.Text == autoFleet.details(preview or plan),
 				`{autoButton.Text} / {autoLabel.Text}`
 			)
 
@@ -1193,8 +1192,14 @@ if remotes then
 			end
 			table.sort(ratios)
 			local median = ratios[math.max(math.ceil(#ratios / 2), 1)]
-			print(`  tur süresi / tahmin: {#ratios} ölçüm, ortanca {median and string.format("%.2f", median) or "-"}`)
-			check("gerçek tur süresi tahmine yakın", median ~= nil and median > 0.7 and median < 1.4, tostring(median))
+			print(
+				`  tur süresi / tahmin: {#ratios} ölçüm, ortanca {median and string.format("%.2f", median) or "-"}`
+			)
+			check(
+				"gerçek tur süresi tahmine yakın",
+				median ~= nil and median > 0.7 and median < 1.4,
+				tostring(median)
+			)
 
 			-- fazlalık: garajdaki her şey hatta (gerekirse bir dolmuş alınır) → ayarla → fazlası garaja, satış yok
 			autoState = lastState()

@@ -1246,11 +1246,7 @@ do
 	plan = FleetPlanner.plan(R, snap(0, 3, {}), "h1", weightOf)
 	check(
 		"fleet no money",
-		plan ~= nil
-			and not FleetPlanner.changes(plan)
-			and plan.limit == "money"
-			and plan.cost == 0
-			and plan.ideal == 1,
+		plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == "money" and plan.cost == 0 and plan.ideal == 1,
 		describe(plan)
 	)
 
@@ -1264,20 +1260,12 @@ do
 
 	local onOther: { FleetPlanner.BusEntry } = { { id = "b1", model = "small", line = "h2" } }
 	plan = FleetPlanner.plan(R, snap(1e6, 1, onOther), "h1", weightOf)
-	check(
-		"fleet no slots",
-		plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == "slots",
-		describe(plan)
-	)
+	check("fleet no slots", plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == "slots", describe(plan))
 
 	plan = FleetPlanner.plan(R, snap(1e6, 3, { { id = "b1", model = "big", line = "h1" } }), "h1", weightOf)
 	check(
 		"fleet already enough",
-		plan ~= nil
-			and not FleetPlanner.changes(plan)
-			and plan.limit == nil
-			and plan.target == 1
-			and plan.current == 1,
+		plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == nil and plan.target == 1 and plan.current == 1,
 		describe(plan)
 	)
 

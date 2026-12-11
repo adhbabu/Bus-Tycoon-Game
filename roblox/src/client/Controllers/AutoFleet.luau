@@ -114,7 +114,7 @@ end
 --- Düğmenin yanındaki kısa yazı: "Önerilen: 4 otobüs (+2, $18.000)", "Yeterli: 3 otobüs ✓",
 --- "Gereken: 5 otobüs · para yetmiyor".
 function AutoFleet.summary(plan: FleetPlanner.Plan): string
-	local limit = plan.limit
+	local limit: FleetPlanner.Limit? = plan.limit
 	if not FleetPlanner.changes(plan) then
 		if limit then
 			return Text.fill(Text.Lines.autoNeed, { buses = busCount(plan.ideal), reason = reason(limit) })

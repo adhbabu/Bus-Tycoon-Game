@@ -105,7 +105,7 @@ end
 -- Uygulanan planın özeti: "Kadıköy – Moda hattında artık 4 otobüs çalışıyor (1 garajdan · 2 yeni: $18.000)."
 local function summary(player: Player, name: string, plan: FleetPlanner.Plan): string
 	local texts = Strings.of(player)
-	local lang = Strings.lang(player)
+	local lang: Strings.Lang = Strings.lang(player)
 	local parts: { string } = {}
 	if #plan.assign > 0 then
 		table.insert(parts, Strings.fill(texts.AutoFleetFromGarage, { n = #plan.assign }))
@@ -123,7 +123,7 @@ local function summary(player: Player, name: string, plan: FleetPlanner.Plan): s
 		texts.AutoFleetDone,
 		{ line = name, buses = busCount(player, plan.target), details = table.concat(parts, " · ") }
 	)
-	local limit = plan.limit
+	local limit: FleetPlanner.Limit? = plan.limit
 	if limit and plan.ideal > plan.target then
 		text ..= " " .. Strings.fill(
 			texts.AutoFleetMore,
@@ -136,7 +136,7 @@ end
 -- Yapılacak bir şey yok: yeterli ya da (para, park yeri, sınır yüzünden) eklenemiyor
 local function notifyUnchanged(player: Player, name: string, plan: FleetPlanner.Plan)
 	local texts = Strings.of(player)
-	local limit = plan.limit
+	local limit: FleetPlanner.Limit? = plan.limit
 	if limit then
 		State.notify(
 			player,

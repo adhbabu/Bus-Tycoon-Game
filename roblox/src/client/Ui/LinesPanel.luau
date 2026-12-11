@@ -347,13 +347,7 @@ local function updateAuto(row: LineRow, lineId: string, plan: FleetPlanner.Plan?
 	row.auto.setStyle(if changes then "success" else "secondary")
 end
 
-local function updateRow(
-	row: LineRow,
-	line: Types.LineInfo,
-	order: number,
-	hasIdle: boolean,
-	plan: FleetPlanner.Plan?
-)
+local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasIdle: boolean, plan: FleetPlanner.Plan?)
 	local length = line.length or 0
 	local fare = Economy.fare(Store.RULES, length)
 	local km = Text.decimal(length * City.METERS_PER_STUD / 1000)
