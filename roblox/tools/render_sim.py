@@ -324,6 +324,8 @@ def ground_texture(world):
     return texture
 
 
+RIM_BEHIND = 12.0  # ince neon levhalar bu kadar uzaktaymış gibi sıralanır
+
 # ---------------------------------------------------------------- tepeden genel görünüm
 def render_overview(world, path, scale, pad=0.0, light=None):
     """Tepeden genel görünüm. pad > 0 ise harita sınırının dışında her yönde bu kadar stud daha çizilir (harita
@@ -518,6 +520,10 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
                     or points[:, 1].min() > height:
                 continue
             distance_to = float(np.linalg.norm(camera.position - centre))
+            if part["material"] == "Neon" and part["size"][1] < 0.5 and not flat:
+                # ince neon levha (çatı kenarı) gövdenin içinden taşar: gövdeden önce çizilir, gövde ortasını örter
+                # (gerçek motorda derinlik tamponu; burada ressam sırası)
+                distance_to += RIM_BEHIND
             key = (0, top, -distance_to) if flat else (1, -distance_to, 0.0)
             faces.append((key, points, shade(part["color"], normal, part["material"], light),
                           int(255 * part["alpha"]), glow_of(part["color"], part["material"], light)))
