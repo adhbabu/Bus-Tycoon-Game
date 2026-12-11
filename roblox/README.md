@@ -47,8 +47,8 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
   `Cities.START`, rebirth'lerin sırayla açtığı bölgeler `Cities.REGIONS` (1. bölge Avrupa).
   * Şehir açılışta, hiçbir sistem şehir verisini istemeden önce seçilir (`src/server/Lib/CityBoot.luau`). Ayrılmış
     sunucu şehrini DataStore kaydından (`ps_<PrivateServerId>` → şehir + giriş kodu; sunucuyu ayıran, oyuncuyu
-    yollamadan önce yazar; birkaç deneme) okur. Kayıt yoksa ilk oyuncunun doğrulanmış TeleportData'sına, o da yoksa
-    İstanbul'a döner. Studio'da ServerStorage'ın `DevCityId` niteliği başka şehri açtırır.
+    yollamadan önce yazar; birkaç deneme) okur. Kayıt yoksa ilk oyuncunun doğrulanmış TeleportData'sına (yalnız bu
+    oyunun yerinden, `SourcePlaceId`, gelen ışınlanmanınki), o da yoksa İstanbul'a döner. Studio'da ServerStorage'ın `DevCityId` niteliği başka şehri açtırır.
   * Seçilen şehrin özeti (`src/server/Data/<Şehir>/Meta.luau`) ReplicatedStorage'a `CityMeta` olarak kopyalanır ve
     `CityId` niteliği yazılır. Ortak `City.luau` ve istemci bu niteliği bekler. Öteki şehirlerin verisi sunucuda
     kalır: istemciye beş şehrin özeti (~72 KB) yerine yalnız etkin şehrinki (13–16 KB) gider.
@@ -100,10 +100,11 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
    ses kartından kapatılması ve kayıtta kalması denetlenir. Rebirth akışı (eşik, iki adımlı onay, sıfırlanan ve
    korunan alanlar, şehir kartı, başarısız ve başarılı ışınlanma, "Burada devam et") ve başlangıç şehri seçimi de
    denenir. Ayrıca parça bütçeleri denetlenir (şehir en çok 56 000 parça). Ardından `tests/sim/boot.luau` öteki
-   şehirlerin ayrılmış sunucu açılışlarını ayrı süreçlerde dener (kayıttan, TeleportData'dan, bozuk kayıtta
-   varsayılan şehre dönüş): şehir niteliği, istemciye giden tek özet, karadaki simge yapılar, parça bütçesi, nabız,
-   oyuncunun yerleşmesi ya da kendi şehrine ışınlanması. Her denemenin son satırı `SONUÇ: BAŞARILI` ya da
-   `SONUÇ: BAŞARISIZ` olur.
+   şehirlerin ayrılmış sunucu açılışlarını ayrı süreçlerde dener (kayıttan, TeleportData'dan, başka yerden gelen
+   TeleportData'yı yok sayma, bozuk kayıtta varsayılan şehre dönüş): şehir niteliği, istemciye giden tek özet, karadaki
+   simge yapılar, parça bütçesi, nabız, oyuncunun yerleşmesi, durak kimliklerinin istek kapısından geçmesi, araç alıp
+   hat açması ya da kendi şehrine ışınlanması. Her denemenin son satırı `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ`
+   olur. Bu adım bilgilendiricidir (düşse de iş kırmızı olmaz); sonucu `STATUS` dosyasının `sim=` satırındadır.
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`
 (biçim farkı varsa), `selene.log`, `types.log`, `tests.log`, `rojo.log`, `sim.log`, `sim-world.txt.gz`

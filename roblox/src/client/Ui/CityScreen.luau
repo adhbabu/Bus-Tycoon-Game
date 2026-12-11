@@ -6,7 +6,7 @@
 --   * Yolculuk: "Şehrine gidiliyor…" (sunucu oyuncuyu kendi şehrinin sunucusuna ışınlıyor).
 --   * Olmadı: "X şehrine gidilemedi" + "Tekrar dene" ve yeni turdaysa "Burada devam et".
 -- Kart görünürken öbür kartlar (rehber, günlük ödül) ve ipucu balonu gizlenir; açık panel kapanır. Kararı sunucu
--- verir (Systems/Travel); istemci yalnız ister.
+-- verir (Systems/Travel); istemci yalnız ister. Alçak ekranda (yatay telefon) kart ekrana sığar, seçenekler kayar.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -28,13 +28,14 @@ type Widgets = {
 	scale: UIScale,
 	title: TextLabel,
 	subtitle: TextLabel,
-	list: Frame,
+	list: ScrollingFrame,
 }
 
 local PAD = 18
 local MAX_WIDTH = 420
 local MIN_WIDTH = 260
 local SIDE_MARGIN = 24
+local EDGE_MARGIN = 12 -- kartla ekranın üst/alt kenarı arası en az (alçak ekranda liste kısalır, kayar)
 local TITLE_HEIGHT = 28
 local SUBTITLE_HEIGHT = 40
 local BUTTON_HEIGHT = 46
@@ -61,9 +62,13 @@ local function layout()
 	local width = math.clamp(screen.AbsoluteSize.X - SIDE_MARGIN, MIN_WIDTH, MAX_WIDTH)
 	local count = #buttons
 	local listHeight = if count > 0 then count * BUTTON_HEIGHT + (count - 1) * GAP else 0
-	w.list.Size = UDim2.new(1, -PAD * 2, 0, listHeight)
-	local height = PAD + TITLE_HEIGHT + 4 + SUBTITLE_HEIGHT + GAP + listHeight + PAD
-	w.card.Size = UDim2.fromOffset(width, height)
+	local chrome = PAD + TITLE_HEIGHT + 4 + SUBTITLE_HEIGHT + GAP + PAD
+	-- liste ekrana sığmazsa kısalır (en az bir düğme boyu) ve kayar
+	local room = math.max(BUTTON_HEIGHT, screen.AbsoluteSize.Y - EDGE_MARGIN * 2 - chrome)
+	local shown = math.min(listHeight, room)
+	w.list.Size = UDim2.new(1, -PAD * 2, 0, shown)
+	w.list.CanvasSize = UDim2.fromOffset(0, listHeight)
+	w.card.Size = UDim2.fromOffset(width, chrome + shown)
 end
 
 local function clearButtons()
@@ -108,13 +113,16 @@ local function fill(state: Types.PlayerState, nextMode: Mode)
 		return
 	end
 	local city = state.city
-	local key = `{nextMode}|{city.pick}|{city.target}|{city.canStay}|{city.server}|{table.concat(city.choices, ",")}`
+	-- seq: sunucu aynı içerikle yeniden yanıtlasa da (hemen yine "olmadı") kart yenilenir, düğmeler açılır
+	local choices = table.concat(city.choices, ",")
+	local key = `{nextMode}|{city.pick}|{city.target}|{city.canStay}|{city.server}|{choices}|{city.seq}`
 	if key == signature then
 		return
 	end
 	signature = key
 	waiting = false
 	clearButtons()
+	w.list.CanvasPosition = Vector2.zero
 	if nextMode == "pick" then
 		local start = city.pick == "start"
 		w.title.Text = if start then Text.City.startTitle else Text.City.nextTitle
@@ -252,11 +260,18 @@ function CityScreen.mount(screen: ScreenGui)
 	subtitle.Size = UDim2.new(1, -PAD * 2, 0, SUBTITLE_HEIGHT)
 	subtitle.Parent = card
 
-	local list = Instance.new("Frame")
+	local list = Instance.new("ScrollingFrame")
 	list.Name = "Secenekler"
 	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
 	list.Position = UDim2.fromOffset(PAD, PAD + TITLE_HEIGHT + 4 + SUBTITLE_HEIGHT + GAP)
 	list.Size = UDim2.new(1, -PAD * 2, 0, 0)
+	list.CanvasSize = UDim2.new()
+	list.ScrollingDirection = Enum.ScrollingDirection.Y
+	list.ScrollBarThickness = 4
+	list.ScrollBarImageColor3 = Theme.Colors.textSoft
+	list.ScrollBarImageTransparency = 0.55
+	list.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar
 	Components.listLayout(list, Enum.FillDirection.Vertical, GAP)
 	list.Parent = card
 

@@ -55,6 +55,7 @@ CITY_MODULE = rc.MODULE  # istanbul → Istanbul, berlin → Berlin, paris → P
 # Bütçe: oyunun parça bütçeleri İstanbul ölçeğine göre (aşılırsa uyarı yazılır)
 BUDGET = {"cols": 1260, "rows": 700, "nodes": 13665, "edges": 17455, "graph": 2, "land": 3, "build": 4}
 STOP_RANGE = (60, 110)
+MAX_ID = 24  # durak kimliğinin en uzun boyu: sunucunun Guard.MAX_ID_LENGTH'i (daha uzunu hat isteğinde düşer)
 
 
 def read_city(cid, folder):
@@ -105,6 +106,21 @@ def slug(text):
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
     out = "".join(ch if ch.isascii() and ch.isalnum() else "_" for ch in text.lower())
     return "_".join(part for part in out.split("_") if part)
+
+
+def stop_id(name, used):
+    """Durağın tekil kimliği: slug, en çok MAX_ID karakter (sözcük sınırında kısaltılır), çakışırsa _2, _3…"""
+    base = slug(name) or "durak"
+    if len(base) > MAX_ID:
+        cut = base.rfind("_", 0, MAX_ID + 1)
+        base = base[:cut] if cut > 0 else base[:MAX_ID]
+    sid, n = base, 2
+    while sid in used:
+        suffix = f"_{n}"
+        sid = base[: MAX_ID - len(suffix)].rstrip("_") + suffix
+        n += 1
+    used.add(sid)
+    return sid
 
 
 class Grid:
@@ -623,10 +639,7 @@ def main():
         "\tstops = {",
     ]
     for stop_name, weight, node in snapped:
-        sid = slug(stop_name) or "durak"
-        while sid in used:
-            sid += "_2"
-        used.add(sid)
+        sid = stop_id(stop_name, used)
         x, z = graph_nodes[node]
         lines.append(f'\t\t{{ id = "{sid}", name = {lua_string(stop_name)}, x = {num(x)}, z = {num(z)}, weight = {num(weight)}, node = {node + 1} }},')
     lines.append("\t},")

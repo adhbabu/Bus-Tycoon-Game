@@ -77,14 +77,15 @@ local function readRecord(privateId: string): Matchmaking.Record?
 	return nil
 end
 
--- İlk gelen oyuncunun TeleportData'sındaki şehir (yalnız kayıt okunamazsa)
+-- İlk gelen oyuncunun TeleportData'sındaki şehir (yalnız kayıt okunamazsa). TeleportData istemciden geçer: yalnız
+-- bu oyunun kendi yerinden (SourcePlaceId) gelen ışınlanmanınki okunur.
 local function teleportCity(): string?
 	for _ = 1, math.ceil(JOIN_WAIT / JOIN_POLL) do
 		for _, player in Players:GetPlayers() do
 			local ok, joinData = pcall(function(): any
 				return player:GetJoinData()
 			end)
-			if ok and typeof(joinData) == "table" then
+			if ok and typeof(joinData) == "table" and joinData.SourcePlaceId == game.PlaceId then
 				local city = Matchmaking.teleportCity(joinData.TeleportData, isCity)
 				if city then
 					return city

@@ -1454,10 +1454,28 @@ do
 	check("pick none", Matchmaking.pick({}, now) == nil and Matchmaking.pick({ entries[3], entries[4] }, now) == nil)
 
 	local claimed = Matchmaking.claim(Matchmaking.server("c", 4, 16, now), now)
-	check("claim adds player", claimed ~= nil and claimed.players == 5)
+	check("claim adds player", claimed ~= nil and claimed.players == 5 and claimed.claimed == now)
 	check("claim full", Matchmaking.claim(Matchmaking.server("c", 16, 16, now), now) == nil)
 	check("claim stale", Matchmaking.claim(Matchmaking.server("c", 1, 16, now - 500), now) == nil)
 	check("claim junk", Matchmaking.claim(nil, now) == nil)
+	local reread = Matchmaking.readServer(claimed)
+	check("read server keeps claim time", reread ~= nil and reread.claimed == now)
+
+	-- Nabız: yeni yer tutulduysa (yoldaki oyuncular) sayı canlı sayının altına inmez; tutma eskiyince canlı sayı
+	local beat = Matchmaking.beat(claimed, "c", 3, 16, now + 30)
+	check(
+		"beat keeps fresh claims",
+		beat.players == 5 and beat.claimed == now and beat.time == now + 30 and beat.code == "c",
+		`{beat.players}`
+	)
+	beat = Matchmaking.beat(claimed, "c", 7, 16, now + 30)
+	check("beat live count above claims", beat.players == 7, `{beat.players}`)
+	beat = Matchmaking.beat(claimed, "c", 3, 16, now + Matchmaking.CLAIM_HOLD + 1)
+	check("beat drops old claims", beat.players == 3 and beat.claimed == nil, `{beat.players}`)
+	beat = Matchmaking.beat(Matchmaking.server("c", 9, 16, now), "c", 2, 16, now + 30)
+	check("beat without claim uses live count", beat.players == 2 and beat.claimed == nil, `{beat.players}`)
+	check("beat junk", Matchmaking.beat("bozuk", "c", 4, 16, now).players == 4)
+	check("timing claim hold", Matchmaking.CLAIM_HOLD >= Matchmaking.HEARTBEAT)
 
 	check(
 		"backoff",
@@ -1496,6 +1514,8 @@ type CityCheck = {
 	finder: PathFinder.Finder,
 	waterShare: number,
 }
+
+local MAX_STOP_ID = 24 -- sunucunun Guard.MAX_ID_LENGTH'i: hat önizleme ve açma isteği durak kimliğini bununla doğrular
 
 local function checkCity(id: string, data: CityData): CityCheck
 	local meta = data.meta
@@ -1544,11 +1564,17 @@ local function checkCity(id: string, data: CityData): CityCheck
 	local buildings = CityCodec.cells(CityCodec.decode(data.Build), 4, meta.cols, meta.rows)
 	check(`{id} buildings size`, buffer.len(buildings) == meta.cols * meta.rows)
 
-	-- Duraklar: kimlik tekil, düğüm geçerli ve konumla aynı, ağırlık 0..1, su üstünde değil
+	-- Duraklar: kimlik tekil ve istek kapısından geçer (Guard.id: harf, rakam, alt çizgi, en çok 24), düğüm geçerli ve
+	-- konumla aynı, ağırlık 0..1, su üstünde değil
 	local seen: { [string]: boolean } = {}
 	for _, stop in meta.stops do
 		check(`{id} stop {stop.id} unique`, not seen[stop.id])
 		seen[stop.id] = true
+		check(
+			`{id} stop {stop.id} id format`,
+			#stop.id <= MAX_STOP_ID and string.match(stop.id, "^[%w_]+$") ~= nil,
+			`{#stop.id}`
+		)
 		check(`{id} stop {stop.id} name`, typeof(stop.name) == "string" and stop.name ~= "")
 		local node = stop.node
 		local ok = node >= 1 and node <= graph.nodeCount

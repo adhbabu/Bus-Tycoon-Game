@@ -120,6 +120,7 @@ export type CityInfo = {
 	travel: TravelStatus,
 	target: string, -- gidilen şehir ("" yolculuk yoksa)
 	canStay: boolean, -- yolculuk olmadıysa "burada devam et" seçeneği (yeni tur: bu sunucunun şehrini benimser)
+	seq: number, -- yolculuk durumunun sırası: her denemede artar (şehir kartı aynı içerikli yeni yanıtı da tanır)
 }
 
 export type RebirthInfo = {

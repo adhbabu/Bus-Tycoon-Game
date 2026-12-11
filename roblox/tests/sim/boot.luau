@@ -6,8 +6,9 @@
 --   python3 tools/sim_bundle.py
 --   printf 'return require("../boot")("berlin")\n' > tests/sim/gen/boot_case.luau && luau tests/sim/gen/boot_case.luau
 -- Denetimler: açılış hatasız; CityId niteliği ve istemciye giden tek şehir özeti; duraklar, garajlar ve simge yapılar
--- (karada); parça bütçesi; ayrılmış sunucunun nabzı (açık sunucu listesi); bu şehrin oyuncusu yerleşir, başka
--- şehrin oyuncusu kendi şehrine ışınlanır. Son satır "SONUÇ: BAŞARILI" ya da "SONUÇ: BAŞARISIZ".
+-- (karada); parça bütçesi; ayrılmış sunucunun nabzı (açık sunucu listesi); bu şehrin oyuncusu yerleşir, bütün durak
+-- kimlikleri istek kapısından geçer, oyuncu araç alır ve hat açar; başka şehrin oyuncusu kendi şehrine ışınlanır.
+-- Son satır "SONUÇ: BAŞARILI" ya da "SONUÇ: BAŞARISIZ".
 
 local Sim = require("./Roblox")
 local Dump = require("./Dump")
@@ -22,7 +23,9 @@ local CASES = {
 	paris = { city = "paris", source = "record" },
 	london = { city = "london", source = "record" },
 	rome = { city = "rome", source = "record" },
-	paris_teleport = { city = "paris", source = "teleport" },
+	paris_teleport = { city = "paris", source = "teleport", join = "paris" },
+	-- başka bir yerden (SourcePlaceId) gelen TeleportData'ya güvenilmez: kayıt yoksa varsayılan şehir
+	paris_foreign = { city = "istanbul", source = "fallback", join = "paris", foreign = true },
 	fallback = { city = "istanbul", source = "fallback" },
 }
 
@@ -98,7 +101,7 @@ return function(name)
 	Sim.stores["DataStore:OtobusImparatoru_servers:global"] = servers
 	if case.source == "record" then
 		servers["ps_" .. privateId] = { city = case.city, code = code, time = os.time() }
-	elseif case.source == "fallback" then
+	elseif case.source == "fallback" and not case.join then
 		servers["ps_" .. privateId] = { city = "bilinmeyen_sehir", code = code, time = os.time() } -- bozuk kayıt
 	end
 
@@ -109,7 +112,7 @@ return function(name)
 	profiles["u_" .. VISITOR] = {
 		data = {
 			version = 5,
-			money = 12000,
+			money = 50000,
 			totalEarned = 450000,
 			garageLevel = 1,
 			nextId = 1,
@@ -124,9 +127,13 @@ return function(name)
 		},
 	}
 	local visitor = nil
-	if case.source == "teleport" then
-		-- kayıt yok: şehir ilk gelen oyuncunun TeleportData'sından öğrenilir (oyuncu açılış sırasında katılır)
-		Sim.joinData[VISITOR] = { TeleportData = { cityId = case.city } }
+	if case.join then
+		-- kayıt yok: şehir ilk gelen oyuncunun TeleportData'sından öğrenilir (oyuncu açılış sırasında katılır); yalnız
+		-- bu oyunun yerinden gelen ışınlanmanınki
+		Sim.joinData[VISITOR] = {
+			SourcePlaceId = if case.foreign then 1 else game.PlaceId,
+			TeleportData = { cityId = case.join },
+		}
 		visitor = Sim.addPlayer("Gezgin", VISITOR, "tr-tr")
 	end
 
@@ -143,12 +150,14 @@ return function(name)
 		tostring(ReplicatedStorage:GetAttribute(Cities.ATTRIBUTE))
 	)
 
-	local City, CityBoot, CityStore, PlayerData
+	local City, CityBoot, CityStore, PlayerData, Guard, Config
 	runIn("server", "şehir modülleri", function()
 		City = Sim.require("server", Shared.City)
 		CityBoot = Sim.require("server", serverRoot.Lib.CityBoot)
 		CityStore = Sim.require("server", serverRoot.Lib.CityStore)
 		PlayerData = Sim.require("server", serverRoot.Systems.PlayerData)
+		Guard = Sim.require("server", serverRoot.Lib.Guard)
+		Config = Sim.require("server", Shared.Config)
 	end)
 	if not City or not CityBoot then
 		finish()
@@ -262,6 +271,50 @@ return function(name)
 		PlayerData ~= nil and PlayerData.isSettled(visitor) and Sim.kicked[visitor] == nil,
 		Sim.kicked[visitor]
 	)
+
+	-- Durak kimlikleri istek kapısından geçer (hat önizleme ve açma Guard.id ile doğrular); oyuncu bu şehirde araç alır
+	-- ve kimliği en uzun durağa hat açar, araç hatta çıkar (istekler oyuncunun istemcisinden gelir gibi)
+	if Guard then
+		local rejected = {}
+		for _, stop in City.STOPS do
+			if Guard.id(stop.id) ~= stop.id then
+				table.insert(rejected, stop.id)
+			end
+		end
+		check("bütün durak kimlikleri isteklerde geçerli", #rejected == 0, table.concat(rejected, ", "))
+	end
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local home = PlayerData and PlayerData.home(visitor)
+	if check("oyun istekleri hazır", remotes ~= nil and home ~= nil and Config ~= nil) then
+		local longest = City.STOPS[1]
+		for _, stop in City.STOPS do
+			if #stop.id > #longest.id then
+				longest = stop
+			end
+		end
+		local other = if longest.id ~= City.STOPS[1].id then City.STOPS[1] else City.STOPS[#City.STOPS]
+		local cheapest = nil
+		for _, model in Config.BUSES do
+			if not model.pass and (not cheapest or model.price < cheapest.price) then
+				cheapest = model
+			end
+		end
+		Sim.fireServerAs(visitor, remotes:FindFirstChild("BuyBus"), cheapest.id)
+		Sim.advance(1)
+		Sim.fireServerAs(visitor, remotes:FindFirstChild("CreateLine"), other.id, longest.id)
+		Sim.advance(2)
+		local line = home.lines[1]
+		check(
+			`hat açıldı ({other.id} → {longest.id})`,
+			#home.lines == 1 and line.a == other.id and line.b == longest.id,
+			`{#home.lines} hat`
+		)
+		check(
+			"araç alındı ve hatta çıktı",
+			#home.buses == 1 and line ~= nil and home.buses[1].line == line.id,
+			`{#home.buses} araç`
+		)
+	end
 	local teleportsBefore = #Sim.teleports
 	local newcomer = Sim.addPlayer("Yeni", NEWCOMER, "en-us")
 	Sim.advance(3)

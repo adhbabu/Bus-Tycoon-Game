@@ -6,7 +6,9 @@
 --   - Kayıt (DataStore, anahtar "ps_<PrivateServerId>"): { city, code, time }. Sunucuyu ayıran, oyuncuyu
 --     yollamadan ÖNCE yazar; ayrılmış sunucu açılışta şehrini buradan okur.
 --   - Açık sunucular (MemoryStore sıralı haritası, şehir başına): anahtar PrivateServerId, değer
---     { code, players, max, time }. Ayrılmış sunucu nabız atar (oyuncu sayısı + süre); kayıt süresi dolunca düşer.
+--     { code, players, max, time, claimed? }. Ayrılmış sunucu nabız atar (oyuncu sayısı + süre); kayıt süresi dolunca
+--     düşer. Yer tutma (claim) sayıyı 1 artırır ve zamanını yazar: son CLAIM_HOLD saniyede yer tutulduysa nabız sayıyı
+--     canlı oyuncu sayısının altına indirmez (yoldaki oyuncular sayılır, sunucu taşmaz).
 --   - Seçim: taze (STALE saniyeden yeni), yeri olan sunuculardan en kalabalığı (aynı şehrin oyuncuları bir arada
 --     olsun); yoksa yeni sunucu ayrılır.
 
@@ -21,6 +23,7 @@ export type Server = {
 	players: number,
 	max: number,
 	time: number, -- son nabız (os.time)
+	claimed: number?, -- son yer tutma (os.time): yoldaki oyuncular nabızda silinmesin
 }
 
 export type Entry = { key: string, value: any }
@@ -31,6 +34,7 @@ Matchmaking.STALE = 90 -- bu kadar saniyedir nabız atmayan sunucu seçilmez
 Matchmaking.EXPIRY = 120 -- açık sunucu kaydının MemoryStore süresi (nabız bunu yeniler)
 Matchmaking.HEARTBEAT = 30 -- ayrılmış sunucunun nabız aralığı
 Matchmaking.RECORD_DAYS = 30 -- DataStore kaydı (eski sunucuların kaydı ara sıra okunmaz; bilgi amaçlı)
+Matchmaking.CLAIM_HOLD = 60 -- yer tutan oyuncunun ışınlanması bu kadar saniyede biter (nabız onu sayımda tutar)
 
 local MAX_CODE = 200
 
@@ -90,7 +94,8 @@ function Matchmaking.readServer(raw: unknown): Server?
 	if data.max < 1 or typeof(data.time) ~= "number" or data.time ~= data.time then
 		return nil
 	end
-	return { code = data.code, players = data.players, max = data.max, time = data.time }
+	local claimed = if typeof(data.claimed) == "number" and data.claimed == data.claimed then data.claimed else nil
+	return { code = data.code, players = data.players, max = data.max, time = data.time, claimed = claimed }
 end
 
 --- Sunucu seçilebilir mi: taze ve yeri var.
@@ -134,6 +139,20 @@ function Matchmaking.claim(raw: unknown, now: number): Server?
 		return nil
 	end
 	server.players += 1
+	server.claimed = now
+	return server
+end
+
+--- UpdateAsync dönüşümü (ayrılmış sunucunun nabzı): canlı oyuncu sayısı yazılır. Son CLAIM_HOLD saniyede yer
+--- tutulduysa sayı eskisinin altına inmez: yer tutup henüz varmamış oyuncular silinmez.
+function Matchmaking.beat(raw: unknown, code: string, players: number, max: number, now: number): Server
+	local server = Matchmaking.server(code, players, max, now)
+	local old = Matchmaking.readServer(raw)
+	local claimed = old and old.claimed
+	if old and claimed and now - claimed <= Matchmaking.CLAIM_HOLD then
+		server.players = math.max(server.players, old.players)
+		server.claimed = claimed
+	end
 	return server
 end
 

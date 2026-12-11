@@ -41,6 +41,7 @@ local Travel = {}
 
 local busy: { [Player]: boolean } = {} -- yolculuk hazırlanıyor (aynı anda ikinci istek yok)
 local attempts: { [Player]: number } = {} -- bu yolculuktaki ışınlanma denemesi
+local trips: { [Player]: number } = {} -- başlayan her ışınlanmada artar: eski denemenin süre sayacı yenisini düşürmesin
 local isStudio = RunService:IsStudio()
 
 -- ---------------------------------------------------------------- yardımcılar
@@ -59,9 +60,10 @@ function Travel.choices(profile: Types.Profile): { string }
 	return {}
 end
 
--- Yolculuk olmazsa oyuncu bu sunucunun şehrinde kalabilir mi: yeni turda (otobüs, hat yok) ve bu şehir ona açık
+-- Yolculuk olmazsa oyuncu bu sunucunun şehrinde kalabilir mi: yeni turda (otobüs, hat yok) ve bu şehir ona açık.
+-- Studio'da şehir kilidi yok: DevCityId ile açılan şehir (ör. Berlin) yeni profille denenebilsin.
 function Travel.canStay(profile: Types.Profile): boolean
-	return #profile.buses == 0 and #profile.lines == 0 and Cities.canVisit(City.ID, profile.regions)
+	return #profile.buses == 0 and #profile.lines == 0 and (isStudio or Cities.canVisit(City.ID, profile.regions))
 end
 
 local function retry<T>(label: string, count: number, fn: () -> T): (boolean, T?)
@@ -151,8 +153,11 @@ local function reserveServer(cityId: string): string?
 	local map = openMap(cityId)
 	if map then
 		local max = math.min(Players.MaxPlayers, DEFAULT_MAX)
+		local now = os.time()
+		local entry = Matchmaking.server(code, 1, max, now)
+		entry.claimed = now -- gelen oyuncu yolda: sunucunun ilk nabzı onu saymadan silmesin
 		pcall(function()
-			map:SetAsync(privateId, Matchmaking.server(code, 1, max, os.time()), Matchmaking.EXPIRY)
+			map:SetAsync(privateId, entry, Matchmaking.EXPIRY)
 		end)
 	end
 	return code
@@ -178,8 +183,13 @@ local function attempt(player: Player, cityId: string): boolean
 	if player.Parent ~= Players then
 		return false
 	end
-	-- kilit bırakılır: varılan sunucu kaydı beklemeden yükler (ışınlanma olmazsa sonraki kayıt kilidi yeniden alır)
-	PlayerData.saveNow(player, true)
+	-- kilit bırakılır: varılan sunucu kaydı beklemeden yükler (ışınlanma olmazsa sonraki kayıt kilidi yeniden alır).
+	-- Kayıt yazılamadıysa (DataStore kapalı) ışınlanılmaz: varılan sunucu eski kaydı yükler, bu turun ilerlemesi
+	-- kaybolurdu. Oyuncu burada kalır, ilerlemesi bellekte durur; deneme sonra yinelenir.
+	if not PlayerData.saveNow(player, true) then
+		warn(`[Travel] {player.Name} → {cityId}: kayıt yazılamadı, ışınlanma ertelendi`)
+		return false
+	end
 	local ok, err = pcall(function()
 		TeleportService:TeleportAsync(game.PlaceId, { player }, options)
 	end)
@@ -187,6 +197,24 @@ local function attempt(player: Player, cityId: string): boolean
 		warn(`[Travel] {player.Name} → {cityId}: ışınlanma başlamadı: {err}`)
 	end
 	return ok
+end
+
+-- Işınlanma başladı: oyuncu bir süre sonra çıkar; çıkmazsa başarısız sayılır. Yalnız bu deneme (trips) hâlâ
+-- sürüyorsa: yeniden denemenin ya da sonraki yolculuğun sayacı ayrıdır.
+local function watch(player: Player, cityId: string)
+	local trip = trips[player]
+	task.delay(GOING_TIMEOUT, function()
+		local entry = TravelState.get(player)
+		if
+			trips[player] == trip
+			and player.Parent == Players
+			and entry.status == "going"
+			and entry.target == cityId
+			and not busy[player]
+		then
+			fail(player, cityId)
+		end
+	end)
 end
 
 local function go(player: Player, cityId: string)
@@ -199,6 +227,7 @@ local function go(player: Player, cityId: string)
 	end
 	busy[player] = true
 	attempts[player] = 0
+	trips[player] = (trips[player] or 0) + 1
 	TravelState.set(player, "going", cityId, false)
 	State.markDirty(player)
 	if isStudio then
@@ -221,13 +250,7 @@ local function go(player: Player, cityId: string)
 		fail(player, cityId)
 		return
 	end
-	-- ışınlanma başladı: oyuncu bir süre sonra çıkar; çıkmazsa başarısız sayılır
-	task.delay(GOING_TIMEOUT, function()
-		local entry = TravelState.get(player)
-		if player.Parent == Players and entry.status == "going" and entry.target == cityId and not busy[player] then
-			fail(player, cityId)
-		end
-	end)
+	watch(player, cityId)
 end
 
 -- Yolculuk olmadı: oyuncu kalır; yeni turdaysa Studio'da kendiliğinden burada devam eder
@@ -330,12 +353,15 @@ local function onTeleportFailed(player: Player, _result: Enum.TeleportResult, me
 	warn(`[Travel] {player.Name}: ışınlanma başarısız: {message}`)
 	if (attempts[player] or TELEPORT_ATTEMPTS) < TELEPORT_ATTEMPTS then
 		busy[player] = true
+		trips[player] = (trips[player] or 0) + 1 -- önceki denemenin süre sayacı artık geçmez
 		task.spawn(function()
 			task.wait(Matchmaking.backoff(attempts[player] or 1))
 			attempts[player] = (attempts[player] or 0) + 1
 			local started = player.Parent == Players and attempt(player, entry.target)
 			busy[player] = nil
-			if not started then
+			if started then
+				watch(player, entry.target)
+			else
 				fail(player, entry.target)
 			end
 		end)
@@ -356,16 +382,24 @@ local function heartbeatLoop()
 	if not map then
 		return
 	end
+	local closing = false
 	game:BindToClose(function()
+		closing = true -- kapanırken atılan nabız kapanan sunucuyu yeniden açık gösterirdi
 		pcall(function()
 			map:RemoveAsync(info.privateId)
 		end)
 	end)
-	while true do
+	while not closing do
 		local count = #Players:GetPlayers()
 		local max = math.min(Players.MaxPlayers, #City.DEPOTS)
+		-- UpdateAsync: yeni yer tutan (yoldaki) oyuncular canlı sayıyla silinmesin (Matchmaking.beat)
 		local ok, err = pcall(function()
-			map:SetAsync(info.privateId, Matchmaking.server(code, count, max, os.time()), Matchmaking.EXPIRY)
+			map:UpdateAsync(info.privateId, function(old: any): any
+				if closing then
+					return nil
+				end
+				return Matchmaking.beat(old, code, count, max, os.time())
+			end, Matchmaking.EXPIRY)
 		end)
 		if not ok then
 			warn(`[Travel] nabız yazılamadı: {err}`)
@@ -384,6 +418,7 @@ function Travel.init()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		busy[player] = nil
 		attempts[player] = nil
+		trips[player] = nil
 		TravelState.forget(player)
 	end)
 end

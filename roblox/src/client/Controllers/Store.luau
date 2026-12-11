@@ -199,6 +199,7 @@ local function normalizeCity(raw: any): Types.CityInfo
 		travel = travel,
 		target = if Cities.get(data.target) then data.target else "",
 		canStay = data.canStay == true,
+		seq = if typeof(data.seq) == "number" and data.seq == data.seq then data.seq else 0,
 	}
 end
 

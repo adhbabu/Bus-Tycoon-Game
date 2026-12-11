@@ -2068,6 +2068,29 @@ if remotes and Systems then
 			cardMode() == "pick" and guiNamed("Sehir_berlin") ~= nil and guiNamed("Sehir_rome") ~= nil,
 			cardMode()
 		)
+		-- Alçak ekran (yatay telefon, üst çubuk düşülmüş): beş seçenekli kart ekrana sığar, seçenekler kayar
+		local cityCard = guiNamed("SehirKarti")
+		local cardScreen = cityCard and cityCard.Parent
+		local options = cityCard and cityCard:FindFirstChild("Secenekler")
+		if check("şehir kartının ekranı ve seçenek listesi var", cardScreen ~= nil and options ~= nil) then
+			local fullSize = cardScreen.AbsoluteSize
+			cardScreen.AbsoluteSize = Types.vec2(780, 320)
+			Sim.advance(0.5)
+			check(
+				"alçak ekranda şehir kartı sığıyor, seçenekler kayıyor",
+				cityCard.Size.Y.Offset <= 320
+					and options.ClassName == "ScrollingFrame"
+					and options.CanvasSize.Y.Offset > options.Size.Y.Offset,
+				`kart {cityCard.Size.Y.Offset}, liste {options.Size.Y.Offset}/{options.CanvasSize.Y.Offset}`
+			)
+			cardScreen.AbsoluteSize = fullSize
+			Sim.advance(0.5)
+			check(
+				"geniş ekranda bütün seçenekler görünüyor",
+				options.CanvasSize.Y.Offset == options.Size.Y.Offset,
+				`{options.Size.Y.Offset}/{options.CanvasSize.Y.Offset}`
+			)
+		end
 
 		-- Berlin: ışınlanma üç denemede de başlamaz → hata kartı (sunucu kaydı ışınlamadan ÖNCE yazılmış olmalı)
 		Sim.teleportError = "deneme: ışınlanma kapalı"

@@ -457,6 +457,11 @@ local function onPlayerAdded(player: Player)
 		else
 			warn(`[PlayerData] {userId}: kayıt okunamadı: {sanitized}`)
 			result = "error"
+			-- claim kilidi almıştı: bırakılır (kayıt değişmez), yoksa oyuncu kilit süresi dolana dek hiçbir sunucuda
+			-- yükleyemez (ör. daha yeni sürümlü kayıt eski sürümlü sunucuya düştüğünde)
+			if dataStore then
+				write(dataStore, userId, nil, true)
+			end
 		end
 	end
 	if result == "studio" or (result == "error" and isStudio) then
@@ -621,6 +626,11 @@ function PlayerData.saveNow(player: Player, release: boolean?): boolean
 	local session = sessions[player]
 	if not session or session.closing then
 		return false
+	end
+	if release then
+		-- otomatik kayıt bırakılan kilidi ışınlanma sürerken geri almasın (varılan sunucu beklerdi); ışınlanma
+		-- olmazsa kilit bu süre sonra yeniden alınır (AUTOSAVE_SECONDS, Travel'in GOING_TIMEOUT'undan uzun)
+		session.nextSave = math.max(session.nextSave, os.clock() + Config.AUTOSAVE_SECONDS)
 	end
 	return saveSession(player.UserId, session, release == true)
 end

@@ -61,6 +61,7 @@ local function cityInfo(player: Player, profile: Types.Profile, settled: boolean
 		travel = travel.status,
 		target = travel.target,
 		canStay = travel.canStay,
+		seq = travel.seq,
 	}
 end
 
