@@ -7,7 +7,7 @@
 -- kıyı çizgisi 45°'lik kesiklerle yumuşatılır: her ikili kare dört çeyreğe bölünür; çeyrek ya dolu, ya boş,
 -- ya da köşegenden yarım (dik üçgen = tek kama parçası). Dolu çeyrekler açgözlü birleştirmeyle büyük
 -- dikdörtgenlere toplanır. Parklar ve ormanlar aynı yolla, daha iri (12 studluk) ızgarada çizilir.
--- Deniz, haritanın altında ve çevresinde ufka uzanan büyük levhalardır.
+-- Deniz, haritanın altında ve çevresinde ufka uzanan büyük levhalardır (önce kurulur).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -25,11 +25,13 @@ local GROUND_Y = City.GROUND_Y
 local WATER = CityStore.WATER
 local PARK, FOREST = 3, 4 -- CityStore arazi sınıfları
 
-local LAND_THICKNESS = 1
+-- Katmanlar üst üste binmez (her biri ince bir levha): deniz en altta, kara ortada, yeşil karanın hemen üstünde,
+-- yollar ve duraklar daha yukarıda. Hacimleri kesişen dev levhalar bazı çizicilerde birbirini gizleyebilir.
+local LAND_THICKNESS = 0.4 -- [GROUND_Y − 0.4, GROUND_Y]
 local GREEN_TOP = GROUND_Y + 0.06 -- yeşil alan karanın biraz üstünde (durak simgesi ve yollar daha üstte)
-local GREEN_THICKNESS = 0.3
-local WATER_TOP = GROUND_Y - 0.4
-local WATER_THICKNESS = 1
+local GREEN_THICKNESS = 0.05 -- [GROUND_Y + 0.01, GROUND_Y + 0.06]
+local WATER_TOP = GROUND_Y - 0.6
+local WATER_THICKNESS = 0.3 -- [GROUND_Y − 0.9, GROUND_Y − 0.6]
 local MAX_PART = 2048 -- Roblox'ta bir parçanın en büyük kenarı
 
 local SMOOTH_PASSES = 2 -- çoğunluk süzgeci tekrarı (kara)
@@ -296,12 +298,14 @@ local function boundaries(low: number, high: number): { number }
 	return list
 end
 
--- Deniz: haritanın altını ve çevresini kaplayan düz levhalar (iç levhalar biraz daha açık)
-local function sea(parent: Instance)
+-- Deniz: haritanın altını ve çevresini kaplayan düz levhalar (iç levhalar biraz daha açık). Kurulan levha sayısını
+-- döndürür.
+local function sea(parent: Instance): number
 	local folder = Parts.folder(parent, "Sea")
 	local xs = boundaries(MIN_X - SEA_MARGIN, MAX_X + SEA_MARGIN)
 	local zs = boundaries(MIN_Z - SEA_MARGIN, MAX_Z + SEA_MARGIN)
 	local y = WATER_TOP - WATER_THICKNESS / 2
+	local made = 0
 	for i = 1, #xs - 1 do
 		local outerX = i <= SEA_SKIRT or i >= #xs - SEA_SKIRT
 		for j = 1, #zs - 1 do
@@ -309,16 +313,18 @@ local function sea(parent: Instance)
 			local size = Vector3.new(xs[i + 1] - xs[i], WATER_THICKNESS, zs[j + 1] - zs[j])
 			local frame = CFrame.new((xs[i] + xs[i + 1]) / 2, y, (zs[j] + zs[j + 1]) / 2)
 			Parts.part(folder, "Sea", size, frame, if outer then Style.map.waterDeep else Style.map.water)
+			made += 1
 		end
 	end
+	return made
 end
 
---- Zemini kurar: `parent` altına Ground (kara, yeşil) ve Sea klasörleri. Roblox arazisi temizlenir.
+--- Zemini kurar: `parent` altına Sea (önce: harita altında gök hiç görünmesin) ve Ground (kara, yeşil) klasörleri.
+--- Roblox arazisi temizlenir. Sunucu kaydına katman başına parça sayısı yazılır.
 function Terrain.build(parent: Instance?)
 	local root = parent or Workspace
-	local terrain = Workspace.Terrain
-	terrain:Clear()
-	terrain.Decoration = false
+	Workspace.Terrain:Clear()
+	local seaParts = sea(root)
 
 	local pace = Parts.pacer(64)
 	local land = CityStore.land()
@@ -326,7 +332,7 @@ function Terrain.build(parent: Instance?)
 	local green = clean(greenMask(land, ground), GREEN_PASSES, GREEN_MIN_BLOB, pace)
 
 	local folder = Parts.folder(root, "Ground")
-	fill(ground, {
+	local landParts = fill(ground, {
 		folder = Parts.folder(folder, "Land"),
 		name = "Land",
 		color = Style.map.land,
@@ -336,7 +342,7 @@ function Terrain.build(parent: Instance?)
 		originZ = MIN_Z,
 		cell = CELL,
 	}, pace)
-	fill(green, {
+	local greenParts = fill(green, {
 		folder = Parts.folder(folder, "Green"),
 		name = "Green",
 		color = Style.map.green,
@@ -346,7 +352,7 @@ function Terrain.build(parent: Instance?)
 		originZ = MIN_Z,
 		cell = CELL * GREEN_FACTOR,
 	}, pace)
-	sea(root)
+	print(`[World] zemin: {seaParts} deniz, {landParts} kara, {greenParts} yeşil parça`)
 end
 
 return Terrain

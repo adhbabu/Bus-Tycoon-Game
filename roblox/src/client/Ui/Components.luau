@@ -4,6 +4,7 @@
 -- üstüne gelince ya da basınca zemin hafifçe koyulaşır.
 -- Yardımcılar örneği ebeveynlemez: çağıran boyutu/konumu ayarlar, Parent'ı en son verir.
 
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
 local Text = require(script.Parent.Text)
@@ -164,6 +165,19 @@ function Components.scaledLabel(text: string, font: Enum.Font, minSize: number, 
 end
 
 --- Genişliği yazısına göre ayarlanan tek satırlık yazı (hap ve yatay dizilimler için).
+--- Yazılı düğmeyi yazısına göre boyutlar. TextWrapped ile AutomaticSize XY birlikte Roblox'ta eni ilk sözcüğe göre
+--- bırakabiliyor (yazının geri kalanı kesilir); bu yüzden boyut yazıdan ölçülür. `maxWidth` dolgular dahil en geniş
+--- en, `padX`/`padY` iki yandaki dolguların toplamı, `minHeight` en az yükseklik (piksel).
+function Components.fitText(button: TextButton, maxWidth: number, padX: number, padY: number, minHeight: number)
+	local inner = math.max(maxWidth - padX, 1)
+	local bounds = TextService:GetTextSize(button.Text, button.TextSize, button.Font, Vector2.new(inner, math.huge))
+	button.AutomaticSize = Enum.AutomaticSize.None
+	button.Size = UDim2.fromOffset(
+		math.min(math.ceil(bounds.X) + padX + 2, maxWidth),
+		math.max(minHeight, math.ceil(bounds.Y) + padY)
+	)
+end
+
 function Components.inlineLabel(text: string, font: Enum.Font, size: number, color: Color3?): TextLabel
 	local label = Components.label(text, font, size, color)
 	label.TextTruncate = Enum.TextTruncate.None

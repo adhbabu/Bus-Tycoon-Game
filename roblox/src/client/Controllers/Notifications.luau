@@ -98,9 +98,8 @@ function Notifications.show(message: string, kind: Types.NotifyKind?)
 	button.TextTransparency = 1
 	button.TextWrapped = true
 	button.TextXAlignment = Enum.TextXAlignment.Left
-	button.Size = UDim2.fromOffset(0, 0)
-	button.AutomaticSize = Enum.AutomaticSize.XY
 	button.LayoutOrder = order
+	Components.fitText(button, MAX_WIDTH, TEXT_LEFT + 16, 18, 38)
 	Components.corner(button, UDim.new(0, 18))
 	local stroke = Components.stroke(button)
 	stroke.Transparency = 1
@@ -110,10 +109,6 @@ function Notifications.show(message: string, kind: Types.NotifyKind?)
 	padding.PaddingTop = UDim.new(0, 9)
 	padding.PaddingBottom = UDim.new(0, 9)
 	padding.Parent = button
-	local limit = Instance.new("UISizeConstraint")
-	limit.MinSize = Vector2.new(0, 38)
-	limit.MaxSize = Vector2.new(MAX_WIDTH, math.huge)
-	limit.Parent = button
 	local scale = Instance.new("UIScale")
 	scale.Scale = ENTER_SCALE
 	scale.Parent = button

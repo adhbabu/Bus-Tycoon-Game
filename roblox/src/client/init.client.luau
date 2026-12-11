@@ -6,10 +6,11 @@
 
 local Net = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Net"))
 
--- Bağımlılık sırası: önce depo, sonra harita görünümü (kamera → seçici → hatlar → duraklar → araçlar → efektler →
--- gün döngüsü), en son bildirimler ve bunların hepsini kullanan arayüz
+-- Bağımlılık sırası: önce depo, sonra harita görünümü (zemin yedeği → kamera → seçici → hatlar → duraklar →
+-- araçlar → efektler → gün döngüsü), en son bildirimler ve bunların hepsini kullanan arayüz
 local ORDER = {
 	"Store",
+	"Backdrop",
 	"Camera",
 	"MapPicker",
 	"LineRenderer",

@@ -63,6 +63,9 @@ local BAR_HEIGHT = BAR_PAD * 2 + BAR_ITEM_HEIGHT
 local BAR_SHOWN = UDim2.new(0.5, 0, 1, -12)
 local BAR_HIDDEN = UDim2.new(0.5, 0, 1, BAR_HEIGHT + 40)
 local HINT_MAX_WIDTH = 460
+local HINT_PAD_X = 32 -- ipucu balonunun iki yan dolgusu toplamı
+local HINT_PAD_Y = 18
+local HINT_MIN_HEIGHT = 40 -- dokunmaya rahat yükseklik
 local MAP_BUTTON = 44 -- sağ kenardaki yuvarlak düğmelerin çapı (piksel)
 local MAP_GAP = 8
 local HEADER_HEIGHT = 58 -- panel başlığı
@@ -92,6 +95,7 @@ local companyLabel: TextLabel? = nil
 local moneyValue: NumberValue? = nil
 local bar: Frame? = nil
 local hintButton: TextButton? = nil
+local hintWidth = HINT_MAX_WIDTH -- ipucu balonunun en geniş eni (ekran daralınca küçülür)
 local backdrop: TextButton? = nil
 local shell: Frame? = nil
 local shellScale: UIScale? = nil
@@ -297,6 +301,7 @@ local function renderHint(state: Types.PlayerState?)
 	hint.Visible = text ~= nil and openId == nil and not LinePicker.isActive()
 	if text then
 		hint.Text = text
+		Components.fitText(hint, hintWidth, HINT_PAD_X, HINT_PAD_Y, HINT_MIN_HEIGHT)
 	end
 	for id, entry in barButtons do
 		paintBarButton(entry, id == target)
@@ -415,20 +420,15 @@ local function buildBar(parent: ScreenGui)
 	hint.TextWrapped = true
 	hint.AnchorPoint = Vector2.new(0.5, 1)
 	hint.Position = UDim2.new(0.5, 0, 0, -10)
-	hint.Size = UDim2.fromOffset(0, 0)
-	hint.AutomaticSize = Enum.AutomaticSize.XY
+	hint.Size = UDim2.fromOffset(0, HINT_MIN_HEIGHT) -- yazı gelince Components.fitText boyutlar
 	hint.Visible = false
 	Components.corner(hint, UDim.new(0, 18))
 	local padding = Instance.new("UIPadding")
-	padding.PaddingLeft = UDim.new(0, 16)
-	padding.PaddingRight = UDim.new(0, 16)
-	padding.PaddingTop = UDim.new(0, 9)
-	padding.PaddingBottom = UDim.new(0, 9)
+	padding.PaddingLeft = UDim.new(0, HINT_PAD_X / 2)
+	padding.PaddingRight = UDim.new(0, HINT_PAD_X / 2)
+	padding.PaddingTop = UDim.new(0, HINT_PAD_Y / 2)
+	padding.PaddingBottom = UDim.new(0, HINT_PAD_Y / 2)
 	padding.Parent = hint
-	local hintLimit = Instance.new("UISizeConstraint")
-	hintLimit.MinSize = Vector2.new(0, 40) -- dokunmaya rahat yükseklik
-	hintLimit.MaxSize = Vector2.new(HINT_MAX_WIDTH, math.huge)
-	hintLimit.Parent = hint
 	hint.MouseEnter:Connect(function()
 		hint.BackgroundColor3 = Theme.Colors.goldDark
 	end)
@@ -444,8 +444,8 @@ local function buildBar(parent: ScreenGui)
 	hint.Parent = frame
 
 	local function fitHint()
-		local width = math.clamp(parent.AbsoluteSize.X - 24, 200, HINT_MAX_WIDTH)
-		hintLimit.MaxSize = Vector2.new(width, math.huge)
+		hintWidth = math.clamp(parent.AbsoluteSize.X - 24, 200, HINT_MAX_WIDTH)
+		Components.fitText(hint, hintWidth, HINT_PAD_X, HINT_PAD_Y, HINT_MIN_HEIGHT)
 	end
 	table.insert(connections, parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitHint))
 	fitHint()
