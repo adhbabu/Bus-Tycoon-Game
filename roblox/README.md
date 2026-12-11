@@ -54,6 +54,15 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   kayıttan yeniden kurulur (`Systems/AutoFleet`, `AutoFleet` isteği) ve tek seferde uygulanır; oyuncunun gördüğünden
   pahalıysa uygulanmaz, ikinci basış bir şey değiştirmez. Yeni hat açılınca (rehber bittiyse) üstte "Ayarla" düğmeli
   bir öneri çıkar.
+* **Garaj binası büyür:** garaj avlusunun arka köşesindeki bina sahibinin garaj seviyesiyle büyür
+  (`Config.GARAGE_LEVELS`, `World/Depots.luau`): 1 Kulübe/Shed (tek kapı) → 2 Atölye/Workshop (iki kapı, beşik çatı,
+  ofis) → 3 Depo/Depot (üç kapılı hal, ışıklık, saçaklı peron) → 4 İstasyon/Station (saat kulesi) → 5 Otogar/Terminal
+  (tonozlu hal, cam cephe, kapıda kemer) → 6 Büyük Otogar/Grand Terminal (sütunlu giriş, kubbeli ikiz kule, bayraklar).
+  Bina sunucuda kurulur, herkes görür; çatı ve vurgular sahibin rengi, tabela sahibin adıdır. Bina arsadan taşmaz,
+  park bölmelerine girmez (kemer kapının üstünde, otobüs boyundan yüksek); seviye başına 10–64 parça. Boşalan garaj
+  kulübeye döner. Garaj panelinden büyütünce panel kapanır, kamera garaja süzülür, sahibin ekranında "<bina> açıldı!"
+  yazısı, yerde yayılan altın halkalar ve fanfar çıkar. Panel sonraki binanın adını yazar ("Sonraki: Otogar · 16 park
+  yeri"). Kayıt değişmez (seviye zaten `garageLevel`).
 * **Sesler:** sakin, döngüde çalan bir arka plan müziği (80 sn; kısık sesle yavaşça açılır) ve kısa efektler:
   düğmeye dokunuş, panel açılıp kapanması, satın alma, sefer geliri "dinn"i (en çok 0,4 sn'de bir, sıklaştıkça
   kısılır), yeni hatta durak çanı, hedef ya da rehber bitince kısa kutlama, hata. Bütün efektler tek ses
@@ -92,7 +101,8 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
    baştan sona çalışır. Şehir kurulur, bir oyuncu katılır, garaj alır, hat açar, otobüs alır, seferler yapılır, kayıt
    ve yeniden giriş denenir. İkinci bir oyuncu hat açar: ilk oyuncunun ekranında soluk şeridi ve otobüsü denetlenir. Arayüz düğmeleri ve kamera girdileri de denenir. Sesler: çalan her efektin bölgesi, gelir sesinin seyreltilmesi, müzik ve efektlerin
    ses kartından kapatılması ve kayıtta kalması denetlenir. "Otobüsleri ayarla" gerçek bir hatta basılır: otobüs sayıları, para ve gerçek tur süresi
-   tahminle karşılaştırılır. Ayrıca parça bütçeleri denetlenir
+   tahminle karşılaştırılır. Garaj binası her seviyede kurulur; her seviyede büyüdüğü, arsadan ve park bölmelerinden
+   taşmadığı, panelden büyütmede kameranın garaja gittiği ve kutlamanın çıktığı denetlenir. Ayrıca parça bütçeleri denetlenir
    (şehir en çok 56 000 parça; istemcinin kenar halkası en çok 2 500, süs ve harita dışında). Son satır `SONUÇ: BAŞARILI` ya da `SONUÇ: BAŞARISIZ` olur.
 
 Bütün çıktılar tek commit'lik **`roblox-build`** dalına konur: `STATUS`, `OtobusImparatoru.rbxl`, `stylua.patch`
@@ -107,7 +117,9 @@ git show origin/roblox-build:stylua.patch | git apply     # biçim farkını uyg
 
 **Harita resmi:** `python3 tools/render_sim.py sim-world.txt.gz out/` dökümden kuşbakışı genel resim ve oyun
 kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). `--pad 2500` genel resmi harita dışına taşırır
-(kenar halkası görünsün). Bu resimler Roblox ekran görüntüsü değildir;
+(kenar halkası görünsün). Vitrin dökümünde her garaj seviyesinin binası boş bir garajda örnek sahipli durur;
+`sim.log`'daki "garaj vitrini" satırları yerlerini yazar, `--at seviye6:x:z:110:50:yön` ile yakından çizilir.
+Bu resimler Roblox ekran görüntüsü değildir;
 Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir. `--size 1920x1080` ile boyut seçilir.
 
 **Kapak görseli:** vitrin dökümünden çizilen bir görünümün üstüne başlık kartı konur:

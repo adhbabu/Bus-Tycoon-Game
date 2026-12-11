@@ -26,7 +26,7 @@ local TR = table.freeze({
 	BusAssigned = "{name}, {line} hattına çıktı.",
 	BusUnassigned = "{name} garaja dönüyor.",
 
-	GarageUpgraded = "Garaj {level}. seviyeye çıktı: {slots} park yeri!",
+	GarageUpgraded = "Garajın büyüdü: {name}! {level}. seviye, {slots} park yeri",
 	GarageMaxed = "Garajın en üst seviyede.",
 
 	-- "Otobüsleri ayarla" (Systems/AutoFleet)
@@ -80,7 +80,7 @@ local EN: Table = table.freeze({
 	BusAssigned = "{name} is now running on {line}.",
 	BusUnassigned = "{name} is heading back to the garage.",
 
-	GarageUpgraded = "Garage upgraded to level {level}: {slots} parking spots!",
+	GarageUpgraded = "Your garage grew into a {name}! Level {level}, {slots} parking spots",
 	GarageMaxed = "Your garage is at the top level.",
 
 	BusCountOne = "{n} bus",

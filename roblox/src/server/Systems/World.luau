@@ -28,6 +28,8 @@ type DepotsModule = {
 	build: (parent: Instance) -> (),
 	parkingSlots: (index: number) -> { CFrame },
 	setOwner: (index: number, ownerName: string?, color: Color3?) -> (),
+	setLevel: (index: number, level: number) -> (),
+	markPainted: () -> (),
 }
 
 local SLOT_COUNT = 25
@@ -147,6 +149,10 @@ function World.init()
 	end
 	stage("Style", function()
 		maquette(city)
+		local module = depots
+		if module then
+			module.markPainted() -- sonradan büyüyen garaj binaları renklerini kendileri soluklaştırır
+		end
 	end)
 
 	city.Parent = Workspace
@@ -210,6 +216,23 @@ function World.setGarageOwner(index: number, ownerName: string?, color: Color3?)
 	end)
 	if not ok then
 		warn(`[World] Depots.setOwner({index}) başarısız: {tostring(err)}`)
+	end
+end
+
+--- Garaj binasının seviyesi (Config.GARAGE_LEVELS sırası; boş garaj 1).
+function World.setGarageLevel(index: number, level: number)
+	World.init()
+	local module = depots
+	if not module then
+		return
+	end
+	local setLevel = module.setLevel
+	local ok, err = pcall(function(): boolean
+		setLevel(index, level)
+		return true
+	end)
+	if not ok then
+		warn(`[World] Depots.setLevel({index}, {level}) başarısız: {tostring(err)}`)
 	end
 end
 

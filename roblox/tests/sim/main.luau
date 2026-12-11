@@ -233,6 +233,158 @@ if World then
 	end)
 end
 
+-- ---------------------------------------------------------------- garaj binası (seviyeye göre büyür)
+-- World/Depots her garajın avlusuna "Building" modeli kurar (Level niteliği). Bina arsadan (yol boyunca ±16, içeri
+-- ±23) taşmamalı, otobüs boyundan (BUS_CLEAR) alçak parçası park bölmelerine (her park yerinin ±5 × ±2,15'i)
+-- girmemeli. Parçanın köşeleri garajın yerel (u: yola doğru, v: yan) çerçevesine çevrilip denetlenir.
+local BAY_HALF_U, BAY_HALF_V, BUS_CLEAR, PLOT_U, PLOT_V = 5, 2.15, 6.5, 23.05, 16.05
+local depotSlots = {}
+local function depotBuilding(index)
+	local folder = city and city:FindFirstChild("Depots")
+	local model = folder and folder:FindFirstChild("Depot" .. index)
+	return model and model:FindFirstChild("Building")
+end
+local function buildingStats(index)
+	local building = depotBuilding(index)
+	local depot = City.DEPOTS[index]
+	if not building or not depot then
+		return nil
+	end
+	local length = math.sqrt(depot.dirX * depot.dirX + depot.dirZ * depot.dirZ)
+	local ux, uz = depot.dirX / length, depot.dirZ / length
+	local function plotUV(point)
+		local dx, dz = point.X - depot.plotX, point.Z - depot.plotZ
+		return dx * ux + dz * uz, -dx * uz + dz * ux
+	end
+	local bays = {}
+	for _, slot in depotSlots[index] or {} do
+		local u, v = plotUV(slot.Position)
+		table.insert(bays, { u = u, v = v })
+	end
+	local stats = { level = building:GetAttribute("Level"), parts = 0, top = 0, outside = 0, onBays = 0, labels = 0 }
+	local label = nil
+	for _, item in building:GetDescendants() do
+		if item.ClassName == "TextLabel" and item.Name == "OwnerLabel" then
+			stats.labels += 1
+			label = item
+		elseif Sim.isA(item.ClassName, "BasePart") then
+			stats.parts += 1
+			local cf, size = item.CFrame, item.Size
+			local minU, maxU, minV, maxV = math.huge, -math.huge, math.huge, -math.huge
+			local minY, maxY = math.huge, -math.huge
+			for _, sx in { -0.5, 0.5 } do
+				for _, sy in { -0.5, 0.5 } do
+					for _, sz in { -0.5, 0.5 } do
+						local point = cf:PointToWorldSpace(vec3(sx * size.X, sy * size.Y, sz * size.Z))
+						local u, v = plotUV(point)
+						minU, maxU = math.min(minU, u), math.max(maxU, u)
+						minV, maxV = math.min(minV, v), math.max(maxV, v)
+						minY, maxY = math.min(minY, point.Y), math.max(maxY, point.Y)
+					end
+				end
+			end
+			stats.top = math.max(stats.top, maxY - City.ROAD_Y)
+			if minU < -PLOT_U or maxU > PLOT_U or minV < -PLOT_V or maxV > PLOT_V then
+				stats.outside += 1
+			end
+			if minY - City.ROAD_Y < BUS_CLEAR then
+				for _, bay in bays do
+					local inU = minU < bay.u + BAY_HALF_U - 0.05 and maxU > bay.u - BAY_HALF_U + 0.05
+					if inU and minV < bay.v + BAY_HALF_V - 0.05 and maxV > bay.v - BAY_HALF_V + 0.05 then
+						stats.onBays += 1
+						break
+					end
+				end
+			end
+		end
+	end
+	stats.label = label
+	return stats
+end
+
+if World and city then
+	runIn("server", "garaj binası seviyeleri", function()
+		for _, depot in City.DEPOTS do
+			depotSlots[depot.index] = World.parkingSlots(depot.index)
+		end
+		local worldFolder = serverRoot and serverRoot:FindFirstChild("World")
+		local depotsModule = worldFolder and worldFolder:FindFirstChild("Depots")
+		local Depots = depotsModule and Sim.require("server", depotsModule)
+		local levels = #Config.GARAGE_LEVELS
+		check(
+			"garaj binası seviye sayısı = Config.GARAGE_LEVELS",
+			Depots ~= nil and Depots.LEVELS == levels,
+			`{Depots and Depots.LEVELS} bina, {levels} seviye`
+		)
+		local first = buildingStats(1)
+		check("boş garaj 1. seviye binada", first ~= nil and first.level == 1, first and tostring(first.level))
+		local previous = nil
+		local wrongLevel, notGrowing, outside, onBays, badLabel, heavy = {}, {}, 0, 0, 0, 0
+		for level = 1, levels do
+			World.setGarageLevel(1, level)
+			local stats = buildingStats(1)
+			if not stats or stats.level ~= level then
+				table.insert(wrongLevel, level)
+				continue
+			end
+			print(
+				string.format(
+					"  %d. seviye %s / %s: %d parça, %.1f yükseklik",
+					level,
+					Config.GARAGE_LEVELS[level].name,
+					Config.GARAGE_LEVELS[level].nameEn,
+					stats.parts,
+					stats.top
+				)
+			)
+			if previous and (stats.parts <= previous.parts or stats.top <= previous.top) then
+				table.insert(notGrowing, level)
+			end
+			outside += stats.outside
+			onBays += stats.onBays
+			if stats.labels ~= 1 then
+				badLabel += 1
+			end
+			if stats.parts > 80 then
+				heavy += 1
+			end
+			previous = stats
+		end
+		check("her seviyenin binası kuruldu (Level niteliği)", #wrongLevel == 0, table.concat(wrongLevel, ","))
+		check("bina her seviyede büyüyor (parça ve yükseklik)", #notGrowing == 0, table.concat(notGrowing, ","))
+		check("bina arsanın içinde", outside == 0, `{outside} parça taşıyor`)
+		check("bina park bölmelerine girmiyor", onBays == 0, `{onBays} parça bölmede`)
+		check("her binada tek sahip tabelası", badLabel == 0, `{badLabel} seviyede yanlış`)
+		check("bina parça bütçesi (seviye başına ≤ 80)", heavy == 0, `{heavy} seviye ağır`)
+
+		-- sahibin adı ve rengi yeniden kurulan binaya geçer; boşalan garaj kulübeye döner
+		local color = Types.Color3.fromRGB(240, 120, 60)
+		World.setGarageOwner(1, "Deneme", color)
+		World.setGarageLevel(1, 4)
+		local owned = buildingStats(1)
+		local tinted = false
+		for _, item in (depotBuilding(1) or city):GetDescendants() do
+			local tone = Sim.isA(item.ClassName, "BasePart") and item.Color
+			if tone and math.abs(tone.R - color.R) + math.abs(tone.G - color.G) + math.abs(tone.B - color.B) < 0.01 then
+				tinted = true
+			end
+		end
+		check(
+			"yeni binada sahibin adı ve rengi",
+			owned ~= nil and owned.label ~= nil and owned.label.Text == "Deneme" and tinted,
+			owned and owned.label and owned.label.Text
+		)
+		World.setGarageOwner(1, nil, nil)
+		World.setGarageLevel(1, 1)
+		local reset = buildingStats(1)
+		check(
+			"boşalan garaj kulübeye döndü",
+			reset ~= nil and reset.level == 1 and reset.label ~= nil and string.find(reset.label.Text, "FREE", 1, true),
+			reset and reset.label and reset.label.Text
+		)
+	end)
+end
+
 if Network then
 	runIn("server", "Network API denetimi", function()
 		local noNode = 0
@@ -1506,8 +1658,91 @@ if remotes then
 			Sim.require("server", playerData).addMoney(player, 1e7)
 		end)
 	end
-	for _ = 1, 4 do
-		send("UpgradeGarage")
+	-- garaj en üst seviyeye büyür: ilk adım panelin düğmesiyle (panel kapanır, kamera yeni binaya süzülür, sahibin
+	-- ekranında "<bina> açıldı!" ve fanfar), kalanı doğrudan istekle; sunucudaki bina her adımda seviyeyi izler
+	do
+		local clientScripts = player:FindFirstChild("PlayerScripts")
+		local routerModule = clientScripts and clientScripts:FindFirstChild("Router", true)
+		local cameraScript = clientScripts and clientScripts:FindFirstChild("Camera", true)
+		local Router, CameraApi = nil, nil
+		if routerModule and cameraScript then
+			runIn("client", "panel ve kamera", function()
+				Router = Sim.require("client", routerModule)
+				CameraApi = Sim.require("client", cameraScript)
+			end)
+		end
+		local before = lastState()
+		local depot = before and City.DEPOTS[before.garageIndex]
+		if Router and CameraApi and before and depot and before.garageLevel < #Config.GARAGE_LEVELS then
+			runIn("client", "garaj paneli açıldı", function()
+				if Router.current() ~= "garage" then
+					Router.open("garage")
+				end
+			end)
+			Sim.advance(0.5)
+			local soundMark = #Sim.soundLog
+			click(guiNamed("GarajiBuyut"))
+			Sim.advance(0.3)
+			local after = lastState()
+			local level = after and after.garageLevel or 0
+			check("panelden garaj büyütüldü", level == before.garageLevel + 1, `{before.garageLevel} → {level}`)
+			local stats = buildingStats(before.garageIndex)
+			check(
+				"garaj binası yeni seviyede (sunucuda, herkes görür)",
+				stats ~= nil and stats.level == level,
+				stats and tostring(stats.level)
+			)
+			local effects = workspace:FindFirstChild("ClientEffects")
+			local party = effects and effects:FindFirstChild("GarajKutlama")
+			local board = party and party:FindFirstChild("Yazi")
+			local text = board and board:FindFirstChild("Bina")
+			local expected = if clientText
+				then clientText.fill(clientText.Garage.grew, { name = Config.garageLevelName(level, clientText.lang) })
+				else "?"
+			check(
+				"sahibin ekranında kutlama yazısı",
+				board ~= nil and board.Enabled == true and text ~= nil and text.Text == expected,
+				text and `"{text.Text}" (beklenen "{expected}")`
+			)
+			local route = "?"
+			runIn("client", "panel durumu", function()
+				route = Router.current()
+			end)
+			check("büyütmeden sonra panel kapandı", route == nil, tostring(route))
+			Sim.advance(2.5)
+			local fx, fz = CameraApi.focus()
+			local gap = math.sqrt((fx - depot.plotX) ^ 2 + (fz - depot.plotZ) ^ 2)
+			check(
+				"kamera yeni binaya süzüldü",
+				gap < 40 and CameraApi.distance() < 400,
+				string.format("odak %.0f birim uzakta, uzaklık %.0f", gap, CameraApi.distance())
+			)
+			check("kutlama yazısı söndü", board ~= nil and board.Enabled == false)
+			local fanfare = Sounds and Sounds.REGIONS.fanfare
+			if fanfare and Sounds.uri(Sounds.SPRITE_ID) then
+				local played = false
+				for index = soundMark + 1, #Sim.soundLog do
+					if math.abs(Sim.soundLog[index].start - fanfare.start) < 1e-6 then
+						played = true
+					end
+				end
+				check('garaj büyüyünce "fanfare" çaldı', played)
+			end
+		end
+		for _ = 1, #Config.GARAGE_LEVELS do
+			local state = lastState()
+			if not state or state.garageLevel >= #Config.GARAGE_LEVELS then
+				break
+			end
+			send("UpgradeGarage")
+		end
+		local top = lastState()
+		local stats = top and buildingStats(top.garageIndex)
+		check(
+			"garaj en üst seviyede, bina da",
+			top ~= nil and top.garageLevel == #Config.GARAGE_LEVELS and stats ~= nil and stats.level == top.garageLevel,
+			top and `seviye {top.garageLevel}, bina {stats and stats.level}`
+		)
 	end
 	local hub = City.STOPS[1]
 	for _, stop in City.STOPS do
@@ -1628,12 +1863,50 @@ if remotes then
 	end
 	check("çizilen araçlar sayı konumda", drawn > 0 and badBus == nil, busDetail)
 	check("vitrinde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+	-- garaj binası vitrini: dökümde her seviyenin binası boş bir garajda, örnek sahipli durur (dökümden sonra
+	-- kalkar). Her seviye tools/render_sim.py --at ile çizilebilir; garajların yeri aşağıda yazılır.
+	local sampleDepots = {}
+	local garagesModule = Systems and Systems:FindFirstChild("Garages")
+	if World and garagesModule then
+		runIn("server", "garaj vitrini kuruldu", function()
+			local Garages = Sim.require("server", garagesModule)
+			local tones = { { 224, 96, 72 }, { 64, 140, 204 }, { 92, 170, 96 }, { 236, 168, 48 }, { 150, 104, 200 } }
+			for _, depot in City.DEPOTS do
+				if #sampleDepots < #Config.GARAGE_LEVELS and not Garages.ownerOf(depot.index) then
+					local level = #sampleDepots + 1
+					local tone = tones[(level - 1) % #tones + 1]
+					World.setGarageOwner(depot.index, `Vitrin {level}`, Types.Color3.fromRGB(tone[1], tone[2], tone[3]))
+					World.setGarageLevel(depot.index, level)
+					table.insert(sampleDepots, depot.index)
+					print(
+						string.format(
+							"  garaj vitrini: %d. seviye → garaj %d (arsa %.1f, %.1f; yola doğru %.3f, %.3f)",
+							level,
+							depot.index,
+							depot.plotX,
+							depot.plotZ,
+							depot.dirX,
+							depot.dirZ
+						)
+					)
+				end
+			end
+		end)
+	end
 	local function showcase(line)
 		print("V" .. line)
 	end
 	Dump.parts(Sim, workspace, showcase)
 	Dump.terrain(Sim, showcase)
 	Dump.city(City, showcase)
+	if World and #sampleDepots > 0 then
+		runIn("server", "garaj vitrini kalktı", function()
+			for _, index in sampleDepots do
+				World.setGarageOwner(index, nil, nil)
+				World.setGarageLevel(index, 1)
+			end
+		end)
+	end
 
 	-- ---------------------------------------------------------------- başka oyuncunun hatları (ortak harita)
 	-- İkinci oyuncu katılır, araç alıp hat açar (istekleri kendi istemcisinden gelir gibi: Sim.fireServerAs). İlk
@@ -2285,8 +2558,18 @@ do
 	local savedProfile = serverProfile(player)
 	local carriedBefore = if savedProfile then savedProfile.stats.passengers else -1
 	local claimsBefore = if savedProfile then savedProfile.daily.claims else -1
+	local garageBefore = if before then before.garageIndex else 0
 	Sim.removePlayer(player)
 	Sim.advance(5)
+	local vacated = buildingStats(garageBefore)
+	check(
+		"çıkan oyuncunun garajı kulübeye döndü",
+		vacated ~= nil
+			and vacated.level == 1
+			and vacated.label ~= nil
+			and string.find(vacated.label.Text, "FREE", 1, true) ~= nil,
+		vacated and `seviye {vacated.level}`
+	)
 	local saved = 0
 	for _, data in Sim.stores do
 		for _ in data do
@@ -2318,6 +2601,12 @@ do
 		)
 		local bus1 = goalOf(state, "bus1")
 		check("alınan hedef ödülü kayıtta kaldı", bus1 ~= nil and bus1.status == "claimed", bus1 and bus1.status)
+		local rebuilt = buildingStats(state.garageIndex)
+		check(
+			"yeniden girişte garaj binası kayıttaki seviyede",
+			state.garageLevel == before.garageLevel and rebuilt ~= nil and rebuilt.level == state.garageLevel,
+			`kayıt {state.garageLevel}, bina {rebuilt and rebuilt.level}`
+		)
 		local againProfile = serverProfile(again)
 		check(
 			"yolcu sayacı ve günlük seri korundu",
