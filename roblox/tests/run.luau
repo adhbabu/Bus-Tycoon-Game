@@ -14,6 +14,7 @@ local Goals = require("../src/shared/Util/Goals")
 local LineMapCodec = require("../src/shared/Util/LineMapCodec")
 local Settings = require("../src/shared/Util/Settings")
 local Admin = require("../src/shared/Util/Admin")
+local FleetPlanner = require("../src/shared/Util/FleetPlanner")
 local Sounds = require("../src/shared/Sounds")
 local City = require("../src/shared/Data/Istanbul")
 
@@ -1109,6 +1110,349 @@ do
 				or near(finder.x[PathFinder.nearest(finder, a.x, a.z)], a.x, 0.3)
 		)
 	end
+end
+
+-- ---------------------------------------------------------------- FleetPlanner ("Otobüsleri ayarla")
+do
+	-- Elle hesaplanabilen kurallar: 50 birimlik hatta tur 10 sn (bekleme yok); bir duraktan dakikada küçük 60, büyük
+	-- 180, altın (geçişle) 600 yolcu alır. Park yerinin değeri 4000 / 2 = 2000.
+	local R: FleetPlanner.Rules = {
+		PASSENGER_RATE = 1,
+		DWELL_SECONDS = 0,
+		AUTO_FLEET_MAX_PER_LINE = 4,
+		AUTO_FLEET_SLACK = 0,
+		GARAGE_LEVELS = { { slots = 3, cost = 0 }, { slots = 5, cost = 4000 } },
+		BUSES = {
+			{ id = "small", price = 1000, capacity = 10, speed = 10 },
+			{ id = "big", price = 3000, capacity = 30, speed = 10 },
+			{ id = "gold", price = 500, capacity = 100, speed = 10, pass = "vip" },
+		},
+	}
+	local CONFIG: FleetPlanner.Rules = Config :: any
+	local WEIGHTS: { [string]: number } = { A = 3, B = 1, C = 1, D = 1, P = 0.56, Q = 0.56, X = 0.88, Y = 0.88 }
+	local function weightOf(stopId: string): number
+		return WEIGHTS[stopId] or 0
+	end
+	local L1: FleetPlanner.LineEntry = { id = "h1", a = "A", b = "B", length = 50 }
+	local L2: FleetPlanner.LineEntry = { id = "h2", a = "C", b = "D", length = 50 }
+	local function snap(money: number, slots: number, buses: { FleetPlanner.BusEntry }, passes: { [string]: boolean }?)
+		local result: FleetPlanner.Snapshot = {
+			money = money,
+			slots = slots,
+			garageLevel = 1,
+			passes = passes or {},
+			buses = buses,
+			lines = { L1, L2 },
+		}
+		return result
+	end
+	local function same(list: { string }, expected: { string }): boolean
+		if #list ~= #expected then
+			return false
+		end
+		local a, b = table.clone(list), table.clone(expected)
+		table.sort(a)
+		table.sort(b)
+		for i, value in a do
+			if b[i] ~= value then
+				return false
+			end
+		end
+		return true
+	end
+	local function describe(plan: FleetPlanner.Plan?): string
+		if not plan then
+			return "plan yok"
+		end
+		local assign = table.concat(plan.assign, ",")
+		local buy = table.concat(plan.buy, ",")
+		local release = table.concat(plan.release, ",")
+		local limit = tostring(plan.limit)
+		return `hedef {plan.target} ideal {plan.ideal} [{assign}] al [{buy}] bırak [{release}] ${plan.cost} {limit}`
+	end
+	-- Planı durumun bir kopyasına uygular (sunucunun yaptığı gibi): atama, garaja dönüş, satın alma, para
+	local function applyPlan(snapshot: FleetPlanner.Snapshot, plan: FleetPlanner.Plan): FleetPlanner.Snapshot
+		local buses: { FleetPlanner.BusEntry } = {}
+		for _, bus in snapshot.buses do
+			local line = bus.line
+			if table.find(plan.assign, bus.id) then
+				line = plan.line
+			elseif table.find(plan.release, bus.id) then
+				line = nil
+			end
+			table.insert(buses, { id = bus.id, model = bus.model, line = line })
+		end
+		for index, model in plan.buy do
+			table.insert(buses, { id = `n{#snapshot.buses + index}`, model = model, line = plan.line })
+		end
+		local result = table.clone(snapshot)
+		result.buses = buses
+		result.money = snapshot.money - plan.cost
+		return result
+	end
+	local function idempotent(rules: FleetPlanner.Rules, snapshot: FleetPlanner.Snapshot, lineId: string): boolean
+		local first = FleetPlanner.plan(rules, snapshot, lineId, weightOf)
+		if not first then
+			return false
+		end
+		local again = FleetPlanner.plan(rules, applyPlan(snapshot, first), lineId, weightOf)
+		return again ~= nil and not FleetPlanner.changes(again) and again.target == first.target
+	end
+
+	-- tahmin: talep, tur süresi, taşıma
+	check("fleet stop demand", near(FleetPlanner.stopDemand(R, 3), 180))
+	check(
+		"fleet stop demand = Passengers rate",
+		near(FleetPlanner.stopDemand(CONFIG, 0.5), 60 * Config.PASSENGER_RATE * 0.5)
+	)
+	local peak, totalDemand = FleetPlanner.lineDemand(R, 3, 1, 1, 1)
+	check("fleet line demand: busiest end", near(peak, 180) and near(totalDemand, 240), `{peak} {totalDemand}`)
+	peak, totalDemand = FleetPlanner.lineDemand(R, 3, 1, 2, 1)
+	check("fleet line demand split by shared stop", near(peak, 90) and near(totalDemand, 150), `{peak} {totalDemand}`)
+	check("fleet line demand bad input", FleetPlanner.lineDemand(R, 0 / 0, -1, 0, 0) == 0)
+	check("fleet round trip", near(FleetPlanner.roundTrip(R, 50, 10), 10))
+	check(
+		"fleet round trip uses dwell",
+		near(FleetPlanner.roundTrip(CONFIG, 300, 26), 600 / 26 + 2 * Config.DWELL_SECONDS)
+	)
+	check("fleet throughput", near(FleetPlanner.throughput(R, R.BUSES[1], 50), 60))
+	local badSpeed: FleetPlanner.Model = { id = "x", price = 1, capacity = 10, speed = 0 / 0 }
+	check("fleet throughput bad speed", FleetPlanner.throughput(R, badSpeed, 50) > 0)
+	check("fleet busesFor", FleetPlanner.busesFor(R, 180, 60) == 3)
+	check("fleet busesFor at least 1", FleetPlanner.busesFor(R, 0, 60) == 1 and FleetPlanner.busesFor(R, 180, 0) == 1)
+	check("fleet busesFor capped", FleetPlanner.busesFor(R, 10000, 60) == 4)
+	check("fleet slot value", near(FleetPlanner.slotValue(R, 1), 2000) and near(FleetPlanner.slotValue(R, 9), 2000))
+	check(
+		"fleet slot value config",
+		near(FleetPlanner.slotValue(CONFIG, 1), 2000) and near(FleetPlanner.slotValue(CONFIG, 6), 100000)
+	)
+
+	-- plan: kenar durumları
+	check("fleet unknown line", FleetPlanner.plan(R, snap(1e6, 3, {}), "h999", weightOf) == nil)
+
+	local plan = FleetPlanner.plan(R, snap(10000, 3, {}), "h1", weightOf)
+	check(
+		"fleet empty line buys best value",
+		plan ~= nil
+			and same(plan.buy, { "big" })
+			and plan.cost == 3000
+			and plan.target == 1
+			and plan.current == 0
+			and plan.limit == nil
+			and near(plan.demand, 240),
+		describe(plan)
+	)
+
+	plan = FleetPlanner.plan(R, snap(0, 3, {}), "h1", weightOf)
+	check(
+		"fleet no money",
+		plan ~= nil
+			and not FleetPlanner.changes(plan)
+			and plan.limit == "money"
+			and plan.cost == 0
+			and plan.ideal == 1,
+		describe(plan)
+	)
+
+	plan = FleetPlanner.plan(R, snap(2000, 3, {}), "h1", weightOf)
+	check(
+		"fleet little money buys what it can",
+		plan ~= nil and same(plan.buy, { "small", "small" }) and plan.cost == 2000 and plan.limit == "money",
+		describe(plan)
+	)
+	check("fleet little money idempotent", idempotent(R, snap(2000, 3, {}), "h1"))
+
+	local onOther: { FleetPlanner.BusEntry } = { { id = "b1", model = "small", line = "h2" } }
+	plan = FleetPlanner.plan(R, snap(1e6, 1, onOther), "h1", weightOf)
+	check(
+		"fleet no slots",
+		plan ~= nil and not FleetPlanner.changes(plan) and plan.limit == "slots",
+		describe(plan)
+	)
+
+	plan = FleetPlanner.plan(R, snap(1e6, 3, { { id = "b1", model = "big", line = "h1" } }), "h1", weightOf)
+	check(
+		"fleet already enough",
+		plan ~= nil
+			and not FleetPlanner.changes(plan)
+			and plan.limit == nil
+			and plan.target == 1
+			and plan.current == 1,
+		describe(plan)
+	)
+
+	local crowded: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "big", line = "h1" },
+		{ id = "b2", model = "small", line = "h1" },
+		{ id = "b3", model = "small", line = "h1" },
+		{ id = "b4", model = "small", line = "h1" },
+		{ id = "b5", model = "small", line = "h2" },
+	}
+	plan = FleetPlanner.plan(R, snap(1e6, 5, crowded), "h1", weightOf)
+	check(
+		"fleet too many go back to garage",
+		plan ~= nil and same(plan.release, { "b2", "b3", "b4" }) and plan.target == 1 and plan.cost == 0,
+		describe(plan)
+	)
+	check("fleet too many idempotent", idempotent(R, snap(1e6, 5, crowded), "h1"))
+
+	local overMax: { FleetPlanner.BusEntry } = {}
+	for index = 1, 6 do
+		table.insert(overMax, { id = `b{index}`, model = "small", line = "h1" })
+	end
+	plan = FleetPlanner.plan(R, snap(0, 6, overMax), "h1", weightOf)
+	check(
+		"fleet over per-line max",
+		plan ~= nil and #plan.release == 3 and plan.target == 3 and #plan.buy == 0,
+		describe(plan)
+	)
+
+	local mixedIdle: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "small", line = nil },
+		{ id = "b2", model = "big", line = nil },
+	}
+	plan = FleetPlanner.plan(R, snap(0, 3, mixedIdle), "h1", weightOf)
+	check(
+		"fleet mixed garage: smallest that covers",
+		plan ~= nil and same(plan.assign, { "b2" }) and #plan.buy == 0 and plan.cost == 0 and plan.target == 1,
+		describe(plan)
+	)
+	local smallIdle: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "small", line = nil },
+		{ id = "b2", model = "small", line = nil },
+	}
+	plan = FleetPlanner.plan(R, snap(10000, 5, smallIdle), "h1", weightOf)
+	check(
+		"fleet garage first, then buy the rest",
+		plan ~= nil
+			and same(plan.assign, { "b1", "b2" })
+			and same(plan.buy, { "small" })
+			and plan.cost == 1000
+			and plan.target == 3,
+		describe(plan)
+	)
+	check("fleet garage first idempotent", idempotent(R, snap(10000, 5, smallIdle), "h1"))
+
+	plan = FleetPlanner.plan(R, snap(10000, 3, {}, { vip = true }), "h1", weightOf)
+	check("fleet pass model with pass", plan ~= nil and same(plan.buy, { "gold" }) and plan.cost == 500, describe(plan))
+	plan = FleetPlanner.plan(R, snap(1e6, 3, {}, { vip = false }), "h1", weightOf)
+	check("fleet pass model without pass", plan ~= nil and table.find(plan.buy, "gold") == nil, describe(plan))
+
+	local ghost: { FleetPlanner.BusEntry } = {
+		{ id = "b1", model = "ghost", line = "h1" },
+		{ id = "b2", model = "big", line = "h1" },
+	}
+	plan = FleetPlanner.plan(R, snap(0, 3, ghost), "h1", weightOf)
+	check("fleet unknown model carries nothing", plan ~= nil and same(plan.release, { "b1" }), describe(plan))
+
+	local quiet: FleetPlanner.Snapshot = snap(10000, 3, {})
+	quiet.lines = { { id = "h3", a = "?", b = "??", length = 50 } }
+	plan = FleetPlanner.plan(R, quiet, "h3", weightOf)
+	check(
+		"fleet zero demand still one bus",
+		plan ~= nil and plan.target == 1 and same(plan.buy, { "small" }),
+		describe(plan)
+	)
+
+	-- oyunun kendi ayarlarıyla: erken oyunda ucuz dolmuş, geç oyunda büyük araç
+	local early: FleetPlanner.Snapshot = {
+		money = 5000,
+		slots = 3,
+		garageLevel = 1,
+		passes = {},
+		buses = { { id = "b1", model = "dolmus", line = "h1" } },
+		lines = { { id = "h1", a = "P", b = "Q", length = 300 } },
+	}
+	plan = FleetPlanner.plan(CONFIG, early, "h1", weightOf)
+	check(
+		"fleet config early game: one more dolmus",
+		plan ~= nil
+			and same(plan.buy, { "dolmus" })
+			and plan.cost == 2500
+			and plan.target == 2
+			and near(plan.demand, 2 * 60 * Config.PASSENGER_RATE * 0.56, 0.05),
+		describe(plan)
+	)
+	local late: FleetPlanner.Snapshot = {
+		money = 1e7,
+		slots = 20,
+		garageLevel = 6,
+		passes = {},
+		buses = {},
+		lines = { { id = "h1", a = "X", b = "Y", length = 1000 } },
+	}
+	plan = FleetPlanner.plan(CONFIG, late, "h1", weightOf)
+	check(
+		"fleet config late game: big buses",
+		plan ~= nil and same(plan.buy, { "koruklu", "midibus" }) and plan.cost == 99000 and plan.limit == nil,
+		describe(plan)
+	)
+
+	-- rastgele durumlar: para eksiye düşmez, park yeri aşılmaz, başka hattın otobüsüne dokunulmaz, ikinci basış boş
+	math.randomseed(20261211)
+	local models = { "dolmus", "midibus", "sehir", "koruklu", "elektrik", "vip_altin" }
+	local stops = { "P", "Q", "X", "Y" }
+	local broken: string? = nil
+	for round = 1, 300 do
+		local lines: { FleetPlanner.LineEntry } = {}
+		for index = 1, math.random(1, 3) do
+			local a = stops[math.random(1, #stops)]
+			local b = stops[math.random(1, #stops)]
+			table.insert(lines, { id = `h{index}`, a = a, b = b, length = math.random(40, 1600) })
+		end
+		local slots = math.random(3, 25)
+		local buses: { FleetPlanner.BusEntry } = {}
+		for index = 1, math.random(0, slots) do
+			local roll = math.random(0, #lines)
+			table.insert(buses, {
+				id = `b{index}`,
+				model = models[math.random(1, #models)],
+				line = if roll == 0 then nil else lines[roll].id,
+			})
+		end
+		local snapshot: FleetPlanner.Snapshot = {
+			money = math.random(0, 400000),
+			slots = slots,
+			garageLevel = math.random(1, 6),
+			passes = { vipBus = math.random() < 0.3 },
+			buses = buses,
+			lines = lines,
+		}
+		local result = FleetPlanner.plan(CONFIG, snapshot, "h1", weightOf)
+		if not result then
+			broken = `{round}: plan yok`
+			break
+		end
+		local price = 0
+		for _, modelId in result.buy do
+			local model = Config.busModel(modelId)
+			price += if model then model.price else math.huge
+		end
+		local touchedOther = false
+		for _, bus in buses do
+			local id = bus.id
+			local assigned = table.find(result.assign, id) ~= nil
+			local released = table.find(result.release, id) ~= nil
+			if (assigned and bus.line ~= nil) or (released and bus.line ~= "h1") then
+				touchedOther = true
+			end
+		end
+		if result.cost > snapshot.money or result.cost < 0 or price ~= result.cost then
+			broken = `{round}: bedel {result.cost} / para {snapshot.money} / fiyatlar {price}`
+		elseif #buses + #result.buy > slots then
+			broken = `{round}: park yeri aşıldı ({#buses} + {#result.buy} > {slots})`
+		elseif result.target > Config.AUTO_FLEET_MAX_PER_LINE or result.ideal < result.target then
+			broken = `{round}: hedef {result.target} ideal {result.ideal}`
+		elseif touchedOther then
+			broken = `{round}: başka hattın otobüsü`
+		elseif not idempotent(CONFIG, snapshot, "h1") then
+			broken = `{round}: ikinci basış boş değil ({describe(result)})`
+		end
+		if broken then
+			break
+		end
+	end
+	check("fleet random states safe and idempotent", broken == nil, broken)
 end
 
 print(`{count - failures}/{count} test geçti`)
