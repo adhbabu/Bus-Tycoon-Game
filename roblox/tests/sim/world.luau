@@ -396,6 +396,19 @@ return function()
 		local cityModels = cityFolder and cityFolder:FindFirstChild("Stops")
 		local lockedModel = cityModels and cityModels:FindFirstChild(lockedCity.id)
 		local parisModel = cityModels and cityModels:FindFirstChild("paris")
+		local symbols = workspace:FindFirstChild("ClientStops")
+		local function dotsNear(stop)
+			local count = 0
+			for _, part in (symbols and symbols:GetChildren() or {}) do
+				if part.Name == "Bekleyen" then
+					local dx, dz = part.Position.X - stop.x, part.Position.Z - stop.z
+					if dx * dx + dz * dz < 60 * 60 then
+						count += 1
+					end
+				end
+			end
+			return count
+		end
 		check(
 			"kilitli bölgenin şehri soluk çiziliyor",
 			lockedModel ~= nil
