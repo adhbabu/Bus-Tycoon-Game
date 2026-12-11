@@ -110,7 +110,7 @@ local function colored(text: string, color: Color3): string
 	return `<font color="#{color:ToHex()}">{text}</font>`
 end
 
--- "12,4 km · Ruhsat 3.400 TL · Bilet ≈ 51 TL/yolcu · Dolmuş seferi ≈ 612 TL" (RichText)
+-- "12,4 km · Ruhsat $3.400 · Bilet ≈ $51/yolcu · Dolmuş seferi ≈ $612" (RichText)
 local function statsText(current: Types.LinePreview, state: Types.PlayerState?): string
 	local km = current.length * City.METERS_PER_STUD / 1000
 	local fee = Text.fill(Text.Picker.fee, { fee = Format.money(current.fee) })

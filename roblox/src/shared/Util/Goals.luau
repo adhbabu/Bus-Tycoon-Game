@@ -8,7 +8,7 @@
 -- Sayaçlar (stat):
 --   buses       filodaki araç sayısı             lines       açık hat sayısı
 --   garage      garaj seviyesi                   lineBuses   tek bir hatta çalışan en çok araç
---   passengers  ömür boyu taşınan yolcu          earned      ömür boyu seferlerden kazanılan (TL)
+--   passengers  ömür boyu taşınan yolcu          earned      ömür boyu seferlerden kazanılan ($)
 
 export type Status = "active" | "done" | "claimed"
 

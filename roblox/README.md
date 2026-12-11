@@ -2,7 +2,8 @@
 
 Oyunun Roblox'taki hâli. Roblox'taki adı **Bus Empire Tycoon**, Türkçe adı *Otobüs İmparatoru*. Oyun iki dillidir:
 oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İngilizce görünür (`src/shared/Strings.luau`,
-`src/client/Ui/Text.luau`).
+`src/client/Ui/Text.luau`). Para birimi iki dilde de dolardır, simge başta: İngilizce `$2,500`, `$12.5K`;
+Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 
 * **Tür:** ortak şehirde tycoon. Sunucudaki her oyuncu **gerçek İstanbul haritasında** bir garaj alır. Galeriden
   otobüs alır, haritada iki durağa dokunup hat açar. Otobüsler gerçek sokaklarda yolcu taşır, kasaya para akar.
@@ -29,7 +30,7 @@ oyuncunun Roblox dili Türkçeyse menüler ve bildirimler Türkçe, değilse İn
   `DAILY_MAX_BONUS`) olarak ekonomiyle büyür (`src/shared/Util/DailyReward.luau`). Alım `ClaimDaily` isteğiyle,
   sunucuda ve günde bir kez olur.
 * **Hedefler:** alt çubuktaki **Hedefler** paneli 12 aşamalı hedefi (ilk otobüs, ilk hat, 3 hat, 5 otobüs, bir
-  hatta 3 otobüs, garaj büyütme, 100/1.000/10.000 yolcu, toplam 10 B/100 B/1 Mn TL kazanç; `Config.GOALS`)
+  hatta 3 otobüs, garaj büyütme, 100/1.000/10.000 yolcu, toplam $10 B/$100 B/$1 Mn kazanç; `Config.GOALS`)
   ilerleme çubuklarıyla gösterir. Hedef kendiliğinden tamamlanır (kısa bildirim), ödülü oyuncu "Al" ile ister
   (`ClaimGoal`, bir kez). Alınacak bir ödül varken düğmede rozet yanar. Kayıt sürümü 3: günlük seri, yolcu sayacı
   ve hedefler ömür boyu, gelir sayacı tur başınadır (ileride rebirth'te sıfırlanabilir).

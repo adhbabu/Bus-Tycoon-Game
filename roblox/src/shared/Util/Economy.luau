@@ -16,7 +16,7 @@ export type Rules = {
 
 local Economy = {}
 
---- Yolcu başına bilet (TL), hat uzunluğuna (stud) göre.
+--- Yolcu başına bilet ($), hat uzunluğuna (stud) göre.
 function Economy.fare(rules: Rules, distance: number): number
 	return rules.FARE_BASE + math.max(distance, 0) * rules.FARE_PER_STUD
 end
@@ -26,7 +26,7 @@ function Economy.tripIncome(rules: Rules, distance: number, passengers: number, 
 	return math.floor(math.max(passengers, 0) * Economy.fare(rules, distance) * math.max(multiplier, 0))
 end
 
---- Hat ruhsatı (TL).
+--- Hat ruhsatı ($).
 function Economy.lineFee(rules: Rules, distance: number): number
 	return math.floor(rules.LINE_BASE_FEE + math.max(distance, 0) * rules.LINE_FEE_PER_STUD)
 end

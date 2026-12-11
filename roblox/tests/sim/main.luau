@@ -584,7 +584,7 @@ if remotes then
 				`ok={preview.ok} uzunluk={preview.length}`
 			)
 			check("önizlemede güzergâh noktaları", type(preview.points) == "table" and #preview.points >= 4)
-			print(`  önizleme: {math.floor(preview.length)} birim, ruhsat {preview.fee} TL, bilet {preview.fare} TL`)
+			print(`  önizleme: {math.floor(preview.length)} birim, ruhsat ${preview.fee}, bilet ${preview.fare}`)
 		end
 
 		moneyBefore = state.money
@@ -640,7 +640,7 @@ if remotes then
 				check("rehber bitince kutlama bildirimi", found, expected)
 			end
 			check("rehber bitince kart gizli", card ~= nil and card.Visible == false)
-			print(`  rehber: ilk gelir {waited} sn sonra, ödül {Config.TUTORIAL_REWARD} TL`)
+			print(`  rehber: ilk gelir {waited} sn sonra, ödül ${Config.TUTORIAL_REWARD}`)
 			Sim.advance(math.max(360 - waited, 1))
 			state = lastState()
 			local legs = #inbox.BusLeg - legsBefore
@@ -777,7 +777,7 @@ if remotes then
 		rising = rising and daily.amounts[day] > daily.amounts[day - 1]
 	end
 	check("günlük ödül: yedi gün, artan tutarlar", rising, table.concat(daily.amounts, ","))
-	print(`  {ownTrips} sefer, {carried} yolcu; günlük ödüller: {table.concat(daily.amounts, " / ")} TL`)
+	print(`  {ownTrips} sefer, {carried} yolcu; günlük ödüller ($): {table.concat(daily.amounts, " / ")}`)
 	local popup = guiNamed("GunlukOdul")
 	check("rehber bitince günlük ödül kartı açıldı", popup ~= nil and popup.Visible == true)
 	local hint = guiNamed("Ipucu")
@@ -943,7 +943,7 @@ if remotes then
 	local dailyStrip = dailyCard and dailyCard:FindFirstChild("Seri")
 	check("paneldeki günlük kartta seri şeridi", dailyStrip ~= nil and dailyStrip:FindFirstChild("Gun1") ~= nil)
 	if clientText and clientFormat then
-		local expected = clientText.fill(clientText.Goals.claim, { amount = clientFormat.short(bus1Reward) })
+		local expected = clientText.fill(clientText.Goals.claim, { amount = clientFormat.compact(bus1Reward) })
 		check(
 			"hedef satırı ödülü gösteriyor",
 			rowButton ~= nil and rowButton.Text == expected,

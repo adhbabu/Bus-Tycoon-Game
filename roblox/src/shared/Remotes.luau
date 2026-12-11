@@ -21,7 +21,7 @@
 --   State(PlayerState)                               -- yalnız o oyuncuya, her değişimde tam durum
 --   BusLeg(BusLeg)                                   -- herkese: bir aracın yeni ayağı
 --   BusRemoved(key: string)                          -- herkese: araç dünyadan kalktı
---   Earned(Earned)                                   -- herkese: sefer geliri (+TL yazısı)
+--   Earned(Earned)                                   -- herkese: sefer geliri (+$ yazısı)
 --   Notify(text: string, kind: NotifyKind)           -- yalnız o oyuncuya: bildirim
 --   LinePreview(LinePreview)                         -- yalnız o oyuncuya: PreviewLine'ın yanıtı
 --   LineRoute(lineId: string, points: {number}?)     -- yalnız o oyuncuya: kendi hattının güzergâhı (düz XZ dizisi);

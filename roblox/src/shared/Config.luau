@@ -9,7 +9,7 @@ export type BusModel = {
 	nameEn: string, -- İngilizce (oyuncunun dili Türkçe değilse)
 	description: string,
 	descriptionEn: string,
-	price: number, -- TL
+	price: number, -- $
 	capacity: number, -- yolcu
 	speed: number, -- stud/sn (harita ölçeği: 1 stud = 8 m)
 	length: number, -- görsel boy (stud)
@@ -22,7 +22,7 @@ export type Goal = {
 	id: string, -- kayıttaki anahtar (Guard.id biçiminde: harf, rakam, alt çizgi)
 	stat: string, -- "buses" | "lines" | "garage" | "lineBuses" | "passengers" | "earned" (Util/Goals)
 	target: number,
-	reward: number, -- TL
+	reward: number, -- $
 }
 
 export type GamePass = {
@@ -37,7 +37,7 @@ export type GamePass = {
 
 local Config = {}
 
-Config.CURRENCY = "TL"
+Config.CURRENCY = "$" -- para birimi simgesi (dolar): Util/Format tutarın önüne aynısını koyar (tests/run.luau)
 Config.START_MONEY = 5000
 Config.AUTOSAVE_SECONDS = 60
 Config.SELL_REFUND = 0.5 -- satılan aracın fiyatının geri dönen payı
@@ -154,7 +154,7 @@ Config.DAY_SECONDS = 600
 -- Günlük ödül (Util/DailyReward): yedi günlük seri, 7. gün en büyüğü; bir gün kaçarsa seri 1. günden başlar.
 -- Tutar = taban × (1 + gelir payı). Gelir payı, son oynanan günün sefer gelirinin DAILY_INCOME_STEP'te birine
 -- eşittir, en çok DAILY_MAX_BONUS. Yeni oyuncu tabanı alır (1. gün ilk dolmuşun beşte biri); büyük filo en çok
--- tabanın 10 katını alır (7. gün 60.000 TL): erken oyunda işe yarar, geç oyunda ekonomiyi bozmaz (tests/run.luau).
+-- tabanın 10 katını alır (7. gün $60.000): erken oyunda işe yarar, geç oyunda ekonomiyi bozmaz (tests/run.luau).
 Config.DAILY_REWARDS = table.freeze({ 500, 750, 1000, 1500, 2000, 3000, 6000 })
 Config.DAILY_INCOME_STEP = 20000
 Config.DAILY_MAX_BONUS = 9

@@ -61,11 +61,14 @@ check("thousands 1000", Format.thousands(1000) == "1.000")
 check("thousands 1234567", Format.thousands(1234567) == "1.234.567")
 check("thousands negative", Format.thousands(-12500) == "-12.500")
 check("thousands money cap", Format.thousands(1e15) == "1.000.000.000.000.000", Format.thousands(1e15))
-check("money", Format.money(12500) == "12.500 TL")
-check("compact small", Format.compact(950) == "950 TL", Format.compact(950))
-check("compact thousands", Format.compact(12500) == "12,5 B TL", Format.compact(12500))
-check("compact million", Format.compact(3400000) == "3,4 Mn TL", Format.compact(3400000))
-check("compact billion", Format.compact(2e9) == "2 Mr TL", Format.compact(2e9))
+check("money", Format.money(12500) == "$12.500", Format.money(12500))
+check("money negative", Format.money(-2500) == "-$2.500", Format.money(-2500))
+check("currency symbol = Config", string.sub(Format.money(0), 1, #Config.CURRENCY) == Config.CURRENCY)
+check("compact small", Format.compact(950) == "$950", Format.compact(950))
+check("compact thousands", Format.compact(12500) == "$12,5 B", Format.compact(12500))
+check("compact million", Format.compact(3400000) == "$3,4 Mn", Format.compact(3400000))
+check("compact billion", Format.compact(2e9) == "$2 Mr", Format.compact(2e9))
+check("compact negative", Format.compact(-12500) == "-$12,5 B", Format.compact(-12500))
 check(
 	"duration",
 	Format.duration(75) == "1 dk 15 sn" and Format.duration(40) == "40 sn" and Format.duration(120) == "2 dk"
@@ -73,20 +76,22 @@ check(
 
 -- İngilizce biçimler
 check("thousands en", Format.thousands(1234567, "en") == "1,234,567")
-check("money en", Format.money(12500, "en") == "12,500 TL")
-check("compact en", Format.compact(12500, "en") == "12.5K TL" and Format.compact(3400000, "en") == "3.4M TL")
-check("compact en billion", Format.compact(2e9, "en") == "2B TL")
+check("money en", Format.money(12500, "en") == "$12,500", Format.money(12500, "en"))
+check("money en negative", Format.money(-2500, "en") == "-$2,500", Format.money(-2500, "en"))
+check("compact en", Format.compact(12500, "en") == "$12.5K" and Format.compact(3400000, "en") == "$3.4M")
+check("compact en small", Format.compact(1500, "en") == "$1,500", Format.compact(1500, "en"))
+check("compact en billion", Format.compact(2e9, "en") == "$2B", Format.compact(2e9, "en"))
 check("duration en", Format.duration(75, "en") == "1 min 15 s" and Format.duration(40, "en") == "40 s")
-check("default stays tr", Format.money(1000) == "1.000 TL")
+check("default stays tr", Format.money(1000) == "$1.000")
 
--- Para birimsiz kısa sayı (dar kutular: seri şeridi, hedef satırları)
+-- Para birimsiz kısa sayı (adetler: hedef sayaçları); para için Format.compact ("$" + kısa sayı)
 check("short small", Format.short(950) == "950" and Format.short(1500) == "1.500", Format.short(1500))
 check("short thousands", Format.short(12500) == "12,5 B" and Format.short(10000) == "10 B", Format.short(10000))
 check("short million", Format.short(3400000) == "3,4 Mn", Format.short(3400000))
 check("short billion", Format.short(2e9) == "2 Mr", Format.short(2e9))
 check("short en", Format.short(1500, "en") == "1,500" and Format.short(12500, "en") == "12.5K")
 check("short en big", Format.short(3400000, "en") == "3.4M" and Format.short(2e9, "en") == "2B")
-check("compact = short + TL", Format.compact(12500) == Format.short(12500) .. " TL")
+check("compact = $ + short", Format.compact(12500) == "$" .. Format.short(12500))
 
 -- ---------------------------------------------------------------- Strings (iki dil)
 do
@@ -115,7 +120,7 @@ end
 -- ---------------------------------------------------------------- Economy
 local rules = Config :: any
 check("fare grows with distance", Economy.fare(rules, 400) > Economy.fare(rules, 100))
-check("fare at 400 studs = 16 TL", near(Economy.fare(rules, 400), 16))
+check("fare at 400 studs = $16", near(Economy.fare(rules, 400), 16))
 check("trip income", Economy.tripIncome(rules, 400, 12, 1) == 192)
 check("trip income doubled", Economy.tripIncome(rules, 400, 12, 2) == 384)
 check("trip income never negative", Economy.tripIncome(rules, 400, -5, 1) == 0)
@@ -292,7 +297,7 @@ do
 	local skipped, skippedDay = DailyReward.claim(current, 1009)
 	check("daily skip resets", skipped ~= nil and skippedDay == 1 and skipped.streak == 1)
 
-	-- tutar: taban × (1 + gelir/adım), en çok (1 + MAX_BONUS), 10 TL'ye aşağı yuvarlı
+	-- tutar: taban × (1 + gelir/adım), en çok (1 + MAX_BONUS), 10 dolara aşağı yuvarlı
 	local rewardRules = Config :: any
 	local base = Config.DAILY_REWARDS
 	check("daily rewards 7 days", #base == 7)

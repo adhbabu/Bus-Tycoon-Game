@@ -1,6 +1,7 @@
 --!strict
--- Sayı ve para biçimleri. Türkçe: binlik ayırıcı nokta, ondalık virgül ("12.500 TL", "12,5 B TL").
--- İngilizce: binlik virgül, ondalık nokta ("12,500 TL", "12.5K TL"). Saf modül.
+-- Sayı ve para biçimleri. Para birimi dolar, simge başta: "$" (Config.CURRENCY ile aynı, tests/run.luau denetler).
+-- Türkçe: binlik ayırıcı nokta, ondalık virgül ("$12.500", "$12,5 B"). İngilizce: binlik virgül, ondalık nokta
+-- ("$12,500", "$12.5K"). Saf modül.
 -- Dil her çağrıda verilebilir; verilmezse varsayılan dil (istemci açılışta oyuncunun diline ayarlar, sunucuda Türkçe).
 
 export type Lang = "tr" | "en"
@@ -38,9 +39,19 @@ function Format.thousands(value: number, lang: Lang?): string
 	return (if negative then "-" else "") .. table.concat(parts, separator)
 end
 
---- 12500 → "12.500 TL" (en: "12,500 TL").
+local SYMBOL = "$"
+
+-- Simge sayının önüne, eksi işaretinin arkasına: "-12.500" → "-$12.500".
+local function withSymbol(text: string): string
+	if string.sub(text, 1, 1) == "-" then
+		return "-" .. SYMBOL .. string.sub(text, 2)
+	end
+	return SYMBOL .. text
+end
+
+--- 12500 → "$12.500" (en: "$12,500"); eksi tutar "-$12.500".
 function Format.money(value: number, lang: Lang?): string
-	return Format.thousands(value, lang) .. " TL"
+	return withSymbol(Format.thousands(value, lang))
 end
 
 local function oneDecimal(value: number, lang: Lang): string
@@ -72,10 +83,10 @@ function Format.short(value: number, lang: Lang?): string
 	return Format.thousands(value, l)
 end
 
---- Kısa biçim: 950 → "950 TL", 12500 → "12,5 B TL", 3400000 → "3,4 Mn TL", 2e9 → "2 Mr TL"
---- (en: "12.5K TL", "3.4M TL", "2B TL").
+--- Kısa para biçimi: 950 → "$950", 12500 → "$12,5 B", 3400000 → "$3,4 Mn", 2e9 → "$2 Mr"
+--- (en: "$12.5K", "$3.4M", "$2B").
 function Format.compact(value: number, lang: Lang?): string
-	return Format.short(value, lang) .. " TL"
+	return withSymbol(Format.short(value, lang))
 end
 
 --- Süre: 75 → "1 dk 15 sn", 40 → "40 sn" (en: "1 min 15 s", "40 s").
