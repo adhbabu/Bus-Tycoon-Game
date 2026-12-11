@@ -1,20 +1,24 @@
 --!strict
 -- Yapılar: bina ızgarasından (CityStore.buildings) kurulan düşük poligon evler ve kuleler. Hepsi
--- workspace.City.Buildings altında düz parçalardır: "Body" (gövde), "Roof" (çatı), "Window" (gece yanan şerit).
+-- workspace.City.Buildings altında düz parçalardır: "Body" (gövde), "Roof" (çatı ya da neon çatı kenarı), "Window"
+-- (neon pencere şeridi).
 -- Harita 16 studluk karolara bölünür; yapılaşmış her karo bir adaydır. Aday en yakın yola hizalanır, sığıyorsa
 -- yolun kenarına çekilir ve yola, suya, durağa, garaja, simgeye ya da başka bir yapıya taşmayan en büyük tabanı
--- alır. Alçak yapılar krem ve pastel duvarlı, kiremit çatılıdır; yüksekler soluk gövdeli, düz koyu çatılı ve
--- pencere şeritlidir.
+-- alır. Neon gece şehri: gövdeler koyu doygun renklerde (mor, lacivert, erik, koyu camgöbeği); her yapı
+-- Style.NEON_BUILDING'den tohumla kendi neon rengini çeker (sıcak sarı, camgöbeği, pembe, menekşe). Düz çatılı evlerin
+-- çoğunda çatı levhası yerine gövdenin tepesinin hemen altında ince neon bir kenar parlar (kuş bakışı koyu çatının
+-- çevresinde ışık çizgisi; parça sayısı aynı). Eğik çatılar koyu renkte kalır. Yüksek yapılarda da çatı kenarı neondur,
+-- pencere şeritleri (her biri gövdeyi saran tek parça, dört yanda ışık bandı) aynı renkte yanar.
 --
--- Bütçe kesindir: en çok 14 000 parça (çatılar dahil; sade görünümde pencere şeridi yok). Önce bütün adaylar
+-- Bütçe kesindir: en çok 14 000 parça (çatılar ve pencere şeritleri dahil; şeritlere 1 800'e kadar pay, gövdelerden
+-- alınır: kabuk hedefi 11 000, şerit hedefi 1 600; toplam önceki ~12 600 ile aynı). Önce bütün adaylar
 -- sayılır, sonra her biri yoğunluğuyla orantılı olasılıkla kurulur: yapılar tarama sırasıyla haritanın bir
 -- ucunda yığılmaz, bütün mahallelere dağılır. Zarlar tohumludur: her sunucuda aynı şehir çıkar.
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
-local Palette = require(ReplicatedStorage.Shared.Models.Palette)
+local Style = require(ReplicatedStorage.Shared.Style)
 local CityStore = require(script.Parent.Parent.Lib.CityStore)
 local Depots = require(script.Parent.Depots)
 local Landmarks = require(script.Parent.Landmarks)
@@ -25,9 +29,9 @@ local Stops = require(script.Parent.Stops)
 local Buildings = {}
 
 local BUDGET = 14000 -- en çok parça (çatılar dahil; düz harita zemini de parça olduğu için pay küçüldü)
-local WINDOW_BUDGET = 0 -- en çok "Window" parçası (sade harita görünümünde pencere şeridi yok)
-local SHELL_TARGET = 12600 -- beklenen parça sayısı (bütçenin altında pay bırakır)
-local WINDOW_TARGET = 0 -- beklenen pencere sayısı
+local WINDOW_BUDGET = 1800 -- en çok "Window" parçası (neon pencere şeridi)
+local SHELL_TARGET = 11000 -- beklenen gövde + çatı parçası (şeritlere pay kalsın diye 12 600'den indi)
+local WINDOW_TARGET = 1600 -- beklenen pencere şeridi sayısı
 local TILE = 4 -- karo kenarı (hücre): 16 stud
 local MIN_DENSITY = 0.9 -- karonun ortalama yoğunluğu (0..3) bundan azsa yapı konmaz
 local JITTER = 2 -- aday karo ortasından en çok bu kadar kayar (stud)
@@ -45,17 +49,26 @@ local HEIGHTS = { 1.5, 3, 6, 9 } -- yükseklik sınıfı + 1 → en az yüksekli
 local SPANS = { 1.5, 3, 3, 5 } -- … ve üstüne eklenen rastgele pay
 local PROBES = { -1, 0, 1 }
 local HALF_TURN = CFrame.Angles(0, math.pi, 0)
-local WINDOW = Parts.hex("#F7D08A") -- sıcak pencere (gece istemci yakar)
+local NEON = Enum.Material.Neon
+local RIM_SHARE = 0.7 -- düz çatılı evlerin bu kadarında çatı kenarı neon (ötekiler koyu levha)
+local RIM_OUT = 0.25 -- neon kenarın gövdeden taşması (her yanda)
+local RIM_THICK = 0.22
+local RIM_DROP = 0.35 -- neon kenarın ortası gövdenin tepesinden bu kadar aşağıda (üstten koyu çatı görünür)
 
--- Evlerde krem ağır basar; kiremitlerin arasına tek tük deniz yeşili çatı karışır
-local WALLS: { Color3 } = { Palette.wall, Palette.wall, Palette.wall }
-for _, color in Palette.walls do
-	table.insert(WALLS, color)
-end
-local CLAYS = { Palette.terracotta, Palette.terracottaDark, Palette.orange }
-local TEALS = { Palette.teal, Parts.hex("#4E9F9A") }
-local TOWER_WALLS = { Parts.hex("#EDE6D8"), Parts.hex("#E3E0DA"), Parts.hex("#D9DEE2"), Parts.hex("#F1E9DA") }
-local TOWER_ROOFS = { Parts.hex("#8C8580"), Parts.hex("#7F8790"), Parts.hex("#9A8F84") }
+-- Gece renkleri: koyu, doygun gövdeler (ışık altında lacivert zeminden açık kalır), daha koyu eğik çatılar
+local WALLS = {
+	Parts.hex("#3B2F6B"), -- mor
+	Parts.hex("#2C3E6E"), -- lacivert
+	Parts.hex("#4A2B5E"), -- erik
+	Parts.hex("#1F4A5C"), -- koyu camgöbeği
+	Parts.hex("#563055"), -- dut
+	Parts.hex("#2F3560"), -- arduvaz lacivert
+	Parts.hex("#3D4F7A"), -- alacakaranlık mavisi
+	Parts.hex("#5B3A6E"), -- menekşe
+}
+local ROOFS = { Parts.hex("#241D45"), Parts.hex("#1B2A4A"), Parts.hex("#3A1F45"), Parts.hex("#2A2350") }
+local TEALS = { Parts.hex("#16323F"), Parts.hex("#1E4F5A") }
+local TOWER_WALLS = { Parts.hex("#2A3466"), Parts.hex("#34306A"), Parts.hex("#223C5E"), Parts.hex("#3A3B78") }
 
 type Plan = {
 	x: number,
@@ -309,10 +322,18 @@ local function house(folder: Folder, plan: Plan, rng: () -> number)
 	local turn = if rng() < 0.5 then math.pi / 2 else 0
 	local frame = CFrame.new(plan.x, City.GROUND_Y, plan.z) * CFrame.Angles(0, plan.yaw + turn, 0)
 	local wall = colour(WALLS, rng)
-	local clay = if rng() < 0.88 then colour(CLAYS, rng) else colour(TEALS, rng)
+	local clay = if rng() < 0.85 then colour(ROOFS, rng) else colour(TEALS, rng)
+	local neon = colour(Style.NEON_BUILDING, rng)
+	local lit = rng() < RIM_SHARE
 	local body = Vector3.new(width, height + SINK, depth)
 	Parts.shadow(Parts.part(folder, "Body", body, frame * CFrame.new(0, (height - SINK) / 2, 0), wall))
 	if plan.style == 0 then
+		if lit then
+			-- neon çatı kenarı: gövdenin tepesinin hemen altında, her yanda biraz taşan ince levha
+			local rim = Vector3.new(width + RIM_OUT * 2, RIM_THICK, depth + RIM_OUT * 2)
+			Parts.part(folder, "Roof", rim, frame * CFrame.new(0, height - RIM_DROP, 0), neon, NEON)
+			return
+		end
 		local slab = Vector3.new(width + 0.6, 0.5, depth + 0.6)
 		Parts.shadow(Parts.part(folder, "Roof", slab, frame * CFrame.new(0, height + 0.25, 0), clay))
 		return
@@ -332,7 +353,7 @@ local function house(folder: Folder, plan: Plan, rng: () -> number)
 	Parts.shadow(Parts.wedge(folder, "Roof", side, top * CFrame.new(0, 0, shift) * HALF_TURN, clay))
 end
 
--- Yüksek yapı: soluk gövde, düz koyu çatı, istenirse çatı katı; `bands` kadar gece yanan pencere şeridi
+-- Yüksek yapı: koyu gövde, neon çatı kenarı, istenirse çatı katı; `bands` kadar neon pencere şeridi (aynı renk)
 local function tower(folder: Folder, plan: Plan, rng: () -> number, bands: number)
 	local width = plan.half * 2 * (0.8 + rng() * 0.2)
 	local depth = width * (0.7 + rng() * 0.3)
@@ -340,21 +361,20 @@ local function tower(folder: Folder, plan: Plan, rng: () -> number, bands: numbe
 	local turn = if rng() < 0.5 then math.pi / 2 else 0
 	local frame = CFrame.new(plan.x, City.GROUND_Y, plan.z) * CFrame.Angles(0, plan.yaw + turn, 0)
 	local wall = colour(TOWER_WALLS, rng)
-	local cap = colour(TOWER_ROOFS, rng)
+	local neon = colour(Style.NEON_BUILDING, rng)
 	local body = Vector3.new(width, height + SINK, depth)
 	Parts.shadow(Parts.part(folder, "Body", body, frame * CFrame.new(0, (height - SINK) / 2, 0), wall))
-	local roof = Vector3.new(width - 0.6, 0.3, depth - 0.6)
-	Parts.shadow(Parts.part(folder, "Roof", roof, frame * CFrame.new(0, height + 0.15, 0), cap))
+	local rim = Vector3.new(width + RIM_OUT * 2, RIM_THICK, depth + RIM_OUT * 2)
+	Parts.part(folder, "Roof", rim, frame * CFrame.new(0, height - RIM_DROP, 0), neon, NEON)
 	if plan.style == 1 then
 		local attic = Vector3.new(width * 0.5, 1.3, depth * 0.5)
 		local corner = frame * CFrame.new(width * 0.12, height + 0.65, -depth * 0.1)
 		Parts.shadow(Parts.part(folder, "Roof", attic, corner, wall))
 	end
-	local pane = Vector3.new(width + 0.3, BAND, depth + 0.3)
+	local pane = Vector3.new(width + 0.2, BAND, depth + 0.2)
 	for band = 1, bands do
-		local y = height * (0.15 + 0.65 * band / bands)
-		local window = Parts.part(folder, "Window", pane, frame * CFrame.new(0, y, 0), WINDOW)
-		CollectionService:AddTag(window, "Window")
+		local y = height * (0.1 + 0.62 * band / bands)
+		Parts.part(folder, "Window", pane, frame * CFrame.new(0, y, 0), neon, NEON)
 	end
 end
 

@@ -2,7 +2,7 @@
 -- Dünya haritasının garajları (yalnız dünya sunucusu; City.DEPOTS = RegionLoader.DEPOT_SITES, büyük şehirlerin
 -- yanında 16 arsa). Şehirdeki ayrıntılı garaj yerine sade bir avlu: tek levha (sahibin rengi) ve kuş bakışı okunan
 -- tabela (sahibin adı). Park yerleri koçlara göre geniş: 7 sütun × 4 sıra (7 × 36 stud), ön sıra yola en yakın.
--- Systems/World'ün garaj sözleşmesini (build, parkingSlots, setOwner, setLevel, markPainted) uygular.
+-- Systems/World'ün garaj sözleşmesini (build, parkingSlots, setOwner, setLevel) uygular.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -90,8 +90,6 @@ function WorldDepots.setLevel(index: number, level: number)
 		sign.pad:SetAttribute("Level", level)
 	end
 end
-
-function WorldDepots.markPainted() end
 
 --- Garaj avlularını `parent` altına kurar (Depots klasörü).
 function WorldDepots.build(parent: Instance)

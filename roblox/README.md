@@ -10,9 +10,18 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   Duraklardaki yolcular bütün oyunculara ortaktır; sıralama tablosunda en zengin şirket görünür.
 * **Kamera:** oyuncunun karakteri yoktur. Kuş bakışı 3B harita kamerası vardır: kaydırma, yakınlaştırma, döndürme
   ve eğme. Fare, dokunmatik ekran ve oyun kolu desteklenir.
-* **Görünüm:** sade, renkli bir toplu taşıma haritası. Kara krem, deniz açık mavi, parklar soluk yeşil, yollar
-  beyaz. Yapılar soluk "kâğıt maket" tonundadır. Canlı renk yalnızca oyuncunun hatlarında ve otobüslerindedir.
-  Bütün renkler ve görünüm sabitleri tek dosyadadır: `src/shared/Style.luau`.
+* **Görünüm:** neon gece şehri, hep gece. Kara koyu lacivert, deniz koyu camgöbeği, parklar koyu yeşil (yer yer
+  neon park lambası), yollar koyu mor asfalt. Yapılar koyu doygun renklerde; her birinin tohumla seçilen kendi neon
+  rengi (sıcak sarı, camgöbeği, pembe, menekşe) çatı kenarında ve yüksek yapıların pencere şeritlerinde yanar (parça
+  sayısı aynı: düz çatı levhası yerine neon kenar, pencere şeritleri gövde bütçesinden). Köprü korkulukları ve asma
+  köprü halatları, durak halkaları ve tabelaları, simge yapıların altın süsleri, garaj lambaları ve sahibinin
+  renginde garaj tabelası neon parlar. Oyuncunun hatları koyu kılıflı kalın neon şeritlerdir, kendi otobüslerinin
+  farları ve arka lambaları yanar; başka oyuncuların hatları soluk ve koyu, parlamaz. Işık (`World/Atmosphere`):
+  saat 21.30, koyu mavi ortam ışığı (harita okunur kalır), yıldızlı gökyüzü (yerleşik dokular), yalnız neonu tutan
+  parlama (BloomEffect şiddet 1, boy 24, eşik 0,9), renk düzeltmesi (doygunluk 0,25, karşıtlık 0,12, soğuk ton) ve
+  kamera uzaklaştıkça incelen açık mor pus (`Controllers/DayNight`). Yönetici panelindeki "gündüz" düğmesi yalnız o
+  ekranda daha aydınlık bir alacakaranlık gösterir. Bütün renkler ve görünüm sabitleri tek dosyadadır:
+  `src/shared/Style.luau`.
 * **Harita kenarı:** şehir oynanan alanın sınırında kesilmez. Sunucu haritanın kenar profilini (dört kenarda kara,
   yeşil ve deniz koşuları, kenar boyunca yapı yoğunluğu, sınıra değen yollar; ~2 KB) şehir klasörünün `Outskirts`
   niteliğine yazar; her istemci bundan haritanın çevresine yalnız kendi ekranında bir kenar halkası kurar
@@ -222,7 +231,8 @@ git show origin/roblox-build:stylua.patch | git apply     # biçim farkını uyg
 ```
 
 **Harita resmi:** `python3 tools/render_sim.py sim-world.txt.gz out/` dökümden kuşbakışı genel resim ve oyun
-kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). `--pad 2500` genel resmi harita dışına taşırır
+kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). Varsayılan gece çizimidir: dökümdeki ışık
+satırlarıyla (LI/LB/LC/LA) koyu mavi ışık, neon parçalara parlama ve renk düzeltmesi; `--day` eski gündüz ışığı. `--pad 2500` genel resmi harita dışına taşırır
 (kenar halkası görünsün). Vitrin dökümünde her garaj seviyesinin binası boş bir garajda örnek sahipli durur;
 `sim.log`'daki "garaj vitrini" satırları yerlerini yazar, `--at seviye6:x:z:110:50:yön` ile yakından çizilir.
 Bu resimler Roblox ekran görüntüsü değildir;

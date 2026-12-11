@@ -207,6 +207,7 @@ return function()
 	end
 	local stats = Dump.parts(Sim, workspace, emit)
 	Dump.city(City, emit)
+	Dump.lighting(Sim.game, emit)
 	local worldParts = 0
 	for group, count in stats.groups do
 		if group == "City" or string.sub(group, 1, 5) == "City/" then
@@ -220,6 +221,23 @@ return function()
 		`{worldParts}`
 	)
 	check("bütün parçalar sabit (Anchored)", stats.unanchored == 0)
+	-- neon gece: ülke sınırları ve bölge kenarları, şehir lekeleri parlar
+	local neonBorders, neonUrban = 0, 0
+	local cityRoot = workspace:FindFirstChild("City")
+	for _, part in (if cityRoot then cityRoot:GetDescendants() else {}) do
+		if Sim.isA(part.ClassName, "BasePart") and part.Material == Sim.Types.Enum.Material.Neon then
+			if part.Name == "Border" or part.Name == "RegionEdge" then
+				neonBorders += 1
+			elseif part.Name == "Urban" then
+				neonUrban += 1
+			end
+		end
+	end
+	check(
+		"dünya haritası neon: sınırlar ve şehir ışıkları parlar",
+		neonBorders > 50 and neonUrban >= #City.STOPS,
+		`{neonBorders} sınır, {neonUrban} şehir`
+	)
 	check(
 		"parçalar ±25 000 stud içinde",
 		stats.minX >= -25000 and stats.maxX <= 25000 and stats.minZ >= -25000 and stats.maxZ <= 25000,
@@ -455,6 +473,15 @@ return function()
 				and parisModel ~= nil
 				and parisModel:GetAttribute("Kilitli") == false
 		)
+		local lockedUrban = lockedModel and lockedModel:FindFirstChild("Urban")
+		local parisUrban = parisModel and parisModel:FindFirstChild("Urban")
+		check(
+			"kilitli bölgenin şehir ışığı sönük, açık bölgeninki neon",
+			lockedUrban ~= nil
+				and lockedUrban.Material ~= Sim.Types.Enum.Material.Neon
+				and parisUrban ~= nil
+				and parisUrban.Material == Sim.Types.Enum.Material.Neon
+		)
 		local lockedWaiting, parisWaiting = waitingAt(lockedModel), waitingAt(parisModel)
 		local lockedDots, parisDots = dotsOf(lockedCity.id), dotsOf("paris")
 		check(
@@ -589,6 +616,9 @@ return function()
 			print("V" .. line)
 		end)
 		Dump.city(City, function(line)
+			print("V" .. line)
+		end)
+		Dump.lighting(Sim.game, function(line)
 			print("V" .. line)
 		end)
 

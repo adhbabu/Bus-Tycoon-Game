@@ -2,11 +2,12 @@
 -- Köprüler: köprü bayraklı kenarlar (ortası suyun üstünde) kalın tabliye + iki yanda korkuluk duvarı olur. Yol
 -- yüzeyi Roads ile aynı ölçüde ve yükseklikte (City.ROAD_Y) kalır: otobüsler o yükseklikte sürer. Çoğu suyun
 -- üstünde ve uzun açıklıklar (Boğaz ve Haliç köprüleri) asma köprüdür: iki yüksek kule (yalnız bunlar gölge
--- düşürür), sarkan ince halatlar ve askılar, sıcak kırmızı-turuncu. Toplam parça sayısı LIMIT'i aşmaz.
+-- düşürür), sarkan ince halatlar ve askılar. Gece: korkuluklar neon camgöbeği (asma köprüde neon pembe), halatlar ve
+-- askılar neon pembe parlar, kuleler koyu mor. Toplam parça sayısı LIMIT'i aşmaz.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Palette = require(ReplicatedStorage.Shared.Models.Palette)
+local Style = require(ReplicatedStorage.Shared.Style)
 local CityCodec = require(ReplicatedStorage.Shared.Util.CityCodec)
 local CityStore = require(script.Parent.Parent.Lib.CityStore)
 local Parts = require(script.Parent.Parts)
@@ -30,14 +31,23 @@ local CABLE = 0.35
 local HANGER = 0.18
 local MAIN_SEGMENTS = 8 -- ana açıklıktaki halat parçası sayısı
 local SUSPENSION_PARTS = 8 + 2 * (MAIN_SEGMENTS + 2) + 2 * (MAIN_SEGMENTS - 1) -- kuleler + halatlar + askılar
-local RED = Parts.hex("#DE5A3A") -- asma köprülerin sıcak kırmızı-turuncusu
-local RAIL_COLOR = Palette.stone
+local PYLON = Parts.hex("#3A2E5C") -- asma köprü kulesi (koyu mor)
+local CABLE_COLOR = Style.neon.pink -- halat, askı ve asma köprü korkuluğu (neon)
+local RAIL_COLOR = Style.neon.cyan -- köprü korkuluğu (neon)
+local NEON = Enum.Material.Neon
 
 local count = 0 -- bu kurulumda eklenen parça
 
-local function block(parent: Instance, name: string, size: Vector3, cframe: CFrame, color: Color3): Part
+local function block(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material?
+): Part
 	count += 1
-	return Parts.part(parent, name, size, cframe, color)
+	return Parts.part(parent, name, size, cframe, color, material)
 end
 
 -- Köprü kenarlarını ortak düğümlerinden birleştirir: her eleman bir köprünün kenar listesi.
@@ -199,7 +209,7 @@ local function deck(folder: Instance, graph: CityCodec.Graph, edge: number, rail
 	local wallY = top + RAIL_HEIGHT - wallHeight / 2
 	for _, side in { -1, 1 } do
 		local offset = CFrame.new(side * (width + BORDER) / 2, wallY, -shift)
-		block(folder, "Rail", wallSize, frame * offset, railColor)
+		block(folder, "Rail", wallSize, frame * offset, railColor, NEON)
 	end
 end
 
@@ -208,11 +218,11 @@ local function tower(folder: Instance, frame: CFrame, reach: number, deckY: numb
 	local legSize = Vector3.new(LEG, topY - SEA_FLOOR, LEG)
 	local legY = (topY + SEA_FLOOR) / 2
 	for _, side in { -1, 1 } do
-		Parts.shadow(block(folder, "Pylon", legSize, frame * CFrame.new(side * reach, legY, 0), RED))
+		Parts.shadow(block(folder, "Pylon", legSize, frame * CFrame.new(side * reach, legY, 0), PYLON))
 	end
 	local tieSize = Vector3.new(2 * reach + LEG, LEG * 0.8, LEG * 0.8)
 	for _, y in { topY - LEG, deckY + (topY - deckY) * 0.45 } do
-		Parts.shadow(block(folder, "PylonTie", tieSize, frame * CFrame.new(0, y, 0), RED))
+		Parts.shadow(block(folder, "PylonTie", tieSize, frame * CFrame.new(0, y, 0), PYLON))
 	end
 end
 
@@ -245,7 +255,7 @@ local function suspension(folder: Instance, span: Span)
 			local length = (to - from).Magnitude
 			if length > 0.05 then
 				local size = Vector3.new(CABLE, CABLE, length)
-				block(folder, "Cable", size, CFrame.lookAt((from + to) / 2, to), RED)
+				block(folder, "Cable", size, CFrame.lookAt((from + to) / 2, to), CABLE_COLOR, NEON)
 			end
 			from = to
 		end
@@ -255,7 +265,7 @@ local function suspension(folder: Instance, span: Span)
 			local y = lowY + (topY - lowY) * (2 * t - 1) ^ 2
 			extend(s1 + (s2 - s1) * t, y)
 			local hangerSize = Vector3.new(HANGER, y - railY, HANGER)
-			block(folder, "Hanger", hangerSize, CFrame.new(from.X, (y + railY) / 2, from.Z), RED)
+			block(folder, "Hanger", hangerSize, CFrame.new(from.X, (y + railY) / 2, from.Z), CABLE_COLOR, NEON)
 		end
 		extend(s2, topY)
 		extend(total, railY)
@@ -276,7 +286,7 @@ function Bridges.build(parent: Instance)
 		end
 		for _, edge in members do
 			if count + DECK_PARTS <= LIMIT then
-				deck(folder, graph, edge, if suspended then RED else RAIL_COLOR)
+				deck(folder, graph, edge, if suspended then CABLE_COLOR else RAIL_COLOR)
 			end
 		end
 	end

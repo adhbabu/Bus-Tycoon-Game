@@ -1,9 +1,9 @@
 --!strict
 -- Dünya haritasında kilitli bölgeler (yalnız bu istemcide; şehir sunucularında hiçbir şey yapmaz). Oyuncunun henüz
--- açmadığı bölgenin karası (WorldMap/Land, "Region" niteliği) ve şehir lekeleri (Stops/<şehir>/Urban) soluk griye
--- boyanır; bölgenin şehirlerinin ortasında ekranda hep aynı boyda duran bir kilit tabelası: "🔒 Çin · Rebirth ile
--- açılır". Tabela yakın görünümde (bir bölgenin içine bakarken) şehir yazılarını örtmesin diye ~1 400 stud'dan
--- yakında gizlenir. Yalnız açık bölgeler değişince boyar (her kare iş yok); sonradan gelen kara parçaları da boyanır.
+-- açmadığı bölgenin karası (WorldMap/Land, "Region" niteliği) daha koyu lacivert, şehir lekeleri (Stops/<şehir>/Urban)
+-- sönük griye boyanır (neon ışığı söner); bölgenin şehirlerinin ortasında ekranda hep aynı boyda duran bir kilit
+-- tabelası: "🔒 Çin · Rebirth ile açılır". Tabela yakın görünümde (bir bölgenin içine bakarken) şehir yazılarını
+-- örtmesin diye ~1 400 stud'dan yakında gizlenir. Yalnız açık bölgeler değişince boyar (her kare iş yok); sonradan gelen kara parçaları da boyanır.
 -- Durak simgelerinin soluk hâlini StopVisuals çizer, hattın kilitli bölgeye açılamadığını LinePicker yazar.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -60,7 +60,10 @@ local function paintCity(stop: City.Stop)
 	local model = stops and stops:FindFirstChild(stop.id)
 	local urban = model and model:FindFirstChild("Urban")
 	if urban and urban:IsA("BasePart") then
-		urban.Color = if locked[stop.region or ""] then Style.world.lockedUrban else Style.world.urban
+		-- kilitli bölgenin şehir ışığı söner (düz malzeme, koyu), açık bölgede kehribar neon
+		local dim = locked[stop.region or ""] == true
+		urban.Color = if dim then Style.world.lockedUrban else Style.world.urban
+		urban.Material = if dim then Enum.Material.SmoothPlastic else Enum.Material.Neon
 	end
 end
 

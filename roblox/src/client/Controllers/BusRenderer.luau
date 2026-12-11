@@ -2,9 +2,11 @@
 -- Araç çizici: sunucunun BusLeg ayaklarından her aracı istemcide çizer (workspace.ClientBuses, yalnız bu
 -- istemcide). Yolda: konum = çizgi üzerinde (sunucuSaati - startTime) × speed, sona kırpılır; yön yumuşak döner.
 -- Durakta/parkta: points[1]'de, points[2]'ye bakar. Tek RenderStepped bağlantısı; araç başına iş parçacığı yok.
--- Görünüm: sade harita jetonu. Gövde hattın renginde (Style.lineColorFor; kendi araçlarının hattı durumdan okunur,
--- hatsız ya da hattı bilinmeyen araç arduvaz gri), çatı aynı rengin açık tonu, camlar koyu; tekerlek, ayna ve lambalar gizli.
--- Hepsi düz malzeme, parlamasız ve gölgesiz. Hat değişince araç yeniden boyanır.
+-- Görünüm: neon gecede tıknaz harita jetonu. Gövde hattın renginde (Style.lineColorFor; kendi araçlarının hattı
+-- durumdan okunur, hatsız ya da hattı bilinmeyen araç açık arduvaz gri), çatı aynı rengin açık tonu (parlayan şeridin
+-- üstünde açık bir çip gibi okunur), camlar koyu, tekerlekler görünür. Kendi araçlarının farları beyaz, arka
+-- lambaları kırmızı, tabelası kehribar neon yanar; başka oyuncuların araçları soluk renkte (Style.mute), lambaları
+-- sönük (gizli). Gövde düz malzeme, gölgesiz. Hat değişince araç yeniden boyanır.
 -- Hattının şeridi çiziliyse araç şeridin üstünden gider (LineRenderer.snap; demette kendi bandında). Başka
 -- oyuncunun aracı da sahibinin soluk şeridine oturur (şerit anahtarı "<UserId>:<hat>"; LineMap / OtherLines).
 -- Harita ölçeği: model City.BUS_SCALE × yakınlık çarpanı kadar küçültülür; çarpan kamera uzaklığıyla büyür
@@ -89,8 +91,8 @@ local RESCALE_BUDGET = 8 -- kare başına yeniden ölçeklenen araç
 local LABEL_DISTANCE = 1500 -- yolcu etiketi kamera bundan yakınken görünür
 local LABEL_GAP = 0.6 -- etiketin aracın tepesinden boşluğu (stud)
 local GLASS_COLOR = Style.map.ink
-local ROOF_LIFT = 0.3 -- tavan: gövde rengi beyaza doğru bu kadar
-local UNASSIGNED = Style.map.ink:Lerp(Style.map.stop, 0.3) -- hatsız araç: arduvaz gri
+local ROOF_LIFT = 0.45 -- tavan: gövde rengi beyaza doğru bu kadar
+local UNASSIGNED = Color3.fromHex("#9AA3C7") -- hatsız araç: açık arduvaz gri (gece zemininde görünür)
 local SHADE = 0.3 -- körük: gövde rengi koyuya doğru bu kadar
 local ALIGN_MIN = 0.5 -- şeride oturtma: gidiş yönü ile şerit arasındaki kosinüs bundan küçükse çekme yok
 local ALIGN_FULL = 0.8 -- bundan büyükse tam çekme (arada yumuşak geçiş)
@@ -114,16 +116,19 @@ local ROOF: { [string]: boolean } = {
 }
 local HIDDEN: { [string]: boolean } = {
 	Root = true,
-	Wheel = true,
 	Hub = true,
 	Mirror = true,
-	Headlight = true,
-	Taillight = true,
-	Display = true,
 	Marker = true,
-	LightBar = true,
 	Grille = true,
 }
+-- Işıklar: kendi araçlarında neon yanar (far beyaz, arka lamba kırmızı, tabela ve ışık çubuğu modelin renginde),
+-- başka oyuncularınkinde gizli
+local LIGHTS: { [string]: Color3? } = {
+	Headlight = Style.neon.white,
+	Taillight = Style.neon.red,
+}
+local LIT: { [string]: boolean } = { Headlight = true, Taillight = true, Display = true, LightBar = true }
+local KEEP: { [string]: boolean } = { Wheel = true } -- modelin kendi rengi (koyu lastik)
 local SHADED: { [string]: boolean } = { Bellow = true }
 
 local LocalPlayer = Players.LocalPlayer
@@ -195,9 +200,10 @@ local function makeLabel(entry: Entry)
 	entry.label = label
 end
 
--- Modeli harita jetonuna çevirir: düz malzeme, parlamasız, gölgesiz; camlar koyu, çatı beyaz, küçük ayrıntılar
--- (tekerlek, ayna, lambalar) gizli. Dönüş: hat rengine boyanacak gövde parçaları ve koyu ton parçaları.
-local function restyle(model: Model): ({ BasePart }, { BasePart }, { BasePart })
+-- Modeli harita jetonuna çevirir: düz malzeme, gölgesiz; camlar koyu, tekerlekler kendi renginde, ayna ve ızgara
+-- gizli; lambalar kendi aracında neon, başkasınınkinde gizli. Dönüş: hat rengine boyanacak gövde, koyu ton ve çatı
+-- parçaları.
+local function restyle(model: Model, own: boolean): ({ BasePart }, { BasePart }, { BasePart })
 	local body: { BasePart } = {}
 	local shaded: { BasePart } = {}
 	local roof: { BasePart } = {}
@@ -205,11 +211,22 @@ local function restyle(model: Model): ({ BasePart }, { BasePart }, { BasePart })
 		if descendant:IsA("BasePart") then
 			local part = descendant :: BasePart
 			local name = part.Name
-			part.Material = Enum.Material.SmoothPlastic
 			part.Reflectance = 0
 			part.CastShadow = false
+			if LIT[name] then
+				if own then
+					part.Material = Enum.Material.Neon
+					part.Color = LIGHTS[name] or part.Color
+				else
+					part.Transparency = 1
+				end
+				continue
+			end
+			part.Material = Enum.Material.SmoothPlastic
 			if HIDDEN[name] then
 				part.Transparency = 1
+			elseif KEEP[name] then
+				continue
 			elseif GLASS[name] then
 				part.Color = GLASS_COLOR
 			elseif ROOF[name] then
@@ -236,6 +253,9 @@ local function applyColor(entry: Entry, lineId: string?)
 	end
 	entry.geometry = -1 -- hat değişti: başka şeride oturur
 	local color = if lineId then Style.lineColorFor(lineId) else UNASSIGNED
+	if not entry.own then
+		color = Style.mute(color) -- başka oyuncunun aracı da şeridi gibi soluk: kendi araçların en okunur kalır
+	end
 	local dark = color:Lerp(Style.map.ink, SHADE)
 	for _, part in entry.body do
 		part.Color = color
@@ -438,9 +458,9 @@ local function onLeg(raw: any)
 	if not entry then
 		local model = ModelKit.bus(modelId)
 		model.Name = leg.key
-		local body, shaded, roof = restyle(model)
-		local _, size = model:GetBoundingBox()
 		local own = leg.owner == LocalPlayer.UserId
+		local body, shaded, roof = restyle(model, own)
+		local _, size = model:GetBoundingBox()
 		local created: Entry = {
 			key = leg.key,
 			busId = string.match(leg.key, ":(.+)$") or leg.key,

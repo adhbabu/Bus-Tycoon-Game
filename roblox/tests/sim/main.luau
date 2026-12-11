@@ -2593,6 +2593,7 @@ if remotes then
 	Dump.parts(Sim, workspace, showcase)
 	Dump.terrain(Sim, showcase)
 	Dump.city(City, showcase)
+	Dump.lighting(game, showcase)
 	if World and #sampleDepots > 0 then
 		runIn("server", "garaj vitrini kalktı", function()
 			for _, index in sampleDepots do
@@ -2748,6 +2749,11 @@ if remotes then
 		local ratio = if ownWidth and otherWidth then otherWidth / ownWidth else 0
 		check("komşunun şeridi ince (kendi şeridin ~%55'i)", ratio > 0.5 and ratio < 0.6, `oran {ratio}`)
 		check("komşunun şeridi soluk renkte (Style.mute)", colorOk)
+		local otherFlat = ribbon ~= nil
+		for _, part in (if ribbon then ribbon:GetChildren() else {}) do
+			otherFlat = otherFlat and part.Material ~= Types.Enum.Material.Neon
+		end
+		check("komşunun şeridi parlamaz (düz malzeme)", otherFlat)
 		check("komşunun şeridi kendi hatlarının altında", otherTop < ownTop, `üst yüz {otherTop} / {ownTop}`)
 		local state = lastState()
 		for _, line in (if state then state.lines else {}) do
@@ -2757,6 +2763,15 @@ if remotes then
 				check(
 					`aynı kimlikli kendi hattı ({line.id}) ayrı ve canlı renkte`,
 					part ~= nil and part.Color == style.lineColorFor(line.id)
+				)
+				local casing = own and own:FindFirstChild("Kilif")
+				check(
+					`kendi hattı ({line.id}) neon parlar, altında koyu kılıf`,
+					part ~= nil
+						and part.Material == Types.Enum.Material.Neon
+						and casing ~= nil
+						and casing.Size.X > part.Size.X
+						and casing.Position.Y + casing.Size.Y / 2 < part.Position.Y + part.Size.Y / 2
 				)
 			end
 		end
@@ -4025,6 +4040,7 @@ section("Dünya dökümü")
 local stats = Dump.parts(Sim, workspace, print)
 local terrainCounts = Dump.terrain(Sim, print)
 Dump.city(City, print)
+Dump.lighting(game, print)
 print(`  {stats.parts} parça, {stats.lights} ışık, {stats.labels} yazı`)
 local groupNames = {}
 for name in stats.groups do
@@ -4143,6 +4159,103 @@ local budgets = {
 for name, limit in budgets do
 	local count = stats.groups[name] or 0
 	check(`{name} bütçesi (≤ {limit})`, count <= limit, `{count} parça`)
+end
+
+-- ---------------------------------------------------------------- neon gece görünümü
+section("Neon gece görünümü")
+do
+	local NeonStyle = Sim.require("server", ReplicatedStorage.Shared.Style)
+	local Neon = Types.Enum.Material.Neon
+	local lighting = game:GetService("Lighting")
+	local bloom = lighting:FindFirstChildOfClass("BloomEffect")
+	local grade = lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	local haze = lighting:FindFirstChildOfClass("Atmosphere")
+	check(
+		"parlama (BloomEffect) yalnız neonu tutar",
+		bloom ~= nil and bloom.Intensity >= 0.8 and bloom.Intensity <= 1.2 and bloom.Threshold >= 0.8 and bloom.Size >= 16,
+		if bloom then `şiddet {bloom.Intensity}, eşik {bloom.Threshold}, boy {bloom.Size}` else "yok"
+	)
+	check(
+		"renk düzeltmesi canlı (doygunluk, karşıtlık)",
+		grade ~= nil and grade.Saturation >= 0.15 and grade.Saturation <= 0.4 and grade.Contrast >= 0.08,
+		if grade then `doygunluk {grade.Saturation}, karşıtlık {grade.Contrast}` else "yok"
+	)
+	check(
+		"hep gece: saat, yıldızlı gökyüzü, mor pus",
+		(lighting.ClockTime >= 19 or lighting.ClockTime <= 5)
+			and lighting:FindFirstChildOfClass("Sky") ~= nil
+			and haze ~= nil
+			and haze.Density <= 0.35,
+		`saat {lighting.ClockTime}, pus {haze and haze.Density}`
+	)
+	local ambient = lighting.OutdoorAmbient
+	check(
+		"gece okunur: dış ortam ışığı karanlık değil, mavi ağır basar",
+		ambient.R + ambient.G + ambient.B >= 0.9 and ambient.B > ambient.R,
+		`{ambient}`
+	)
+	-- neon ayrıntılar: kurucuların ve neon aşamasının parçaları; maket boyası yok (yapı gövdeleri doygun ve çeşitli)
+	local function hexOfColor(color)
+		return string.format("%02x%02x%02x", math.floor(color.R * 255 + 0.5), math.floor(color.G * 255 + 0.5), math.floor(color.B * 255 + 0.5))
+	end
+	local cityRoot = workspace:FindFirstChild("City")
+	local neonByGroup = {}
+	local bodies, saturation, colors, distinct, windows = 0, 0, {}, 0, 0
+	if cityRoot then
+		for _, group in cityRoot:GetChildren() do
+			local count = 0
+			for _, part in group:GetDescendants() do
+				if Sim.isA(part.ClassName, "BasePart") then
+					if part.Material == Neon then
+						count += 1
+					end
+					if group.Name == "Buildings" then
+						if part.Name == "Body" then
+							bodies += 1
+							local color = part.Color
+							local high = math.max(color.R, color.G, color.B)
+							local low = math.min(color.R, color.G, color.B)
+							saturation += if high > 0 then (high - low) / high else 0
+							local key = hexOfColor(color)
+							if not colors[key] then
+								colors[key] = true
+								distinct += 1
+							end
+						elseif part.Name == "Window" then
+							windows += 1
+						end
+					end
+				end
+			end
+			neonByGroup[group.Name] = count
+		end
+	end
+	local neonTotal = cityRoot and cityRoot:GetAttribute("NeonCount") or 0
+	print(
+		`  neon: toplam {neonTotal}, yapı {neonByGroup.Buildings or 0}, durak {neonByGroup.Stops or 0}, simge {neonByGroup.Landmarks or 0}, köprü {neonByGroup.Bridges or 0}, ağaç {neonByGroup.Trees or 0}, garaj {neonByGroup.Depots or 0}`
+	)
+	check("şehirde neon ayrıntı var (NeonCount)", typeof(neonTotal) == "number" and neonTotal >= 1500, `{neonTotal}`)
+	check(
+		"yapılarda neon çatı kenarı ve pencere şeridi",
+		(neonByGroup.Buildings or 0) >= 1200 and windows > 0 and windows <= 1800,
+		`{neonByGroup.Buildings or 0} neon, {windows} şerit`
+	)
+	check("durak halkaları ve tabelaları neon", (neonByGroup.Stops or 0) >= #City.STOPS, `{neonByGroup.Stops or 0}`)
+	check("park lambaları neon", (neonByGroup.Trees or 0) > 20, `{neonByGroup.Trees or 0}`)
+	check("garaj lambaları neon", (neonByGroup.Depots or 0) >= #City.DEPOTS, `{neonByGroup.Depots or 0}`)
+	local meanSaturation = if bodies > 0 then saturation / bodies else 0
+	check(
+		"maket boyası yok: yapı gövdeleri doygun ve çeşitli",
+		bodies > 1000 and distinct >= 6 and meanSaturation >= 0.3,
+		`{bodies} gövde, {distinct} renk, doygunluk {string.format("%.2f", meanSaturation)}`
+	)
+	-- soluk renk gece zeminine doğru kararır (başka oyuncuların hatları kendi neon hatlarından koyu kalır)
+	local sample = NeonStyle.lineColor(2)
+	local muted = NeonStyle.mute(sample)
+	local function luma(color)
+		return color.R * 0.3 + color.G * 0.59 + color.B * 0.11
+	end
+	check("soluk hat rengi koyu (gece zeminine çekilir)", luma(muted) < luma(sample), hexOfColor(muted))
 end
 
 -- ---------------------------------------------------------------- özet

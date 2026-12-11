@@ -1,14 +1,14 @@
 --!strict
 -- Dünya haritasının çizimi (yalnız dünya sunucusu; Systems/World kurar, herkes aynı haritayı görür). Bütün bölgeler
--- gerçek yerlerinde, sade harita dilinde ve düşük parça sayısıyla:
+-- gerçek yerlerinde, neon gece dilinde (Shared.Style.world) ve düşük parça sayısıyla:
 --   Sea      : dünyanın sınırlarını (+ pay) örten deniz levhaları (en çok 2 000 stud)
 --   Land     : kaba arazi ızgarası (16 stud; RegionLoader.coarseLand) açgözlü dikdörtgenlerle: bölgelere ait kara krem
 --              ("Region" niteliği: bölge kimliği; istemci kilitli bölgeleri soluklaştırır), öteki kara gri
---   Borders  : ülke sınırları ince çizgi; bölgenin kenarı (bölge kesimi ya da iki yakası farklı bölgede/ yabancı olan
---              sınır) daha kalın ve koyu. Kıyılar ayrıca çizilmez: kara ile deniz zaten ayrı renkte
---   Roads    : otoyol ağı şerit şerit (Douglas–Peucker ile sadeleşmiş): ana hat otoyolları geniş beyaz, öteki otoyollar
---              ve ana yollar ince, feribotlar denizde koyu mavi
---   Stops    : şehirler: nüfusla büyüyen yassı leke ve "BusStop" etiketli model (StopId, StopName, StopNameEn, Waiting,
+--   Borders  : ülke sınırları ince menekşe neon çizgi; bölgenin kenarı (bölge kesimi ya da iki yakası farklı bölgede/
+--              yabancı olan sınır) daha kalın camgöbeği neon. Kıyılar ayrıca çizilmez: kara ile deniz zaten ayrı renkte
+--   Roads    : otoyol ağı şerit şerit (Douglas–Peucker ile sadeleşmiş): ana hat otoyolları geniş mor asfalt, öteki
+--              otoyollar ve ana yollar ince, feribotlar denizde mavi
+--   Stops    : şehirler: nüfusla büyüyen yassı kehribar neon leke (şehir ışığı) ve "BusStop" etiketli model (StopId, StopName, StopNameEn, Waiting,
 --              Region nitelikleri). Simge ve yazıyı istemci çizer (Controllers/StopVisuals), yükseklik sırası korunur
 -- Parça bütçesi: ~25–30 bin (şehrin 56 bin sınırının çok altında; tests/sim/boot.luau "world" denetler).
 
@@ -64,7 +64,8 @@ local function strip(
 	width: number,
 	top: number,
 	thick: number,
-	color: Color3
+	color: Color3,
+	material: Enum.Material?
 )
 	local dx, dz = x2 - x1, z2 - z1
 	local length = math.sqrt(dx * dx + dz * dz)
@@ -74,7 +75,7 @@ local function strip(
 	local y = top - thick / 2
 	local middle = Vector3.new((x1 + x2) / 2, y, (z1 + z2) / 2)
 	local frame = CFrame.lookAt(middle, middle + Vector3.new(dx, 0, dz))
-	Parts.part(folder, name, Vector3.new(width, thick, length + width * 0.5), frame, color)
+	Parts.part(folder, name, Vector3.new(width, thick, length + width * 0.5), frame, color, material)
 end
 
 local function polyline(
@@ -86,10 +87,11 @@ local function polyline(
 	top: number,
 	thick: number,
 	color: Color3,
-	pace: () -> ()
+	pace: () -> (),
+	material: Enum.Material?
 )
 	for i = 1, #xs - 1 do
-		strip(folder, name, xs[i], zs[i], xs[i + 1], zs[i + 1], width, top, thick, color)
+		strip(folder, name, xs[i], zs[i], xs[i + 1], zs[i + 1], width, top, thick, color, material)
 		pace()
 	end
 end
@@ -169,7 +171,8 @@ local function buildBorders(folder: Folder, grid: buffer, regions: { CityStore.R
 			local edge = kind == 3 or isRegionEdge(grid, xs, zs)
 			local width = if edge then EDGE_WIDTH else BORDER_WIDTH
 			local color = if edge then Style.world.regionEdge else Style.world.border
-			polyline(folder, if edge then "RegionEdge" else "Border", xs, zs, width, BORDER_TOP, 0.1, color, pace)
+			local name = if edge then "RegionEdge" else "Border"
+			polyline(folder, name, xs, zs, width, BORDER_TOP, 0.1, color, pace, Enum.Material.Neon)
 		end
 	end
 end
@@ -210,7 +213,7 @@ local function buildCities(folder: Folder)
 		local radius = URBAN_MIN + (URBAN_MAX - URBAN_MIN) * math.clamp((stop.weight - 0.1) / 0.9, 0, 1)
 		local base = CFrame.new(stop.x, URBAN_TOP - 0.05, stop.z) * UPRIGHT
 		local disc = Vector3.new(0.1, radius * 2, radius * 2)
-		Parts.shaped(model, "Urban", disc, base, Style.world.urban, Enum.PartType.Cylinder)
+		Parts.shaped(model, "Urban", disc, base, Style.world.urban, Enum.PartType.Cylinder, Enum.Material.Neon)
 		-- durak simgesinin yeri (istemci tabelayı buna göre koyar): görünmez, şehrin düğümünde
 		local spot = CFrame.new(stop.x, ROAD_TOP, stop.z)
 		local platform = Parts.part(model, "Platform", Vector3.new(2, 0.1, 2), spot, Style.world.urban)
