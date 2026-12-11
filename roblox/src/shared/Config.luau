@@ -25,6 +25,22 @@ export type Goal = {
 	reward: number, -- $
 }
 
+-- Garaj seviyesi: park yeri, o seviyeye çıkma bedeli ve binanın adı (World/Depots her seviyede başka bir bina kurar)
+export type GarageLevel = {
+	slots: number,
+	cost: number, -- $ (1. seviye bedelsiz)
+	name: string, -- Türkçe
+	nameEn: string, -- İngilizce
+}
+
+-- Durak yükseltmesi (Util/StopUpgrade): seviyenin adı, toplam ek yolcu payı ve ağırlığı 1 olan duraktaki bedeli
+export type StopLevel = {
+	name: string, -- Türkçe
+	nameEn: string, -- İngilizce
+	bonus: number, -- toplam ek yolcu payı: ortak geliş hızının bu katı, yalnız yükseltenin araçlarına
+	cost: number, -- $ (durağın ağırlığıyla çarpılır)
+}
+
 export type GamePass = {
 	key: string,
 	id: number, -- Roblox Creator Hub'daki oyun geçişi numarası; 0 = henüz oluşturulmadı ("Yakında")
@@ -122,15 +138,17 @@ Config.BUSES = table.freeze({
 	},
 } :: { BusModel })
 
--- Garaj seviyeleri: park yeri sayısı ve o seviyeye çıkma bedeli (1. seviye bedelsiz)
+-- Garaj seviyeleri: park yeri sayısı, o seviyeye çıkma bedeli (1. seviye bedelsiz) ve garaj binasının adı. Bina her
+-- seviyede büyür (World/Depots): kulübe → atölye → peronlu depo → saat kuleli istasyon → kemerli otogar → kubbeli
+-- büyük otogar. Boş garaj 1. seviyede görünür. Panel "Sonraki: <ad>" yazar.
 Config.GARAGE_LEVELS = table.freeze({
-	{ slots = 3, cost = 0 },
-	{ slots = 5, cost = 4000 },
-	{ slots = 8, cost = 15000 },
-	{ slots = 12, cost = 50000 },
-	{ slots = 16, cost = 150000 },
-	{ slots = 20, cost = 400000 },
-})
+	{ slots = 3, cost = 0, name = "Kulübe", nameEn = "Shed" },
+	{ slots = 5, cost = 4000, name = "Atölye", nameEn = "Workshop" },
+	{ slots = 8, cost = 15000, name = "Depo", nameEn = "Depot" },
+	{ slots = 12, cost = 50000, name = "İstasyon", nameEn = "Station" },
+	{ slots = 16, cost = 150000, name = "Otogar", nameEn = "Terminal" },
+	{ slots = 20, cost = 400000, name = "Büyük Otogar", nameEn = "Grand Terminal" },
+} :: { GarageLevel })
 Config.BIG_GARAGE_BONUS = 5 -- "Büyük Garaj" geçişinin eklediği park yeri
 
 -- Hatlar
@@ -159,6 +177,20 @@ Config.WALK_UP_SHARE = 0.25 -- kalabalık olmasa da araç kapasitesinin bu kadar
 Config.REBIRTH_BASE = 400000
 Config.REBIRTH_GROWTH = 3
 Config.REBIRTH_BONUS = 0.5
+-- Durak yükseltmeleri (Util/StopUpgrade, Systems/StopUpgrades): üç seviye. Yükselten oyuncu için durakta ayrı bir yolcu
+-- akışı doğar: saniyede PASSENGER_RATE × ağırlık × bonus, en çok PASSENGER_CAP × bonus birikir; yalnız o oyuncunun
+-- araçları alır, ortak havuza dokunmaz. Bedel = cost × ağırlık (en az STOP_UPGRADE_MIN_WEIGHT), $50'ye yuvarlanır;
+-- ek yolcu da ağırlıkla arttığından geri ödeme her durakta aynıdır. 500 stud'luk (4 km, bilet ~$19) hatta ek yolcu
+-- taşınırsa geri ödeme: Bank ~6 dk, Sundurma ~9 dk, Bekleme salonu ~12 dk (tests/run.luau). Tur başına ilerleme:
+-- rebirth'te sıfırlanır (StopUpgrade.reset).
+Config.STOP_UPGRADES = table.freeze({
+	{ name = "Bank", nameEn = "Bench", bonus = 0.25, cost = 2500 },
+	{ name = "Sundurma", nameEn = "Shelter", bonus = 0.5, cost = 4000 },
+	{ name = "Bekleme salonu", nameEn = "Waiting hall", bonus = 1.0, cost = 10000 },
+} :: { StopLevel })
+Config.STOP_UPGRADE_MIN_WEIGHT = 0.2
+Config.STOP_UPGRADE_ROUND = 50
+Config.STOP_BUSY_STEP = 20 -- durak kartındaki yoğunluk: dakikada bu kadar gelen yolcu bir nokta (1..5)
 
 -- Gün döngüsü: bir tam gün (gerçek saniye)
 Config.DAY_SECONDS = 600
@@ -244,6 +276,14 @@ end
 
 function Config.passDescription(pass: GamePass, lang: string): string
 	return if lang == "en" then pass.descriptionEn else pass.description
+end
+
+--- Garaj binasının adı (seviye 1..#GARAGE_LEVELS aralığına çekilir).
+function Config.garageLevelName(level: number, lang: string): string
+	local count = #Config.GARAGE_LEVELS
+	local index = math.clamp(math.floor(if level == level then level else 1), 1, count)
+	local entry = Config.GARAGE_LEVELS[index]
+	return if lang == "en" then entry.nameEn else entry.name
 end
 
 function Config.gamePass(key: string): GamePass?

@@ -14,6 +14,8 @@
 -- (seçim kartı ya da yolculuk) ekranın ortasında şehir kartı açılır (Ui/CityScreen): o sırada panel kapanır,
 -- rehber, ödül kartı ve ipucu balonu gizlenir.
 -- Paneller (Ui/*Panel) ilk açılışta kurulur; açıkken her yeni durumda yenilenir.
+-- Haritada bir durağa dokununca (hat seçimi sürmüyorken) durağın yanında bilgi kartı açılır (Ui/StopCard: bekleyenler,
+-- yoğunluk, kendi hatların, durak yükseltmesi); bir panel açılınca ya da Esc ile kapanır.
 -- Esc / gamepad B / örtüye dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
 
 local Players = game:GetService("Players")
@@ -46,6 +48,7 @@ local Rewards = require(Ui.Rewards)
 local Router = require(Ui.Router)
 local Sfx = require(Ui.Sfx)
 local SoundMenu = require(Ui.SoundMenu)
+local StopCard = require(Ui.StopCard)
 local Text = require(Ui.Text)
 local Theme = require(Ui.Theme)
 local TutorialCard = require(Ui.TutorialCard)
@@ -233,7 +236,7 @@ function Hud.pop()
 end
 
 -- Sol üstte iki hap: üstte para ve dakikalık gelir, altında şirket adı (garaj, 2x gelir)
-local function buildInfo(parent: ScreenGui)
+local function buildInfo(parent: ScreenGui): Frame
 	local holder = Instance.new("Frame")
 	holder.Name = "ParaKarti"
 	holder.BackgroundTransparency = 1
@@ -334,6 +337,7 @@ local function buildInfo(parent: ScreenGui)
 	incomeLabel = income
 	companyLabel = company
 	moneyValue = value
+	return holder
 end
 
 -- ---------------------------------------------------------------- alt çubuk ve ipucu
@@ -610,7 +614,7 @@ end
 
 -- Sağ kenarda, ekranın ortası hizasında dört yuvarlak düğme: garaja dön, yakınlaş, uzaklaş, ses (menüsü düğmelerin
 -- solunda açılır)
-local function buildMapButtons(parent: ScreenGui)
+local function buildMapButtons(parent: ScreenGui): Frame
 	local count = 4
 	local stack = Instance.new("Frame")
 	stack.Name = "HaritaDugmeleri"
@@ -645,6 +649,7 @@ local function buildMapButtons(parent: ScreenGui)
 
 	stack.Parent = parent
 	SoundMenu.mount(parent, MAP_MARGIN + MAP_BUTTON)
+	return stack
 end
 
 -- ---------------------------------------------------------------- panel kabuğu
@@ -852,6 +857,7 @@ local function openPanel(id: string, arg: string?)
 		return -- şehir kartı (seçim ya da yolculuk) açıkken panel açılmaz
 	end
 	SoundMenu.close(true) -- ses menüsü panelin altında kalmasın (panelin açılış sesi yeter)
+	StopCard.close(true) -- durak kartı da
 	if id == "lines" and arg == "new" then
 		-- yeni hat panelde değil haritada seçilir: panel kapanır, seçim kartı açılır
 		closePanel(true)
@@ -980,9 +986,9 @@ function Hud.init()
 	gui.DisplayOrder = 10
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-	buildInfo(gui)
+	local info: GuiObject = buildInfo(gui)
 	buildBar(gui)
-	buildMapButtons(gui)
+	local mapButtons: GuiObject = buildMapButtons(gui)
 	buildShell(gui)
 
 	-- hat seçim kartı çubuğun üstüne oturur (çubukla birlikte kayar)
@@ -993,6 +999,8 @@ function Hud.init()
 	end
 	Rewards.mount(gui) -- günlük ödül kartı: ekranın ortasında
 	CityScreen.mount(gui) -- şehir seçimi ve yolculuk: her şeyin üstünde
+	StopCard.mount(playerGui, { info, mapButtons }) -- durak bilgi kartı: kendi ekranında, Hud'un altında; para hapı
+	-- ve harita düğmelerinin altına girmez
 	pickerConnection = LinePicker.changed.connect(onPickerChanged)
 	tutorialConnection = TutorialCard.changed.connect(function()
 		renderHint(Store.get()) -- "Atla": kart kapandı, balon ve çubuk eski hâline döner
@@ -1059,6 +1067,8 @@ function Hud.start()
 			if key == Enum.KeyCode.Escape or key == Enum.KeyCode.ButtonB then
 				if SoundMenu.isOpen() then
 					SoundMenu.close()
+				elseif StopCard.isOpen() then
+					StopCard.close()
 				elseif Rewards.isShown() then
 					Rewards.dismiss()
 				elseif LinePicker.isActive() then
@@ -1139,6 +1149,7 @@ function Hud.destroy()
 	Rewards.destroy()
 	CityScreen.destroy()
 	SoundMenu.destroy()
+	StopCard.destroy()
 	pulseTarget = nil
 	pulseShown = nil
 	local gui = screen

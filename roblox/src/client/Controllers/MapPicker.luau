@@ -7,6 +7,9 @@
 -- setSelection(a, b): seçilen durakların çevresinde hat renginde, sakince nabız atan halka ve "A"/"B" rozeti
 -- (workspace.ClientMap; yalnız bu istemcide). Açıkken masaüstünde imlecin altındaki durağın çevresinde ince koyu
 -- bir halka belirir (StopVisuals o durağın simgesini de biraz büyütür: MapPicker.hovered).
+-- Kapalıyken (hat seçimi sürmüyorken) aynı tıklama inspected(stopId) yayar: durak bilgi kartı (Ui/StopCard) açılır;
+-- durak dışında boş haritaya tıklama inspected(nil) yayar (kart kapanır). Hat seçimi sürerken dokunuşlar yalnız
+-- picked'e gider. setFocus(stopId): kartı açık durağın çevresinde ince koyu halka.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -59,6 +62,10 @@ local picked: Signal.Signal<string> = Signal.new()
 --- Açıkken bir durağa tıklanınca/dokunulunca o durağın kimliğiyle ateşlenir.
 MapPicker.picked = picked
 
+local inspected: Signal.Signal<string?> = Signal.new()
+--- Kapalıyken haritaya tıklanınca/dokunulunca: durağın kimliği, durak dışındaysa nil (durak kartı).
+MapPicker.inspected = inspected
+
 local active = false
 local root: Folder? = nil
 local connections: { RBXScriptConnection } = {}
@@ -66,6 +73,8 @@ local connections: { RBXScriptConnection } = {}
 local markerA: Marker? = nil
 local markerB: Marker? = nil
 local hoverMarker: Marker? = nil
+local focusMarker: Marker? = nil
+local focusId: string? = nil
 local selectedA: string? = nil
 local selectedB: string? = nil
 local hoverId: string? = nil
@@ -263,8 +272,8 @@ local function onInputBegan(input: InputObject, processed: boolean)
 	elseif kind ~= InputType.MouseButton1 then
 		return
 	end
-	if processed or not active then
-		press = nil
+	if processed then
+		press = nil -- arayüzün yuttuğu basış
 		return
 	end
 	press = { input = input, touch = touch, x = input.Position.X, y = input.Position.Y, at = os.clock() }
@@ -299,17 +308,18 @@ local function onInputEnded(input: InputObject, _processed: boolean)
 		return
 	end
 	press = nil
-	if not active then
-		return
-	end
 	local x, y = input.Position.X, input.Position.Y
 	local dx, dy = x - current.x, y - current.y
 	if dx * dx + dy * dy > CLICK_PIXELS * CLICK_PIXELS or os.clock() - current.at > CLICK_SECONDS then
 		return -- sürükleme ya da uzun basış
 	end
 	local stopId = stopAt(x, y)
-	if stopId then
-		picked.fire(stopId)
+	if active then
+		if stopId then
+			picked.fire(stopId)
+		end
+	else
+		inspected.fire(stopId) -- durak kartı (nil: boş haritaya dokunuldu, kart kapanır)
 	end
 end
 
@@ -321,6 +331,7 @@ local function onRender()
 		resize(markerA, wanted)
 		resize(markerB, wanted)
 		resize(hoverMarker, wanted)
+		resize(focusMarker, wanted)
 	end
 
 	-- imlecin altındaki durak (seçili olanlar zaten halkalı)
@@ -354,6 +365,15 @@ function MapPicker.hovered(): string?
 	return hoverId
 end
 
+--- Bilgi kartı açık durağın çevresinde ince koyu halka (nil kaldırır).
+function MapPicker.setFocus(stopId: string?)
+	if stopId == focusId then
+		return
+	end
+	focusId = stopId
+	show(focusMarker, stopId)
+end
+
 --- Seçilen durakları işaretler (A: kalkış, B: varış); nil o işareti kaldırır.
 function MapPicker.setSelection(a: string?, b: string?)
 	selectedA, selectedB = a, b
@@ -373,6 +393,8 @@ function MapPicker.init()
 	markerA = makeMarker("SecimA", COLOR_A, "A", 1)
 	markerB = makeMarker("SecimB", COLOR_B, "B", 1)
 	hoverMarker = makeMarker("Imlec", Style.map.ink, nil, HOVER_SCALE)
+	focusMarker = makeMarker("Odak", Style.map.ink, nil, HOVER_SCALE)
+	focusId = nil
 	ringSize = 0
 end
 
@@ -396,7 +418,9 @@ function MapPicker.destroy()
 	discard(markerA)
 	discard(markerB)
 	discard(hoverMarker)
-	markerA, markerB, hoverMarker = nil, nil, nil
+	discard(focusMarker)
+	markerA, markerB, hoverMarker, focusMarker = nil, nil, nil, nil
+	focusId = nil
 	local folder = root
 	if folder then
 		folder:Destroy()

@@ -8,7 +8,9 @@
 -- Denetimler: açılış hatasız; CityId niteliği ve istemciye giden tek şehir özeti; duraklar, garajlar ve simge yapılar
 -- (karada); parça bütçesi; ayrılmış sunucunun nabzı (açık sunucu listesi); bu şehrin oyuncusu yerleşir, bütün durak
 -- kimlikleri istek kapısından geçer, oyuncu araç alır ve hat açar; yeni oyuncu başlangıç şehrini seçer (bu şehri seçince
--- burada başlar; tek başlangıç şehri varken oraya ışınlanır).
+-- burada başlar; tek başlangıç şehri varken oraya ışınlanır). Ortak sistemler bu şehrin verisiyle çalışır: kenar
+-- halkası bu şehrin kenar profilinden kurulur, garaj binası oyuncunun seviyesinde, durak yükseltmesi ve "Otobüsleri
+-- ayarla" bu şehrin duraklarında.
 -- Son satır "SONUÇ: BAŞARILI" ya da "SONUÇ: BAŞARISIZ".
 
 local Sim = require("./Roblox")
@@ -119,16 +121,19 @@ return function(name)
 		servers["ps_" .. privateId] = { city = "bilinmeyen_sehir", code = code, time = os.time() } -- bozuk kayıt
 	end
 
-	-- Bu şehrin oyuncusu: rebirth yapmış, Avrupa açık, şehri bu şehir
+	-- Bu şehrin oyuncusu (v6 kaydı): rebirth yapmış, Avrupa açık, şehri bu şehir, garajı 3. seviye, bu şehrin ilk
+	-- durağında 2. seviye yükseltme (şehirde olmayan durağınki yüklemede düşer)
 	local profiles = {}
 	Sim.stores["DataStore:OtobusImparatoru_v1:global"] = profiles
 	local VISITOR, NEWCOMER = 3001, 3002
+	local upgraded = meta.stops[1].id
 	profiles["u_" .. VISITOR] = {
 		data = {
-			version = 5,
-			money = 50000,
+			version = 6,
+			money = 200000,
 			totalEarned = 450000,
-			garageLevel = 1,
+			garageLevel = 3,
+			stopLevels = { [upgraded] = 2, olmayan_durak = 1 },
 			nextId = 1,
 			tutorial = "done",
 			buses = {},
@@ -263,6 +268,58 @@ return function(name)
 			and stats.maxZ <= City.MAX_Z + 400
 	)
 
+	-- Kenar halkası: sunucunun yazdığı profil bu şehrin haritasından (İstanbul'unkinden değil); istemci onu kendi
+	-- şehrinin sınırlarıyla çözer (sınırla uyuşmayan profil reddedilir) ve halkayı bütçede, harita dışında kurar
+	local edgeText = if cityFolder then cityFolder:GetAttribute("Outskirts") else nil
+	local expectedEdge = nil
+	runIn("server", "bu şehrin kenar profili", function()
+		local Outskirts = Sim.require("server", Shared.Util.Outskirts)
+		local grid = { cols = City.COLS, rows = City.ROWS, cell = City.CELL, minX = City.MIN_X, minZ = City.MIN_Z }
+		local profile = Outskirts.profile(CityStore.land(), CityStore.buildings(), CityStore.graph(), grid)
+		expectedEdge = Outskirts.encode(profile)
+	end)
+	check(
+		"kenar profili bu şehrin haritasından",
+		type(edgeText) == "string" and edgeText == expectedEdge,
+		if type(edgeText) == "string" then edgeText:sub(1, 40) else "profil yok"
+	)
+	local ring = nil
+	runIn("client", "istemcide kenar halkası", function()
+		local Outskirts = Sim.require("client", Shared.Util.Outskirts)
+		local bounds = {
+			minX = clientCity.MIN_X,
+			minZ = clientCity.MIN_Z,
+			maxX = clientCity.MAX_X,
+			maxZ = clientCity.MAX_Z,
+		}
+		local profile = if type(edgeText) == "string" then Outskirts.decode(edgeText, bounds) else nil
+		if profile then
+			local layout = Outskirts.layout(profile, bounds)
+			local inside = 0
+			for _, piece in layout.pieces do
+				local depth = math.min(
+					piece.x - bounds.minX,
+					bounds.maxX - piece.x,
+					piece.z - bounds.minZ,
+					bounds.maxZ - piece.z
+				)
+				if depth > 8 then
+					inside += 1
+				end
+			end
+			ring = { total = #layout.pieces, ground = layout.ground, inside = inside }
+		end
+	end)
+	check("istemci kenar profilini bu şehrin sınırlarıyla çözdü", ring ~= nil)
+	if ring then
+		print(`  kenar halkası: {ring.total} parça ({ring.ground} zemin)`)
+		check(
+			"kenar halkası bütçede (≤ 2.500) ve harita dışında",
+			ring.ground > 20 and ring.total <= 2500 and ring.inside == 0,
+			`{ring.total} parça, {ring.inside} içeride`
+		)
+	end
+
 	-- Ayrılmış sunucunun nabzı: açık sunucu listesinde (kayıttaki giriş koduyla)
 	if case.source == "record" then
 		local map = Sim.memory["OtobusImparatoru_open_" .. case.city]
@@ -284,6 +341,31 @@ return function(name)
 		"bu şehrin oyuncusu yerleşti",
 		PlayerData ~= nil and PlayerData.isSettled(visitor) and Sim.kicked[visitor] == nil,
 		Sim.kicked[visitor]
+	)
+	-- garaj binası oyuncunun kayıttaki seviyesinde (bu şehrin garaj arsasında)
+	local Garages, StopUpgrades, AutoFleet
+	runIn("server", "garaj, durak ve filo modülleri", function()
+		Garages = Sim.require("server", serverRoot.Systems.Garages)
+		StopUpgrades = Sim.require("server", serverRoot.Systems.StopUpgrades)
+		AutoFleet = Sim.require("server", serverRoot.Systems.AutoFleet)
+	end)
+	local garageIndex = if Garages then Garages.indexOf(visitor) else nil
+	local function buildingLevel(index)
+		local depots = cityFolder and cityFolder:FindFirstChild("Depots")
+		local depot = depots and index and depots:FindFirstChild("Depot" .. index)
+		local building = depot and depot:FindFirstChild("Building")
+		return building and building:GetAttribute("Level")
+	end
+	check(
+		"garaj binası kayıttaki seviyede (3)",
+		garageIndex ~= nil and buildingLevel(garageIndex) == 3,
+		`garaj {tostring(garageIndex)}, bina {tostring(buildingLevel(garageIndex))}`
+	)
+	local loaded = PlayerData and PlayerData.get(visitor)
+	check(
+		"durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü",
+		loaded ~= nil and loaded.stopLevels[upgraded] == 2 and loaded.stopLevels.olmayan_durak == nil,
+		loaded and tostring(loaded.stopLevels[upgraded])
 	)
 
 	-- Durak kimlikleri istek kapısından geçer (hat önizleme ve açma Guard.id ile doğrular); oyuncu bu şehirde araç alır
@@ -328,6 +410,43 @@ return function(name)
 			#home.buses == 1 and line ~= nil and home.buses[1].line == line.id,
 			`{#home.buses} araç`
 		)
+		-- durak yükseltmesi bu şehrin durağında (hat ilk duraktan geçer): 2 → 3, durak kartı bilgisi
+		Sim.fireServerAs(visitor, remotes:FindFirstChild("UpgradeStop"), upgraded, 3)
+		Sim.advance(1)
+		local stopInfo = nil
+		if StopUpgrades then
+			runIn("server", "durak kartı bilgisi", function()
+				stopInfo = StopUpgrades.info(visitor, upgraded)
+			end)
+		end
+		check(
+			"bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi",
+			home.stopLevels[upgraded] == 3 and stopInfo ~= nil and stopInfo.level == 3 and stopInfo.served == true,
+			`seviye {tostring(home.stopLevels[upgraded])}`
+		)
+		-- "Otobüsleri ayarla" bu şehrin duraklarının talebiyle plan kurar ve uygular
+		local plan = nil
+		if AutoFleet and line then
+			runIn("server", "otobüs planı", function()
+				plan = AutoFleet.plan(visitor, line.id)
+			end)
+		end
+		check(
+			"otobüs planı bu şehrin hattında kuruldu",
+			plan ~= nil and plan.line == line.id and plan.demand > 0 and plan.target >= 1,
+			plan and `talep {plan.demand}, hedef {plan.target}`
+		)
+		if plan and line then
+			Sim.fireServerAs(visitor, remotes:FindFirstChild("AutoFleet"), line.id, true, plan.cost)
+			Sim.advance(2)
+			local onLine = 0
+			for _, bus in home.buses do
+				if bus.line == line.id then
+					onLine += 1
+				end
+			end
+			check("otobüs planı uygulandı", onLine == plan.target, `{onLine}/{plan.target} otobüs`)
+		end
 	end
 	local teleportsBefore = #Sim.teleports
 	local newcomer = Sim.addPlayer("Yeni", NEWCOMER, "en-us")
@@ -375,11 +494,22 @@ return function(name)
 	Sim.removePlayer(newcomer)
 	Sim.removePlayer(visitor)
 	Sim.advance(3)
-	local saved = profiles["u_" .. VISITOR]
 	check(
-		"çıkışta kayıt yazıldı (şehir ve rebirth korundu)",
-		saved ~= nil and saved.data.cityId == case.city and saved.data.rebirths == 1 and saved.lock == nil,
-		saved and tostring(saved.data.cityId)
+		"çıkan oyuncunun garajı kulübeye döndü",
+		garageIndex == nil or buildingLevel(garageIndex) == 1,
+		tostring(buildingLevel(garageIndex))
+	)
+	local saved = profiles["u_" .. VISITOR]
+	local savedLevels = if saved and type(saved.data.stopLevels) == "table" then saved.data.stopLevels else {}
+	check(
+		"çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)",
+		saved ~= nil
+			and saved.data.version == 6
+			and saved.data.cityId == case.city
+			and saved.data.rebirths == 1
+			and savedLevels[upgraded] == 3
+			and saved.lock == nil,
+		saved and `v{tostring(saved.data.version)} {tostring(saved.data.cityId)}`
 	)
 	Sim.close()
 	check("oyuncular ve kapanışta hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])

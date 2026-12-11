@@ -12,10 +12,14 @@
 -- Sürüm 3: günlük ödül ve hedefler. Yeni alanlar boş başlar: seri hiç alınmamış (bugün 1. gün alınabilir), gelir
 -- sayacı ve taşınan yolcu sıfır, hiçbir hedef yazılı değil (eski oyuncunun ulaştığı hedefler ilk durumda tamamlanır).
 -- Sürüm 4: oyuncu ayarları (Profile.settings: müzik ve efektler; Util/Settings). Eski kayıtta hepsi açık başlar.
--- Sürüm 5: çok şehir ve rebirth (Cities, Util/Rebirth). Eski oyuncu İstanbul'daki ilerlemesiyle sürer: cityId
--- "istanbul", rebirth 0, açılmış bölge yok, bu turun kazancı (runEarned) şimdiye dek kazandığı, seçim yok.
+-- Sürüm 5: durak yükseltmeleri (Profile.stopLevels; Util/StopUpgrade). Eski kayıtta boş başlar (sanitize bozuk
+-- anahtar ve seviyeleri düşürür). Sürüm bu yüzden arttı: güncelleme sırasında eski sürümle açık kalan sunucu yeni
+-- kaydı yüklemez (aşağıdaki migrate), yüklese bilmediği alanı bir sonraki kayıtta silerdi.
+-- Sürüm 6: çok şehir ve rebirth (Cities, Util/Rebirth). Eski oyuncu İstanbul'daki ilerlemesiyle sürer: cityId
+-- "istanbul", rebirth 0, açılmış bölge yok, bu turun kazancı (runEarned) şimdiye dek kazandığı, seçim yok; durak
+-- yükseltmeleri (v5) korunur.
 -- Ömür boyu alanlar (tutorial, daily, stats, goals, settings, totalEarned, rebirths, regions) rebirth'te korunur;
--- tur başına alanlar (money, buses, lines, garageLevel, income, runEarned) sıfırlanır (Systems/Progress).
+-- tur başına alanlar (money, buses, lines, garageLevel, income, runEarned, stopLevels) sıfırlanır (Systems/Progress).
 -- Hatlar oyuncunun KENDİ şehrinin duraklarına göre doğrulanır (Lib/CityCatalog): başka şehrin sunucusunda yüklenen
 -- kayıt düşmez. Oyuncu "yerleşik" (settled) olunca, yani şehri bu sunucunun şehriyse ve seçim beklemiyorsa, garaj
 -- ve araçlar kurulur (PlayerData.settled); değilse Systems/Travel onu şehrine gönderir ya da seçim kartını açar.
@@ -35,13 +39,14 @@ local Format = require(ReplicatedStorage.Shared.Util.Format)
 local Goals = require(ReplicatedStorage.Shared.Util.Goals)
 local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
 local Settings = require(ReplicatedStorage.Shared.Util.Settings)
+local StopUpgrade = require(ReplicatedStorage.Shared.Util.StopUpgrade)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
 local CityCatalog = require(script.Parent.Parent.Lib.CityCatalog)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 
 local STORE_NAME = "OtobusImparatoru_v1"
-local CURRENT_VERSION = 5
+local CURRENT_VERSION = 6
 local LOCK_EXPIRE = Config.AUTOSAVE_SECONDS * 3 -- bu kadar yenilenmeyen kilit bayattır (çöken sunucu)
 local LOAD_ATTEMPTS = 5
 local LOCK_ATTEMPTS = 10 -- kilit doluysa bekleme turu (her biri LOCK_WAIT sn; şehirler arası ışınlanmada eski sunucu kilidi bırakırken)
@@ -107,6 +112,7 @@ local function defaultProfile(): Types.Profile
 		stats = { passengers = 0 },
 		goals = {},
 		settings = Settings.default(), -- bütün sesler açık
+		stopLevels = {}, -- durak yükseltmesi yok
 		-- tek başlangıç şehri varken seçim kartı açılmaz: oyuncu doğrudan oradan başlar
 		cityId = if #Cities.START == 1 then Cities.START[1] else Cities.DEFAULT,
 		rebirths = 0,
@@ -139,6 +145,7 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 		stats = table.clone(profile.stats),
 		goals = table.clone(profile.goals),
 		settings = table.clone(profile.settings),
+		stopLevels = table.clone(profile.stopLevels),
 		cityId = profile.cityId,
 		rebirths = profile.rebirths,
 		regions = table.clone(profile.regions),
@@ -169,8 +176,15 @@ local MIGRATIONS: { [number]: (any) -> any } = {
 		data.settings = Settings.default()
 		return data
 	end,
-	-- v4 → v5: çok şehir ve rebirth. Eski oyuncu İstanbul'da sürer; eşiğe şimdiye dek kazandığı sayılır.
+	-- v4 → v5: durak yükseltmeleri. Alan yoksa boş başlar; sürüm artmadan önce yazılmış seviyeler korunur.
 	[4] = function(data: any): any
+		if typeof(data.stopLevels) ~= "table" then
+			data.stopLevels = {}
+		end
+		return data
+	end,
+	-- v5 → v6: çok şehir ve rebirth. Eski oyuncu İstanbul'da sürer; eşiğe şimdiye dek kazandığı sayılır.
+	[5] = function(data: any): any
 		return Rebirth.migrate(data, Cities.DEFAULT)
 	end,
 }
@@ -279,6 +293,14 @@ local function sanitize(raw: any): (Types.Profile, number)
 	profile.stats = { passengers = math.floor(finiteNumber(stats.passengers, 0, 0, MAX_PASSENGERS)) }
 	profile.goals = Goals.sanitize(Config.GOALS, data.goals)
 	profile.settings = Settings.sanitize(data.settings)
+	-- durak yükseltmeleri: yalnız oyuncunun şehrinde olan duraklar (şehir varsayılana döndüyse eskiler düşer)
+	local stopLevels = StopUpgrade.sanitize(Config :: any, data.stopLevels)
+	for stopId in stopLevels do
+		if not CityCatalog.hasStop(home, stopId) then
+			stopLevels[stopId] = nil
+		end
+	end
+	profile.stopLevels = stopLevels
 	return profile, dropped
 end
 
@@ -704,7 +726,8 @@ function PlayerData.reset(player: Player): boolean
 	profile.rebirths = fresh.rebirths
 	profile.runEarned = fresh.runEarned
 	profile.pick = "none"
-	-- ayarlar (sesler) ve açılmış bölgeler QA sıfırlamasında da korunur
+	StopUpgrade.reset(profile) -- durak yükseltmeleri tur başına (rebirth de sıfırlar)
+	-- ayarlar (sesler) ve açılmış bölgeler QA sıfırlamasında da korunur: oyuncunun tercihi, ilerleme değil
 	PlayerData.changed.fire(player)
 	return true
 end

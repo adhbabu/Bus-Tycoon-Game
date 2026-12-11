@@ -1,10 +1,13 @@
 --!strict
--- Garaj paneli: seviye, dolu/toplam park yeri (ince doluluk çubuğu), büyütme düğmesi (UpgradeGarage), "Garaja git"
--- (kamerayı garaja götürür) ve filo/galeri kısayolları.
+-- Garaj paneli: seviye ve binanın adı (Kulübe … Büyük Otogar), dolu/toplam park yeri (ince doluluk çubuğu), sonraki
+-- binanın adı ve park yeri, büyütme düğmesi (UpgradeGarage), "Garaja git" (kamerayı garaja götürür) ve filo/galeri
+-- kısayolları. Büyütme düğmeyle olunca (sunucu onaylayıp seviye artınca) panel kapanır ve kamera garaja yakından
+-- süzülür: oyuncu yeni binayı ve kutlamayı (Controllers/Effects) görür.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Types = require(Shared:WaitForChild("Types"))
@@ -28,6 +31,11 @@ type Widgets = {
 }
 
 local widgets: Widgets? = nil
+
+local REVEAL_WINDOW = 4 -- sn: düğmeye basıldıktan sonra bu süre içinde gelen seviye artışı binayı gösterir
+local REVEAL_DISTANCE = 240 -- kameranın yeni binaya bakış uzaklığı (garaj arsası ekranın yarısı kadar)
+local upgradeFrom: number? = nil -- büyütme istendiğinde garajın seviyesi
+local upgradeAt = 0
 
 local function line(text: string, font: Enum.Font, size: number, color: Color3, order: number, parent: Instance)
 	local label = Components.label(text, font, size, color)
@@ -61,8 +69,12 @@ local function build(content: Frame)
 	local nextLevel = line("", Theme.Fonts.body, 16, Theme.Colors.textSoft, 5, card)
 
 	local upgrade = Components.button(Text.Garage.upgrade, "primary", function()
+		local state = Store.get()
+		upgradeFrom = if state then state.garageLevel else nil
+		upgradeAt = os.clock()
 		Store.send("UpgradeGarage")
 	end)
+	upgrade.instance.Name = "GarajiBuyut"
 	upgrade.instance.Size = UDim2.new(1, -8, 0, 52)
 	upgrade.instance.LayoutOrder = 6
 	upgrade.instance.Parent = card
@@ -154,11 +166,24 @@ local function refresh(state: Types.PlayerState?)
 		return
 	end
 
+	-- düğmeyle istenen büyütme onaylandı: panel kapanır, kamera yeni binaya süzülür
+	local from = upgradeFrom
+	if from and state.garageLevel ~= from then
+		upgradeFrom = nil
+		local depot = City.depot(state.garageIndex)
+		if depot and state.garageLevel > from and os.clock() - upgradeAt <= REVEAL_WINDOW then
+			Router.close()
+			Camera.focusOn(depot.plotX, depot.plotZ, REVEAL_DISTANCE)
+			return
+		end
+	end
+
 	local garageName = if state.garageIndex > 0
 		then Text.fill(Text.Garage.header, { index = state.garageIndex })
 		else Text.Garage.noGarage
 	w.header.Text = garageName
-	w.level.Text = Text.fill(Text.Garage.level, { level = state.garageLevel })
+	local levelName = Config.garageLevelName(state.garageLevel, Text.lang)
+	w.level.Text = Text.fill(Text.Garage.level, { level = state.garageLevel, name = levelName })
 	local used = #state.buses
 	w.slots.Text = Text.fill(Text.Garage.slots, { used = used, total = state.slots })
 	w.bar.set(if state.slots > 0 then used / state.slots else 0)
@@ -168,7 +193,8 @@ local function refresh(state: Types.PlayerState?)
 	local cost = state.nextUpgradeCost
 	if nextDef and cost then
 		local nextSlots = nextDef.slots + (if bigGarage then Config.BIG_GARAGE_BONUS else 0)
-		w.nextLevel.Text = Text.fill(Text.Garage.nextLevel, { slots = nextSlots })
+		local nextName = Config.garageLevelName(state.garageLevel + 1, Text.lang)
+		w.nextLevel.Text = Text.fill(Text.Garage.nextLevel, { name = nextName, slots = nextSlots })
 		if state.money >= cost then
 			w.upgrade.setText(Text.fill(Text.Garage.upgrade, { cost = Format.money(cost) }))
 			w.upgrade.setEnabled(true)

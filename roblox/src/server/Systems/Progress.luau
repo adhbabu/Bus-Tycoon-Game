@@ -1,9 +1,10 @@
 --!strict
 -- Rebirth (Rebirth uzak olayı; kurallar Util/Rebirth, eşikler Config). Sunucu tek yetkilidir: istek hız sınırlı,
 -- oyuncu kendi şehrinde yerleşik olmalı ve bu turun kazancı eşiğe varmalı.
--- Etki: araçlar dünyadan kalkar, hat güzergâhları silinir; para başlangıca, garaj 1. seviyeye döner; otobüsler,
--- hatlar ve bu turun sayaçları sıfırlanır; rebirth 1 artar, sıradaki bölge açılır (hepsi açıksa yine de olur:
--- "yeni bölgeler yakında"). Robux geçişleri, ayarlar, rehber, günlük seri ve alınmış hedefler korunur. Kayıt hemen
+-- Etki: araçlar dünyadan kalkar, hat güzergâhları silinir; para başlangıca, garaj 1. seviyeye döner (garaj
+-- bırakılınca binası kulübeye küçülür: Garages); otobüsler, hatlar, durak yükseltmeleri ve bu turun sayaçları
+-- sıfırlanır; rebirth 1 artar, sıradaki bölge açılır (hepsi açıksa yine de olur: "yeni bölgeler yakında"). Robux
+-- geçişleri, ayarlar, rehber, günlük seri ve alınmış hedefler korunur. Kayıt hemen
 -- yazılır; oyuncu garajını bırakır ve seçim kartından sıradaki şehrini seçer (Systems/Travel).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +19,7 @@ local Guard = require(script.Parent.Parent.Lib.Guard)
 local BusSim = require(script.Parent.BusSim)
 local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
+local StopUpgrades = require(script.Parent.StopUpgrades)
 local Travel = require(script.Parent.Travel)
 
 local RULES: Rebirth.Rules = Config :: any
@@ -48,6 +50,7 @@ local function onRebirth(player: Player)
 	end
 	local region = Cities.nextRegion(profile.regions)
 	Rebirth.apply(profile, RULES, if region then region.id else nil)
+	StopUpgrades.reset(player) -- durak yükseltmeleri ve oyuncunun durak havuzları da (Rebirth.apply seviyeleri sildi)
 	PlayerData.unsettle(player)
 	local multiplier = Format.decimal(Rebirth.multiplier(RULES, profile.rebirths), lang)
 	if region then

@@ -7,6 +7,8 @@
 -- büyür (ekranda aşağı yukarı aynı boyda kalır; boy belirgin değişince kare başına birkaç durak yeniden
 -- yerleşir); nokta sırası hep ekranın sağına doğru dizilir. Durak seçilirken (MapPicker açıkken) bütün simgeler,
 -- imlecin altındaki durak biraz daha büyür.
+-- Oyuncunun yükselttiği duraklar (PlayerState.stopLevels; yalnız kendi yükseltmeleri, yalnız bu ekranda) seviye
+-- başına %12 büyür ve halkanın dışında ince altın bir kenar alır: ek yolcu da yalnız yükseltenin araçlarına gider.
 -- Simgenin hemen üstünde ekranda hep aynı boyda duran sakin bir tabela: adı ve bekleyen sayısı (sunucunun
 -- yazdığı StopName / Waiting nitelikleri). Sonradan eklenen ve kaldırılan duraklar da izlenir.
 -- Kalabalık olmasın diye kamera uzaklığına göre (bant değişince, her kare değil): ~1650'den uzakta yalnız
@@ -20,6 +22,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
+local Palette = require(Shared:WaitForChild("Models"):WaitForChild("Palette"))
 
 local Camera = require(script.Parent.Camera)
 local MapPicker = require(script.Parent.MapPicker)
@@ -38,6 +41,8 @@ type StopEntry = {
 	z: number,
 	ring: Part?,
 	disc: Part?,
+	halo: Part?, -- yükseltilmiş durağın altın kenarı (yalnız seviye ≥ 1)
+	level: number, -- oyuncunun bu duraktaki yükseltmesi (0..3)
 	dots: { Part },
 	billboard: BillboardGui?,
 	nameLabel: TextLabel?,
@@ -71,6 +76,9 @@ local RING_RATIO = 1.35 -- halka çapı / beyaz daire çapı
 local INTERCHANGE = 1.25 -- aktarma durağının simgesi bu kat
 local PICK_GROW = 1.15 -- durak seçilirken bütün simgeler bu kat
 local HOVER_GROW = 1.2 -- seçerken imlecin altındaki durak ayrıca bu kat
+local LEVEL_GROW = 0.12 -- yükseltilmiş durağın simgesi seviye başına bu kadar büyür
+local HALO_RATIO = 1.16 -- altın kenarın çapı / halka çapı
+local HALO_DROP = 0.02 -- altın kenar halkanın kıl payı altında
 local MAX_DOTS = 6
 local PER_DOT = 8 -- her nokta kaç bekleyeni temsil eder
 local DOT_RATIO = 0.28 -- nokta çapı / simge çapı
@@ -103,6 +111,7 @@ local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- silindiri dik çevirir (ekse
 local stops: { [Instance]: StopEntry } = {}
 local byId: { [string]: StopEntry } = {}
 local served: { [string]: Served } = {}
+local levels: { [string]: number } = {} -- kendi durak yükseltmelerin
 local landmarks: { LandmarkEntry } = {}
 local connections: { RBXScriptConnection } = {}
 local storeConnection: Signal.Connection? = nil
@@ -223,10 +232,19 @@ local function layout(entry: StopEntry)
 	end
 	local size = symbolSize
 	entry.size, entry.angle = size, dotAngle
-	local outer = size * (if entry.interchange then INTERCHANGE else 1) * (if entry.hovered then HOVER_GROW else 1)
+	local outer = size
+		* (if entry.interchange then INTERCHANGE else 1)
+		* (if entry.hovered then HOVER_GROW else 1)
+		* (1 + LEVEL_GROW * entry.level)
 	local inner = outer / RING_RATIO
 	ring.Size = Vector3.new(SYMBOL_THICK, outer, outer)
 	ring.CFrame = CFrame.new(entry.x, SYMBOL_Y, entry.z) * UPRIGHT
+	local halo = entry.halo
+	if halo then
+		local rim = outer * HALO_RATIO
+		halo.Size = Vector3.new(SYMBOL_THICK, rim, rim)
+		halo.CFrame = CFrame.new(entry.x, SYMBOL_Y - HALO_DROP, entry.z) * UPRIGHT
+	end
 	disc.Size = Vector3.new(SYMBOL_THICK, inner, inner)
 	disc.CFrame = CFrame.new(entry.x, SYMBOL_Y + DISC_LIFT, entry.z) * UPRIGHT
 
@@ -271,6 +289,24 @@ local function syncDots(entry: StopEntry)
 		if part.Parent ~= folder then
 			part.Parent = folder
 		end
+	end
+end
+
+-- Yükseltilmiş durağın altın kenarı: seviye ≥ 1 ise bir yassı parça, değilse yok
+local function syncHalo(entry: StopEntry)
+	local folder = symbolFolder
+	if not folder or not entry.alive or not entry.ring then
+		return
+	end
+	local halo = entry.halo
+	if entry.level > 0 and not halo then
+		local part = flatPart("Seviye", Palette.gold)
+		entry.halo = part
+		layout(entry)
+		part.Parent = folder
+	elseif entry.level <= 0 and halo then
+		halo:Destroy()
+		entry.halo = nil
 	end
 end
 
@@ -328,7 +364,9 @@ local function setup(entry: StopEntry, x: number, z: number)
 	local info = served[entry.stopId]
 	entry.color = if info then info.color else INK
 	entry.interchange = info ~= nil and info.count >= 2
+	entry.level = levels[entry.stopId] or 0
 	buildSymbol(entry, folder)
+	syncHalo(entry)
 	local model = entry.model
 	local waitingChanged = model:GetAttributeChangedSignal("Waiting"):Connect(function()
 		onWaitingChanged(entry)
@@ -368,6 +406,8 @@ local function attach(instance: Instance)
 		z = 0,
 		ring = nil,
 		disc = nil,
+		halo = nil,
+		level = 0,
 		dots = {},
 		billboard = nil,
 		nameLabel = nil,
@@ -428,7 +468,11 @@ local function detach(instance: Instance)
 	if disc then
 		disc:Destroy()
 	end
-	entry.ring, entry.disc, entry.billboard = nil, nil, nil
+	local halo = entry.halo
+	if halo then
+		halo:Destroy()
+	end
+	entry.ring, entry.disc, entry.billboard, entry.halo = nil, nil, nil, nil
 end
 
 -- Oyuncunun hatları değişti: uğranan durakların halka rengi ve aktarma boyu
@@ -450,15 +494,18 @@ local function onState(state: Types.PlayerState)
 		end
 	end
 	served = fresh
+	levels = state.stopLevels
 	for _, entry in stops do
 		local info = fresh[entry.stopId]
 		local ringColor = if info then info.color else INK
 		local interchange = info ~= nil and info.count >= 2
-		if ringColor ~= entry.color or interchange ~= entry.interchange then
-			entry.color, entry.interchange = ringColor, interchange
+		local level = levels[entry.stopId] or 0
+		if ringColor ~= entry.color or interchange ~= entry.interchange or level ~= entry.level then
+			entry.color, entry.interchange, entry.level = ringColor, interchange, level
 			local ring = entry.ring
 			if ring then
 				ring.Color = ringColor
+				syncHalo(entry)
 				layout(entry)
 			end
 		end
@@ -659,6 +706,7 @@ function StopVisuals.destroy()
 	table.clear(byId)
 	table.clear(landmarks)
 	served = {}
+	levels = {}
 	hoveredId = nil
 	local symbols = symbolFolder
 	if symbols then

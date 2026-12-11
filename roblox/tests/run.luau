@@ -16,6 +16,7 @@ local LineMapCodec = require("../src/shared/Util/LineMapCodec")
 local Settings = require("../src/shared/Util/Settings")
 local Admin = require("../src/shared/Util/Admin")
 local FleetPlanner = require("../src/shared/Util/FleetPlanner")
+local StopUpgrade = require("../src/shared/Util/StopUpgrade")
 local Outskirts = require("../src/shared/Util/Outskirts")
 local Sounds = require("../src/shared/Sounds")
 local Cities = require("../src/shared/Cities")
@@ -301,6 +302,39 @@ check("slots clamp high", Economy.slots(rules, 99, false) == Config.GARAGE_LEVEL
 check("upgrade cost 1→2", Economy.upgradeCost(rules, 1) == 4000)
 check("upgrade cost at max", Economy.upgradeCost(rules, #Config.GARAGE_LEVELS) == nil)
 check("sell value", Economy.sellValue(rules, 2500) == 1250)
+
+-- Garaj binasının adları (World/Depots her seviyede başka bina kurar; panel "Sonraki: <ad>" yazar)
+do
+	local seenTr, seenEn, badName = {}, {}, nil
+	for level, entry in Config.GARAGE_LEVELS do
+		local name, nameEn = (entry :: any).name, (entry :: any).nameEn
+		if type(name) ~= "string" or name == "" or type(nameEn) ~= "string" or nameEn == "" then
+			badName = badName or `seviye {level}`
+		elseif seenTr[name] or seenEn[nameEn] then
+			badName = badName or `seviye {level}: {name} / {nameEn} tekrar`
+		end
+		seenTr[name or ""], seenEn[nameEn or ""] = true, true
+	end
+	check("garage level names (TR + EN, distinct)", badName == nil, badName)
+	local last = #Config.GARAGE_LEVELS
+	check("garage level count = building count (6)", last == 6, tostring(last))
+	check(
+		"garage level name by language",
+		Config.garageLevelName(1, "tr") == "Kulübe"
+			and Config.garageLevelName(1, "en") == "Shed"
+			and Config.garageLevelName(5, "tr") == "Otogar"
+			and Config.garageLevelName(5, "en") == "Terminal",
+		`{Config.garageLevelName(1, "tr")} / {Config.garageLevelName(5, "en")}`
+	)
+	check(
+		"garage level name clamps",
+		Config.garageLevelName(0, "en") == Config.GARAGE_LEVELS[1].nameEn
+			and Config.garageLevelName(99, "tr") == Config.GARAGE_LEVELS[last].name
+			and Config.garageLevelName(0 / 0, "tr") == Config.GARAGE_LEVELS[1].name
+	)
+	local upgraded = Strings.fill(Strings.en.GarageUpgraded, { name = "Terminal", level = 5, slots = 16 })
+	check("upgrade notice names the building", string.find(upgraded, "Terminal", 1, true) ~= nil, upgraded)
+end
 
 -- Erken oyun dengesi: ilk dolmuş tek hatta ~5 dakikada kendini çıkarsın (2–10 dk arası kabul)
 do
@@ -1288,7 +1322,7 @@ do
 	check("pick values", Rebirth.pick("travel") == "travel" and Rebirth.pick("start") == "start")
 	check("pick junk", Rebirth.pick("x") == "none" and Rebirth.pick(nil) == "none" and Rebirth.pick(3) == "none")
 
-	-- Kayıt geçişi v4 → v5: eski oyuncu İstanbul'daki ilerlemesiyle sürer
+	-- Kayıt geçişi v5 → v6: eski oyuncu İstanbul'daki ilerlemesiyle sürer
 	local old: any = {
 		money = 123456,
 		totalEarned = 345678,
@@ -1305,6 +1339,8 @@ do
 		migrated.money == 123456 and migrated.garageLevel == 4 and #migrated.buses == 1 and #migrated.lines == 1
 	)
 	check("migrate keeps settings", migrated.settings.music == false)
+	local v5 = Rebirth.migrate({ version = 5, totalEarned = 10, stopLevels = { kadikoy = 2 } }, Cities.DEFAULT)
+	check("migrate keeps stop upgrades", v5.stopLevels.kadikoy == 2 and v5.cityId == "istanbul")
 	check("migrate bad total", Rebirth.migrate({ totalEarned = 0 / 0 }, "istanbul").runEarned == 0)
 	check("migrate missing total", Rebirth.migrate({}, "istanbul").runEarned == 0)
 
@@ -1316,6 +1352,7 @@ do
 		lines = { { id = "h1" } },
 		income = { day = 12, today = 3000, previous = 5000 },
 		runEarned = 450000,
+		stopLevels = { kadikoy = 2, besiktas = 3 },
 		rebirths = 0,
 		regions = {},
 		pick = "none",
@@ -1332,6 +1369,7 @@ do
 	check("apply income", profile.income.today == 0 and profile.income.previous == 0 and profile.runEarned == 0)
 	check("apply count", profile.rebirths == 1 and table.concat(profile.regions, ",") == "europe")
 	check("apply pick", profile.pick == "travel")
+	check("apply stop upgrades", next(profile.stopLevels) == nil)
 	check(
 		"apply keeps lifetime",
 		profile.totalEarned == 900000
@@ -2040,6 +2078,26 @@ do
 		describe(plan)
 	)
 
+	-- ortak harita: durağın ortak yolcusu başka oyuncuların hatlarıyla da bölünür (A'dan iki yabancı hat geçiyor:
+	-- 180 / 3 + 60); durak yükseltmesinin yalnız oyuncuya gelen ek yolcusu bölünmez (A'nın ortak ağırlığı 1,5:
+	-- 90 / 3 + 90 + 60)
+	local contested: FleetPlanner.Snapshot = snap(10000, 3, {})
+	contested.lines = { { id = "h1", a = "A", b = "B", length = 50, othersA = 2, othersB = 0 }, L2 }
+	plan = FleetPlanner.plan(R, contested, "h1", weightOf)
+	check("fleet shared stop split across players", plan ~= nil and near(plan.demand, 120), describe(plan))
+	check("fleet shared stop idempotent", idempotent(R, contested, "h1"))
+	local function sharedOf(stopId: string): number
+		return if stopId == "A" then 1.5 else weightOf(stopId)
+	end
+	plan = FleetPlanner.plan(R, contested, "h1", weightOf, sharedOf)
+	check("fleet upgrade bonus not split with other players", plan ~= nil and near(plan.demand, 180), describe(plan))
+	plan = FleetPlanner.plan(R, snap(10000, 3, {}), "h1", weightOf, sharedOf)
+	check("fleet upgrade bonus alone keeps demand", plan ~= nil and near(plan.demand, 240), describe(plan))
+	local strange: FleetPlanner.Snapshot = snap(10000, 3, {})
+	strange.lines = { { id = "h1", a = "A", b = "B", length = 50, othersA = -5, othersB = 0 / 0 }, L2 }
+	plan = FleetPlanner.plan(R, strange, "h1", weightOf)
+	check("fleet bad other-line counts ignored", plan ~= nil and near(plan.demand, 240), describe(plan))
+
 	-- oyunun kendi ayarlarıyla: erken oyunda ucuz dolmuş, geç oyunda büyük araç
 	local early: FleetPlanner.Snapshot = {
 		money = 5000,
@@ -2139,6 +2197,251 @@ do
 		end
 	end
 	check("fleet random states safe and idempotent", broken == nil, broken)
+end
+
+-- ---------------------------------------------------------------- StopUpgrade (durak yükseltmeleri)
+do
+	local R: StopUpgrade.Rules = Config :: any
+	local ECON: Economy.Rules = Config :: any
+	local PLAN: FleetPlanner.Rules = Config :: any
+	local MAX = StopUpgrade.maxLevel(R)
+	local BUSY, QUIET = 0.88, 0.56 -- haritadaki iki ağırlık kümesi
+	check("stop upgrade: three levels", MAX == 3)
+	check(
+		"stop upgrade names (TR/EN)",
+		StopUpgrade.name(R, 1, "tr") == "Bank"
+			and StopUpgrade.name(R, 2, "tr") == "Sundurma"
+			and StopUpgrade.name(R, 3, "tr") == "Bekleme salonu"
+			and StopUpgrade.name(R, 1, "en") == "Bench"
+			and StopUpgrade.name(R, 2, "en") == "Shelter"
+			and StopUpgrade.name(R, 3, "en") == "Waiting hall"
+			and StopUpgrade.name(R, 0, "tr") == ""
+	)
+	check(
+		"stop level parsing",
+		StopUpgrade.level(R, 2) == 2
+			and StopUpgrade.level(R, 2.7) == 2
+			and StopUpgrade.level(R, -1) == 0
+			and StopUpgrade.level(R, 99) == MAX
+			and StopUpgrade.level(R, 0 / 0) == 0
+			and StopUpgrade.level(R, "2") == 0
+			and StopUpgrade.level(R, nil) == 0
+	)
+
+	-- bedel: ağırlıkla orantılı, seviyeyle artar, $50'ye yuvarlı, sınır dışında yok
+	local step = Config.STOP_UPGRADE_ROUND
+	for level = 1, MAX do
+		local a, b = StopUpgrade.cost(R, BUSY, level), StopUpgrade.cost(R, QUIET, level)
+		local expected = math.floor(Config.STOP_UPGRADES[level].cost * BUSY / step + 0.5) * step
+		check(`stop cost L{level}: formula`, a == expected, `{a} / {expected}`)
+		check(`stop cost L{level}: rounded`, a ~= nil and b ~= nil and a % step == 0 and b % step == 0)
+		check(
+			`stop cost L{level}: scales with weight`,
+			a ~= nil and b ~= nil and a > b and near(a / b, BUSY / QUIET, 0.05)
+		)
+	end
+	local c1, c2, c3 = StopUpgrade.cost(R, BUSY, 1), StopUpgrade.cost(R, BUSY, 2), StopUpgrade.cost(R, BUSY, 3)
+	check("stop cost grows with level", c1 ~= nil and c2 ~= nil and c3 ~= nil and c1 < c2 and c2 < c3)
+	check(
+		"stop cost outside levels",
+		StopUpgrade.cost(R, BUSY, 0) == nil
+			and StopUpgrade.cost(R, BUSY, MAX + 1) == nil
+			and StopUpgrade.cost(R, BUSY, 1.5) == nil
+	)
+	check(
+		"stop cost floor for tiny or broken weights",
+		StopUpgrade.cost(R, 0, 1) == StopUpgrade.cost(R, Config.STOP_UPGRADE_MIN_WEIGHT, 1)
+			and StopUpgrade.cost(R, 0 / 0, 1) == StopUpgrade.cost(R, 0, 1)
+	)
+	check(
+		"stop next cost",
+		StopUpgrade.nextCost(R, BUSY, 0) == c1
+			and StopUpgrade.nextCost(R, BUSY, 2) == c3
+			and StopUpgrade.nextCost(R, BUSY, MAX) == nil
+	)
+	local bonusRising = StopUpgrade.bonus(R, 0) == 0
+	for level = 1, MAX do
+		bonusRising = bonusRising and StopUpgrade.bonus(R, level) > StopUpgrade.bonus(R, level - 1)
+	end
+	check("stop bonus cumulative and rising", bonusRising)
+	check(
+		"stop effective weight (Otobüsleri ayarla)",
+		StopUpgrade.effectiveWeight(R, 0.5, 0) == 0.5
+			and near(StopUpgrade.effectiveWeight(R, 0.5, MAX), 0.5 * (1 + StopUpgrade.bonus(R, MAX)))
+			and near(
+				FleetPlanner.stopDemand(PLAN, StopUpgrade.effectiveWeight(R, BUSY, 2)),
+				FleetPlanner.stopDemand(PLAN, BUSY) * (1 + StopUpgrade.bonus(R, 2))
+			)
+	)
+
+	-- ek akış: hız × süre, üst sınır, 0. seviyede yok, bozuk girdi
+	local pool = 0
+	for _ = 1, 10 do
+		pool = StopUpgrade.fill(R, BUSY, 1, pool, 1)
+	end
+	check("stop fill: rate × time", near(pool, Config.PASSENGER_RATE * BUSY * StopUpgrade.bonus(R, 1) * 10, 1e-9))
+	for _ = 1, 2000 do
+		pool = StopUpgrade.fill(R, BUSY, 1, pool, 1)
+	end
+	check("stop fill: capped", near(pool, Config.PASSENGER_CAP * StopUpgrade.bonus(R, 1)), tostring(pool))
+	check("stop fill: none at level 0", StopUpgrade.fill(R, BUSY, 0, 0, 100) == 0)
+	check(
+		"stop fill: broken input",
+		near(StopUpgrade.fill(R, BUSY, 1, 0 / 0, 1), StopUpgrade.rate(R, BUSY, 1))
+			and StopUpgrade.fill(R, BUSY, 1, 5, -3) == 5
+			and StopUpgrade.fill(R, BUSY, 1, 5, 0 / 0) == 5
+	)
+	check(
+		"stop top-up: free seats only, whole passengers",
+		StopUpgrade.topUp(50, 30, 100) == 20
+			and StopUpgrade.topUp(50, 50, 10) == 0
+			and StopUpgrade.topUp(50, 10, 7.9) == 7
+			and StopUpgrade.topUp(50, 60, 10) == 0
+			and StopUpgrade.topUp(0 / 0, 0, 10) == 0
+			and StopUpgrade.topUp(50, 0, -5) == 0
+	)
+	local shared, extra = StopUpgrade.perMinute(R, BUSY, 2)
+	check(
+		"stop per minute",
+		near(shared, 60 * Config.PASSENGER_RATE * BUSY) and near(extra, shared * StopUpgrade.bonus(R, 2))
+	)
+	local monotonic = StopUpgrade.busy(R, 0) == 1 and StopUpgrade.busy(R, 1e9) == StopUpgrade.BUSY_MAX
+	for n = 1, 200 do
+		monotonic = monotonic and StopUpgrade.busy(R, n) >= StopUpgrade.busy(R, n - 1)
+	end
+	check("stop busy dots 1..5, rising", monotonic and StopUpgrade.busy(R, 0 / 0) == 1)
+	local quietBase = StopUpgrade.busy(R, (StopUpgrade.perMinute(R, QUIET, 0)))
+	local busyBase = StopUpgrade.busy(R, (StopUpgrade.perMinute(R, BUSY, 0)))
+	local s3, e3 = StopUpgrade.perMinute(R, QUIET, MAX)
+	check(
+		"stop busy: busier stops and upgrades show more dots",
+		quietBase < busyBase and StopUpgrade.busy(R, s3 + e3) > quietBase,
+		`{quietBase} / {busyBase} / {StopUpgrade.busy(R, s3 + e3)}`
+	)
+
+	-- Bir durak, saniye saniye: ortak havuz ve her oyuncunun yükseltme havuzu (levels: oyuncu → seviye). Her
+	-- `headway` saniyede bir araç yanaşır, sahibi sırayla `owners` listesinden; Systems/Passengers.board ile aynı
+	-- kural. Dönüş: oyuncu → son `measure` saniyede binen, oyuncu → bunun yükseltmeden gelen kısmı.
+	local function simulate(
+		weight: number,
+		levels: { number },
+		capacity: number,
+		headway: number,
+		owners: { number },
+		seconds: number,
+		measure: number
+	): ({ number }, { number })
+		local waitingNow = 0
+		local pools: { number } = {}
+		local boarded: { number } = {}
+		local fromUpgrade: { number } = {}
+		for index in levels do
+			pools[index], boarded[index], fromUpgrade[index] = 0, 0, 0
+		end
+		local visit = 0
+		for second = 1, seconds do
+			waitingNow = math.min(waitingNow + Config.PASSENGER_RATE * weight, Config.PASSENGER_CAP)
+			for index, level in levels do
+				pools[index] = StopUpgrade.fill(R, weight, level, pools[index], 1)
+			end
+			if second % headway == 0 then
+				visit += 1
+				local owner = owners[(visit - 1) % #owners + 1]
+				local got, taken = Economy.board(ECON, capacity, waitingNow)
+				waitingNow -= taken
+				local more = StopUpgrade.topUp(capacity, got, pools[owner])
+				pools[owner] -= more
+				if second > seconds - measure then
+					boarded[owner] += got + more
+					fromUpgrade[owner] += more
+				end
+			end
+		end
+		return boarded, fromUpgrade
+	end
+
+	-- Başka oyuncunun yükseltmesi senin yolcunu ne alır ne verir: iki oyuncu aynı durağa sırayla yanaşır
+	local control = simulate(BUSY, { 0, 0 }, 25, 9, { 1, 2 }, 1800, 1800)
+	local mine, mineExtra = simulate(BUSY, { 3, 0 }, 25, 9, { 1, 2 }, 1800, 1800)
+	check("stop upgrade: other player's boardings unchanged", mine[2] == control[2], `{control[2]} / {mine[2]}`)
+	check(
+		"stop upgrade: owner boards more, all extra from own pool",
+		mine[1] > control[1] and mine[1] - control[1] == mineExtra[1] and mineExtra[2] == 0,
+		`{control[1]} → {mine[1]} (+{mineExtra[1]})`
+	)
+
+	-- Geri ödeme: 500 stud'luk (4 km) hat, yeterli kapasite (dört şehir otobüsü, durağa ~12 sn'de bir), 30 dk
+	local fare = Economy.fare(ECON, 500)
+	local function paybackMinutes(weight: number, from: number, to: number): number
+		local before = simulate(weight, { from }, 50, 12, { 1 }, 32 * 60, 30 * 60)
+		local after = simulate(weight, { to }, 50, 12, { 1 }, 32 * 60, 30 * 60)
+		local gainPerMinute = (after[1] - before[1]) / 30 * fare
+		local cost = 0
+		for level = from + 1, to do
+			cost += StopUpgrade.cost(R, weight, level) or 0
+		end
+		return if gainPerMinute > 0 then cost / gainPerMinute else math.huge
+	end
+	local paybacks: { string } = {}
+	for level = 1, MAX do
+		local minutes = paybackMinutes(BUSY, level - 1, level)
+		table.insert(paybacks, string.format("%.1f", minutes))
+		check(`stop payback L{level}: 5–15 min on a decent line`, minutes >= 5 and minutes <= 15, tostring(minutes))
+		local quietMinutes = paybackMinutes(QUIET, level - 1, level)
+		check(
+			`stop payback L{level}: same on quiet stops`,
+			near(quietMinutes, minutes, minutes * 0.15),
+			tostring(quietMinutes)
+		)
+	end
+	local total = paybackMinutes(BUSY, 0, MAX)
+	check("stop payback all levels: 5–15 min", total >= 5 and total <= 15, tostring(total))
+	print(
+		`durak yükseltmesi (ağırlık {BUSY}): bedel ${c1} / ${c2} / ${c3}, geri ödeme {table.concat(paybacks, " / ")} dk`
+			.. string.format(" (hepsi %.1f dk, bilet $%.2f)", total, fare)
+	)
+
+	-- kayıt temizliği ve sıfırlama (rebirth)
+	local clean = StopUpgrade.sanitize(
+		R,
+		{
+			kadikoy = 2,
+			besiktas = 3.9,
+			big = 99,
+			zero = 0,
+			neg = -1,
+			text = "2",
+			["kötü"] = 1,
+			[string.rep("a", 30)] = 1,
+			[7] = 2,
+		} :: any
+	)
+	check("stop sanitize keeps valid levels", clean.kadikoy == 2 and clean.besiktas == 3 and clean.big == MAX)
+	check(
+		"stop sanitize drops bad keys and levels",
+		clean.zero == nil
+			and clean.neg == nil
+			and clean.text == nil
+			and clean["kötü"] == nil
+			and clean[string.rep("a", 30)] == nil
+			and (clean :: any)[7] == nil
+	)
+	check(
+		"stop sanitize non-table",
+		next(StopUpgrade.sanitize(R, "x")) == nil and next(StopUpgrade.sanitize(R, nil)) == nil
+	)
+	local many: { [string]: number } = {}
+	for index = 1, StopUpgrade.MAX_STOPS + 40 do
+		many[`s{index}`] = 1
+	end
+	local kept = 0
+	for _ in StopUpgrade.sanitize(R, many) do
+		kept += 1
+	end
+	check("stop sanitize caps count", kept == StopUpgrade.MAX_STOPS, tostring(kept))
+	local profile: { stopLevels: StopUpgrade.Levels } = { stopLevels = { kadikoy = 2 } }
+	StopUpgrade.reset(profile)
+	check("stop reset clears run progress", next(profile.stopLevels) == nil)
 end
 
 -- ---------------------------------------------------------------- Kenar halkası (harita dışı, gerçek kenar profili)
@@ -2260,6 +2563,28 @@ do
 	end
 	check("outskirts ground has no gaps", gaps == 0, `{gaps}`)
 	check("outskirts ground has no overlaps", overlaps == 0, `{overlaps}`)
+	-- uzakta yalnız geniş biçimler kalır: kuzey şeridinde sınıf değişimleri dışa doğru azalır (çizgi çizgi uzanmaz)
+	local function kindAt(x: number, z: number): string
+		for _, piece in ground do
+			if math.abs(x - piece.x) < piece.sx / 2 and math.abs(z - piece.z) < piece.sz / 2 then
+				return piece.kind
+			end
+		end
+		return ""
+	end
+	local function changes(out: number): number
+		local count, last = 0, kindAt(bounds.minX, bounds.minZ - out)
+		for x = bounds.minX + 16, bounds.maxX, 16 do
+			local kind = kindAt(x, bounds.minZ - out)
+			if kind ~= last then
+				count += 1
+				last = kind
+			end
+		end
+		return count
+	end
+	local nearChanges, farChanges = changes(100), changes(2300)
+	check("outskirts far bands are simpler", farChanges < nearChanges, `{nearChanges} → {farChanges}`)
 	check("outskirts fade ends", Outskirts.fade(0) == 0 and Outskirts.fade(reach) == 1)
 	check(
 		"outskirts fade grows",

@@ -44,7 +44,19 @@ type LineRow = {
 	auto: Components.Button,
 }
 
+type CachedPlan = {
+	key: string, -- planın paradan başka girdileri (planKey)
+	money: number,
+	at: number, -- os.clock()
+	plan: FleetPlanner.Plan?,
+}
+
 local CONFIRM_SECONDS = 3
+-- Hat planları önbellekte: durum saniyede 5 kez gelebilir (her bilette para değişir), 12 hattın planı her seferinde
+-- yeniden hesaplanmaz. Araç, hat, park yeri, geçiş ya da durak değişince hepsi yenilenir; yalnız para değiştiyse bir
+-- plan en çok PLAN_STALE saniyede bir ve bir çizimde en çok PLAN_REFRESH plan yenilenir.
+local PLAN_STALE = 1
+local PLAN_REFRESH = 3
 local AUTO_CONFIRM_SECONDS = 5 -- "Otobüsleri ayarla": planı okuyup onaylamaya süre
 local AUTO_BAR = 52 -- satırın altındaki "Otobüsleri ayarla" şeridi (piksel, 8 boşluk dahil: düğme 44 piksel)
 local ROW_WIDE = 88 + AUTO_BAR
@@ -59,6 +71,8 @@ local FOCUS_MAX = 1600
 local rows: { [string]: LineRow } = {}
 local confirmUntil: { [string]: number } = {}
 local autoUntil: { [string]: number } = {} -- "Otobüsleri ayarla" onay bekliyor
+local plans: { [string]: CachedPlan } = {} -- hat → son hesaplanan plan
+local planRefreshQueued = false
 local wide = false
 
 local listScroll: ScrollingFrame? = nil
@@ -374,6 +388,41 @@ local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasI
 	updateAuto(row, line.id, plan)
 end
 
+-- Planın paradan başka bütün girdileri tek yazıda (değişirse önbellekteki planlar geçersiz)
+local function planKey(state: Types.PlayerState, snapshot: FleetPlanner.Snapshot): string
+	local parts: { string } = { `{snapshot.slots}/{snapshot.garageLevel}` }
+	for _, bus in snapshot.buses do
+		table.insert(parts, `{bus.id}:{bus.model}:{bus.line or ""}`)
+	end
+	for _, line in snapshot.lines do
+		table.insert(parts, `{line.id}:{line.a}:{line.b}:{line.length}:{line.othersA or 0}:{line.othersB or 0}`)
+	end
+	local extra: { string } = {}
+	for pass, owned in snapshot.passes do
+		if owned then
+			table.insert(extra, `p:{pass}`)
+		end
+	end
+	for stopId, level in state.stopLevels do
+		table.insert(extra, `s:{stopId}={level}`)
+	end
+	table.sort(extra) -- sözlük sırası durumdan duruma değişebilir
+	table.insert(parts, table.concat(extra, ","))
+	return table.concat(parts, "|")
+end
+
+-- Bekleyen (yalnız parası eski) planlar için bir sonraki çizim
+local function queuePlanRefresh()
+	if planRefreshQueued then
+		return
+	end
+	planRefreshQueued = true
+	task.delay(PLAN_STALE, function()
+		planRefreshQueued = false
+		rerender()
+	end)
+end
+
 render = function(state: Types.PlayerState?)
 	local scroll, count, empty, create = listScroll, countLabel, emptyView, newButton
 	if not scroll or not count or not empty or not create then
@@ -393,12 +442,35 @@ render = function(state: Types.PlayerState?)
 
 	local hasIdle = Store.idleBus(state) ~= nil
 	local snapshot = AutoFleet.snapshot(state) -- bütün hatların planı aynı girdiden
+	local key = planKey(state, snapshot)
+	local now = os.clock()
+	local refreshed, waiting = 0, false
 	local seen: { [string]: boolean } = {}
 	for index, line in state.lines do
 		seen[line.id] = true
 		local row = rows[line.id] or makeRow(line.id, scroll)
 		rows[line.id] = row
-		updateRow(row, line, index, hasIdle, AutoFleet.planFor(state, line.id, snapshot))
+		local cached = plans[line.id]
+		local reuse = cached ~= nil and cached.key == key and cached.money == snapshot.money
+		if cached and cached.key == key and not reuse then
+			-- yalnız para değişti: plan sık yenilenmez, bir çizimde birkaç tane
+			if now - cached.at < PLAN_STALE or refreshed >= PLAN_REFRESH then
+				reuse, waiting = true, true
+			else
+				refreshed += 1
+			end
+		end
+		local plan: FleetPlanner.Plan?
+		if reuse and cached then
+			plan = cached.plan
+		else
+			plan = AutoFleet.planFor(state, line.id, snapshot)
+			plans[line.id] = { key = key, money = snapshot.money, at = now, plan = plan }
+		end
+		updateRow(row, line, index, hasIdle, plan)
+	end
+	if waiting then
+		queuePlanRefresh()
 	end
 	for id, row in rows do
 		if not seen[id] then
@@ -406,6 +478,7 @@ render = function(state: Types.PlayerState?)
 			rows[id] = nil
 			confirmUntil[id] = nil
 			autoUntil[id] = nil
+			plans[id] = nil
 		end
 	end
 end
@@ -452,11 +525,14 @@ local function build(content: Frame)
 	end)
 end
 
-local function onOpen(_arg: string?) end
+local function onOpen(_arg: string?)
+	table.clear(plans) -- açılışta planlar taze
+end
 
 local function onClose()
 	table.clear(confirmUntil)
 	table.clear(autoUntil)
+	table.clear(plans)
 end
 
 local panel: Router.Panel = {

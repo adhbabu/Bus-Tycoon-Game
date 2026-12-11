@@ -2,6 +2,8 @@
 -- Garajlar: şehirdeki 16 garaj arsası (City.DEPOTS; 1 numara en merkezî). Oyuncu bu şehirde yerleşik olunca
 -- (PlayerData.settled: şehri bu sunucunun şehri, seçim beklemiyor) ilk boş garaj verilir (tabelada "<Ad> Turizm"), çıkınca boşalır. Boş garaj yoksa oyuncu bilgilendirilip birkaç saniye
 -- sonra atılır. Garaj numarası = City.DEPOTS'taki sıra (State.garageIndex, BusSim, WorldApi aynı numarayı kullanır).
+-- Garaj binası sahibin garaj seviyesiyle büyür (World/Depots): Garages.showLevel binayı o seviyeye getirir (garaj
+-- verilince, büyütmede ve her durum yollanışında; değişmediyse bir şey yapmaz). Boşalan garaj 1. seviyeye döner.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -45,6 +47,18 @@ Garages.released = Signal.new() :: Signal.Signal<Player, number>
 
 local owners: { [number]: Player } = {}
 local indexByPlayer: { [Player]: number } = {}
+local shownLevels: { [number]: number } = {} -- garajın binası şu an hangi seviyede (sahipli garajlar)
+
+--- Oyuncunun garaj binasını `level` seviyesine getirir (garajı yoksa ya da bina zaten o seviyedeyse bir şey yapmaz).
+--- Bina sunucuda kurulur: herkes görür.
+function Garages.showLevel(player: Player, level: number)
+	local index = indexByPlayer[player]
+	if not index or owners[index] ~= player or shownLevels[index] == level then
+		return
+	end
+	shownLevels[index] = level
+	WorldApi.setGarageLevel(index, level)
+end
 
 local function release(player: Player)
 	local index = indexByPlayer[player]
@@ -55,6 +69,10 @@ local function release(player: Player)
 	if owners[index] == player then
 		owners[index] = nil
 		WorldApi.setGarageOwner(index, nil, nil)
+		if (shownLevels[index] or 1) ~= 1 then
+			WorldApi.setGarageLevel(index, 1) -- boş garaj kulübeye döner
+		end
+		shownLevels[index] = nil
 	end
 	Garages.released.fire(player, index)
 end
@@ -86,6 +104,7 @@ local function onLoaded(player: Player, profile: Types.Profile)
 	indexByPlayer[player] = index
 	local color = COLORS[(index - 1) % #COLORS + 1]
 	WorldApi.setGarageOwner(index, Strings.fill(Strings.of(player).Company, { name = player.DisplayName }), color)
+	Garages.showLevel(player, profile.garageLevel)
 
 	local fresh = #profile.buses == 0 and profile.runEarned == 0 -- yeni oyuncu ya da rebirth sonrası yeni tur
 	if fresh then

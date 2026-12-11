@@ -64,7 +64,9 @@ export type Profile = {
 	stats: LifetimeStats, -- ömür boyu
 	goals: { [string]: GoalStatus }, -- ömür boyu: hedef kimliği → "done" | "claimed" (sürenler yazılmaz)
 	settings: Settings, -- v4: ses ayarları; ömür boyu
-	-- v5: çok şehir ve rebirth (Cities, Util/Rebirth)
+	-- v5: durak yükseltmeleri (Util/StopUpgrade): durak kimliği → seviye (1..3). Tur başına (rebirth'te sıfırlanır).
+	stopLevels: { [string]: number },
+	-- v6: çok şehir ve rebirth (Cities, Util/Rebirth)
 	cityId: string, -- oyuncunun şehri (Cities kimliği); sunucunun şehri başkaysa oyuncu oraya gönderilir
 	rebirths: number, -- ömür boyu: yapılan rebirth (kalıcı gelir çarpanı 1 + 0,5 × rebirths)
 	regions: { string }, -- ömür boyu: rebirth'lerle açılan bölgeler (Cities.REGIONS kimlikleri)
@@ -91,6 +93,8 @@ export type LineInfo = {
 	length: number, -- stud (gidiş)
 	buses: number, -- atanmış araç sayısı
 	earned: number, -- bu oturumda kazandırdığı ($)
+	othersA: number?, -- başka oyuncuların a durağından geçen hat sayısı ("Otobüsleri ayarla" ortak yolcuyu böler)
+	othersB: number?, -- başka oyuncuların b durağından geçen hat sayısı
 }
 
 -- Günlük ödül kartı (Util/DailyReward)
@@ -152,6 +156,7 @@ export type PlayerState = {
 	settings: Settings, -- ses ayarları (istemci müziği ve efektleri buna göre açar/kapatır)
 	city: CityInfo, -- şehir, seçim ve yolculuk
 	rebirth: RebirthInfo, -- rebirth paneli
+	stopLevels: { [string]: number }, -- kendi durak yükseltmelerin: durak kimliği → seviye (1..3)
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)
@@ -188,6 +193,20 @@ export type LinePreview = {
 	fee: number, -- ruhsat ($)
 	fare: number, -- yolcu başına bilet ($)
 	points: { number }, -- güzergâh, düz XZ dizisi (yol ortası)
+}
+
+-- Durak bilgi kartı: istemci bir durağa dokununca sorar (InspectStop → StopInfo), yalnız soran oyuncuya gider
+export type StopInfo = {
+	stop: string, -- durak kimliği
+	waiting: number, -- durakta herkese ortak bekleyen
+	extra: number, -- yükseltmeden biriken, yalnız bu oyuncunun araçlarını bekleyen
+	level: number, -- bu oyuncunun durak yükseltmesi (0..3)
+	nextCost: number?, -- sıradaki seviyenin bedeli ($); nil: en üst seviye
+	perMinute: number, -- bu oyuncu için dakikada gelen yolcu (ortak + ek)
+	bonusPerMinute: number, -- bunun yükseltmeden gelen kısmı
+	nextBonusPerMinute: number, -- sıradaki seviyeyle dakikada eklenecek yolcu (en üstte 0)
+	busy: number, -- yoğunluk noktası (1..5)
+	served: boolean, -- oyuncunun bir hattı bu duraktan geçiyor mu (yükseltme ancak öyleyse alınır)
 }
 
 export type NotifyKind = "info" | "success" | "error"
