@@ -214,7 +214,7 @@ local function applySettings()
 	end
 	applyMusic(now.music and musicReady)
 	local previous = lastApplied
-	local level = SoundController.effects()
+	local level: Fx.Level = SoundController.effects()
 	if not previous or previous.music ~= now.music or previous.sfx ~= now.sfx or level ~= appliedLevel then
 		lastApplied = now
 		appliedLevel = level

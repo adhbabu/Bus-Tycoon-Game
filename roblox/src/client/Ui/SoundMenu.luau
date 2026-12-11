@@ -99,7 +99,7 @@ local function refresh()
 	if sfx then
 		paintRow(sfx, now.sfx)
 	end
-	local level = SoundController.effects()
+	local level: Level = SoundController.effects()
 	for _, segment in segments do
 		local chosen = segment.level == level
 		segment.button.BackgroundColor3 = if chosen then Theme.Colors.info else Theme.Colors.paper
@@ -135,7 +135,8 @@ local function makeLevelRow(order: number, parent: Frame)
 	holder.Parent = row
 
 	local captions: { [Level]: string } = { full = Text.Sound.full, low = Text.Sound.low, off = Text.Sound.none }
-	for index, level in LEVELS do
+	for index = 1, #LEVELS do
+		local level: Level = LEVELS[index]
 		local button = Instance.new("TextButton")
 		button.Name = SEGMENT_NAMES[level]
 		button.AutoButtonColor = false

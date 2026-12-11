@@ -144,7 +144,13 @@ local level: Fx.Level = "full"
 
 -- ---------------------------------------------------------------- parçalar
 
-local function lifePart(name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
+local function lifePart(
+	name: string,
+	size: Vector3,
+	color: Color3,
+	material: Enum.Material,
+	shape: Enum.PartType?
+): Part
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Anchored = true
@@ -217,7 +223,8 @@ local function newFlyer(): Mover
 		table.insert(parts, blink)
 		table.insert(offsets, CFrame.new(0, 0.9, 5.5))
 	else
-		local body = lifePart("Dron", Vector3.new(1.3, 0.22, 1.3), Color3.fromHex("#1C2142"), Enum.Material.SmoothPlastic)
+		local body =
+			lifePart("Dron", Vector3.new(1.3, 0.22, 1.3), Color3.fromHex("#1C2142"), Enum.Material.SmoothPlastic)
 		blink = lifePart("Isik", Vector3.new(0.42, 0.42, 0.42), Style.neon.red, Enum.Material.Neon, Enum.PartType.Ball)
 		table.insert(parts, body)
 		table.insert(offsets, CFrame.identity)
@@ -254,7 +261,13 @@ local function newFigure(): Figure
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Ball
 	)
-	return { body = body, head = head, base = CFrame.identity, phase = random:NextNumber(0, math.pi * 2), active = false }
+	return {
+		body = body,
+		head = head,
+		base = CFrame.identity,
+		phase = random:NextNumber(0, math.pi * 2),
+		active = false,
+	}
 end
 
 local function show(mover: Mover, on: boolean)
@@ -608,7 +621,8 @@ local function checkPeople(budget: Fx.Budget, distance: number, fx: number, fz: 
 	local used = 0
 	for _, entry in nearby do
 		local waiting = entry.model:GetAttribute("Waiting")
-		local count = math.min(Fx.people(budget, if typeof(waiting) == "number" then waiting else 0), budget.people - used)
+		local count =
+			math.min(Fx.people(budget, if typeof(waiting) == "number" then waiting else 0), budget.people - used)
 		if count <= 0 then
 			continue
 		end
@@ -762,7 +776,7 @@ local function hideAll()
 end
 
 local function applyLevel()
-	local now = SoundController.effects()
+	local now: Fx.Level = SoundController.effects()
 	if now == level then
 		return
 	end

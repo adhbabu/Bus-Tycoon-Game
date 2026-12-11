@@ -71,7 +71,7 @@ end
 --- adı) hiçbir şey değiştirmez. Değer gerçekten değiştiyse true.
 function Settings.apply(settings: Settings, rawKey: unknown, rawValue: unknown): boolean
 	if rawKey == Settings.EFFECTS then
-		local level = Settings.level(rawValue)
+		local level: EffectLevel? = Settings.level(rawValue)
 		if not level or settings.effects == level then
 			return false
 		end

@@ -2421,7 +2421,8 @@ if remotes then
 			end
 
 			-- seçici: üç bölme, 44 px; "Az" kayda yazılır, sonra tam düzeye dönülür
-			local segmentFull, segmentLow, segmentOff = guiNamed("EfektTam"), guiNamed("EfektAz"), guiNamed("EfektKapali")
+			local segmentFull, segmentLow, segmentOff =
+				guiNamed("EfektTam"), guiNamed("EfektAz"), guiNamed("EfektKapali")
 			local holder = segmentFull and segmentFull.Parent
 			check(
 				"ses kartında efekt seçicisi (Tam / Az / Kapalı, 44 px)",
@@ -2491,7 +2492,11 @@ if remotes then
 					end
 				end
 			end
-			check("yaşayan şehir süs: sabit, çarpışmasız, sorgusuz, gölgesiz", lifeParts > 0 and loose == 0, `{loose}/{lifeParts}`)
+			check(
+				"yaşayan şehir süs: sabit, çarpışmasız, sorgusuz, gölgesiz",
+				lifeParts > 0 and loose == 0,
+				`{loose}/{lifeParts}`
+			)
 			-- arabalar yürüyor
 			local carPart = lifeFolder and lifeFolder:FindFirstChild("Araba")
 			local before = carPart and carPart.Position
@@ -2540,10 +2545,16 @@ if remotes then
 			local board = boardAt(ex, ez)
 			local label = board and board:FindFirstChild("Tutar")
 			local expected = if clientFormat then "+" .. clientFormat.compact(76) else "?"
-			check("kazanç yazısı belirdi", first.shown >= 1 and label ~= nil and label.Text == expected, label and label.Text)
+			check(
+				"kazanç yazısı belirdi",
+				first.shown >= 1 and label ~= nil and label.Text == expected,
+				label and label.Text
+			)
 			check(
 				'yazı "pıt" der (UIScale) ve konturlu',
-				label ~= nil and label:FindFirstChildOfClass("UIScale") ~= nil and label:FindFirstChildOfClass("UIStroke") ~= nil
+				label ~= nil
+					and label:FindFirstChildOfClass("UIScale") ~= nil
+					and label:FindFirstChildOfClass("UIStroke") ~= nil
 			)
 			local function burstsOn()
 				local count = 0
@@ -2578,7 +2589,11 @@ if remotes then
 				Sim.advance(0.05)
 				flyingMax = math.max(flyingMax, effectStats().flying)
 			end
-			check("madeni paralar para hapına uçuyor (3–5 para)", flyingMax >= 3 and flyingMax <= 10, `{flyingMax} para`)
+			check(
+				"madeni paralar para hapına uçuyor (3–5 para)",
+				flyingMax >= 3 and flyingMax <= 10,
+				`{flyingMax} para`
+			)
 			Sim.advance(1.6)
 			check("uçan paralar hapa vardı (hap vuruldu)", landed >= 1, `{landed} varış`)
 			local poolBefore = effectStats().pooled
@@ -2588,7 +2603,11 @@ if remotes then
 				end
 				Sim.advance(0.1)
 				local crowd = effectStats()
-				check(`kalabalıkta en çok 8 yazı ({round}. dalga)`, crowd.shown <= 8 and crowd.shown >= 1, `{crowd.shown}`)
+				check(
+					`kalabalıkta en çok 8 yazı ({round}. dalga)`,
+					crowd.shown <= 8 and crowd.shown >= 1,
+					`{crowd.shown}`
+				)
 				Sim.advance(2)
 			end
 			local poolAfter = effectStats().pooled
@@ -2600,7 +2619,11 @@ if remotes then
 			end)
 			Sim.advance(0.1)
 			local confetti = party()
-			check("konfeti ve ışıltı", confetti.confetti == 36 and confetti.stars > 0, `{confetti.confetti} / {confetti.stars}`)
+			check(
+				"konfeti ve ışıltı",
+				confetti.confetti == 36 and confetti.stars > 0,
+				`{confetti.confetti} / {confetti.stars}`
+			)
 			Sim.advance(2.6)
 			check("konfeti 2,5 sn içinde bitti", party().confetti == 0 and party().stars == 0)
 			runIn("client", "havai fişek", function()
@@ -2640,14 +2663,22 @@ if remotes then
 			-- uzakta: araba ve yolcu yok
 			look(hx, hz, 3200)
 			local far = life()
-			check("uzak görünümde araba, yolcu ve dron yok", far.cars == 0 and far.people == 0 and far.flyers == 0, `{far.cars}/{far.people}/{far.flyers}`)
+			check(
+				"uzak görünümde araba, yolcu ve dron yok",
+				far.cars == 0 and far.people == 0 and far.flyers == 0,
+				`{far.cars}/{far.people}/{far.flyers}`
+			)
 
 			-- "Az": daha az araba
 			look(hx, hz, 400)
 			send("SetSetting", "effects", "low")
 			Sim.advance(1.5)
 			local fewerLife = life()
-			check("az düzeyde en çok 14 araba, dron yok", fewerLife.cars > 0 and fewerLife.cars <= 14 and fewerLife.flyers == 0, `{fewerLife.cars} / {fewerLife.flyers}`)
+			check(
+				"az düzeyde en çok 14 araba, dron yok",
+				fewerLife.cars > 0 and fewerLife.cars <= 14 and fewerLife.flyers == 0,
+				`{fewerLife.cars} / {fewerLife.flyers}`
+			)
 
 			-- "Kapalı": yaşayan şehir, kıvılcım, uçan para ve kutlama yok; yalnız sade yazı
 			send("SetSetting", "effects", "off")
@@ -2659,13 +2690,21 @@ if remotes then
 					visibleLife += 1
 				end
 			end
-			check("efektler kapalıyken şehirde süs yok", off.cars == 0 and off.people == 0 and off.flyers == 0 and visibleLife == 0, `{off.cars}/{off.people}/{visibleLife}`)
+			check(
+				"efektler kapalıyken şehirde süs yok",
+				off.cars == 0 and off.people == 0 and off.flyers == 0 and visibleLife == 0,
+				`{off.cars}/{off.people}/{visibleLife}`
+			)
 			Sim.advance(2)
 			earn(500, ex, ez)
 			Sim.advance(0.05)
 			local plain = effectStats()
 			local plainBoard = boardAt(ex, ez)
-			check("kapalıyken yalnız sade yazı (para uçmaz)", plain.shown >= 1 and plain.flying == 0, `{plain.shown}/{plain.flying}`)
+			check(
+				"kapalıyken yalnız sade yazı (para uçmaz)",
+				plain.shown >= 1 and plain.flying == 0,
+				`{plain.shown}/{plain.flying}`
+			)
 			check("kapalıyken kıvılcım yok", burstsOn() == 0)
 			check("sade yazı küçük", plainBoard ~= nil and plainBoard.Size.Y.Offset <= 26)
 			runIn("client", "kapalıyken konfeti", function()
@@ -3747,14 +3786,19 @@ if remotes and Systems then
 			shrunk ~= nil and shrunk.level == 1,
 			shrunk and `seviye {shrunk.level}`
 		)
+		local riders = profile.stats.passengers
+		local keptEarned = `kazanç {profile.totalEarned}/{kept.totalEarned}, yolcu {riders}/{kept.passengers}`
 		check(
 			"ömür boyu alanlar korundu (kazanç, yolcu, seri, rehber, ayarlar, hedefler)",
-			profile.totalEarned == kept.totalEarned
-				and profile.stats.passengers == kept.passengers
+			-- kazanç ve yolcu yalnız artabilir: kayıttan rebirth onayına kadar (~2 sn) bir otobüs daha bilet
+			-- toplayabilir; sıfırlansalardı kayıttaki değerin altına düşerlerdi
+			profile.totalEarned >= kept.totalEarned
+				and profile.stats.passengers >= kept.passengers
 				and profile.daily.claims == kept.claims
 				and profile.tutorial == kept.tutorial
 				and profile.settings.music == kept.music
-				and profile.goals.bus1 == kept.bus1
+				and profile.goals.bus1 == kept.bus1,
+			`{keptEarned}; seri {profile.daily.claims}/{kept.claims}, müzik {tostring(profile.settings.music)}`
 		)
 		state = lastState()
 		check(

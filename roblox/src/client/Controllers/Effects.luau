@@ -643,7 +643,7 @@ local function finite(value: any): boolean
 end
 
 local function show(amount: number, x: number, z: number, own: boolean, color: Color3)
-	local level = SoundController.effects()
+	local level: Fx.Level = SoundController.effects()
 	local budget = Fx.budget(level)
 	local plain = level == "off"
 	local now = os.clock()

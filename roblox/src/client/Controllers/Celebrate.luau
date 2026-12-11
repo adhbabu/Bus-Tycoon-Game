@@ -236,8 +236,14 @@ local function sparkle(count: number)
 			TweenInfo.new(STAR_TIME * 0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, delay),
 			{ Scale = random:NextNumber(1, 1.5) }
 		):Play()
-		local fade =
-			TweenInfo.new(STAR_TIME * 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, delay + STAR_TIME * 0.45)
+		local fade = TweenInfo.new(
+			STAR_TIME * 0.5,
+			Enum.EasingStyle.Quad,
+			Enum.EasingDirection.In,
+			0,
+			false,
+			delay + STAR_TIME * 0.45
+		)
 		for _, bar in active.bars do
 			TweenService:Create(bar, fade, { BackgroundTransparency = 1 }):Play()
 		end
@@ -267,9 +273,11 @@ local function firework(delay: number)
 	trail.Position = UDim2.fromScale(x + random:NextNumber(-0.04, 0.04), 1.02)
 	trail.Rotation = 0
 	trail.Visible = true
-	TweenService:Create(trail, TweenInfo.new(0.01, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, delay), {
-		BackgroundTransparency = 0,
-	}):Play()
+	TweenService
+		:Create(trail, TweenInfo.new(0.01, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, delay), {
+			BackgroundTransparency = 0,
+		})
+		:Play()
 	TweenService:Create(
 		trail,
 		TweenInfo.new(ROCKET_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay),
@@ -299,17 +307,17 @@ local function firework(delay: number)
 		frame.Position = UDim2.fromScale(x, y)
 		frame.Visible = true
 		local start = delay + ROCKET_TIME
-		TweenService:Create(frame, TweenInfo.new(0.01, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, start), {
-			BackgroundTransparency = 0,
-		}):Play()
-		TweenService:Create(
-			frame,
-			TweenInfo.new(POP_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, start),
-			{
+		TweenService
+			:Create(frame, TweenInfo.new(0.01, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, start), {
+				BackgroundTransparency = 0,
+			})
+			:Play()
+		TweenService
+			:Create(frame, TweenInfo.new(POP_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, start), {
 				Position = UDim2.new(x, math.cos(angle) * reach, y, math.sin(angle) * reach + 24),
 				Size = UDim2.fromOffset(4, 4),
-			}
-		):Play()
+			})
+			:Play()
 		TweenService:Create(
 			frame,
 			TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, start + POP_TIME - 0.4),
@@ -388,7 +396,7 @@ local function onState(state: Types.PlayerState)
 	if not previous then
 		return
 	end
-	local kind = Celebrate.kindFor(previous, state)
+	local kind: Kind? = Celebrate.kindFor(previous, state)
 	if kind then
 		Celebrate.play(kind)
 	end
