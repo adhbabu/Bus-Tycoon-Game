@@ -57,7 +57,7 @@ local SIDE_V = HALL_V - HALL_W / 2 -- halin park bölmelerine bakan yan yüzü
 local PLATFORM_U, PLATFORM_V, PLATFORM_W = -21, -6.45, 18.3 -- peron: u −22,6…−19,4, v −15,6…2,7
 local TOWER_U, TOWER_VS = -20.4, { 13.4, 4.9 } -- saat kuleleri (ilki arka sağ köşe; ikincisi yalnız 6. seviyede)
 local TOWER_SIZE = 3.6
-local ARCH_U, ARCH_V = 22.5, 7 -- kemer direkleri (kapı direklerinin hemen dışında)
+local ARCH_U, ARCH_V = 22.2, 7 -- kemer direkleri (kapı direklerinin hemen dışında; korniş ve tepe topu arsada)
 local LAMP_U, LAMP_V = -10.3, 15.3 -- halin önündeki lamba (3. seviyeden)
 
 -- Tabela dünya eksenine hizalıdır: yüzü yukarı ve güneye eğik, yazının üstü kuzeyde (kuzey yukarı kamera okur)
@@ -307,7 +307,8 @@ local function platform(b: Build, posts: number, benches: number, ridge: boolean
 	Parts.shadow(box(b, "Canopy", PLATFORM_U + 0.05, PLATFORM_V, PLATFORM_W, 0.3, 3.4, Palette.trim, top))
 	accent(b, box(b, "CanopyEdge", PLATFORM_U + 1.65, PLATFORM_V, PLATFORM_W, 0.45, 0.3, Palette.vacant, top - 0.1))
 	if ridge then
-		local cap = box(b, "CanopyRidge", PLATFORM_U - 0.2, PLATFORM_V, PLATFORM_W - 1, 0.5, 1, Palette.vacant, top + 0.3)
+		local cap =
+			box(b, "CanopyRidge", PLATFORM_U - 0.2, PLATFORM_V, PLATFORM_W - 1, 0.5, 1, Palette.vacant, top + 0.3)
 		accent(b, cap)
 	end
 	local span = PLATFORM_W - 2.4

@@ -319,7 +319,8 @@ local function celebrates(previous: Types.PlayerState, state: Types.PlayerState)
 	if previous.tutorial == "active" and state.tutorial == "done" then
 		return true
 	end
-	if state.garageLevel > previous.garageLevel and state.garageIndex > 0 then
+	local sameGarage = state.garageIndex > 0 and state.garageIndex == previous.garageIndex
+	if sameGarage and state.garageLevel > previous.garageLevel then
 		return true
 	end
 	return #Goals.newlyDone(previous.goals, state.goals) > 0

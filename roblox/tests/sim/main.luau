@@ -262,6 +262,7 @@ local function buildingStats(index)
 		table.insert(bays, { u = u, v = v })
 	end
 	local stats = { level = building:GetAttribute("Level"), parts = 0, top = 0, outside = 0, onBays = 0, labels = 0 }
+	stats.strays = {} -- taşan parçaların adları
 	local label = nil
 	for _, item in building:GetDescendants() do
 		if item.ClassName == "TextLabel" and item.Name == "OwnerLabel" then
@@ -286,12 +287,14 @@ local function buildingStats(index)
 			stats.top = math.max(stats.top, maxY - City.ROAD_Y)
 			if minU < -PLOT_U or maxU > PLOT_U or minV < -PLOT_V or maxV > PLOT_V then
 				stats.outside += 1
+				table.insert(stats.strays, `{item.Name} (arsa dışı)`)
 			end
 			if minY - City.ROAD_Y < BUS_CLEAR then
 				for _, bay in bays do
 					local inU = minU < bay.u + BAY_HALF_U - 0.05 and maxU > bay.u - BAY_HALF_U + 0.05
 					if inU and minV < bay.v + BAY_HALF_V - 0.05 and maxV > bay.v - BAY_HALF_V + 0.05 then
 						stats.onBays += 1
+						table.insert(stats.strays, `{item.Name} (park bölmesinde)`)
 						break
 					end
 				end
@@ -320,6 +323,7 @@ if World and city then
 		check("boş garaj 1. seviye binada", first ~= nil and first.level == 1, first and tostring(first.level))
 		local previous = nil
 		local wrongLevel, notGrowing, outside, onBays, badLabel, heavy = {}, {}, 0, 0, 0, 0
+		local strays = {}
 		for level = 1, levels do
 			World.setGarageLevel(1, level)
 			local stats = buildingStats(1)
@@ -342,6 +346,9 @@ if World and city then
 			end
 			outside += stats.outside
 			onBays += stats.onBays
+			for _, name in stats.strays do
+				table.insert(strays, `{level}. seviye {name}`)
+			end
 			if stats.labels ~= 1 then
 				badLabel += 1
 			end
@@ -352,8 +359,9 @@ if World and city then
 		end
 		check("her seviyenin binası kuruldu (Level niteliği)", #wrongLevel == 0, table.concat(wrongLevel, ","))
 		check("bina her seviyede büyüyor (parça ve yükseklik)", #notGrowing == 0, table.concat(notGrowing, ","))
-		check("bina arsanın içinde", outside == 0, `{outside} parça taşıyor`)
-		check("bina park bölmelerine girmiyor", onBays == 0, `{onBays} parça bölmede`)
+		local strayText = table.concat(strays, ", ", 1, math.min(#strays, 6))
+		check("bina arsanın içinde", outside == 0, `{outside} parça taşıyor: {strayText}`)
+		check("bina park bölmelerine girmiyor", onBays == 0, `{onBays} parça bölmede: {strayText}`)
 		check("her binada tek sahip tabelası", badLabel == 0, `{badLabel} seviyede yanlış`)
 		check("bina parça bütçesi (seviye başına ≤ 80)", heavy == 0, `{heavy} seviye ağır`)
 
@@ -1679,6 +1687,8 @@ if remotes then
 					Router.open("garage")
 				end
 			end)
+			-- efektler açık olsun (düğme taraması ses kartının satırlarına da dokundu)
+			send("SetSetting", "sfx", true)
 			Sim.advance(0.5)
 			local soundMark = #Sim.soundLog
 			click(guiNamed("GarajiBuyut"))
