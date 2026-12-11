@@ -1129,7 +1129,7 @@ Methods.BasePart = {
 		return self.CFrame * self.PivotOffset
 	end,
 	PivotTo = function(self, target)
-		self.CFrame = target * self.PivotOffset:Inverse()
+		self.CFrame = (target * self.PivotOffset:Inverse()):Orthonormalize()
 	end,
 	GetMass = function(self)
 		return self.Mass
@@ -1196,7 +1196,7 @@ end
 
 local function moveModel(self, delta)
 	for _, part in partsOf(self) do
-		part.CFrame = delta * part.CFrame
+		part.CFrame = (delta * part.CFrame):Orthonormalize() -- motor gibi: dönüş hatası birikmesin
 	end
 	local function visit(instance)
 		for _, child in instance._children do

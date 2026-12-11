@@ -606,8 +606,25 @@ function CFmethods.FuzzyEq(a, b, epsilon)
 	end
 	return true
 end
+-- Gram-Schmidt: sağ sütun birim yapılır, yukarı sütun ona dik ve birim, geri sütun ikisinin çarpımı. Motor parçaya
+-- atanan CFrame'i böyle düzeltir; yapılmazsa her karede PivotTo ile çarpılan dönüşün yuvarlama hatası ikiye katlanır.
 function CFmethods.Orthonormalize(a)
-	return a
+	local xx, xy, xz = a.r00, a.r10, a.r20
+	local length = math.sqrt(xx * xx + xy * xy + xz * xz)
+	if not (length > 1e-12) then
+		return a
+	end
+	xx, xy, xz = xx / length, xy / length, xz / length
+	local yx, yy, yz = a.r01, a.r11, a.r21
+	local dot = xx * yx + xy * yy + xz * yz
+	yx, yy, yz = yx - dot * xx, yy - dot * xy, yz - dot * xz
+	length = math.sqrt(yx * yx + yy * yy + yz * yz)
+	if not (length > 1e-12) then
+		return a
+	end
+	yx, yy, yz = yx / length, yy / length, yz / length
+	local zx, zy, zz = xy * yz - xz * yy, xz * yx - xx * yz, xx * yy - xy * yx
+	return cframe(a.X, a.Y, a.Z, xx, yx, zx, xy, yy, zy, xz, yz, zz)
 end
 
 Types.CFrame = CFrame
