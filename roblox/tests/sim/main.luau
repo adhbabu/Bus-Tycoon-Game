@@ -3988,8 +3988,12 @@ if remotes and Systems then
 	state = lastState()
 	check(
 		"grup kapalı: durumda grup yok, sorgu yapılmadı, çarpan değişmedi",
-		state ~= nil and state.group ~= nil and state.group.id == 0 and state.group.member == false
-			and Sim.groupQueries == queries and state.multiplier == baseMultiplier,
+		state ~= nil
+			and state.group ~= nil
+			and state.group.id == 0
+			and state.group.member == false
+			and Sim.groupQueries == queries
+			and state.multiplier == baseMultiplier,
 		state and state.group and `id {state.group.id}, {Sim.groupQueries - queries} sorgu`
 	)
 	click(barButton("passes"))
@@ -4004,16 +4008,24 @@ if remotes and Systems then
 	local serverTexts = Strings and Strings.tr
 	check(
 		"grup açık, oyuncu üye değil: bonus yok, bildirim",
-		state ~= nil and state.group.id == GROUP and state.group.member == false
-			and state.multiplier == baseMultiplier and Sim.groupQueries == queries + 1
-			and serverTexts ~= nil and notifiedSince(notifies, serverTexts.GroupNotMember),
+		state ~= nil
+			and state.group.id == GROUP
+			and state.group.member == false
+			and state.multiplier == baseMultiplier
+			and Sim.groupQueries == queries + 1
+			and serverTexts ~= nil
+			and notifiedSince(notifies, serverTexts.GroupNotMember),
 		state and `id {state.group.id}, üye {tostring(state.group.member)}, ×{state.multiplier}`
 	)
 	local joinButton = groupCard and groupCard:FindFirstChild("Katil")
 	check(
-		"grup açıkken kart görünür, \"Katıl\" düğmesi",
-		groupCard ~= nil and groupCard.Visible == true and joinButton ~= nil and clientText ~= nil
-			and joinButton.Text == clientText.Group.join and joinButton.Size.Y.Offset >= 44,
+		'grup açıkken kart görünür, "Katıl" düğmesi',
+		groupCard ~= nil
+			and groupCard.Visible == true
+			and joinButton ~= nil
+			and clientText ~= nil
+			and joinButton.Text == clientText.Group.join
+			and joinButton.Size.Y.Offset >= 44,
 		joinButton and joinButton.Text
 	)
 	-- oyun içinde gruba katılır: "Katıl" Roblox penceresini açar, sonra sunucu yeniden sorar (bekleme süresinden sonra)
@@ -4026,9 +4038,11 @@ if remotes and Systems then
 	state = lastState()
 	local expected = baseMultiplier * (1 + Config.GROUP_BONUS)
 	check(
-		"\"Katıl\": grup penceresi açıldı, sunucu üyeliği gördü, çarpan ×1,05",
-		#Sim.groupPrompts == promptsJoin + 1 and Sim.groupPrompts[#Sim.groupPrompts] == GROUP
-			and state ~= nil and state.group.member == true
+		'"Katıl": grup penceresi açıldı, sunucu üyeliği gördü, çarpan ×1,05',
+		#Sim.groupPrompts == promptsJoin + 1
+			and Sim.groupPrompts[#Sim.groupPrompts] == GROUP
+			and state ~= nil
+			and state.group.member == true
 			and math.abs(state.multiplier - expected) < 1e-9,
 		state and `×{baseMultiplier} → ×{state.multiplier} (beklenen ×{expected})`
 	)
@@ -4037,7 +4051,7 @@ if remotes and Systems then
 		serverTexts ~= nil and notifiedSince(notifies, Strings.fill(serverTexts.GroupBonusOn, { p = 5 }))
 	)
 	check(
-		"grup kartı üyede \"Üyesin ✓\"",
+		'grup kartı üyede "Üyesin ✓"',
 		joinButton ~= nil and clientText ~= nil and joinButton.Text == clientText.Group.member
 	)
 	local company = guiNamed("Sirket")
@@ -4074,8 +4088,12 @@ if remotes and Systems then
 	state = lastState()
 	check(
 		"GROUP_ID 0: bonus yok, kart gizli",
-		state ~= nil and state.group.id == 0 and state.group.member == false and state.multiplier == baseMultiplier
-			and groupCard ~= nil and groupCard.Visible == false,
+		state ~= nil
+			and state.group.id == 0
+			and state.group.member == false
+			and state.multiplier == baseMultiplier
+			and groupCard ~= nil
+			and groupCard.Visible == false,
 		state and `×{state.multiplier}`
 	)
 	click(guiNamed("Kapat"))
@@ -4107,7 +4125,9 @@ if remotes and Systems then
 	local mark = referrals()["in_2101"]
 	check(
 		"davetli tek davet edene yazıldı (ayrı DataStore; profil sürümü değişmedi)",
-		mark ~= nil and mark.by == player.UserId and serverProfile(invitee) ~= nil
+		mark ~= nil
+			and mark.by == player.UserId
+			and serverProfile(invitee) ~= nil
 			and serverProfile(invitee).version == 6,
 		mark and tostring(mark.by)
 	)
@@ -4203,8 +4223,11 @@ if remotes and Systems then
 	local rich = profile ~= nil and profile.totalEarned >= Config.MILLIONAIRE
 	check(
 		"rozetler: hoş geldin, ilk hat, ilk rebirth verildi (birer kez); dünya gezgini şehirde verilmez",
-		got[IDS.welcome] == 1 and got[IDS.firstLine] == 1 and got[IDS.firstRebirth] == 1
-			and got[IDS.worldTraveler] == nil and (got[IDS.millionaire] == 1) == rich,
+		got[IDS.welcome] == 1
+			and got[IDS.firstLine] == 1
+			and got[IDS.firstRebirth] == 1
+			and got[IDS.worldTraveler] == nil
+			and (got[IDS.millionaire] == 1) == rich,
 		`hoş geldin {got[IDS.welcome]}, hat {got[IDS.firstLine]}, rebirth {got[IDS.firstRebirth]}, `
 			.. `milyoner {got[IDS.millionaire]}`
 	)
@@ -4220,7 +4243,9 @@ if remotes and Systems then
 	got = awardsOf(player.UserId)
 	check(
 		"rozetler oturumda bir kez; milyoner eşiği aşılınca verildi",
-		got[IDS.welcome] == 1 and got[IDS.firstLine] == 1 and got[IDS.millionaire] == 1
+		got[IDS.welcome] == 1
+			and got[IDS.firstLine] == 1
+			and got[IDS.millionaire] == 1
 			and #Sim.badgeAwards == count + (if rich then 0 else 1),
 		`{#Sim.badgeAwards - count} yeni`
 	)

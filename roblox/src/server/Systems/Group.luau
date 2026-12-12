@@ -3,8 +3,8 @@
 -- (CheckGroup, "Katıl"dan sonra) sorar; üyeye sefer gelirinde +GROUP_BONUS (Util/Growth.groupMultiplier; BusSim ve
 -- State okur). Üyeliği yalnız sunucu belirler: istemci yalnız yeniden sormayı ister (Guard hız sınırı + oyuncu başına
 -- GROUP_RECHECK_SECONDS bekleme). GROUP_ID 0 iken hiçbir sorgu yapılmaz, bonus 1.
--- Sorgu: GroupService:GetGroupsAsync (güncel liste; Player:IsInGroup sunucuda oturum boyu önbellekli olabilir: oyun
--- içinde katılan görünmezdi); o başarısızsa Player:IsInGroup. İkisi de başarısızsa üyelik değişmez.
+-- Sorgu: GroupService:GetGroupsAsync (güncel liste; sunucudaki üyelik sorguları önbellekli olabilir: oyun içinde katılan
+-- görünmezdi); o başarısızsa Player:IsInGroupAsync. İkisi de başarısızsa üyelik değişmez.
 
 local GroupService = game:GetService("GroupService")
 local Players = game:GetService("Players")
@@ -42,7 +42,7 @@ local function query(player: Player, groupId: number): (boolean, boolean)
 		return true, false
 	end
 	local okMember, member = pcall(function(): boolean
-		return player:IsInGroup(groupId)
+		return player:IsInGroupAsync(groupId)
 	end)
 	if okMember then
 		return true, member == true

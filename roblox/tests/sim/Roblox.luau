@@ -1879,6 +1879,10 @@ Methods.Player = {
 		local groups = Sim.groups[self.UserId]
 		return groups ~= nil and groups[groupId] == true
 	end,
+	IsInGroupAsync = function(self, groupId)
+		local groups = Sim.groups[self.UserId]
+		return groups ~= nil and groups[groupId] == true
+	end,
 	GetRankInGroup = function()
 		return 0
 	end,

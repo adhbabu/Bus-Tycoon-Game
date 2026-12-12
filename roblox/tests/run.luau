@@ -2961,7 +2961,10 @@ do
 	check("invite: same friend not queued twice", dup == false)
 	-- sıra boşaltılır, günün sayacı korunur (aynı gün sınır yeniden dolmaz); geri koyma
 	local emptied, items = Growth.claim(rules, nextDay)
-	check("invite: claim takes all", #items == Config.INVITE_DAILY_CAP + 1 and #emptied.items == 0 and emptied.today == 1)
+	check(
+		"invite: claim takes all",
+		#items == Config.INVITE_DAILY_CAP + 1 and #emptied.items == 0 and emptied.today == 1
+	)
 	local restored = Growth.restore(rules, emptied, items)
 	check("invite: restore puts items back", #restored.items == #items and restored.today == 1)
 	-- sıra sınırı ve bozuk kayıt
@@ -2971,7 +2974,8 @@ do
 	end
 	local _, overflow = Growth.enqueue(rules, full, 99999, "x", 5)
 	check("invite: queue bounded", overflow == false)
-	local junk = Growth.sanitizeQueue(rules, { day = "x", today = 1e9, items = { { u = -1 }, { u = 3, n = "bad name!" }, 7 } })
+	local junk =
+		Growth.sanitizeQueue(rules, { day = "x", today = 1e9, items = { { u = -1 }, { u = 3, n = "bad name!" }, 7 } })
 	check(
 		"invite: sanitize queue",
 		junk.day == 0 and junk.today == Config.INVITE_DAILY_CAP and #junk.items == 1 and junk.items[1].n == "",
@@ -3013,7 +3017,8 @@ do
 	local withIds: any = table.clone(Config)
 	withIds.BADGES = { welcome = 11, firstLine = 12, millionaire = 13, firstRebirth = 14, worldTraveler = 15 }
 	check("badges: all due", #Growth.badgesDue(withIds, facts) == 5)
-	local fresh = Growth.badgesDue(withIds, { lines = 0, lineGoal = false, totalEarned = 0, rebirths = 0, world = false })
+	local fresh =
+		Growth.badgesDue(withIds, { lines = 0, lineGoal = false, totalEarned = 0, rebirths = 0, world = false })
 	check("badges: new player only welcome", #fresh == 1 and fresh[1] == "welcome")
 	local afterRebirth =
 		Growth.badgesDue(withIds, { lines = 0, lineGoal = true, totalEarned = 999999, rebirths = 1, world = false })
