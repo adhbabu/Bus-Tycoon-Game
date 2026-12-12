@@ -2808,6 +2808,22 @@ do
 		deterministic = deterministic and b ~= nil and a.x == b.x and a.z == b.z and a.sx == b.sx and a.kind == b.kind
 	end
 	check("outskirts layout is deterministic", deterministic)
+	-- seyrek blokların renk çeşidi 0..BLOCK_TONES − 1 (istemcide kâğıt tonları + hafif renkli çatılar), hepsi kullanılır
+	local tonesOk, toneKinds = true, 0
+	local toneSeen: { [number]: boolean } = {}
+	for _, piece in layout.pieces do
+		if piece.kind == "Block" then
+			local tone = piece.tone
+			if tone ~= math.floor(tone) or tone < 0 or tone >= Outskirts.BLOCK_TONES then
+				tonesOk = false
+			elseif not toneSeen[tone] then
+				toneSeen[tone] = true
+				toneKinds += 1
+			end
+		end
+	end
+	local tonesSpan = tonesOk and toneKinds == Outskirts.BLOCK_TONES
+	check("outskirts block tones span the client palette", tonesSpan, `{toneKinds} tones`)
 
 	local valid, inside, overlaps, gaps = true, 0, 0, 0
 	local ground: { Outskirts.Piece } = {}

@@ -19,6 +19,7 @@ local Outskirts = {}
 
 Outskirts.ATTRIBUTE = "Outskirts" -- şehir klasörünün niteliği
 Outskirts.VERSION = "1"
+Outskirts.BLOCK_TONES = 7 -- seyrek blokların renk çeşidi sayısı (istemcinin Backdrop listesi bu kadar)
 
 -- Kenarlar: 1 kuzey (z = minZ, dışarısı −Z), 2 güney (z = maxZ, +Z), 3 batı (x = minX, −X), 4 doğu (x = maxX, +X).
 -- Kenar boyu konum ("along"): kuzey/güneyde x − minX, batı/doğuda z − minZ.
@@ -50,7 +51,7 @@ export type Side = { runs: { Run }, density: { number } } -- density: kenar boyu
 export type Profile = { step: number, sides: { Side }, roads: { Crossing } }
 -- Kurulacak parça: kutu (merkez, boyut, dikey eksende dönüş). kind: "Land" | "Green" | "Sea" | "Road" | "Block".
 -- fade: pusa yaklaşma (0..1); yol ve blokta blend: altındaki zemin rengine karışma (0..1), ground: o zeminin sınıfı;
--- tone: yolda yol sınıfı (0..2), blokta renk çeşidi (0..2).
+-- tone: yolda yol sınıfı (0..2), blokta renk çeşidi (0..BLOCK_TONES − 1; istemci rengi kendi listesinden seçer).
 export type Piece = {
 	kind: string,
 	x: number,
@@ -844,7 +845,7 @@ function Outskirts.layout(profile: Profile, bounds: Bounds): Layout
 			fade = Outskirts.fade(distance),
 			blend = math.clamp(distance / 1000, 0, 0.8),
 			ground = Outskirts.LAND,
-			tone = math.floor(dice(seedA, seedB, 37) * 3) % 3,
+			tone = math.floor(dice(seedA, seedB, 37) * Outskirts.BLOCK_TONES) % Outskirts.BLOCK_TONES,
 		})
 		blockCount += 1
 		return true

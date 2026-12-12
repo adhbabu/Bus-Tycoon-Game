@@ -12,7 +12,8 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   ve eğme. Fare, dokunmatik ekran ve oyun kolu desteklenir.
 * **Görünüm:** sade, renkli bir toplu taşıma haritası. Kara krem, deniz açık mavi, parklar soluk yeşil, yollar
   beyaz. Simge yapılar ve ağaçlar soluk "kâğıt maket" tonundadır; sıradan binalar kâğıt tonuna %60 çekilir
-  (duvarlar hafif pastel, çatılar yumuşak kiremit). Canlı renk hatlarda ve otobüslerdedir: 12 canlı hat rengi (gri ya
+  (`Style.buildingTint`: duvarlar hafif pastel, çatılar yumuşak kiremit; harita dışındaki kenar halkasının blokları
+  da aynı tonda, sınırda renk dikişi yok). Canlı renk hatlarda ve otobüslerdedir: 12 canlı hat rengi (gri ya
   da kahve yok), kendi hatların 1,25 kat kalın (`Style.LINE_OWN_SCALE`). Bütün renkler ve görünüm sabitleri tek
   dosyadadır: `src/shared/Style.luau`.
 * **Küçük canlılık:** yakın görünümde (kamera 600 stud'dan yakın) yollarda en çok 15 yumuşak renkli, yassı süs araba

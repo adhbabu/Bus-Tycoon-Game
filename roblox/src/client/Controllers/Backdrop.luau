@@ -5,9 +5,9 @@
 --   çizilmezse ekranda gökyüzü yerine düz bir harita zemini kalır.
 -- * Kenar halkası ("ClientOutskirts"): şehir klasörünün "Outskirts" niteliğindeki kenar profilinden
 --   (Shared.Util.Outskirts) haritanın çevresine kara, yeşil ve deniz bantları, dışarı süren soluk yol şeritleri ve
---   seyrek alçak bloklar kurulur; uzaklaştıkça incelir, seyrelir ve hafif bir pusa (Style.map.haze*) karışır. Şehir
---   haritanın sınırında bitmiyormuş gibi görünür. Hepsi süstür: çarpışma, sorgu, dokunma ve gölge kapalı; oyunun
---   sınırlarını ve sunucuyu etkilemez. Parçalar birkaç kareye bölünerek kurulur.
+--   seyrek alçak bloklar (şehrin yapıları gibi hafif renkli) kurulur; uzaklaştıkça incelir, seyrelir ve hafif bir
+--   pusa (Style.map.haze*) karışır. Şehir haritanın sınırında bitmiyormuş gibi görünür. Hepsi süstür: çarpışma,
+--   sorgu, dokunma ve gölge kapalı; oyunun sınırlarını ve sunucuyu etkilemez. Parçalar birkaç kareye bölünerek kurulur.
 -- Şehir klasörü gelince istemci kaydına alınan zemin ve kurulan halka parçalarının sayısı yazılır (F9 ▸ Client).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +16,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local City = require(Shared:WaitForChild("City"))
 local Style = require(Shared:WaitForChild("Style"))
 local Outskirts = require(Shared:WaitForChild("Util"):WaitForChild("Outskirts"))
+local Palette = require(Shared:WaitForChild("Models"):WaitForChild("Palette"))
 
 local Backdrop = {}
 
@@ -34,7 +35,18 @@ local ring: Folder? = nil
 local alive = true
 
 local ROAD_COLORS = { Style.map.road, Style.map.roadSecondary, Style.map.roadMinor }
-local BLOCK_COLORS = { Style.map.building, Style.map.buildingTop, Style.map.buildingTall }
+-- Seyrek bloklar şehrin sıradan yapılarıyla aynı hafif renkte (Style.buildingTint, sunucunun maket boyasıyla aynı
+-- ölçü): kâğıt tonları ağır basar, aralarına soluk kiremit ve deniz yeşili çatılar karışır (sınırda renk dikişi yok).
+local BLOCK_COLORS = {
+	Style.map.building,
+	Style.map.buildingTop,
+	Style.map.buildingTall,
+	Style.buildingTint(Palette.wall),
+	Style.buildingTint(Palette.terracotta),
+	Style.buildingTint(Palette.orange),
+	Style.buildingTint(Palette.teal),
+}
+assert(#BLOCK_COLORS == Outskirts.BLOCK_TONES, "kenar halkası: blok renk sayısı Outskirts.BLOCK_TONES olmalı")
 local GROUPS: { [string]: string } =
 	{ Land = "Ground", Green = "Ground", Sea = "Ground", Road = "Roads", Block = "Blocks" }
 
@@ -92,8 +104,10 @@ end
 local function pieceColor(piece: Outskirts.Piece): Color3
 	local kind = piece.kind
 	if kind == "Road" or kind == "Block" then
-		local palette = if kind == "Road" then ROAD_COLORS else BLOCK_COLORS
-		local base = palette[math.clamp(piece.tone, 0, #palette - 1) + 1]
+		local base = BLOCK_COLORS[math.floor(piece.tone) % #BLOCK_COLORS + 1]
+		if kind == "Road" then
+			base = ROAD_COLORS[math.clamp(piece.tone, 0, #ROAD_COLORS - 1) + 1]
+		end
 		return base:Lerp(groundColor(piece.ground, piece.fade), math.clamp(piece.blend, 0, 1))
 	end
 	return groundColor(piece.ground, piece.fade)

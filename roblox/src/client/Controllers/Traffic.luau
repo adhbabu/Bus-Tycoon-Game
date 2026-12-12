@@ -2,7 +2,7 @@
 -- Yollarda az sayıda süs araba (yalnız bu istemcide; yalnız şehir haritasında, dünya haritasında hiç yok). Sayı ve
 -- yakınlık Util/Traffic'tedir: en çok 15, yalnız yakın görünümde (kamera 600 stud'dan uzaksa hiç), hepsi kameranın
 -- baktığı yerin çevresinde. Her araba tek, yassı, yumuşak renkli SmoothPlastic parçadır (neon, ışık, gölge yok; sabit,
--- çarpışmasız, sorgusuz, dokunmasız). Tepesi yol yüzünün 0,1 üstündedir: bütün hat şeritlerinin altında kalır,
+-- çarpışmasız, sorgusuz, dokunmasız). Tepesi ana yol yüzünün 0,1 üstündedir: bütün hat şeritlerinin altında kalır,
 -- hatlar ve otobüsler hep öne çıkar. Yol ağı sunucunun kurduğu yol parçalarından okunur (City/Roads/{Main,Secondary,
 -- Minor} altındaki "Road" parçaları: her biri düz bir şerit, boyu yerel Z); uçları 8 stud'luk ızgaraya dizilir. Araba
 -- parçanın sonunda ucu yakın bir sonraki parçaya geçer (düz gitmeyi yeğler), çıkmazda geri döner; sağdan gider.
@@ -44,6 +44,9 @@ local INDEX_RESCANS = { 5, 20, 60 }
 local ROAD_FOLDERS = { "Main", "Secondary", "Minor" }
 local EMPTY: { number } = {} -- boş göz (okunur, yazılmaz)
 local CAR_SIZE = Vector3.new(Rules.WIDTH, Rules.HEIGHT, Rules.LENGTH)
+-- Bütün arabalar ana yol yüzünde (City.ROAD_Y): alt sınıf yollar birer kat alçak durduğundan kendi parçasının
+-- yüzüne konan araba ana yolu keserken onun altında kalıp kaybolurdu. Tepesi yine bütün şeritlerin altında.
+local CAR_Y = City.ROAD_Y + Rules.HEIGHT / 2
 -- Yumuşak tonlar: rengin Style.mute'la yarı yarıya karışımı (beyaz yolda seçilir, hat renkleri kadar canlı değil)
 local function soft(hex: string): Color3
 	local color = Color3.fromHex(hex)
@@ -69,7 +72,6 @@ local pieceUX: { number } = {}
 local pieceUZ: { number } = {}
 local pieceHalf: { number } = {}
 local pieceWidth: { number } = {}
-local pieceTop: { number } = {}
 local grid: { [number]: { number } } = {}
 local known: { [Instance]: boolean } = {} -- dizine girmiş yol parçaları (yeniden taramada atlanır)
 local indexed = false
@@ -148,7 +150,6 @@ local function addPiece(part: BasePart)
 	table.insert(pieceUZ, look.Z / flat)
 	table.insert(pieceHalf, size.Z / 2)
 	table.insert(pieceWidth, size.X)
-	table.insert(pieceTop, frame.Y + size.Y / 2)
 	local index = #pieceX
 	addEnd(index, 0)
 	addEnd(index, 1)
@@ -318,7 +319,7 @@ local function step(car: Car, dt: number): CFrame
 	local piece = car.piece
 	local ux, uz = pieceUX[piece] * car.dir, pieceUZ[piece] * car.dir
 	local x, z = position(car)
-	local spot = Vector3.new(x - uz * car.lane, pieceTop[piece] + Rules.HEIGHT / 2, z + ux * car.lane)
+	local spot = Vector3.new(x - uz * car.lane, CAR_Y, z + ux * car.lane)
 	return CFrame.lookAt(spot, spot + Vector3.new(ux, 0, uz))
 end
 
@@ -408,7 +409,7 @@ function Traffic.destroy()
 	table.clear(grid)
 	table.clear(known)
 	indexRun += 1
-	for _, list in { pieceX, pieceZ, pieceUX, pieceUZ, pieceHalf, pieceWidth, pieceTop } do
+	for _, list in { pieceX, pieceZ, pieceUX, pieceUZ, pieceHalf, pieceWidth } do
 		table.clear(list)
 	end
 	indexed = false

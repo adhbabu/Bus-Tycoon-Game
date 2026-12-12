@@ -2555,7 +2555,7 @@ if remotes then
 		check("yol dizini kuruldu", pieces > 1000, `{pieces} parça`)
 		check("yakında arabalar yolda (en çok 15)", nearCars > 0 and nearCars <= 15, `{nearCars} araba`)
 		local trafficFolder = workspace:FindFirstChild("ClientTraffic")
-		local loose, glowing, high, far, carTop = 0, 0, 0, 0, -math.huge
+		local loose, glowing, high, far, sunk, carTop = 0, 0, 0, 0, 0, -math.huge
 		local fx, fz, distance = hub.x, hub.z, 420
 		runIn("client", "kamera okundu", function()
 			fx, fz = CameraApi.focus()
@@ -2587,6 +2587,10 @@ if remotes then
 			if top >= ribbonTop then
 				high += 1
 			end
+			-- tepe ana yol yüzünün altındaysa araba ana yolu keserken onun altında kalıp kaybolur
+			if top <= City.ROAD_Y then
+				sunk += 1
+			end
 			local dx, dz = part.Position.X - fx, part.Position.Z - fz
 			if math.sqrt(dx * dx + dz * dz) > reach then
 				far += 1
@@ -2604,6 +2608,7 @@ if remotes then
 			string.format("tepe yol + %.3f, şerit tepesi yol + %.3f", carTop - City.ROAD_Y, ribbonTop - City.ROAD_Y)
 		)
 		check("arabalar bakılan yerin çevresinde", far == 0, `{far} araba {math.floor(reach)} stud'dan uzakta`)
+		check("arabalar hiçbir yolun altında kalmaz", sunk == 0, `{sunk} araba ana yol yüzünün altında`)
 		local carPart = carParts[1]
 		local before = carPart and carPart.Position
 		local moves = Sim.bulkMoves
@@ -3441,6 +3446,44 @@ if remotes and Systems then
 			music = profile.settings.music,
 			bus1 = profile.goals.bus1,
 		}
+		-- otobüsler rebirth'e dek sefer bitirebilir: anlık görüntüden sonra, rebirth'ten önce yazılan kazanç ve yolcu
+		-- ayrıca sayılır; denetim eşitliktir (rebirth ömür boyu alanları ne sıfırlar ne de fazladan ekler)
+		local late = { earned = 0, passengers = 0 }
+		local restoreCounters = nil
+		local dataModule = Systems:FindFirstChild("PlayerData")
+		runIn("server", "sefer sayacı kuruldu", function()
+			local Data = Sim.require("server", dataModule)
+			local addMoney, addPassengers = Data.addMoney, Data.addPassengers
+			local function lifetime(who, field)
+				local live = Data.get(who)
+				if not live then
+					return 0
+				end
+				return if field == "earned" then live.totalEarned else live.stats.passengers
+			end
+			local function counted(who, field, run)
+				local before = lifetime(who, field)
+				local result = run()
+				local live = Data.get(who)
+				if who == player and live and live.rebirths == 0 then
+					late[field] += lifetime(who, field) - before
+				end
+				return result
+			end
+			Data.addMoney = function(who, amount, earned)
+				return counted(who, "earned", function()
+					return addMoney(who, amount, earned)
+				end)
+			end
+			Data.addPassengers = function(who, count)
+				return counted(who, "passengers", function()
+					return addPassengers(who, count)
+				end)
+			end
+			restoreCounters = function()
+				Data.addMoney, Data.addPassengers = addMoney, addPassengers
+			end
+		end)
 		check("rebirth öncesi filo ve hat var", #profile.buses > 0 and #profile.lines > 0)
 		-- tur başına: büyümüş garaj binası ve durak yükseltmesi (Vitrin ve durak kartı bölümlerinden kaldı)
 		local garageBefore = if lastState() then lastState().garageIndex else 0
@@ -3543,15 +3586,22 @@ if remotes and Systems then
 			shrunk ~= nil and shrunk.level == 1,
 			shrunk and `seviye {shrunk.level}`
 		)
-		-- kazanç ve yolcu sayacı sıfırlanmaz (araçlar rebirth'e dek sefer yapabildiğinden ancak artabilir)
+		if restoreCounters then
+			restoreCounters()
+		end
+		local lifetimeNote = `kazanç {kept.totalEarned} + {late.earned} → {profile.totalEarned}, `
+			.. `yolcu {kept.passengers} + {late.passengers} → {profile.stats.passengers}`
+		-- kazanç ve yolcu: rebirth'ten önceki değer + o arada biten seferler, tam olarak (sıfırlanmaz, fazla eklenmez)
 		check(
 			"ömür boyu alanlar korundu (kazanç, yolcu, seri, rehber, ayarlar, hedefler)",
-			profile.totalEarned >= kept.totalEarned
-				and profile.stats.passengers >= kept.passengers
+			restoreCounters ~= nil
+				and profile.totalEarned == kept.totalEarned + late.earned
+				and profile.stats.passengers == kept.passengers + late.passengers
 				and profile.daily.claims == kept.claims
 				and profile.tutorial == kept.tutorial
 				and profile.settings.music == kept.music
-				and profile.goals.bus1 == kept.bus1
+				and profile.goals.bus1 == kept.bus1,
+			lifetimeNote
 		)
 		state = lastState()
 		check(
@@ -4284,6 +4334,46 @@ check(
 	`{ringActive} parça`
 )
 check("kenar halkası harita dışında", ringFolder ~= nil and ringInside == 0, `{ringInside} parça içeride`)
+-- Sınırda renk dikişi yok: halkanın sınıra yakın blokları (≤ 150 stud dışarıda) şehrin kenar yapıları (≤ 150 stud
+-- içeride) gibi hafif renkli (Style.buildingTint): ortalama HSV doygunluğu en az %60'ı kadar, en canlısı yapılardan
+-- soluk
+do
+	local function saturation(color)
+		local high, low = math.max(color.R, color.G, color.B), math.min(color.R, color.G, color.B)
+		return if high > 0 then (high - low) / high else 0
+	end
+	local function depthOf(position)
+		local x, z = position.X, position.Z
+		return math.min(x - City.MIN_X, City.MAX_X - x, z - City.MIN_Z, City.MAX_Z - z)
+	end
+	local edgeSum, edgeCount, edgeMax, ringSum, ringCount, ringMax = 0, 0, 0, 0, 0, 0
+	local buildingsFolder = cityFolder and cityFolder:FindFirstChild("Buildings")
+	for _, part in (if buildingsFolder then buildingsFolder:GetDescendants() else {}) do
+		if Sim.isA(part.ClassName, "BasePart") then
+			local depth = depthOf(part.Position)
+			if depth >= 0 and depth <= 150 then
+				local value = saturation(part.Color)
+				edgeSum, edgeCount, edgeMax = edgeSum + value, edgeCount + 1, math.max(edgeMax, value)
+			end
+		end
+	end
+	local blocksFolder = ringFolder and ringFolder:FindFirstChild("Blocks")
+	for _, part in (if blocksFolder then blocksFolder:GetDescendants() else {}) do
+		if Sim.isA(part.ClassName, "BasePart") and -depthOf(part.Position) <= 150 then
+			local value = saturation(part.Color)
+			ringSum, ringCount, ringMax = ringSum + value, ringCount + 1, math.max(ringMax, value)
+		end
+	end
+	local edgeMean = if edgeCount > 0 then edgeSum / edgeCount else 0
+	local ringMean = if ringCount > 0 then ringSum / ringCount else 0
+	local seamNote = string.format("yapılar %.3f (en çok %.3f, %d parça), ", edgeMean, edgeMax, edgeCount)
+		.. string.format("halka %.3f (en çok %.3f, %d blok)", ringMean, ringMax, ringCount)
+	check(
+		"kenar halkasının blokları sınırdaki yapılar gibi hafif renkli (renk dikişi yok)",
+		edgeCount > 20 and ringCount > 20 and ringMean >= edgeMean * 0.6 and ringMax <= edgeMax,
+		seamNote
+	)
+end
 check(
 	"parçalar harita sınırında",
 	stats.minX >= City.MIN_X - 400

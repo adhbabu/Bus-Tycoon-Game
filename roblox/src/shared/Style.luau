@@ -56,6 +56,15 @@ Style.lines = table.freeze({
 	hex("#2E3DB8"), -- çivit
 } :: { Color3 }) -- Config.MAX_LINES (12) kadar: bir oyuncunun hatları hep ayrı renkte
 
+-- Sıradan yapıların hafif rengi: kurucunun rengi kâğıt tonuna (Style.map.building) bu kadar çekilir; duvarlar soluk
+-- pastel, çatılar yumuşak kiremit / deniz yeşili kalır. Sunucunun maket boyası (World) ve istemcinin kenar halkasındaki
+-- seyrek bloklar (Backdrop) aynı ölçüyü kullanır: harita sınırında renk dikişi olmaz.
+Style.BUILDING_PAPER = 0.6
+
+function Style.buildingTint(color: Color3): Color3
+	return color:Lerp(Style.map.building, Style.BUILDING_PAPER)
+end
+
 --- n. hattın rengi (1'den başlar; liste biterse başa döner).
 function Style.lineColor(index: number): Color3
 	local count = #Style.lines
