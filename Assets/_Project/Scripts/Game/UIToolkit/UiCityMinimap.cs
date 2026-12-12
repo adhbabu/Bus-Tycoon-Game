@@ -15,11 +15,22 @@ namespace BusTycoon.Game
         readonly List<(Vector2 uv, Color color)> vehicles = new List<(Vector2, Color)>();
         readonly List<Vector2> scratch = new List<Vector2>();
         float textureAspect = 2f;
+        // Hatlar ve dolmuşlar alt katmanda çizilir: kutu overflow:hidden olduğundan, kırpılan doku dışına taşan
+        // çizgiler (geniş ve kısa kutuda) kutunun içinde kesilir.
+        readonly VisualElement overlay;
 
         public UiCityMinimap()
         {
             AddToClassList("bt-cityminimap");
-            generateVisualContent += Draw;
+            style.overflow = Overflow.Hidden;
+            overlay = new VisualElement { pickingMode = PickingMode.Ignore };
+            overlay.style.position = Position.Absolute;
+            overlay.style.left = 0f;
+            overlay.style.top = 0f;
+            overlay.style.right = 0f;
+            overlay.style.bottom = 0f;
+            overlay.generateVisualContent += Draw;
+            Add(overlay);
         }
 
         public void SetTexture(Texture2D texture)
@@ -27,21 +38,21 @@ namespace BusTycoon.Game
             if (texture == null) return;
             style.backgroundImage = new StyleBackground(texture);
             if (texture.height > 0) textureAspect = texture.width / (float)texture.height;
-            MarkDirtyRepaint();
+            overlay.MarkDirtyRepaint();
         }
 
         public void SetLines(IReadOnlyList<(Vector2[] points, Color color)> data)
         {
             lines.Clear();
             for (int i = 0; i < data.Count; i++) lines.Add(data[i]);
-            MarkDirtyRepaint();
+            overlay.MarkDirtyRepaint();
         }
 
         public void SetVehicles(IReadOnlyList<(Vector2 uv, Color color)> data)
         {
             vehicles.Clear();
             for (int i = 0; i < data.Count; i++) vehicles.Add(data[i]);
-            MarkDirtyRepaint();
+            overlay.MarkDirtyRepaint();
         }
 
         /// <summary>UV → kutu içi nokta. Doku kutuyu doldurur (scale-and-crop): taşan kenar ortadan kırpılır.</summary>
@@ -64,7 +75,7 @@ namespace BusTycoon.Game
 
         void Draw(MeshGenerationContext context)
         {
-            Rect rect = contentRect;
+            Rect rect = overlay.contentRect;
             if (rect.width < 8f || rect.height < 8f) return;
             Painter2D painter = context.painter2D;
             painter.lineJoin = LineJoin.Round;

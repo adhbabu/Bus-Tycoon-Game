@@ -84,9 +84,11 @@ namespace BusTycoon.Game
             tkHomeRoutes.pickingMode = PickingMode.Ignore;
 
             // Şehrin canlı mini haritası: hatlar ve dolmuşlar; dokununca şehir haritası açılır
+            // Sol altta: canlı mini harita (şehir oyununda sokak haritası, hatlar ve dolmuşlar; telefonda ülke oyununda
+            // Türkiye & Avrupa haritası). Dokununca harita açılır.
             Button city = Ui.Button("bt-card bt-home-city", string.Empty, () =>
             {
-                SelectCityMap(true);
+                if (HasCityMap) SelectCityMap(true);
                 SelectTab(Tab.Map);
             }, left);
             city.name = "home-city";
@@ -136,7 +138,7 @@ namespace BusTycoon.Game
             tkHomeHelpTile.AddToClassList("bt-tile--wide");
             tkHomeTileSubs["help"].text = "İpuçları ve kısayollar";
 
-            Ui.El("bt-grow", right).pickingMode = PickingMode.Ignore;
+            // Kutular sütunun boş kalan yüksekliğini doldurur (bt-home-tiles büyür), "Haritayı keşfet" en altta kalır
             Button cta = Ui.Button("bt-row bt-cta bt-cta--big", string.Empty, () => SelectTab(Tab.Map), right);
             cta.name = "home-map";
             VisualElement ctaText = Ui.El("bt-col bt-grow", cta);
@@ -198,13 +200,29 @@ namespace BusTycoon.Game
                 Ui.Toggle(tkHomeCash, "is-negative", tkCashValue < 0);
             }
 
-            // Sığan hat satırı sayısı (telefonda 2-3, masaüstünde daha çok). Şehir mini haritası varsa en çok 3 satır:
-            // kalan yer haritanın (en az ~170 birim).
+            // Sığan hat satırı sayısı (telefonda 2-3, masaüstünde daha çok) ve sol alttaki mini harita. Yer varsa büyük
+            // harita (en az ~170 birim, en çok 3 hat satırı); yoksa küçük harita (en az ~64 birim, kalan yeri doldurur) ve
+            // bir hat satırı eksik. Telefonda (kısa ekran) bu, 1 hat satırı + mini harita demektir: harita hep görünür.
+            // Ülke oyununda Türkiye & Avrupa haritası gösterilir (telefonda "Haritayı keşfet" kartı gizli).
+            const float RowHeight = 66f, FullMap = 170f, SmallMap = 64f + 8f;
             float available = content.height * k - 190f - 40f; // kasa kartı ~190, başlık ~40 birim
-            bool minimap = HasCityMap && cityView.Ready && available - 3f * 66f >= 170f;
-            int rows = Mathf.Clamp(Mathf.FloorToInt(available / 66f), 1, minimap ? 3 : 6);
-            Ui.Show(tkHomeCity, minimap);
-            if (minimap) UpdateHomeMinimap();
+            bool cityMap = HasCityMap && cityView.Ready;
+            Texture2D countryMap = cityMap ? null : world.MapTexture;
+            bool anyMap = cityMap || countryMap != null;
+            bool fullMap = anyMap && available - 3f * RowHeight >= FullMap;
+            // Küçük harita her zaman (en az 1 hat satırıyla): kasa kartı tahmini telefonda gerçeğinden büyük kalabiliyor,
+            // kart kalan yüksekliği esnek olarak doldurur.
+            bool smallMap = anyMap && !fullMap;
+            int rows = fullMap ? Mathf.Clamp(Mathf.FloorToInt(available / RowHeight), 1, 3)
+                     : smallMap ? Mathf.Clamp(Mathf.FloorToInt((available - SmallMap) / RowHeight), 1, 6)
+                     : Mathf.Clamp(Mathf.FloorToInt(available / RowHeight), 1, 6);
+            Ui.Show(tkHomeCity, fullMap || smallMap);
+            Ui.Toggle(tkHomeCity, "is-compact", smallMap);
+            if (fullMap || smallMap)
+            {
+                if (cityMap) UpdateHomeMinimap();
+                else UpdateHomeCountryMinimap(countryMap);
+            }
             bool roomForHelp = content.height * k >= 400f;
             Ui.Show(tkHomeHelpTile, roomForHelp);
 
@@ -214,6 +232,21 @@ namespace BusTycoon.Game
             if (signature == tkHomeSignature) return;
             tkHomeSignature = signature;
             RefreshHome(rows);
+        }
+
+        /// <summary>Ülke oyununda mini harita: Türkiye & Avrupa harita dokusu, çizgi ve araç yok.</summary>
+        void UpdateHomeCountryMinimap(Texture2D texture)
+        {
+            if (tkHomeMinimapTexture == texture) return;
+            tkHomeMinimapTexture = texture;
+            tkHomeMinimapLines = -1;
+            tkHomeMinimap.SetTexture(texture);
+            tkMinimapLineBuffer.Clear();
+            tkHomeMinimap.SetLines(tkMinimapLineBuffer);
+            tkMinimapVehicleBuffer.Clear();
+            tkHomeMinimap.SetVehicles(tkMinimapVehicleBuffer);
+            Ui.SetText(tkHomeCityTitle, "Türkiye & Avrupa");
+            Ui.SetText(tkHomeCityInfo, "HARİTAYA GİT ›");
         }
 
         /// <summary>Mini harita: doku bir kez, çizgiler hat değişince, dolmuşlar saniyede ~6 kez.</summary>
