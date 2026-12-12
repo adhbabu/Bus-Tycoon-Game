@@ -329,14 +329,14 @@ Config.GROUP_ID = 0
 Config.GROUP_BONUS = 0.05
 Config.GROUP_RECHECK_SECONDS = 10 -- "Katıl"dan sonra üyelik yeniden sorulurken oyuncu başına en kısa ara
 
--- Rozetler (Roblox Badges): Creator Hub'da oluşturulunca numaraları buraya yazılır; 0 = o rozet kapalı (hiç
--- verilmez). Simgeler ve TR/EN ad ve açıklamalar store/badges/ altında (tools/make_badges.py).
+-- Rozetler (Roblox Badges): oyunun Roblox'taki rozet numaraları; 0 = o rozet kapalı (hiç verilmez). Simgeler ve
+-- TR/EN ad ve açıklamalar store/badges/ altında (tools/make_badges.py).
 Config.BADGES = table.freeze({
-	welcome = 0, -- oyuna ilk giriş
-	firstLine = 0, -- ilk hat
-	millionaire = 0, -- toplam kazanç $1.000.000
-	firstRebirth = 0, -- ilk rebirth
-	worldTraveler = 0, -- Dünya Haritası'nda ilk kez oynamak
+	welcome = 151591723141631, -- oyuna ilk giriş
+	firstLine = 4316156924907656, -- ilk hat
+	millionaire = 499896573996005, -- toplam kazanç $1.000.000
+	firstRebirth = 3007757497257409, -- ilk rebirth
+	worldTraveler = 1273302990661191, -- Dünya Haritası'nda ilk kez oynamak
 } :: { [string]: number })
 Config.MILLIONAIRE = 1000000 -- "Milyoner" rozetinin toplam kazanç eşiği ($)
 

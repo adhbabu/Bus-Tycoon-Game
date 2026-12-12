@@ -80,6 +80,10 @@ end
 -- seçimi") geçici bir ikinci şehirle denenir.
 table.clear(Cities.START)
 table.insert(Cities.START, Cities.DEFAULT)
+-- Gerçek rozet numaraları denemenin başında saklanır ve kapatılır: rozetler aşağıda ("Davet, grup ve rozetler")
+-- deneme numaralarıyla sınanır; öncesindeki bölümler rozetsiz yürür.
+local REAL_BADGES = Config.BADGES
+Config.BADGES = table.freeze({ welcome = 0, firstLine = 0, millionaire = 0, firstRebirth = 0, worldTraveler = 0 })
 -- ses dosyalarının uzunlukları (gerçekte Sound.TimeLength; yüklenen dosyalarla aynı, tools/make_sounds.py yazar)
 if Sounds then
 	local spriteUri, musicUri = Sounds.uri(Sounds.SPRITE_ID), Sounds.uri(Sounds.MUSIC_ID)
@@ -3927,14 +3931,14 @@ if remotes and Systems then
 	end
 
 	check(
-		"büyüme ayarları: davet açık, grup ve rozetler kapalı (0)",
+		"büyüme ayarları: davet açık, grup kapalı (0), beş rozetin numarası yazılı",
 		Config.INVITE_ENABLED == true
 			and Config.GROUP_ID == 0
-			and Config.BADGES.welcome == 0
-			and Config.BADGES.firstLine == 0
-			and Config.BADGES.millionaire == 0
-			and Config.BADGES.firstRebirth == 0
-			and Config.BADGES.worldTraveler == 0
+			and REAL_BADGES.welcome > 0
+			and REAL_BADGES.firstLine > 0
+			and REAL_BADGES.millionaire > 0
+			and REAL_BADGES.firstRebirth > 0
+			and REAL_BADGES.worldTraveler > 0
 	)
 
 	-- 1) "Arkadaşını davet et" hapı: sol üstte, 44 px, Roblox'un davet penceresi
