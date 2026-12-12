@@ -3016,15 +3016,18 @@ do
 	local noIds: any = table.clone(Config)
 	noIds.BADGES = { welcome = 0, firstLine = 0, millionaire = 0, firstRebirth = 0, worldTraveler = 0 }
 	check("badges: all ids 0 → none awarded", #Growth.badgesDue(noIds, facts) == 0)
-	check("badges: configured ids are positive integers", (function()
-		for _, key in Growth.BADGE_KEYS do
-			local id = Config.BADGES[key]
-			if type(id) ~= "number" or id <= 0 or id ~= math.floor(id) then
-				return false
+	check(
+		"badges: configured ids are positive integers",
+		(function()
+			for _, key in Growth.BADGE_KEYS do
+				local id = Config.BADGES[key]
+				if type(id) ~= "number" or id <= 0 or id ~= math.floor(id) then
+					return false
+				end
 			end
-		end
-		return true
-	end)())
+			return true
+		end)()
+	)
 	check("badges: all configured ids due", #Growth.badgesDue(rules, facts) == 5)
 	local withIds: any = table.clone(Config)
 	withIds.BADGES = { welcome = 11, firstLine = 12, millionaire = 13, firstRebirth = 14, worldTraveler = 15 }
