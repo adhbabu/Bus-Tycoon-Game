@@ -1,7 +1,7 @@
 --!strict
 -- Yollarda az sayıda süs araba (yalnız bu istemcide; yalnız şehir haritasında, dünya haritasında hiç yok). Sayı ve
 -- yakınlık Util/Traffic'tedir: en çok 15, yalnız yakın görünümde (kamera 600 stud'dan uzaksa hiç), hepsi kameranın
--- baktığı yerin çevresinde. Her araba tek, yassı, soluk renkli SmoothPlastic parçadır (neon, ışık, gölge yok; sabit,
+-- baktığı yerin çevresinde. Her araba tek, yassı, yumuşak renkli SmoothPlastic parçadır (neon, ışık, gölge yok; sabit,
 -- çarpışmasız, sorgusuz, dokunmasız). Tepesi yol yüzünün 0,1 üstündedir: bütün hat şeritlerinin altında kalır,
 -- hatlar ve otobüsler hep öne çıkar. Yol ağı sunucunun kurduğu yol parçalarından okunur (City/Roads/{Main,Secondary,
 -- Minor} altındaki "Road" parçaları: her biri düz bir şerit, boyu yerel Z); uçları 8 stud'luk ızgaraya dizilir. Araba
@@ -44,13 +44,18 @@ local INDEX_RESCANS = { 5, 20, 60 }
 local ROAD_FOLDERS = { "Main", "Secondary", "Minor" }
 local EMPTY: { number } = {} -- boş göz (okunur, yazılmaz)
 local CAR_SIZE = Vector3.new(Rules.WIDTH, Rules.HEIGHT, Rules.LENGTH)
-local CAR_COLORS: { Color3 } = { -- soluk maket tonları (hat renklerine ve otobüslere benzemez)
-	Style.mute(Color3.fromHex("#C0504D")), -- kiremit
-	Style.mute(Color3.fromHex("#4F81BD")), -- çelik mavi
-	Style.mute(Color3.fromHex("#D9A93A")), -- hardal
-	Style.mute(Color3.fromHex("#5E9E6E")), -- adaçayı
-	Style.mute(Color3.fromHex("#8A8F99")), -- gümüş
-	Style.mute(Style.map.ink), -- füme
+-- Yumuşak tonlar: rengin Style.mute'la yarı yarıya karışımı (beyaz yolda seçilir, hat renkleri kadar canlı değil)
+local function soft(hex: string): Color3
+	local color = Color3.fromHex(hex)
+	return color:Lerp(Style.mute(color), 0.5)
+end
+local CAR_COLORS: { Color3 } = {
+	soft("#C0504D"), -- kiremit
+	soft("#4F81BD"), -- çelik mavi
+	soft("#D9A93A"), -- hardal
+	soft("#5E9E6E"), -- adaçayı
+	soft("#8A8F99"), -- gümüş
+	soft("#3B3A40"), -- füme
 }
 
 local folder: Folder? = nil

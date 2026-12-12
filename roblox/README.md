@@ -11,11 +11,11 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 * **Kamera:** oyuncunun karakteri yoktur. Kuş bakışı 3B harita kamerası vardır: kaydırma, yakınlaştırma, döndürme
   ve eğme. Fare, dokunmatik ekran ve oyun kolu desteklenir.
 * **Görünüm:** sade, renkli bir toplu taşıma haritası. Kara krem, deniz açık mavi, parklar soluk yeşil, yollar
-  beyaz. Simge yapılar ve ağaçlar soluk "kâğıt maket" tonundadır; sıradan binalar kâğıt tonuna yarı yarıya çekilir
+  beyaz. Simge yapılar ve ağaçlar soluk "kâğıt maket" tonundadır; sıradan binalar kâğıt tonuna %60 çekilir
   (duvarlar hafif pastel, çatılar yumuşak kiremit). Canlı renk hatlarda ve otobüslerdedir: 12 canlı hat rengi (gri ya
   da kahve yok), kendi hatların 1,25 kat kalın (`Style.LINE_OWN_SCALE`). Bütün renkler ve görünüm sabitleri tek
   dosyadadır: `src/shared/Style.luau`.
-* **Küçük canlılık:** yakın görünümde (kamera 600 stud'dan yakın) yollarda en çok 15 soluk renkli, yassı süs araba
+* **Küçük canlılık:** yakın görünümde (kamera 600 stud'dan yakın) yollarda en çok 15 yumuşak renkli, yassı süs araba
   gezer (yalnız istemcide, hat şeritlerinin altında, dünya haritasında yok; `Controllers/Traffic.luau`,
   `Util/Traffic.luau`). Kendi seferinin "+$" yazısı biraz büyük ve para yeşilidir. Yalnız rebirth'te ve yeni bölge
   açılınca ekranda 1,8 sn'lik kısa bir konfeti patlar (`Controllers/Confetti.luau`, `Util/Confetti.luau`); başka

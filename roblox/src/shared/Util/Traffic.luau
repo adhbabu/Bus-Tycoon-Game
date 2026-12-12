@@ -13,8 +13,8 @@ Traffic.FAR = 600 -- kamera bundan uzaksa araba yok
 Traffic.FAR_SHARE = 0.4 -- FAR'da MAX'ın bu kadarı
 Traffic.SPEED_MIN = 7 -- stud/sn (otobüslerden yavaş)
 Traffic.SPEED_MAX = 11
-Traffic.WIDTH = 1.3 -- araba (stud): en, boy, yükseklik
-Traffic.LENGTH = 2.6
+Traffic.WIDTH = 1.5 -- araba (stud): en, boy, yükseklik (600 stud'dan da seçilir, otobüsten küçük)
+Traffic.LENGTH = 3
 Traffic.HEIGHT = 0.1
 Traffic.RADIUS_RATIO = 0.42 -- doğum yarıçapı = kamera uzaklığı × bu (≈ ekranın yarı genişliği)
 Traffic.RADIUS_MIN = 60

@@ -4,7 +4,7 @@
 -- workspace.City altında (Roblox arazisi kullanılmaz). Klasörün "Outskirts" niteliği haritanın kenar profilidir
 -- (Shared.Util.Outskirts): istemci haritanın çevresine kenar halkasını bundan kurar. Her aşama kendi pcall'ında:
 -- biri bozulursa ötekiler yine kurulur. Son aşama "maket" boyamasıdır: simgeler, ağaçlar ve garajlar soluk
--- tonlara çekilir (Style.mute), sıradan yapılar kâğıt tonuna yarı yarıya (hafif pastel renk kalır); sahnede canlı
+-- tonlara çekilir (Style.mute), sıradan yapılar kâğıt tonuna %60 (hafif pastel renk kalır); sahnede canlı
 -- renk hatlara ve otobüslere kalır. Klasör kurulum bitince dünyaya
 -- girer (boşta kurmak hızlıdır); kurulum birkaç kare beklediği için init() bekleyebilir.
 
@@ -38,9 +38,9 @@ local MUTED = { "Bridges", "Depots", "Stops", "Landmarks", "Buildings", "Trees" 
 local KEEP_COLOR = { Ring = true, Plaza = true } -- durak simgesi (Style renkleriyle kurulur)
 
 -- Maket boyası: renkleri soluklaştırır, parlayan / cam malzemeyi düz yapar, ışıkları söndürür (gece yok)
--- Sıradan yapılar Style.mute yerine yalnız kâğıt tonuna yarı yarıya çekilir (0..1: ne kadar): duvarlar soluk pastel,
--- çatılar yumuşak kiremit / deniz yeşili kalır ama krem haritada sakin görünür; hat şeritleri yine öne çıkar.
-local PAPER: { [string]: number } = { Buildings = 0.5 }
+-- Sıradan yapılar Style.mute yerine yalnız kâğıt tonuna çekilir (0..1: ne kadar): duvarlar soluk pastel, çatılar
+-- yumuşak kiremit / deniz yeşili kalır ama krem haritada sakin görünür; hat şeritleri yine öne çıkar.
+local PAPER: { [string]: number } = { Buildings = 0.6 }
 
 local function maquette(city: Instance)
 	for _, name in MUTED do
