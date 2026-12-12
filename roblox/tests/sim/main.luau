@@ -4076,7 +4076,20 @@ if remotes and Systems then
 		Sim.groupQueries == queries and state ~= nil and state.group.member == true,
 		`{Sim.groupQueries - queries} sorgu`
 	)
+	-- bekleme içindeki istek yok sayılmaz: bekleme bitince tek bir sorgu (art arda basışlar birleşir), sonuç bildirilir
 	Sim.groups[player.UserId] = { [GROUP] = true }
+	notifies = #inbox.Notify
+	Sim.advance(Config.GROUP_RECHECK_SECONDS + 1)
+	state = lastState()
+	check(
+		"bekleme içindeki CheckGroup bekleme bitince bir kez soruldu ve bildirildi",
+		Sim.groupQueries == queries + 1
+			and state ~= nil
+			and state.group.member == true
+			and serverTexts ~= nil
+			and notifiedSince(notifies, Strings.fill(serverTexts.GroupBonusOn, { p = 5 })),
+		`{Sim.groupQueries - queries} sorgu`
+	)
 	click(guiNamed("Kapat"))
 	-- grup kapatılınca (GROUP_ID 0) bonus ve kart kalkar
 	Config.GROUP_ID = 0
@@ -4199,6 +4212,40 @@ if remotes and Systems then
 		moneyOf(offline) == Config.START_MONEY + Config.INVITE_DAILY_CAP * Config.INVITE_REWARD
 	)
 	leave(offline, OFFLINE)
+	-- DataStore hataları: "in_" yazıldı ama yanıt kayboldu → yeniden denemede kendi kaydı tanınır (ödül kaybolmaz)
+	local SHAKY = 1051
+	Sim.updateFaults["in_2130"] = { "commit" }
+	local shakyFriend = join("Arkadas30", 2130, { ReferredByPlayerId = SHAKY })
+	Sim.advance(4)
+	local shakyQueue = referrals()["q_" .. SHAKY]
+	check(
+		"yanıtı kaybolan davet yazması: davetli hediyesini aldı, davet eden sıraya yazıldı (bir kez)",
+		moneyOf(shakyFriend) == Config.START_MONEY + Config.INVITE_WELCOME
+			and shakyQueue ~= nil
+			and #shakyQueue.items == 1
+			and referrals()["in_2130"] ~= nil
+			and referrals()["in_2130"].by == SHAKY,
+		`{moneyOf(shakyFriend)}, sırada {shakyQueue and #shakyQueue.items}`
+	)
+	leave(shakyFriend, 2130)
+	-- sıra okunup yazılamazsa (dönüşüm çalıştı, yazma ve yeniden denemeler başarısız) ödeme yok, sıra yerinde kalır
+	Sim.updateFaults["q_" .. SHAKY] = { "after", "before", "before" }
+	local shaky = join("DavetEden2", SHAKY, {})
+	Sim.advance(8)
+	check(
+		"sıra boşaltılamadı: ödeme yok, bekleyen ödül sırada",
+		moneyOf(shaky) == Config.START_MONEY and #referrals()["q_" .. SHAKY].items == 1,
+		`{moneyOf(shaky)}, sırada {#referrals()["q_" .. SHAKY].items}`
+	)
+	leave(shaky, SHAKY)
+	shaky = join("DavetEden2", SHAKY, {})
+	check(
+		"sonraki girişte bekleyen ödül bir kez alındı",
+		moneyOf(shaky) == Config.START_MONEY + Config.INVITE_REWARD and #referrals()["q_" .. SHAKY].items == 0,
+		tostring(moneyOf(shaky))
+	)
+	leave(shaky, SHAKY)
+	Sim.updateFaults = {}
 
 	-- 4) rozetler: numarası 0 iken hiç verilmez; numaralar yazılınca koşulu sağlananlar oturumda bir kez
 	check("rozet numaraları 0 iken hiç rozet verilmedi", #Sim.badgeAwards == 0, `{#Sim.badgeAwards} rozet`)

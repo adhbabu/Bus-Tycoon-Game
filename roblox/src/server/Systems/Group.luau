@@ -2,7 +2,8 @@
 -- Roblox grubu bonusu: Config.GROUP_ID ayarlıysa sunucu oyuncunun grupta olup olmadığını girişte ve istek üzerine
 -- (CheckGroup, "Katıl"dan sonra) sorar; üyeye sefer gelirinde +GROUP_BONUS (Util/Growth.groupMultiplier; BusSim ve
 -- State okur). Üyeliği yalnız sunucu belirler: istemci yalnız yeniden sormayı ister (Guard hız sınırı + oyuncu başına
--- GROUP_RECHECK_SECONDS bekleme). GROUP_ID 0 iken hiçbir sorgu yapılmaz, bonus 1.
+-- GROUP_RECHECK_SECONDS bekleme; bekleme içindeki istek yok sayılmaz, bekleme bitince bir kez sorulur). GROUP_ID 0
+-- iken hiçbir sorgu yapılmaz, bonus 1.
 -- Sorgu: GroupService:GetGroupsAsync (güncel liste; sunucudaki üyelik sorguları önbellekli olabilir: oyun içinde katılan
 -- görünmezdi); o başarısızsa Player:IsInGroupAsync. İkisi de başarısızsa üyelik değişmez.
 
@@ -27,6 +28,7 @@ Group.changed = Signal.new() :: Signal.Signal<Player>
 local members: { [Player]: boolean } = {}
 local lastCheck: { [Player]: number } = {} -- os.clock() (yeniden sorma beklemesi)
 local busy: { [Player]: boolean } = {}
+local pending: { [Player]: boolean } = {} -- bekleme bitince sorulacak (art arda istekler tek sorguya iner)
 
 -- (sorgu başarılı mı, üye mi)
 local function query(player: Player, groupId: number): (boolean, boolean)
@@ -103,11 +105,20 @@ function Group.info(player: Player): { id: number, member: boolean, bonus: numbe
 end
 
 local function onCheckGroup(player: Player)
-	if not Growth.groupEnabled(RULES) then
+	if not Growth.groupEnabled(RULES) or pending[player] then
 		return
 	end
 	local last = lastCheck[player]
-	if busy[player] or (last and os.clock() - last < Config.GROUP_RECHECK_SECONDS) then
+	local remaining = if last then Config.GROUP_RECHECK_SECONDS - (os.clock() - last) else 0
+	if busy[player] or remaining > 0 then
+		-- bekleme sürüyor (ör. "Katıl"a ikinci kez basıldı): bitince bir kez sor
+		pending[player] = true
+		task.delay(math.max(remaining, 1), function()
+			pending[player] = nil
+			if player.Parent == Players then
+				onCheckGroup(player)
+			end
+		end)
 		return
 	end
 	check(player, true)
@@ -121,6 +132,7 @@ function Group.init()
 		members[player] = nil
 		lastCheck[player] = nil
 		busy[player] = nil
+		pending[player] = nil
 	end)
 end
 

@@ -1,7 +1,8 @@
 --!strict
 -- Davet ödülleri ("Arkadaşını davet et"; kurallar Util/Growth). Oyuncu kaydından AYRI bir DataStore kullanır (profil
 -- sürümü değişmez, eski sunucu yeni kaydı reddetmez):
---   "in_<davetliId>" → { by = davet eden, t = zaman }  davetli ömründe tek bir davet edene sayılır (ilk yazan kazanır)
+--   "in_<davetliId>" → { by = davet eden, t = zaman, j = bu yazmanın kimliği }  davetli ömründe tek bir davet edene
+--                       sayılır (ilk yazan kazanır; j: yazıp yanıtı kaybolan denemenin kaydı yeniden denemede tanınır)
 --   "q_<davet edenId>" → Growth.Queue                   davet edenin bekleyen ödülleri (günlük sınır, en çok 30)
 -- Akış: yeni oyuncunun kaydı ilk kez açılınca (PlayerData.isFresh) GetJoinData'nın ReferredByPlayerId'sine bakılır
 -- (ışınlanmayla gelen, kendini davet ve eski oyuncu sayılmaz: Growth.inviter). "in_" kaydı yazılabilirse davetli
@@ -11,6 +12,7 @@
 -- sessizce kapalıdır; hatalar oyunu durdurmaz.
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -78,7 +80,7 @@ function Referrals.claim(player: Player)
 	local waiting = ok and #Growth.sanitizeQueue(RULES, peek).items > 0
 	local taken: { Growth.Item } = {}
 	if waiting and player.Parent == Players and PlayerData.get(player) then
-		update(key, function(old: any): any
+		local written = update(key, function(old: any): any
 			local queue, items = Growth.claim(RULES, old)
 			taken = items
 			if #items == 0 then
@@ -86,6 +88,10 @@ function Referrals.claim(player: Player)
 			end
 			return queue
 		end)
+		if not written then
+			-- sıra boşaltılamadı (dönüşüm çalışıp yazma başarısız olmuş olabilir): ödeme yok, sıra sonraki bakışta
+			taken = {}
+		end
 	end
 	local profile = PlayerData.get(player)
 	if #taken > 0 and (not profile or player.Parent ~= Players) then
@@ -122,13 +128,15 @@ local function onFresh(player: Player)
 	end
 	local inviteeId = player.UserId
 	local recorded = false
+	local nonce = HttpService:GenerateGUID(false) -- bu çağrının yazması (yeniden denemede kendi kaydını tanır)
 	local written = update(`in_{inviteeId}`, function(old: any): any
 		if old ~= nil then
-			recorded = false
+			-- önceki deneme yazdı ama yanıtı kayboldu: kayıt bizim, yeniden yazma yok
+			recorded = typeof(old) == "table" and old.by == inviterId and old.j == nonce
 			return nil -- bu davetli zaten bir davet edene sayıldı
 		end
 		recorded = true
-		return { by = inviterId, t = os.time() }
+		return { by = inviterId, t = os.time(), j = nonce }
 	end)
 	if not written or not recorded then
 		return

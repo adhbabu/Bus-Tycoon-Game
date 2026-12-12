@@ -27,6 +27,8 @@ Sim.groupPrompts = {} :: { any } -- GroupService:PromptJoinAsync çağrıları (
 Sim.badgesOwned = {} :: { [number]: { [number]: boolean } } -- UserId → sahip olunan rozetler
 Sim.badgeAwards = {} :: { any } -- AwardBadge başarılı çağrıları: { userId, badgeId }
 Sim.badgeFailures = 0 -- doluysa sıradaki AwardBadge çağrıları hata verir (her biri birini tüketir)
+Sim.updateFaults = {} :: { [string]: { string } } -- anahtar → sıradaki UpdateAsync hataları: "before" (dönüşümden
+-- önce reddedilir), "after" (dönüşüm çalışır, yazılmaz), "commit" (yazılır, yanıt kaybolur); her çağrı birini tüketir
 Sim.canInvite = false -- SocialService:CanSendGameInviteAsync yanıtı
 Sim.invitePrompts = {} :: { any } -- SocialService:PromptGameInvite çağrıları (oyuncu)
 Sim.teleports = {} :: { any } -- TeleportAsync çağrıları: { placeId, players, code, data }
@@ -2186,10 +2188,21 @@ Methods.GlobalDataStore = {
 		return "1"
 	end,
 	UpdateAsync = function(self, key, transform)
+		local faults = Sim.updateFaults[key]
+		local fault = if faults then table.remove(faults, 1) else nil
+		if fault == "before" then
+			error("sim: UpdateAsync isteği reddedildi", 2)
+		end
 		local data = storeData(self)
 		local result = transform(deepCopy(data[key]), keyInfo())
+		if fault == "after" then
+			error("sim: UpdateAsync yazılamadı", 2)
+		end
 		if result ~= nil then
 			data[key] = deepCopy(result)
+		end
+		if fault == "commit" then
+			error("sim: UpdateAsync yanıtı kayboldu", 2)
 		end
 		return deepCopy(result), keyInfo()
 	end,

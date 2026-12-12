@@ -110,11 +110,12 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
     `SourcePlaceId`/`TeleportData` dolu) sayılmaz. Kayıt profilden **ayrı** bir DataStore'dadır
     (`OtobusImparatoru_referrals_v1`; `Systems/Referrals.luau`): `in_<davetli>` (ilk yazan kazanır) ve `q_<davet eden>`
     (günün sayacı ve en çok 30 bekleyen). Davet eden aynı sunucudaysa ödülü hemen, değilse girişinde ya da 2 dakikada
-    bir yapılan bakışta alır. Profil sürümü (v6) değişmez. `INVITE_ENABLED = false` düğmeyi ve ödülleri kapatır.
+    bir yapılan bakışta alır; sıra boşaltma yazısı başarısızsa ödeme yapılmaz, ödül sırada kalır. Profil sürümü (v6)
+    değişmez. `INVITE_ENABLED = false` düğmeyi ve ödülleri kapatır.
   * **Roblox grubu:** `Config.GROUP_ID` (0 = grup yok: kart gizli, hiç sorgu yok). Ayarlıysa sunucu girişte ve
     Mağaza'daki grup kartının "Katıl" düğmesinden sonra (`GroupService:PromptJoinAsync`, ardından `CheckGroup` isteği;
-    hız sınırı ve oyuncu başına 10 sn bekleme) üyeliği sorar (`GroupService:GetGroupsAsync`, yedek `IsInGroupAsync`;
-    `Systems/Group.luau`). Üyeye kalıcı +%5 sefer geliri (`GROUP_BONUS`): 2x geçişi × rebirth çarpanıyla çarpılır
+    hız sınırı ve oyuncu başına 10 sn bekleme; bekleme içindeki istek bitince bir kez sorulur) üyeliği sorar
+    (`GroupService:GetGroupsAsync`, yedek `IsInGroupAsync`; `Systems/Group.luau`). Üyeye kalıcı +%5 sefer geliri (`GROUP_BONUS`): 2x geçişi × rebirth çarpanıyla çarpılır
     (ör. 2x + 1 rebirth + grup = ×3,15). Şirket hapında "grup +%5" yazar, kart "Üyesin ✓" olur.
   * **Rozetler:** `Config.BADGES` (hoş geldin, ilk hat, milyoner $1.000.000, ilk rebirth, dünya gezgini; numara 0 =
     kapalı). Sunucu koşulu sağlanan rozeti oturumda bir kez dener: `UserHasBadgeAsync`, sonra `AwardBadge` (3 deneme,
