@@ -3543,10 +3543,11 @@ if remotes and Systems then
 			shrunk ~= nil and shrunk.level == 1,
 			shrunk and `seviye {shrunk.level}`
 		)
+		-- kazanç ve yolcu sayacı sıfırlanmaz (araçlar rebirth'e dek sefer yapabildiğinden ancak artabilir)
 		check(
 			"ömür boyu alanlar korundu (kazanç, yolcu, seri, rehber, ayarlar, hedefler)",
-			profile.totalEarned == kept.totalEarned
-				and profile.stats.passengers == kept.passengers
+			profile.totalEarned >= kept.totalEarned
+				and profile.stats.passengers >= kept.passengers
 				and profile.daily.claims == kept.claims
 				and profile.tutorial == kept.tutorial
 				and profile.settings.music == kept.music
