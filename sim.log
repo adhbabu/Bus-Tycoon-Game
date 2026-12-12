@@ -1,0 +1,1788 @@
+
+== Kurulum
+  ✓ ReplicatedStorage.Shared var
+  ✓ istemcide şehir verisi yok (açılıştan önce)
+
+== Sunucu açılışı
+[CityBoot] şehir: istanbul (public)
+[World] zemin: 72 deniz, 6839 kara, 3814 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 55803 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  ✓ sunucu betiği bulundu
+  açılış: 0 kare (0.0 sanal sn), 1.6 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ açılış 20 sanal saniyeden kısa
+  şehir: İstanbul, 110 durak, 16 garaj, 25 simge yapı
+  ✓ sunucunun şehri niteliği: varsayılan şehir
+  ✓ istemciye tek şehir özeti gidiyor
+
+== Dünya
+  ✓ workspace.City var
+  ✓ City.Stops var
+  ✓ 110 durağın modeli var
+  ✓ durak modellerinde PrimaryPart "Platform"
+  ✓ durak platformu durağın yanında (≤ 16 birim)
+  ✓ durak nitelikleri (StopId, StopName, Waiting)
+  ✓ durak modelleri "BusStop" etiketli
+  ✓ City.Depots var
+  ✓ 16 garaj modeli var
+  ✓ garajlarda DepotIndex niteliği
+  ✓ garaj tabelası (TextLabel "OwnerLabel")
+  ✓ her garajda 25 park yeri
+  ✓ park yerleri arsanın içinde
+  ✓ park yerleri yol yüksekliğinde
+  ✓ park yerleri yola bakıyor
+  ✓ World.stopModel her durağı buluyor
+  ✓ World.setGarageOwner çalışıyor
+  ✓ yapılar hafif renkli (kâğıt grisi değil): en az %20'si pastel, kiremit çatılar var
+  ✓ yapı renkleri soluk kalır (parlak / koyu yok, neon ve cam yok)
+  ✓ garaj binası seviye sayısı = Config.GARAGE_LEVELS
+  ✓ boş garaj 1. seviye binada
+  1. seviye Kulübe / Shed: 10 parça, 5.8 yükseklik
+  2. seviye Atölye / Workshop: 17 parça, 7.1 yükseklik
+  3. seviye Depo / Depot: 26 parça, 8.3 yükseklik
+  4. seviye İstasyon / Station: 43 parça, 14.3 yükseklik
+  5. seviye Otogar / Terminal: 52 parça, 17.3 yükseklik
+  6. seviye Büyük Otogar / Grand Terminal: 64 parça, 17.8 yükseklik
+  ✓ her seviyenin binası kuruldu (Level niteliği)
+  ✓ bina her seviyede büyüyor (parça ve yükseklik)
+  ✓ bina arsanın içinde
+  ✓ bina park bölmelerine girmiyor
+  ✓ her binada tek sahip tabelası
+  ✓ bina parça bütçesi (seviye başına ≤ 80)
+  ✓ yeni binada sahibin adı ve rengi
+  ✓ boşalan garaj kulübeye döndü
+  ✓ her durağın yol düğümü var
+  ✓ her garajın yol düğümü var
+  ✓ lineLength iki durak arasında > 0
+  ✓ lineLength aynı durakta 0
+  ✓ lineLength geçersiz durakta 0
+  ✓ garajlardan duraklara yol var
+  ✓ şerit yolu orta çizgiden kaydırılmış
+
+== Oyuncu katılıyor
+  ✓ uzak olaylar kuruldu
+  ✓ katılımda sunucu hatası yok
+  ✓ oyuncu atılmadı
+
+== İstemci açılışı
+[Harita] kenar halkası: 335 zemin, 304 yol, 646 blok parçası
+[Harita] alınan zemin: 72 deniz, 10653 kara/yeşil parça
+  ✓ istemci betiği bulundu
+  ✓ istemci açılışı tamamlandı
+  ✓ istemci açılışında hata yok
+  ✓ karakter yüklenmedi
+  ✓ oyuncunun karakteri yok
+  ✓ arayüz kuruldu (PlayerGui dolu)
+  ✓ sahip olmayana yönetici düğmesi ve paneli kurulmadı
+  ✓ kamera betikle yönetiliyor
+  ✓ kamera yukarıdan bakıyor
+
+== Oyun akışı
+  ✓ State geldi
+  para 5000, garaj 1 (seviye 1, 3 yer), 0 araç, 0 hat
+  ✓ başlangıç parası
+  ✓ garaj atandı
+  hat: İcadiye ↔ Üsküdar
+  ✓ rehber: yeni oyuncu 1. adımda
+  ✓ rehber kartı 1. adımı gösteriyor
+  ✓ ipucu balonu rehber kartıyla aynı anda görünmüyor
+  ✓ rehber: galeri düğmesi halka atıyor
+  ✓ panel açıkken rehber kartı gizli
+  ✓ panel kapanınca rehber kartı geri geldi
+  ✓ araç alındı (dolmus)
+  ✓ araç parası düştü
+  ✓ rehber: otobüs alınınca 2. adım
+  ✓ rehber kartı 2. adımı gösteriyor
+  ✓ rehber: hatlar düğmesi halka atıyor
+  ✓ hedef: ilk otobüs tamamlandı
+  ✓ hedef tamamlanınca bildirim
+  ✓ Hedefler rozeti yandı (günlük ödül ve hedef)
+  ✓ rehber sürerken günlük ödül kartı açılmadı
+  ✓ rehber cümlesi hat seçimini açtı, kart gizli
+  ✓ hat seçimi bitince rehber kartı geri geldi
+  ✓ hat önizlemesi geldi
+  ✓ önizleme geçerli
+  ✓ önizlemede güzergâh noktaları
+  önizleme: 246 birim, ruhsat $423, bilet $11.41
+  ✓ hat açıldı
+  ✓ ruhsat parası düştü
+  ✓ hat güzergâhı istemciye geldi
+  ✓ yeni hat garajdaki aracı kendiliğinden aldı
+  ✓ rehber: araç hatta, 4. adım
+  ✓ rehber: araç garaja çekilince 3. adım
+  ✓ rehber kartı 3. adımı gösteriyor
+  ✓ rehber: Araç ekle ile 4. adım
+  ✓ rehber: 4. adımda vurgulanacak düğme yok
+  ✓ rehber: ilk sefer geliriyle bitti
+  ✓ rehber bitince kutlama bildirimi
+  ✓ rehber bitince kart gizli
+  rehber: ilk gelir 20 sn sonra, ödül $1500
+  6 dakikada 57 araç ayağı, 28 gelir olayı, para 2077 → 7385
+  ✓ araç hatta çalışıyor (BusLeg geldi)
+  ✓ sefer geliri geldi (Earned)
+  ✓ para arttı
+  ✓ rehber kayıtta bitti olarak kaldı
+  ✓ başlangıç ödülü tam bir kez verildi
+  ✓ araç yolu harita içinde
+  ✓ araç ayağı alanları
+  ✓ araç garaja çekildi
+  ✓ oyun akışında hata yok
+
+== Günlük ödül ve hedefler
+  ✓ yolcu sayacı seferlerle arttı
+  ✓ hedef ilerlemesi: taşınan yolcu
+  ✓ hedef ilerlemesi: toplam kazanç
+  ✓ hedef tamamlandı, ödül bekliyor: bus1
+  ✓ hedef tamamlandı, ödül bekliyor: line1
+  ✓ State'te bütün hedefler
+  ✓ her hedefin adı var (Ui/Text)
+  ✓ günlük ödül: ilk gün alınabilir
+  ✓ günlük ödül: yedi gün, artan tutarlar
+  28 sefer, 336 yolcu; günlük ödüller ($): 500 / 750 / 1000 / 1500 / 2000 / 3000 / 6000
+  ✓ rehber bitince günlük ödül kartı açıldı
+  ✓ ödül kartı açıkken ipucu balonu gizli
+  ✓ kartta yedi günlük seri şeridi
+  ✓ kart düğmesi bugünün ödülünü gösteriyor
+  ✓ günlük ödül verildi (kesin tutar)
+  ✓ alınınca kart kapandı
+  ✓ bugün yeniden alınamaz
+  ✓ alım bildirimi geldi
+  ✓ aynı gün ikinci alım para vermedi
+  ✓ ertesi gün kart yeniden açıldı
+  ✓ ertesi gün: seri 2. gün
+  ✓ 2. gün ödülü (kesin tutar)
+  ✓ bir gün kaçınca seri 1. güne döndü
+  ✓ yeni gün: kart açık, ipucu gizli
+  ✓ X ile kapanınca ipucu balonu hemen geri geldi
+  ✓ 7. gün ödülü en büyük
+  ✓ seri 1..7 art arda
+  ✓ her gün kesin tutar verildi
+  ✓ 7. günden sonra seri 1. günden başladı
+  ✓ yeni seri günü kart açıldı
+  ✓ Esc ödül kartını kapattı, ipucu geri geldi
+  ✓ ses kartı ve örtüsü ödül kartının üstünde
+  ✓ yeni serinin 1. günü (kesin tutar)
+  ✓ alınan günlük ödül sayısı kayıtta (10)
+  ✓ Hedefler paneli açıldı
+  ✓ panel açıkken ödül kartı gizli
+  ✓ ödülü bekleyen hedef sürenin üstünde
+  ✓ paneldeki günlük kartta seri şeridi
+  ✓ hedef satırı ödülü gösteriyor
+  ✓ paneldeki günlük kart: bugün alındı
+  ✓ hedef ödülü verildi (kesin tutar)
+  ✓ hedef: ödül alındı
+  ✓ satır düğmesi: alındı
+  ✓ hedef ödülü ikinci kez verilmedi
+  ✓ Hedefler rozeti alınacak ödülü gösteriyor
+  ✓ panel kapanınca ödül kartı kapalı (bugün alındı)
+  ✓ pax10k sürüyor (deneme için)
+  ✓ geçersiz ödül istekleri para vermedi
+  ✓ günlük ödül ve hedeflerde hata yok
+
+== Otobüsleri ayarla
+  ✓ ayarla: araç ve hat hazır
+  ✓ ayarla: hat talebe göre otobüs istiyor
+  talep 129.6 yolcu/dk → 2 otobüs: 1 garajdan, 1 yeni [midibus] $9000, 5 park yeri
+  ✓ hat satırında 'Otobüsleri ayarla' düğmesi ve öneri
+  ✓ öneri yazısı planı gösteriyor
+  ✓ öneri biçimi: Önerilen: N otobüs (+k, $X)
+  ✓ düğme parmakla basılacak boyda (≥ 44 piksel)
+  ✓ ilk dokunuş: sunucu planı geldi
+  ✓ sunucu planı istemcinin planıyla aynı
+  ✓ ilk dokunuş hiçbir şeyi değiştirmedi
+  ✓ düğme onay bekliyor, plan ayrıntısı yazıyor
+  ✓ onay: para tam plan bedeli kadar düştü
+  ✓ onay: para eksiye düşmedi
+  ✓ onay: otobüs sayıları plana uydu
+  ✓ onay: özet bildirimi
+  ✓ onaydan sonra öneri: yeterli
+  ✓ ikinci basış hiçbir şeyi değiştirmedi
+  tur süresi / tahmin: 12 ölçüm, ortanca 1.01
+  ✓ gerçek tur süresi tahmine yakın
+  ✓ fazla otobüsler garaja döndü, satılmadı
+  ✓ yeni hat: öneri planı değişiklik getiriyor
+  ✓ yeni hat: düğmeli öneri bildirimi çıktı (≥ 44 piksel)
+  ✓ onay gösterilen bedeli aşmadı (plan o bütçeyle kuruldu)
+  ✓ öneri bildiriminden 'Ayarla' kalan planı uyguladı
+  ✓ geçersiz ayarla istekleri bir şey değiştirmedi
+  ✓ ayarla bölümü sonrası durum geri döndü
+  ✓ otobüsleri ayarla bölümünde hata yok
+
+== Durak kartı ve yükseltmeleri
+  ✓ durak kartı: modüller ve hat hazır
+  ✓ durağa dokununca bilgi kartı açıldı
+  ✓ kart sunucudan durağın bilgisini aldı (StopInfo)
+  ✓ kart: durağın adı
+  ✓ kart: bekleyen yolcu sunucudaki kadar
+  ✓ kart: yoğunluk noktaları ve sözcüğü
+  ✓ kart: kendi hattın renk hapı
+  ✓ kart: yükseltme yok, sıradaki Bank ve bedeli
+  ✓ kart düğmeleri parmakla basılacak boyda (≥ 44 piksel)
+  ✓ kart durağın yanında, durağı örtmüyor
+  ✓ kartı açık durağın çevresinde halka
+UI|acik|#|986,403|960,539
+UI|acik|.|Frame|true|0|0,272,0,272|0,986,0,403|0,0|ffffff|0|-|0|-|
+UI|acik|Baslik|Frame|true|1|1,0,0,44|0,0,0,0|0,0|ffffff|1|-|0|-|
+UI|acik|Baslik/Ad|TextLabel|true|0|1,-48,1,0|0,0,0,0|0,0|ffffff|1|3b3a40|18|Enum.Font.BuilderSansBold|İcadiye
+UI|acik|Baslik/KartKapat|TextButton|true|0|0,44,0,44|1,0,0,0|1,0|f1eee8|0|3b3a40|18|Enum.Font.BuilderSansMedium|✕
+UI|acik|Bekleyen|TextLabel|true|2|1,0,0,20|0,0,0,0|0,0|ffffff|1|3b3a40|14|Enum.Font.BuilderSansMedium|52 yolcu bekliyor
+UI|acik|Yogunluk|Frame|true|3|1,0,0,20|0,0,0,0|0,0|ffffff|1|-|0|-|
+UI|acik|Yogunluk/Nokta1|Frame|true|0|0,9,0,9|0,0,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|acik|Yogunluk/Nokta2|Frame|true|0|0,9,0,9|0,13,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|acik|Yogunluk/Nokta3|Frame|true|0|0,9,0,9|0,26,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|acik|Yogunluk/Nokta4|Frame|true|0|0,9,0,9|0,39,0.5,0|0,0.5|e7e4de|0|-|0|-|
+UI|acik|Yogunluk/Nokta5|Frame|true|0|0,9,0,9|0,52,0.5,0|0,0.5|e7e4de|0|-|0|-|
+UI|acik|Yogunluk/Yazi|TextLabel|true|0|1,-71,1,0|0,71,0,0|0,0|ffffff|1|8a8790|13|Enum.Font.BuilderSans|Canlı · 50 yolcu/dk
+UI|acik|HatlarBaslik|TextLabel|true|4|1,0,0,16|0,0,0,0|0,0|ffffff|1|8a8790|12|Enum.Font.BuilderSansMedium|Hatların
+UI|acik|Hatlar|Frame|true|5|1,0,0,26|0,0,0,0|0,0|ffffff|1|-|0|-|
+UI|acik|Hatlar/HatYok|TextLabel|false|0|1,0,1,0|0,0,0,0|0,0|ffffff|1|8a8790|13|Enum.Font.BuilderSans|Hattın bu duraktan geçmiyor
+UI|acik|Hatlar/Hat_h2|Frame|true|1|0,0,0,26|0,0,0,0|0,0|2d7dd2|0|-|0|-|
+UI|acik|Hatlar/Hat_h2/HatAdi|TextLabel|true|0|0,0,0,26|0,0,0,0|0,0|ffffff|1|ffffff|13|Enum.Font.BuilderSansMedium|→ Üsküdar
+UI|acik|Seviye|TextLabel|true|6|1,0,0,20|0,0,0,0|0,0|ffffff|1|3b3a40|14|Enum.Font.BuilderSansMedium|Durak: yükseltme yok
+UI|acik|Kazanc|TextLabel|true|7|1,0,0,16|0,0,0,0|0,0|ffffff|1|8a8790|12|Enum.Font.BuilderSans|Sıradaki: en çok +13 yolcu/dk, yalnız sana
+UI|acik|Yukselt|TextButton|true|8|1,0,0,44|0,0,0,0|0,0|3b3a40|0|ffffff|14|Enum.Font.BuilderSansMedium|Bank kur · $1.400
+  ✓ telefonda (844×390) kart kısa düzende, alt çubuğa değmiyor, düğmeler 44 px
+UI|telefon|#|448,66|422,194
+UI|telefon|.|Frame|true|0|0,272,0,228|0,448,0,66|0,0|ffffff|0|-|0|-|
+UI|telefon|Baslik|Frame|true|1|1,0,0,44|0,0,0,0|0,0|ffffff|1|-|0|-|
+UI|telefon|Baslik/Ad|TextLabel|true|0|1,-48,1,0|0,0,0,0|0,0|ffffff|1|3b3a40|18|Enum.Font.BuilderSansBold|İcadiye
+UI|telefon|Baslik/KartKapat|TextButton|true|0|0,44,0,44|1,0,0,0|1,0|f1eee8|0|3b3a40|18|Enum.Font.BuilderSansMedium|✕
+UI|telefon|Bekleyen|TextLabel|true|2|1,0,0,20|0,0,0,0|0,0|ffffff|1|3b3a40|14|Enum.Font.BuilderSansMedium|52 yolcu bekliyor
+UI|telefon|Yogunluk|Frame|true|3|1,0,0,20|0,0,0,0|0,0|ffffff|1|-|0|-|
+UI|telefon|Yogunluk/Nokta1|Frame|true|0|0,9,0,9|0,0,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|telefon|Yogunluk/Nokta2|Frame|true|0|0,9,0,9|0,13,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|telefon|Yogunluk/Nokta3|Frame|true|0|0,9,0,9|0,26,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|telefon|Yogunluk/Nokta4|Frame|true|0|0,9,0,9|0,39,0.5,0|0,0.5|e7e4de|0|-|0|-|
+UI|telefon|Yogunluk/Nokta5|Frame|true|0|0,9,0,9|0,52,0.5,0|0,0.5|e7e4de|0|-|0|-|
+UI|telefon|Yogunluk/Yazi|TextLabel|true|0|1,-71,1,0|0,71,0,0|0,0|ffffff|1|8a8790|13|Enum.Font.BuilderSans|Canlı · 50 yolcu/dk
+UI|telefon|HatlarBaslik|TextLabel|false|4|1,0,0,16|0,0,0,0|0,0|ffffff|1|8a8790|12|Enum.Font.BuilderSansMedium|Hatların
+UI|telefon|Hatlar|Frame|true|5|1,0,0,26|0,0,0,0|0,0|ffffff|1|-|0|-|
+UI|telefon|Hatlar/HatYok|TextLabel|false|0|1,0,1,0|0,0,0,0|0,0|ffffff|1|8a8790|13|Enum.Font.BuilderSans|Hattın bu duraktan geçmiyor
+UI|telefon|Hatlar/Hat_h2|Frame|true|1|0,0,0,26|0,0,0,0|0,0|2d7dd2|0|-|0|-|
+UI|telefon|Hatlar/Hat_h2/HatAdi|TextLabel|true|0|0,0,0,26|0,0,0,0|0,0|ffffff|1|ffffff|13|Enum.Font.BuilderSansMedium|→ Üsküdar
+UI|telefon|Seviye|TextLabel|true|6|1,0,0,20|0,0,0,0|0,0|ffffff|1|3b3a40|14|Enum.Font.BuilderSansMedium|Durak: yükseltme yok
+UI|telefon|Kazanc|TextLabel|false|7|1,0,0,16|0,0,0,0|0,0|ffffff|1|8a8790|12|Enum.Font.BuilderSans|Sıradaki: en çok +13 yolcu/dk, yalnız sana
+UI|telefon|Yukselt|TextButton|true|8|1,0,0,44|0,0,0,0|0,0|3b3a40|0|ffffff|14|Enum.Font.BuilderSansMedium|Bank kur · $1.400
+  ✓ telefonda kart para hapının ve harita düğmelerinin altına girmiyor (yanına kayar, ekranda kalır)
+  ✓ geniş ekranda kart tam düzene döndü
+  ✓ boş haritaya dokununca kart kapandı
+  ✓ durağa yeniden dokununca kart açıldı
+  ✓ Esc kartı kapattı
+  ✓ hat seçimi sürerken dokunuş seçiciye gitti, kart açılmadı
+  ✓ hat seçimi kapandı
+  karşılaştırma hattı: 4 otobüs, 5 park yeri
+  ✓ yükseltme 1: para tam bedel kadar düştü ($1.400)
+  ✓ yükseltme 1: seviye kayıtta, durumda ve kartta (Bank)
+  ✓ yükseltme 2: para tam bedel kadar düştü ($2.250)
+  ✓ yükseltme 2: seviye kayıtta, durumda ve kartta (Sundurma)
+  ✓ yükseltme 3: para tam bedel kadar düştü ($5.600)
+  ✓ yükseltme 3: seviye kayıtta, durumda ve kartta (Bekleme salonu)
+  ✓ yükseltme bildirimi (TR)
+  ✓ en üst seviyede düğme kapalı
+UI|seviye3|#|986,403|960,539
+UI|seviye3|.|Frame|true|0|0,272,0,272|0,986,0,403|0,0|ffffff|0|-|0|-|
+UI|seviye3|Baslik|Frame|true|1|1,0,0,44|0,0,0,0|0,0|ffffff|1|-|0|-|
+UI|seviye3|Baslik/Ad|TextLabel|true|0|1,-48,1,0|0,0,0,0|0,0|ffffff|1|3b3a40|18|Enum.Font.BuilderSansBold|İcadiye
+UI|seviye3|Baslik/KartKapat|TextButton|true|0|0,44,0,44|1,0,0,0|1,0|f1eee8|0|3b3a40|18|Enum.Font.BuilderSansMedium|✕
+UI|seviye3|Bekleyen|TextLabel|true|2|1,0,0,20|0,0,0,0|0,0|ffffff|1|3b3a40|14|Enum.Font.BuilderSansMedium|1 yolcu bekliyor · 1 senin için
+UI|seviye3|Yogunluk|Frame|true|3|1,0,0,20|0,0,0,0|0,0|ffffff|1|-|0|-|
+UI|seviye3|Yogunluk/Nokta1|Frame|true|0|0,9,0,9|0,0,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|seviye3|Yogunluk/Nokta2|Frame|true|0|0,9,0,9|0,13,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|seviye3|Yogunluk/Nokta3|Frame|true|0|0,9,0,9|0,26,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|seviye3|Yogunluk/Nokta4|Frame|true|0|0,9,0,9|0,39,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|seviye3|Yogunluk/Nokta5|Frame|true|0|0,9,0,9|0,52,0.5,0|0,0.5|3b3a40|0|-|0|-|
+UI|seviye3|Yogunluk/Yazi|TextLabel|true|0|1,-71,1,0|0,71,0,0|0,0|ffffff|1|8a8790|13|Enum.Font.BuilderSans|Çok kalabalık · 101 yolcu/dk
+UI|seviye3|HatlarBaslik|TextLabel|true|4|1,0,0,16|0,0,0,0|0,0|ffffff|1|8a8790|12|Enum.Font.BuilderSansMedium|Hatların
+UI|seviye3|Hatlar|Frame|true|5|1,0,0,26|0,0,0,0|0,0|ffffff|1|-|0|-|
+UI|seviye3|Hatlar/HatYok|TextLabel|false|0|1,0,1,0|0,0,0,0|0,0|ffffff|1|8a8790|13|Enum.Font.BuilderSans|Hattın bu duraktan geçmiyor
+UI|seviye3|Hatlar/Hat_h2|Frame|true|1|0,0,0,26|0,0,0,0|0,0|2d7dd2|0|-|0|-|
+UI|seviye3|Hatlar/Hat_h2/HatAdi|TextLabel|true|0|0,0,0,26|0,0,0,0|0,0|ffffff|1|ffffff|13|Enum.Font.BuilderSansMedium|→ Üsküdar
+UI|seviye3|Seviye|TextLabel|true|6|1,0,0,20|0,0,0,0|0,0|ffffff|1|3b3a40|14|Enum.Font.BuilderSansMedium|Durak: Bekleme salonu (3/3)
+UI|seviye3|Kazanc|TextLabel|true|7|1,0,0,16|0,0,0,0|0,0|ffffff|1|8a8790|12|Enum.Font.BuilderSans|Otobüslerine en çok +50 yolcu/dk
+UI|seviye3|Yukselt|TextButton|true|8|1,0,0,44|0,0,0,0|0,0|e7e4de|0|b3afb8|14|Enum.Font.BuilderSansMedium|En üst seviye ✓
+  ✓ geçersiz yükseltme istekleri bir şey değiştirmedi
+  ✓ para yetmeyince yükseltme olmadı
+  İcadiye (ağırlık 0.56): 2 dk'da 245 → 340 binen, 91 yükseltmeden
+  ✓ yükseltilmiş durakta oyuncunun otobüslerine kontrol koşusundan çok yolcu bindi
+  ✓ başka oyuncunun aracı yükseltmenin yolcusunu almadı
+  ✓ sahibinin aracı ek yolcuyu aldı
+  ✓ yükseltilmiş durağın simgesinde altın kenar
+  ✓ StopUpgrades.reset yükseltmeleri ve ek havuzu sildi
+  ✓ kart ✕ ile kapandı
+  ✓ durak kartı bölümünde hata yok
+
+== Geçersiz istekler
+  ✓ geçersiz istekler hata üretmedi
+  ✓ hile komutu parayı değiştirmedi
+  0 yeni State, 54 bildirim
+
+== Düğme taraması (arayüz)
+  204 düğme tıklandı, 6 satın alma penceresi istendi
+  ✓ düğmeler bulundu
+  ✓ düğme taramasında hata yok
+
+== Girdi (kamera ve harita)
+  ✓ girdi olaylarında hata yok
+  ✓ kamera hâlâ yukarıda
+  kamera: 63.7, 618.187, 322.181 → 9.59718, 625.725, 212.879
+  ✓ kamera köşede: odak kenardan içeride (ham kenar ekranın dışında)
+  ✓ kamera en uzakta: odak merkeze çekilir
+
+== Vitrin
+  ✓ panelden garaj büyütüldü
+  ✓ garaj binası yeni seviyede (sunucuda, herkes görür)
+  ✓ sahibin ekranında kutlama yazısı
+  ✓ büyütmeden sonra panel kapandı
+  ✓ kamera yeni binaya süzüldü
+  ✓ kutlama yazısı söndü
+  ✓ garaj büyüyünce "fanfare" çaldı
+  ✓ garaj en üst seviyede, bina da
+  vitrin: Ataşehir çevresinde 4 yeni hat, 20 araç
+  ✓ vitrin hatları açıldı
+  ✓ vitrinde hedef tamamlandı: garage2
+  ✓ vitrinde hedef tamamlandı: lines3
+  ✓ vitrinde hedef tamamlandı: buses5
+  ✓ vitrinde hedef tamamlandı: line3buses
+  ✓ araç ayaklarında bozuk sayı yok
+  ✓ çizilen araçlar sayı konumda
+  ✓ vitrinde hata yok
+  garaj vitrini: 1. seviye → garaj 2 (arsa 237.8, 930.7; yola doğru 0.360, -0.930)
+  garaj vitrini: 2. seviye → garaj 3 (arsa 766.3, -310.9; yola doğru 0.970, -0.240)
+  garaj vitrini: 3. seviye → garaj 4 (arsa -1191.4, 76.5; yola doğru -0.850, 0.520)
+  garaj vitrini: 4. seviye → garaj 5 (arsa 434.0, -1086.5; yola doğru 0.830, 0.550)
+  garaj vitrini: 5. seviye → garaj 6 (arsa -550.7, -1127.1; yola doğru 0.600, 0.800)
+  garaj vitrini: 6. seviye → garaj 7 (arsa 1006.2, 1132.3; yola doğru -0.400, -0.920)
+  ✓ araba denetleyicisi yüklendi
+  ✓ uzak görünümde araba yok
+  arabalar: 13 araba, havuzda 15, dizinde 26117 yol parçası
+  ✓ yol dizini kuruldu
+  ✓ yakında arabalar yolda (en çok 15)
+  ✓ arabalar süs: sabit, çarpışmasız, sorgusuz, dokunmasız, gölgesiz
+  ✓ arabalar düz SmoothPlastic, ışıksız
+  ✓ arabalar bütün hat şeritlerinin altında
+  ✓ arabalar bakılan yerin çevresinde
+  ✓ arabalar hiçbir yolun altında kalmaz
+  ✓ arabalar ilerliyor, kare başına en çok bir BulkMoveTo
+  ✓ araba havuzu büyümüyor (en çok 15 örnek)
+  ✓ kamera 600 stud'dan uzakken araba yok
+
+== Başka oyuncunun hatları
+  ✓ başka oyuncuların şerit klasörü var (ClientLines.Diger)
+  ✓ hat renkleri canlı (gri / kahve yok) ve birbirinden ayrı
+  ✓ başka oyuncunun hat tonu renkli (Style.muteLine, Style.mute'tan doygun)
+  ✓ kendi hatları 1,2–1,3 kat kalın, başkalarınınki kendi hatlarından ince
+  ✓ komşu oyuncu katıldı
+  ✓ komşuya garaj verildi
+  ✓ komşu hat açtı, aracı hatta
+  ✓ komşunun hattı LineMap ile geldi (düğüm numaralarıyla)
+  ✓ kendi hatları LineMap ile gelmedi
+  ✓ LineMap yükü küçük (düğüm başına en çok 14 bayt)
+  komşu: Fenerbahçe ↔ Eğitim, 18 düğüm, 238 bayt
+  ✓ komşunun hattı çizildi
+  ✓ komşunun şeridi ince (kendi şeridin ~%44'ü; kendi hatların 1,25 kat kalın)
+  ✓ komşunun şeridi soluk renkte (Style.muteLine)
+  ✓ komşunun şeridi renkli (gri değil), kendi renginden açık
+  ✓ komşunun şeridi kendi hatlarının altında
+  ✓ aynı kimlikli kendi hattı (h2) ayrı ve canlı renkte
+  ✓ komşunun aracı soluk şeridin üstünde gidiyor
+  ✓ yeniden eşitlemede komşunun tam listesi geldi
+  ✓ bilinen düğümlerin konumu yeniden gelmedi
+  ✓ yeniden eşitlemeden sonra şerit yerinde
+  ✓ komşu çıkınca hattı kalktı
+  ✓ istemcide başka oyuncu hattı kalmadı
+  ✓ komşunun aracı kalktı
+  ✓ kendi hatları yerinde
+  ✓ ortak harita denemesinde hata yok
+
+== Sesler (müzik, efektler ve ayarlar)
+  ✓ SoundController yüklendi
+  ✓ ses klasörü kuruldu (SoundService.OyunSesleri)
+  ✓ efekt bölgeleri dosyanın içinde ve sıralı
+  ✓ müzik sesi kuruldu (döngüde, müzik grubunda)
+  ✓ efekt sesleri havuzda (bölgeli çalma açık, en çok 8)
+  ✓ hoparlör düğmesi ve ses kartı kuruldu
+  ✓ ses kartı başta kapalı
+  ✓ hoparlöre dokununca ses kartı açıldı
+  ✓ satırlarla iki ses de açıldı (kayıtta)
+  ✓ State ayarları taşıyor
+  ✓ satırlar "Açık" gösteriyor
+  ✓ hoparlör simgesi: ses
+  ✓ müzik çalıyor, kısık sesle (açılış bitti)
+  ✓ SoundController müziği çalıyor sayıyor
+  ✓ örtüye dokununca kart kapandı
+  ✓ kart kapanırken "close" çaldı
+  ✓ kart açılırken "open" çaldı (dokunuş sesi ayrıca çalmadı)
+  ✓ panel açılınca ses kartı kapandı
+  ✓ panel açılırken "open" çaldı
+  ✓ panel kapanırken "close" çaldı
+  ✓ hata bildiriminde "error" çaldı
+  ✓ gelir sesi seyreltildi (1,8 sn'de 2–4 kez)
+  ✓ gelir sesinin perdesi hafifçe oynar (hız 1 ± 0,05), öbür efektler 1
+  ✓ kendi "+$" yazısı 1,3 kat (156×34 px) ve para yeşili
+  ✓ art arda gelir sesi kısıldı
+  ✓ efektler kapandı (kayıtta)
+  ✓ State'te efektler kapalı
+  ✓ efekt satırı "Kapalı" gösteriyor
+  ✓ efekt grubu kısıldı
+  ✓ efektler kapalıyken hiçbir efekt çalmadı
+  ✓ müzik efektlerle birlikte susmadı
+  ✓ müzik kapandı (kayıtta)
+  ✓ müzik söndü ve duraklatıldı
+  ✓ SoundController müziği susmuş sayıyor
+  ✓ müzik satırı "Kapalı" gösteriyor
+  ✓ iki ses kapalıyken hoparlör simgesi çarpılı
+  ✓ efektler yeniden açıldı (kayıtta)
+  ✓ efektler açılınca dokunuş sesi çaldı
+  ✓ efekt grubu açıldı
+  ✓ hoparlör simgesi yeniden: ses
+  ✓ müzik kapalı kaldı
+  ✓ geçersiz SetSetting istekleri ayarı değiştirmedi
+  çalan efektler: tap 53, open 38, close 15, purchase 38, cash 183, arrival 5, fanfare 13, error 4
+  ✓ çalan her efekt bilinen bir bölge
+  ✓ çalan bölgeler dosyanın içinde
+  ✓ bütün efektler oyun akışında en az bir kez çaldı
+  ✓ müzik bir kez başlatıldı (sonra kaldığı yerden sürdü)
+  ✓ seslerde hata yok
+
+== Kalabalık sunucu
+  ✓ 16 oyuncu sığıyor
+  ✓ her oyuncunun garajı var
+  17. oyuncu: kabul edildi
+  ✓ kalabalık sunucuda hata yok
+
+== Rebirth ve şehir yolculuğu
+  ✓ rebirth denemesi kuruldu
+  ✓ eşik aşılmadan rebirth olmadı
+  ✓ eşik bildirimi geldi
+  ✓ rebirth öncesi filo ve hat var
+  ✓ rebirth öncesi garaj binası büyük, durak yükseltmesi var
+  ✓ rebirth hazır (State)
+  ✓ rebirth düğmesinin rozeti yanıyor
+  ✓ rebirth paneli açıldı
+  ✓ rebirth paneli: Avrupa haritası açılır
+  ✓ ilk dokunuş onay istiyor (rebirth henüz yok)
+  ✓ rebirth'ten önce hiç konfeti atılmadı
+[Progress] Deneme: rebirth 1, europe
+  ✓ rebirth'te kısa konfeti (tek patlama, en çok 28 parça)
+  ✓ konfeti 2 sn içinde bitti
+  ✓ rebirth yapıldı: 1 rebirth, Avrupa açıldı
+  ✓ tur sıfırlandı (para, garaj, filo, hatlar, tur kazancı)
+  ✓ durak yükseltmeleri sıfırlandı (kayıt, ek yolcu havuzu)
+  ✓ bırakılan garajın binası kulübeye döndü
+  ✓ ömür boyu alanlar korundu (kazanç, yolcu, seri, rehber, ayarlar, hedefler)
+  ✓ seçim kartı: başlangıç şehri + Dünya Haritası
+  ✓ kalıcı çarpan ×1,5 (sonraki ×2)
+  ✓ rebirth sonrası garaj bırakıldı
+  ✓ durumda durak yükseltmesi yok
+  ✓ rebirth bildirimi geldi
+  ✓ şehir kartı açık (seçim)
+  ✓ şehir kartının ekranı ve seçenek listesi var
+  ✓ alçak ekranda şehir kartı sığıyor, seçenekler kayıyor
+  ✓ geniş ekranda bütün seçenekler görünüyor
+[UYARI] [Travel] Deneme → world: ışınlanma başlamadı: deneme: ışınlanma kapalı
+[UYARI] [Travel] Deneme → world: ışınlanma başlamadı: deneme: ışınlanma kapalı
+[UYARI] [Travel] Deneme → world: ışınlanma başlamadı: deneme: ışınlanma kapalı
+  ✓ ışınlanma olmadı: hata kartı
+  ✓ hata kartında iki düğme
+  ✓ başarısız ışınlanma kaydedilmedi
+  ✓ ışınlanma hatası bildirildi
+  ✓ ayrılmış sunucunun kaydı yazıldı (şehir + kod)
+  ✓ açık sunucu listesine eklendi
+  ✓ ışınlanma başladı (açık sunucuya, TeleportData ile)
+  ✓ açık sunucuda yer tutuldu
+  ✓ kart: şehrine gidiliyor
+[UYARI] [Travel] Deneme: ışınlanma başarısız: deneme
+  ✓ TeleportInitFailed sonrası yeniden denendi
+  ✓ süre doldu: yeniden hata kartı
+  ✓ burada kaldı: İstanbul'a yerleşti
+  ✓ garaj yeniden verildi
+  ✓ şehir kartı kapandı
+  ✓ hoş geldin bildirimi
+  ✓ üst bilgide şehir ve çarpan
+  ✓ yeni turda yine araç alınabiliyor
+  ✓ yeni turun garaj binası kulübe
+  ✓ yeni oyuncu başlangıç şehrini seçecek (garaj yok)
+  ✓ başlangıçta olmayan şehir seçilemez
+  ✓ başlangıç şehri seçildi ve yerleşti
+  ✓ Paris'i seçen Paris sunucusuna ışınlandı
+  ✓ ışınlanan oyuncu yerleşmedi
+  ✓ rebirth ve yolculukta hata yok
+
+== Davet, grup ve rozetler
+  ✓ büyüme ayarları: davet açık, grup kapalı (0), beş rozetin numarası yazılı
+  ✓ davet hapı sol üstteki haplarda, 44 px dokunma hedefi
+  ✓ davet hapının yazısı oyuncunun dilinde
+UI|growth-hud|.|Frame|true|0|0,0,0,0|0,12,0,12|ffffff|1|-|0|
+UI|growth-hud|Bilgi|Frame|true|1|0,0,0,40|0,0,0,0|ffffff|0|-|0|
+UI|growth-hud|Bilgi/Nokta|Frame|true|1|0,10,0,10|0,0,0,0|22a06b|0|-|0|
+UI|growth-hud|Bilgi/Para|TextLabel|true|2|0,0,0,25|0,0,0,0|ffffff|1|3b3a40|19|$2.500
+UI|growth-hud|Bilgi/Ayrac|Frame|true|3|0,1,0,18|0,0,0,0|e2ded6|0|-|0|
+UI|growth-hud|Bilgi/Gelir|TextLabel|true|4|0,0,0,20|0,0,0,0|ffffff|1|22a06b|14|+$0/dk
+UI|growth-hud|Sirket|Frame|true|2|0,0,0,26|0,0,0,0|ffffff|0|-|0|
+UI|growth-hud|Sirket/Sirket|TextLabel|true|0|0,0,0,19|0,0,0,0|ffffff|1|8a8790|13|Deneme Turizm · Garaj 1
+UI|growth-hud|Sehir|TextButton|true|3|0,0,0,26|0,0,0,0|ffffff|0|000000|14|
+UI|growth-hud|Sehir/Igne|Frame|true|1|0,13,0,13|0,0,0,0|ffffff|1|-|0|
+UI|growth-hud|Sehir/Igne/Simge|Frame|true|0|1,0,1,0|0.5,0,0.5,0|ffffff|1|-|0|
+UI|growth-hud|Sehir/Igne/Simge/Ink|Frame|true|0|0.3,0,0.3,0|0.35,0,0.44,0|e8505b|0|-|0|
+UI|growth-hud|Sehir/Igne/Simge/Ink|Frame|true|0|0.56,0,0.56,0|0.22,0,0.08,0|e8505b|0|-|0|
+UI|growth-hud|Sehir/Igne/Simge/Cut|Frame|true|0|0.22,0,0.22,0|0.39,0,0.25,0|ffffff|0|-|0|
+UI|growth-hud|Sehir/SehirAdi|TextLabel|true|2|0,0,0,19|0,0,0,0|ffffff|1|8a8790|13|İstanbul · ×1,5
+UI|growth-hud|DavetEt|TextButton|true|5|0,0,0,44|0,0,0,0|ffffff|1|000000|14|
+UI|growth-hud|DavetEt/Hap|Frame|true|0|0,0,0,30|0,0,0.5,0|ffffff|0|-|0|
+UI|growth-hud|DavetEt/Hap/Simge|Frame|true|1|0,15,0,15|0,0,0,0|ffffff|1|-|0|
+UI|growth-hud|DavetEt/Hap/Simge/Simge|Frame|true|0|1,0,1,0|0.5,0,0.5,0|ffffff|1|-|0|
+UI|growth-hud|DavetEt/Hap/Simge/Simge/Ink|Frame|true|0|0.28,0,0.28,0|0.56,0,0.1,0|e8505b|0|-|0|
+UI|growth-hud|DavetEt/Hap/Simge/Simge/Ink|Frame|true|0|0.46,0,0.36,0|0.48,0,0.44,0|e8505b|0|-|0|
+UI|growth-hud|DavetEt/Hap/Simge/Simge/Ink|Frame|true|0|0.34,0,0.34,0|0.12,0,0.18,0|e8505b|0|-|0|
+UI|growth-hud|DavetEt/Hap/Simge/Simge/Ink|Frame|true|0|0.54,0,0.38,0|0.02,0,0.56,0|e8505b|0|-|0|
+UI|growth-hud|DavetEt/Hap/Yazi|TextLabel|true|2|0,0,0,19|0,0,0,0|ffffff|1|3b3a40|13|Arkadaşını davet et
+  ✓ davet gönderilemiyorsa bildirim çıkar, pencere açılmaz
+  ✓ davet hapı Roblox'un davet penceresini açtı
+  ✓ davet kapalıyken (INVITE_ENABLED false) hap kurulmaz
+  ✓ grup kapalı: durumda grup yok, sorgu yapılmadı, çarpan değişmedi
+  ✓ grup kapalıyken Mağaza'da grup kartı gizli
+  ✓ grup açık, oyuncu üye değil: bonus yok, bildirim
+  ✓ grup açıkken kart görünür, "Katıl" düğmesi
+  ✓ "Katıl": grup penceresi açıldı, sunucu üyeliği gördü, çarpan ×1,05
+  ✓ grup bonusu bildirildi (TR)
+  ✓ grup kartı üyede "Üyesin ✓"
+  ✓ şirket hapı grup bonusunu gösteriyor
+UI|growth-group|.|Frame|true|4|1,-8,0,96|0,0,0,0|faf9f6|0|-|0|
+UI|growth-group|TextLabel|TextLabel|true|0|0,56,0,56|0,10,0.5,0|f1eee8|0|3b3a40|44|👥
+UI|growth-group|Bilgi|Frame|true|0|1,-238,1,-16|0,78,0,8|ffffff|1|-|0|
+UI|growth-group|Bilgi/TextLabel|TextLabel|true|1|1,0,0,24|0,0,0,0|ffffff|1|3b3a40|18|Grubumuza katıl
+UI|growth-group|Bilgi/Aciklama|TextLabel|true|2|1,0,0,34|0,0,0,0|ffffff|1|8a8790|14|Grup üyelerine kalıcı +%5 sefer geliri.
+UI|growth-group|Bilgi/Bonus|TextLabel|true|3|1,0,0,18|0,0,0,0|ffffff|1|22a06b|14|+%5 gelir
+UI|growth-group|Katil|TextButton|true|0|0,140,0,46|1,-10,0.5,0|22a06b|0|ffffff|14|Üyesin ✓
+UI|growth-hud-member|.|Frame|true|0|0,0,0,0|0,12,0,12|ffffff|1|-|0|
+UI|growth-hud-member|Bilgi|Frame|true|1|0,0,0,40|0,0,0,0|ffffff|0|-|0|
+UI|growth-hud-member|Bilgi/Nokta|Frame|true|1|0,10,0,10|0,0,0,0|22a06b|0|-|0|
+UI|growth-hud-member|Bilgi/Para|TextLabel|true|2|0,0,0,25|0,0,0,0|ffffff|1|3b3a40|19|$2.500
+UI|growth-hud-member|Bilgi/Ayrac|Frame|true|3|0,1,0,18|0,0,0,0|e2ded6|0|-|0|
+UI|growth-hud-member|Bilgi/Gelir|TextLabel|true|4|0,0,0,20|0,0,0,0|ffffff|1|22a06b|14|+$0/dk
+UI|growth-hud-member|Sirket|Frame|true|2|0,0,0,26|0,0,0,0|ffffff|0|-|0|
+UI|growth-hud-member|Sirket/Sirket|TextLabel|true|0|0,0,0,19|0,0,0,0|ffffff|1|8a8790|13|Deneme Turizm · Garaj 1 · grup +%5
+UI|growth-hud-member|Sehir|TextButton|true|3|0,0,0,26|0,0,0,0|ffffff|0|000000|14|
+UI|growth-hud-member|Sehir/Igne|Frame|true|1|0,13,0,13|0,0,0,0|ffffff|1|-|0|
+UI|growth-hud-member|Sehir/Igne/Simge|Frame|true|0|1,0,1,0|0.5,0,0.5,0|ffffff|1|-|0|
+UI|growth-hud-member|Sehir/Igne/Simge/Ink|Frame|true|0|0.3,0,0.3,0|0.35,0,0.44,0|e8505b|0|-|0|
+UI|growth-hud-member|Sehir/Igne/Simge/Ink|Frame|true|0|0.56,0,0.56,0|0.22,0,0.08,0|e8505b|0|-|0|
+UI|growth-hud-member|Sehir/Igne/Simge/Cut|Frame|true|0|0.22,0,0.22,0|0.39,0,0.25,0|ffffff|0|-|0|
+UI|growth-hud-member|Sehir/SehirAdi|TextLabel|true|2|0,0,0,19|0,0,0,0|ffffff|1|8a8790|13|İstanbul · ×1,5
+UI|growth-hud-member|DavetEt|TextButton|true|5|0,0,0,44|0,0,0,0|ffffff|1|000000|14|
+UI|growth-hud-member|DavetEt/Hap|Frame|true|0|0,0,0,30|0,0,0.5,0|ffffff|0|-|0|
+UI|growth-hud-member|DavetEt/Hap/Simge|Frame|true|1|0,15,0,15|0,0,0,0|ffffff|1|-|0|
+UI|growth-hud-member|DavetEt/Hap/Simge/Simge|Frame|true|0|1,0,1,0|0.5,0,0.5,0|ffffff|1|-|0|
+UI|growth-hud-member|DavetEt/Hap/Simge/Simge/Ink|Frame|true|0|0.28,0,0.28,0|0.56,0,0.1,0|e8505b|0|-|0|
+UI|growth-hud-member|DavetEt/Hap/Simge/Simge/Ink|Frame|true|0|0.46,0,0.36,0|0.48,0,0.44,0|e8505b|0|-|0|
+UI|growth-hud-member|DavetEt/Hap/Simge/Simge/Ink|Frame|true|0|0.34,0,0.34,0|0.12,0,0.18,0|e8505b|0|-|0|
+UI|growth-hud-member|DavetEt/Hap/Simge/Simge/Ink|Frame|true|0|0.54,0,0.38,0|0.02,0,0.56,0|e8505b|0|-|0|
+UI|growth-hud-member|DavetEt/Hap/Yazi|TextLabel|true|2|0,0,0,19|0,0,0,0|ffffff|1|3b3a40|13|Arkadaşını davet et
+  ✓ art arda CheckGroup: yeni sorgu yok (bekleme), üyelik sunucudaki gibi
+  ✓ bekleme içindeki CheckGroup bekleme bitince bir kez soruldu ve bildirildi
+  ✓ GROUP_ID 0: bonus yok, kart gizli
+  ✓ davetle gelen yeni oyuncu hoş geldin hediyesi aldı
+  ✓ aynı sunucudaki davet eden hemen ödül aldı (gelirine göre)
+  ✓ davet edene bildirim (TR)
+  ✓ davetli tek davet edene yazıldı (ayrı DataStore; profil sürümü değişmedi)
+  ✓ yeniden giren davetli yeniden ödül almaz
+  ✓ davetli ömründe bir kez sayılır (kaydı silinse de)
+  ✓ kendini davet: ödül yok
+  ✓ ışınlanmayla gelen davetli: ödül yok
+  ✓ çevrimdışı davet edenin arkadaşı 1 hoş geldin hediyesi aldı
+  ✓ çevrimdışı davet edenin arkadaşı 2 hoş geldin hediyesi aldı
+  ✓ çevrimdışı davet edenin arkadaşı 3 hoş geldin hediyesi aldı
+  ✓ çevrimdışı davet edenin arkadaşı 4 hoş geldin hediyesi aldı
+  ✓ çevrimdışı davet edenin arkadaşı 5 hoş geldin hediyesi aldı
+  ✓ çevrimdışı davet edenin arkadaşı 6 hoş geldin hediyesi aldı
+  ✓ günlük sınır: sırada en çok INVITE_DAILY_CAP arkadaş
+  ✓ çevrimdışı davet eden girişte bekleyen ödüllerini aldı
+  ✓ yeniden girişte ödül tekrar verilmez
+[UYARI] [Referrals] in_2130: yazma denemesi 1/3 başarısız: ./tests/sim/gen/m186.luau:46: sim: UpdateAsync yanıtı kayboldu
+  ✓ yanıtı kaybolan davet yazması: davetli hediyesini aldı, davet eden sıraya yazıldı (bir kez)
+[UYARI] [Referrals] q_1051: yazma denemesi 1/3 başarısız: ./tests/sim/gen/m186.luau:46: sim: UpdateAsync yazılamadı
+[UYARI] [Referrals] q_1051: yazma denemesi 2/3 başarısız: ./tests/sim/gen/m186.luau:46: sim: UpdateAsync isteği reddedildi
+[UYARI] [Referrals] q_1051: yazma denemesi 3/3 başarısız: ./tests/sim/gen/m186.luau:46: sim: UpdateAsync isteği reddedildi
+  ✓ sıra boşaltılamadı: ödeme yok, bekleyen ödül sırada
+  ✓ sonraki girişte bekleyen ödül bir kez alındı
+  ✓ rozet numaraları 0 iken hiç rozet verilmedi
+[UYARI] [Badges] welcome (9001) denemesi 1/3 başarısız: ./tests/sim/gen/m172.luau:40: BadgeService:AwardBadge: geçici hata (deneme)
+  ✓ rozetler: hoş geldin, ilk hat, ilk rebirth verildi (birer kez); dünya gezgini şehirde verilmez
+  ✓ rozet: geçici hatada yeniden denendi
+  ✓ rozetler oturumda bir kez; milyoner eşiği aşılınca verildi
+  ✓ sahip olunan rozet yeniden verilmez
+  ✓ davet, grup ve rozetlerde hata yok
+
+== Kayıt ve yeniden giriş
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı
+  ✓ yeniden girişte State geldi
+  ✓ para korundu
+  ✓ hatlar korundu
+  ✓ araçlar korundu
+  ✓ rehber bitmiş olarak kaldı
+  ✓ günlük ödül: yeniden girişte bugün alınmış
+  ✓ ses ayarları korundu (müzik kapalı, efektler açık)
+  ✓ alınan hedef ödülü kayıtta kaldı
+  ✓ rebirth, açılan bölge ve şehir kayıtta kaldı
+  ✓ yeniden girişte garaj binası kayıttaki seviyede
+  ✓ durak yükseltmesi kayıtta kaldı
+  ✓ yolcu sayacı ve günlük seri korundu
+  ✓ rehber: başka yeni oyuncu da 1. adımda
+  ✓ rehber atlandı
+  ✓ atlayana ödül verilmedi
+  ✓ rehber atlaması kayıtta kaldı (yeniden giriş)
+  ✓ kayıt deposu bulundu
+  ✓ eski kayıt (v1) yüklendi, rehber: done
+  ✓ eski kayıt (v1) yüklendi, rehber: active
+  ✓ eski kayıt yeni sürümle yazıldı
+  ✓ eski kayıt (v2) varsayılanlarla yüklendi
+  ✓ eski kayıtta hedefler o anki duruma göre tamamlandı
+  ✓ v2 kaydı v6 olarak yazıldı
+  ✓ eski kayıt (v3) ses ayarları açık yüklendi
+  ✓ bozuk ses ayarı varsayılana döndü, geçerli olan korundu
+  ✓ v3 kaydı v6 olarak yazıldı (ses ayarları kayıtta, durak yükseltmesi boş)
+  ✓ bilinmeyen hedefin durumu kayıtta korundu
+  ✓ v4 kaydı v6'ya geçti: İstanbul, rebirth 0, tur kazancı = toplam kazanç, durak yükseltmesi korundu
+  ✓ yayındaki v5 kaydı yüklendi: durak yükseltmeleri ve garaj seviyesi korundu
+  ✓ v5 kaydı v6 olarak yazıldı, durak yükseltmeleri kayıtta
+[UYARI] [PlayerData] 1009: kayıt okunamadı: ./tests/sim/gen/m183.luau:197: kayıt sürümü (7) bu sunucudan yeni
+[sim] Gelecek atıldı: Kaydın yüklenemedi. Lütfen birazdan yeniden katıl.
+  ✓ daha yeni sürümün kaydı yüklenmedi, olduğu gibi kaldı, kilit bırakıldı
+  ✓ kayıt ve kapanışta hata yok
+
+== Dünya dökümü
+  58085 parça, 48 ışık, 279 yazı
+    City/Bridges: 453
+    City/Buildings: 12669
+    City/Depots: 592
+    City/Ground: 10653
+    City/Landmarks: 674
+    City/Roads: 26994
+    City/Sea: 72
+    City/Stops: 990
+    City/Trees: 2706
+    ClientBackdrop/Zemin: 72
+    ClientEffects/GarajKutlama: 1
+    ClientEffects/KazancYazisi: 17
+    ClientEffects/KutlamaHalkasi1: 1
+    ClientEffects/KutlamaHalkasi2: 1
+    ClientLabels/Ali Sami Yen Spor Kompleksi: 1
+    ClientLabels/Ayasofya: 1
+    ClientLabels/Beylerbeyi Sarayı: 1
+    ClientLabels/Beşiktaş Stadyumu: 1
+    ClientLabels/Boğaziçi Üniversitesi: 1
+    ClientLabels/Dolmabahçe Sarayı: 1
+    ClientLabels/Emirgan Korusu: 1
+    ClientLabels/Eyüp Sultan Camii: 1
+    ClientLabels/Galata Kulesi: 1
+    ClientLabels/Haydarpaşa Garı: 1
+    ClientLabels/Kapalıçarşı: 1
+    ClientLabels/Kariye Camii: 1
+    ClientLabels/Kız Kulesi: 1
+    ClientLabels/Mısır Çarşısı: 1
+    ClientLabels/Ortaköy Camii: 1
+    ClientLabels/Rumeli Hisarı: 1
+    ClientLabels/Sultan Ahmet Camii: 1
+    ClientLabels/Süleymaniye Camii: 1
+    ClientLabels/Taksim Meydanı: 1
+    ClientLabels/Topkapı Sarayı: 1
+    ClientLabels/Yerebatan Sarnıcı: 1
+    ClientLabels/Yıldız Parkı: 1
+    ClientLabels/Çırağan Sarayı: 1
+    ClientLabels/İstanbul Üniversitesi: 1
+    ClientLabels/Şükrü Saracoğlu Stadyumu: 1
+    ClientOutskirts/Blocks: 646
+    ClientOutskirts/Ground: 335
+    ClientOutskirts/Roads: 304
+    ClientStops/Bekleyen: 660
+    ClientStops/Durak: 110
+    ClientStops/Halka: 110
+  sınırlar: X -2522…2526, Y -8.0…30.5, Z -1262…1258
+  arazi çağrıları: Clear×1
+  ✓ dünyada parça var
+  ✓ şehrin parçası 56.000'in altında
+  ✓ bütün garajlar en üst seviyedeyken şehrin parçası 57.000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ düz harita zemini kuruldu (kara, yeşil, deniz)
+  ✓ Roblox arazisi boş (düz harita)
+  ✓ kenar profili şehir klasöründe
+  ✓ kenar halkası kuruldu (zemin, yol, blok)
+  ✓ kenar halkası bütçesi (≤ 2.500)
+  ✓ kenar halkası süs (çarpışma, sorgu, dokunma, gölge yok)
+  ✓ kenar halkası harita dışında
+  ✓ kenar halkasının blokları sınırdaki yapılar gibi hafif renkli (renk dikişi yok)
+  ✓ parçalar harita sınırında
+  ✓ City/Ground bütçesi (≤ 14000)
+  ✓ City/Roads bütçesi (≤ 28000)
+  ✓ City/Bridges bütçesi (≤ 500)
+  ✓ City/Buildings bütçesi (≤ 19000)
+  ✓ City/Trees bütçesi (≤ 3000)
+
+== Özet
+  uzak olay sayıları:
+    →herkes BusLeg: 616
+    →herkes BusRemoved: 35
+    →herkes Earned: 237
+    →istemci AutoFleetPlan: 4
+    →istemci BusLeg: 72
+    →istemci Earned: 19
+    →istemci LineMap: 4
+    →istemci LinePreview: 1
+    →istemci LineRoute: 33
+    →istemci Notify: 190
+    →istemci State: 869
+    →istemci StopInfo: 108
+    →sunucu AssignBus: 44
+    →sunucu AutoFleet: 15
+    →sunucu BuyBus: 30
+    →sunucu Cheat: 1
+    →sunucu CheckGroup: 5
+    →sunucu ChooseCity: 6
+    →sunucu ClaimDaily: 12
+    →sunucu ClaimGoal: 15
+    →sunucu CreateLine: 9
+    →sunucu DeleteLine: 2
+    →sunucu InspectStop: 103
+    →sunucu PreviewLine: 2
+    →sunucu Rebirth: 2
+    →sunucu RequestSync: 18
+    →sunucu SellBus: 10
+    →sunucu SetSetting: 17
+    →sunucu SkipTutorial: 3
+    →sunucu UpgradeGarage: 5
+    →sunucu UpgradeStop: 13
+  uyarı: 10, hata: 0, süre: 14.5 sn
+466 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: ankara (ankara, record)
+[CityBoot] şehir: ankara (record, ayrılmış sunucu)
+[World] zemin: 72 deniz, 1782 kara, 2717 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 34619 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 1.2 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: ankara
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 110 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 18 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 34619 (bütün dünyada 34619)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1012 parça (249 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (altindag → kavacik_subayevleri)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 1.3 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: izmir (izmir, record)
+[CityBoot] şehir: izmir (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 4274 kara, 2232 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 34004 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 1.0 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: izmir
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 89 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 17 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 34004 (bütün dünyada 34004)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 737 parça (358 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (balcova → orgeneral_nafiz_gurman)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 1.1 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: antalya (antalya, record)
+[CityBoot] şehir: antalya (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 2892 kara, 1007 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 24216 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.6 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: antalya
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 66 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 13 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 24216 (bütün dünyada 24216)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 625 parça (259 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (aksu → altinova_sinan)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.7 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: bursa (bursa, record)
+[CityBoot] şehir: bursa (record, ayrılmış sunucu)
+[World] zemin: 56 deniz, 354 kara, 893 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 16211 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.5 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: bursa
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 70 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 13 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 16211 (bütün dünyada 16211)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 547 parça (184 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (nilufer → elmasbahceler)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.5 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: konya (konya, record)
+[CityBoot] şehir: konya (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 235 kara, 694 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 18096 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.5 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: konya
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 70 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 10 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 18096 (bütün dünyada 18096)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 513 parça (181 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (karatay → husamettin_celebi)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.6 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: adana (adana, record)
+[CityBoot] şehir: adana (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 2472 kara, 255 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 16982 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.5 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: adana
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 70 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 10 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 16982 (bütün dünyada 16982)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 476 parça (191 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (seyhan → ahmet_remzi_yuregir)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.5 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: gaziantep (gaziantep, record)
+[CityBoot] şehir: gaziantep (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 60 kara, 391 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 16439 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.4 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: gaziantep
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 70 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 10 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 16439 (bütün dünyada 16439)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 444 parça (185 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (sehitkamil → abdulhamid_han)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.5 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: kayseri (kayseri, record)
+[CityBoot] şehir: kayseri (record, ayrılmış sunucu)
+[World] zemin: 56 deniz, 154 kara, 93 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 13228 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.4 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: kayseri
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 70 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 9 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 13228 (bütün dünyada 13228)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 480 parça (153 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (talas → mimarsinan_bahcelievler)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.5 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: samsun (samsun, record)
+[CityBoot] şehir: samsun (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 1442 kara, 531 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 11477 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.4 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: samsun
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 70 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 9 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 11477 (bütün dünyada 11477)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 409 parça (250 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (atakum → kazim_karabekir)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.5 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: new_york (new_york, record)
+[CityBoot] şehir: new_york (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 9254 kara, 420 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 33775 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.8 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: new_york
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 73 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 24 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 33775 (bütün dünyada 33775)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1281 parça (228 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (tribeca → downtown_jersey_city)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 1.0 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: tokyo (tokyo, record)
+[CityBoot] şehir: tokyo (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 6860 kara, 155 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 31907 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.6 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: tokyo
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 99 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 23 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 31907 (bütün dünyada 31907)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1188 parça (188 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (shinjuku → kanda_kitanorimonocho)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.8 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: dubai (dubai, record)
+[CityBoot] şehir: dubai (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 18335 kara, 313 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 43239 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 1.0 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: dubai
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 62 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 17 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 43239 (bütün dünyada 43239)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1070 parça (225 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (al_karama → ras_al_khor_industrial_1)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 1.2 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: rio_de_janeiro (rio_de_janeiro, record)
+[CityBoot] şehir: rio_de_janeiro (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 5333 kara, 1689 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 25086 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.7 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: rio_de_janeiro
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 72 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 18 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 25086 (bütün dünyada 25086)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 611 parça (265 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (lapa → cidade_universitaria)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.8 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: berlin (berlin, record)
+[CityBoot] şehir: berlin (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 9195 kara, 2326 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 34537 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.9 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: berlin
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 109 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 20 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 34537 (bütün dünyada 34537)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1239 parça (340 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (alt_hohenschonhausen → friedrich_ebert_siedlung)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 1.1 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: paris (paris, record)
+[CityBoot] şehir: paris (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 6770 kara, 790 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 30717 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.8 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: paris
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 92 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 20 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 30717 (bütün dünyada 30717)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1257 parça (222 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (asnieres_sur_seine → quartier_des_batignolles)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.9 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: london (london, record)
+[CityBoot] şehir: london (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 5090 kara, 370 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 29609 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.7 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: london
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 100 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 19 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 29609 (bütün dünyada 29609)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1312 parça (239 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (acton → blenheim_gardens_estate)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.9 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: rome (rome, record)
+[CityBoot] şehir: rome (record, ayrılmış sunucu)
+[World] zemin: 64 deniz, 3758 kara, 3680 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 37242 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 1.1 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: rome
+  ✓ şehir record ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 92 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 20 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 37242 (bütün dünyada 37242)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1165 parça (303 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ açık sunucu listesinde nabız var
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (piazza_venezia → ponte_galeria_la_pisana)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 1.3 gerçek sn
+
+uyarı: 0, hata: 0
+33 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: paris_teleport (paris, teleport)
+[UYARI] [CityBoot] sunucu kaydı geçersiz ya da yok
+[CityBoot] şehir: paris (teleport, ayrılmış sunucu)
+[World] zemin: 64 deniz, 6770 kara, 790 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 30717 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 213 kare, 0.8 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: paris
+  ✓ şehir teleport ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 92 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 20 simge yapı kuruldu
+  ✓ simge yapılar karada
+  şehrin parçası: 30733 (bütün dünyada 30733)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1257 parça (222 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (asnieres_sur_seine → quartier_des_batignolles)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 0.9 gerçek sn
+
+uyarı: 1, hata: 0
+32 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: paris_foreign (istanbul, fallback)
+[UYARI] [CityBoot] sunucu kaydı geçersiz ya da yok
+[CityBoot] şehir: istanbul (fallback, ayrılmış sunucu)
+[World] zemin: 72 deniz, 6839 kara, 3814 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 55803 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 828 kare, 1.6 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: istanbul
+  ✓ şehir fallback ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 110 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 25 simge yapı kuruldu
+  şehrin parçası: 55819 (bütün dünyada 55819)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1285 parça (335 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (atasehir → atakoy_2_5_6_kisim)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 1.9 gerçek sn
+
+uyarı: 1, hata: 0
+31 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Şehir sunucusu: fallback (istanbul, fallback)
+[UYARI] [CityBoot] sunucu kaydı geçersiz ya da yok
+[CityBoot] şehir: istanbul (fallback, ayrılmış sunucu)
+[World] zemin: 72 deniz, 6839 kara, 3814 yeşil parça
+[World] şehir kuruldu: 0.00 sn, 55803 parça (Atmosphere 0.00, Terrain 0.00, Roads 0.00, Bridges 0.00, Outskirts 0.00, Depots 0.00, Stops 0.00, Landmarks 0.00, Buildings 0.00, Trees 0.00, Style 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 626 kare, 1.6 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun şehri: istanbul
+  ✓ şehir fallback ile öğrenildi (ayrılmış sunucu)
+  ✓ istemciye tek şehir özeti gidiyor
+  ✓ istemci aynı şehri okuyor
+  ✓ workspace.City var
+  ✓ 110 durağın modeli var
+  ✓ 16 garaj kuruldu
+  ✓ 25 simge yapı kuruldu
+  şehrin parçası: 55803 (bütün dünyada 55803)
+  ✓ şehrin parçası 56000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar harita sınırında
+  ✓ kenar profili bu şehrin haritasından
+  ✓ istemci kenar profilini bu şehrin sınırlarıyla çözdü
+  kenar halkası: 1285 parça (335 zemin)
+  ✓ kenar halkası bütçede (≤ 2.500) ve harita dışında
+  ✓ bu şehrin oyuncusu yerleşti
+  ✓ garaj binası kayıttaki seviyede (3)
+  ✓ durak yükseltmesi yüklendi, şehirde olmayan durağınki düştü
+  ✓ bütün durak kimlikleri isteklerde geçerli
+  ✓ oyun istekleri hazır
+  ✓ hat açıldı (atasehir → atakoy_2_5_6_kisim)
+  ✓ araç alındı ve hatta çıktı
+  ✓ bu şehrin durağı yükseltildi (2 → 3), kart bilgisi geldi
+  ✓ otobüs planı bu şehrin hattında kuruldu
+  ✓ otobüs planı uygulandı
+  ✓ yeni oyuncu başlangıç şehrini seçecek
+  ✓ yeni oyuncu bu şehri seçip burada başladı
+  ✓ çıkan oyuncunun garajı kulübeye döndü
+  ✓ çıkışta kayıt yazıldı (v6; şehir, rebirth ve durak yükseltmesi korundu)
+  ✓ oyuncular ve kapanışta hata yok
+  süre: 1.9 gerçek sn
+
+uyarı: 1, hata: 0
+31 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+
+== Dünya haritası sunucusu: world (record)
+[CityBoot] şehir: world (record, ayrılmış sunucu)
+[World] şehir kuruldu: 0.00 sn, 23582 parça (Atmosphere 0.00, WorldMap 0.00, Depots 0.00)
+[Otobüs İmparatoru] sunucu hazır (22 sistem)
+  açılış: 0 kare, 0.3 gerçek sn
+  ✓ sunucu açılışı tamamlandı
+  ✓ sunucu açılışında hata yok
+  ✓ sunucunun yeri: world
+  ✓ dünya kayıttan öğrenildi (ayrılmış sunucu)
+  ✓ istemciye beş bölge özeti gidiyor
+  ✓ istemci aynı dünyayı okuyor
+  ✓ workspace.City.WorldMap var
+  Sea: 126 parça
+  ✓ Sea katmanı kuruldu
+  Land: 4923 parça
+  ✓ Land katmanı kuruldu
+  Borders: 3107 parça
+  ✓ Borders katmanı kuruldu
+  Roads: 15042 parça
+  ✓ Roads katmanı kuruldu
+  ✓ 184 şehrin modeli var
+  ✓ 16 garaj kuruldu
+  ✓ dünya sunucusu sınırı = Avrupa garajları
+  dünyanın parçası: 23582 (bütün dünyada 23582)
+  ✓ dünyanın parçası 45000'in altında
+  ✓ bütün parçalar sabit (Anchored)
+  ✓ parçalar ±25 000 stud içinde
+  ✓ açık dünya sunucuları listesinde nabız var (en çok 8 oyuncu)
+  ✓ oyuncu dünyada yerleşti
+  ✓ garajı Avrupa'da
+  ✓ oyun istekleri hazır
+  ✓ başka haritanın aracı satıldı, bedeli iade edildi
+  ✓ araçsızken ilk koçu alamayacak kadar pahalı hat reddedildi
+  ✓ şehir otobüsü reddedildi
+  ✓ koç alındı (coach_regional)
+  ✓ Paris–Berlin hattı açıldı
+  ✓ koç hatta çıktı
+  ✓ kilitli bölgeye hat reddedildi
+  5 dakikada kazanç: 6165
+  ✓ şehirlerarası seferden kazanç
+
+== Dünya haritası istemcisi
+  ✓ istemci açılışı tamamlandı, hata yok
+  ✓ istemci modülleri okundu
+  ✓ şehir hapı: Dünya Haritası · ×1,5
+  ✓ yol lejantı: otoyol, ana yol, feribot, kilitli
+  ✓ kilitli bölgenin karası soluk, açık bölgeninki olağan
+  ✓ kilit tabelası: kilitli bölgede açık, Avrupa'da kapalı
+  ✓ kilitli bölgenin şehri soluk çiziliyor
+  ✓ kilitli bölgenin şehrinde bekleyen noktası yok, Paris'te bekleyene göre
+  şehir yazıları: uzakta 15, yakında 184 / 184
+  ✓ uzakta yalnız büyük şehirlerin yazısı, yakında hepsi
+  ✓ şehir kartı: nüfus ve bölge
+  ✓ kilitli şehrin kartı: rebirth ile açılır
+  ✓ kilitli şehrin kartı bekleyen yolcu yazmaz
+  ✓ hat seçici: kilitli şehir için kilit yazısı
+  ✓ hat seçici: Berlin–Frankfurt önizlemesi, açılabilir
+  ✓ sahibe yönetici düğmesi kuruldu (44 px)
+  ✓ yönetici paneli: rebirth, bölgeleri aç, dünya, şehir listesi
+  ✓ şehir listesi açıldı
+  ✓ rebirth paneli: yeni bölge seç (Çin seçenek, Avrupa açık)
+  ✓ dünya haritasında yol arabası yok
+[Progress] Gezgin: rebirth 2
+  ✓ rebirth'te konfeti (bir patlama)
+  ✓ rebirth sonrası bölge seçimi bekleniyor
+  ✓ bölge seçim kartı: dört bölge, küçük haritalar, Avrupa listede değil
+  ✓ onay düğmesi seçim bekliyor
+  ✓ bölge kartı telefonda sığıyor, satırlar ve onay 44 px (844×390)
+  ✓ bölge kartı telefonda sığıyor, satırlar ve onay 44 px (390×844)
+  ✓ açık bölge yeniden seçilemez
+  ✓ Çin satırı seçildi, onay düğmesi hazır
+[Progress] Gezgin: bölge china açıldı
+  ✓ Çin seçildi (karttan)
+  ✓ yeni bölge açılınca konfeti (açık bölgeyi yeniden seçmek atmaz)
+  ✓ yer seçim kartı: Şehirlerarası, Türkiye, Dünya, Avrupa öbekleri sırayla
+  ✓ şehirler öbeklerinde; dünya haritası düğmesi (2 bölge, buradasın)
+  ✓ yer kartı telefonda sığıyor, düğmeler 44 px (844×390)
+  ✓ yer kartı telefonda sığıyor, düğmeler 44 px (390×844)
+  ✓ dünya haritası seçildi, burada sürüyor
+  ✓ kart kapandı
+  ✓ şehir hapı: Dünya Haritası · ×2,0
+  ✓ Çin açıldı: kara olağan, kilit tabelası kalktı
+  ✓ çıkışta kayıt yazıldı (v6; dünya, iki bölge)
+  ✓ oyuncu ve kapanışta hata yok
+  süre: 0.6 gerçek sn
+
+uyarı: 0, hata: 0
+68 denetim geçti, 0 düştü
+SONUÇ: BAŞARILI
+çıkış kodu: 0
