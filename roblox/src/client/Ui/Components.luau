@@ -358,6 +358,17 @@ local GLYPHS: { [string]: (canvas: Frame) -> () } = {
 			bar.Rotation = angle
 		end
 	end,
+	-- arkadaşlar: iki kişi (arkadaki küçük; öndekinin çevresinde ince oyuk, ikisi ayrı görünsün)
+	friends = function(canvas: Frame)
+		piece(canvas, GLYPH_INK, 0.56, 0.1, 0.28, 0.28, CIRCLE)
+		piece(canvas, GLYPH_INK, 0.48, 0.44, 0.46, 0.36, UDim.new(0.5, 0))
+		local head = piece(canvas, GLYPH_INK, 0.12, 0.18, 0.34, 0.34, CIRCLE)
+		head.ZIndex = 3
+		ring(head, GLYPH_CUT, 1.5)
+		local body = piece(canvas, GLYPH_INK, 0.02, 0.56, 0.54, 0.38, UDim.new(0.5, 0))
+		body.ZIndex = 3
+		ring(body, GLYPH_CUT, 1.5)
+	end,
 	-- kapat: çarpı
 	close = function(canvas: Frame)
 		for _, angle in { 45, -45 } do
@@ -388,7 +399,7 @@ function Components.paintGlyph(glyph: Frame, ink: Color3?, cutout: Color3?)
 end
 
 --- Düz şekillerden küçük simge: ebeveynini doldurur, kare kalır ve ortalanır. Türler: gallery, lines, fleet,
---- garage, passes, goals, rebirth, city, home, zoomIn, zoomOut, sound, mute, close (bilinmeyen tür: nokta). Renkler: simge ve oyuk
+--- garage, passes, goals, rebirth, city, home, zoomIn, zoomOut, sound, mute, friends, close (bilinmeyen tür: nokta). Renkler: simge ve oyuk
 --- (zemin).
 function Components.glyph(kind: string, ink: Color3?, cutout: Color3?): Frame
 	local canvas = Instance.new("Frame")

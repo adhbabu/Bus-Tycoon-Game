@@ -308,6 +308,38 @@ Config.GAME_PASSES = table.freeze({
 	},
 } :: { GamePass })
 
+-- Oyuncu getiren oyuncu (Util/Growth, Systems/Referrals, Systems/Group, Systems/Badges)
+-- "Arkadaşını davet et": sol üstteki küçük hap Roblox'un kendi davet penceresini açar. Davetle gelen YENİ oyuncu
+-- (ilk kez kayıt açan; ışınlanmayla gelen sayılmaz) INVITE_WELCOME alır; davet eden INVITE_REWARD × (1 + günlük
+-- ödülle aynı gelir payı: son oynanan günün sefer geliri / DAILY_INCOME_STEP, en çok DAILY_MAX_BONUS) alır: yeni
+-- oyuncuya bir dolmuş ($2.500), büyük filoya en çok $25.000 (7. gün günlük ödülünden, $60.000, küçük). Bir davet
+-- eden günde en çok INVITE_DAILY_CAP arkadaş için ödül alır; çevrimdışıysa ödül sırada bekler (en çok
+-- INVITE_QUEUE_MAX), girişte ya da INVITE_POLL_SECONDS'ta bir alınır. Her yeni oyuncu ömründe tek bir davet edene
+-- sayılır. INVITE_ENABLED false: düğme kurulmaz, ödül verilmez.
+Config.INVITE_ENABLED = true
+Config.INVITE_WELCOME = 1000
+Config.INVITE_REWARD = 2500
+Config.INVITE_DAILY_CAP = 5
+Config.INVITE_QUEUE_MAX = 30
+Config.INVITE_POLL_SECONDS = 120
+
+-- Roblox grubu: üyelere kalıcı +GROUP_BONUS sefer geliri (2x geçişi ve rebirth çarpanıyla çarpılır). 0 = grup yok:
+-- Mağaza'daki grup kartı ve bonus tamamen kapalı. Grup kurulunca numarası buraya yazılır.
+Config.GROUP_ID = 0
+Config.GROUP_BONUS = 0.05
+Config.GROUP_RECHECK_SECONDS = 10 -- "Katıl"dan sonra üyelik yeniden sorulurken oyuncu başına en kısa ara
+
+-- Rozetler (Roblox Badges): Creator Hub'da oluşturulunca numaraları buraya yazılır; 0 = o rozet kapalı (hiç
+-- verilmez). Simgeler ve TR/EN ad ve açıklamalar store/badges/ altında (tools/make_badges.py).
+Config.BADGES = table.freeze({
+	welcome = 0, -- oyuna ilk giriş
+	firstLine = 0, -- ilk hat
+	millionaire = 0, -- toplam kazanç $1.000.000
+	firstRebirth = 0, -- ilk rebirth
+	worldTraveler = 0, -- Dünya Haritası'nda ilk kez oynamak
+} :: { [string]: number })
+Config.MILLIONAIRE = 1000000 -- "Milyoner" rozetinin toplam kazanç eşiği ($)
+
 function Config.busModel(id: string): BusModel?
 	for _, model in Config.BUSES do
 		if model.id == id then

@@ -1,0 +1,136 @@
+--!strict
+-- Roblox grubu bonusu: Config.GROUP_ID ayarlıysa sunucu oyuncunun grupta olup olmadığını girişte ve istek üzerine
+-- (CheckGroup, "Katıl"dan sonra) sorar; üyeye sefer gelirinde +GROUP_BONUS (Util/Growth.groupMultiplier; BusSim ve
+-- State okur). Üyeliği yalnız sunucu belirler: istemci yalnız yeniden sormayı ister (Guard hız sınırı + oyuncu başına
+-- GROUP_RECHECK_SECONDS bekleme). GROUP_ID 0 iken hiçbir sorgu yapılmaz, bonus 1.
+-- Sorgu: GroupService:GetGroupsAsync (güncel liste; Player:IsInGroup sunucuda oturum boyu önbellekli olabilir: oyun
+-- içinde katılan görünmezdi); o başarısızsa Player:IsInGroup. İkisi de başarısızsa üyelik değişmez.
+
+local GroupService = game:GetService("GroupService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Strings = require(ReplicatedStorage.Shared.Strings)
+local Growth = require(ReplicatedStorage.Shared.Util.Growth)
+local Guard = require(script.Parent.Parent.Lib.Guard)
+local Notify = require(script.Parent.Parent.Lib.Notify)
+local Signal = require(script.Parent.Parent.Lib.Signal)
+
+local RULES: Growth.Rules = Config :: any
+
+local Group = {}
+
+--- Oyuncunun grup durumu değişti ya da yeniden soruldu (State yeni durum yollar).
+Group.changed = Signal.new() :: Signal.Signal<Player>
+
+local members: { [Player]: boolean } = {}
+local lastCheck: { [Player]: number } = {} -- os.clock() (yeniden sorma beklemesi)
+local busy: { [Player]: boolean } = {}
+
+-- (sorgu başarılı mı, üye mi)
+local function query(player: Player, groupId: number): (boolean, boolean)
+	local ok, groups = pcall(function(): any
+		return GroupService:GetGroupsAsync(player.UserId)
+	end)
+	if ok and typeof(groups) == "table" then
+		for _, group in groups do
+			if typeof(group) == "table" and group.Id == groupId then
+				return true, true
+			end
+		end
+		return true, false
+	end
+	local okMember, member = pcall(function(): boolean
+		return player:IsInGroup(groupId)
+	end)
+	if okMember then
+		return true, member == true
+	end
+	warn(`[Group] {player.UserId}: grup sorgusu başarısız: {groups}`)
+	return false, false
+end
+
+-- Sorar ve kaydeder; announce ise ("Katıl"dan sonra) sonucu oyuncuya bildirir, girişteki sorgu sessizdir. Başarısız
+-- sorgu üyeliği değiştirmez.
+local function check(player: Player, announce: boolean)
+	local groupId = RULES.GROUP_ID
+	if not Growth.groupEnabled(RULES) or busy[player] then
+		return
+	end
+	busy[player] = true
+	lastCheck[player] = os.clock()
+	local ok, member = query(player, groupId)
+	busy[player] = nil
+	if player.Parent ~= Players then
+		return
+	end
+	if ok then
+		members[player] = member
+	end
+	if announce then
+		local texts = Strings.of(player)
+		if not ok then
+			Notify.send(player, texts.GroupCheckFailed, "error")
+		elseif member then
+			local percent = math.floor(RULES.GROUP_BONUS * 100 + 0.5)
+			Notify.send(player, Strings.fill(texts.GroupBonusOn, { p = percent }), "success")
+		else
+			Notify.send(player, texts.GroupNotMember, "info")
+		end
+	end
+	Group.changed.fire(player)
+end
+
+--- Oyuncu grupta mı (grup kapalıysa hep false)?
+function Group.member(player: Player): boolean
+	return Growth.groupEnabled(RULES) and members[player] == true
+end
+
+--- Sefer gelirinin grup çarpanı (üye: 1 + GROUP_BONUS, değilse 1).
+function Group.multiplier(player: Player): number
+	return Growth.groupMultiplier(RULES, Group.member(player))
+end
+
+--- Durumdaki grup bilgisi.
+function Group.info(player: Player): { id: number, member: boolean, bonus: number }
+	local enabled = Growth.groupEnabled(RULES)
+	return {
+		id = if enabled then RULES.GROUP_ID else 0,
+		member = Group.member(player),
+		bonus = if enabled then RULES.GROUP_BONUS else 0,
+	}
+end
+
+local function onCheckGroup(player: Player)
+	if not Growth.groupEnabled(RULES) then
+		return
+	end
+	local last = lastCheck[player]
+	if busy[player] or (last and os.clock() - last < Config.GROUP_RECHECK_SECONDS) then
+		return
+	end
+	check(player, true)
+end
+
+function Group.init()
+	Guard.listen("CheckGroup", 0.2, 2, function(player: Player)
+		task.spawn(onCheckGroup, player)
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		members[player] = nil
+		lastCheck[player] = nil
+		busy[player] = nil
+	end)
+end
+
+function Group.start()
+	Players.PlayerAdded:Connect(function(player: Player)
+		check(player, false)
+	end)
+	for _, player in Players:GetPlayers() do
+		task.spawn(check, player, false)
+	end
+end
+
+return Group

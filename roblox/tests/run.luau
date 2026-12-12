@@ -25,6 +25,7 @@ local Matchmaking = require("../src/shared/Util/Matchmaking")
 local RegionLoader = require("../src/shared/Util/RegionLoader")
 local Traffic = require("../src/shared/Util/Traffic")
 local Confetti = require("../src/shared/Util/Confetti")
+local Growth = require("../src/shared/Util/Growth")
 
 -- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
 -- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
@@ -2911,6 +2912,129 @@ do
 	)
 	local summary = `{layout.ground} zemin + {layout.roads} yol + {layout.blocks} blok = {#layout.pieces} parça`
 	print(`kenar halkası: {#text} bayt profil, {#profile.roads} yol; {summary}`)
+end
+
+-- ---------------------------------------------------------------- Oyuncu getiren oyuncu (Util/Growth)
+do
+	local rules: Growth.Rules = Config :: any
+	-- davet eden: yalnız yeni kayıt, ışınlanma değil, kendisi değil, geçerli numara
+	check("invite: referred new player", Growth.inviter({ ReferredByPlayerId = 77 }, 10, true) == 77)
+	check("invite: old profile ignored", Growth.inviter({ ReferredByPlayerId = 77 }, 10, false) == nil)
+	check("invite: self-referral ignored", Growth.inviter({ ReferredByPlayerId = 10 }, 10, true) == nil)
+	check(
+		"invite: teleport join ignored (SourcePlaceId)",
+		Growth.inviter({ ReferredByPlayerId = 77, SourcePlaceId = 134999638558618 }, 10, true) == nil
+	)
+	check(
+		"invite: teleport join ignored (TeleportData)",
+		Growth.inviter({ ReferredByPlayerId = 77, TeleportData = { cityId = "paris" } }, 10, true) == nil
+	)
+	check("invite: no referrer", Growth.inviter({}, 10, true) == nil and Growth.inviter(nil, 10, true) == nil)
+	check(
+		"invite: bad referrer ids ignored",
+		Growth.inviter({ ReferredByPlayerId = 0 }, 10, true) == nil
+			and Growth.inviter({ ReferredByPlayerId = -5 }, 10, true) == nil
+			and Growth.inviter({ ReferredByPlayerId = 1.5 }, 10, true) == nil
+			and Growth.inviter({ ReferredByPlayerId = 0 / 0 }, 10, true) == nil
+			and Growth.inviter({ ReferredByPlayerId = "77" }, 10, true) == nil
+	)
+	-- günlük sınır: aynı gün en çok INVITE_DAILY_CAP arkadaş; ertesi gün yeniden
+	local queue: any = nil
+	local accepted = 0
+	for friend = 1, Config.INVITE_DAILY_CAP + 2 do
+		local added
+		queue, added = Growth.enqueue(rules, queue, 500 + friend, `friend{friend}`, 100)
+		if added then
+			accepted += 1
+		end
+	end
+	check(
+		"invite: daily cap",
+		accepted == Config.INVITE_DAILY_CAP and #queue.items == Config.INVITE_DAILY_CAP,
+		`{accepted} kabul`
+	)
+	local _, again = Growth.enqueue(rules, queue, 999, "late", 100)
+	check("invite: cap holds same day", again == false)
+	local nextDay, ok = Growth.enqueue(rules, queue, 999, "late", 101)
+	check("invite: cap resets next day", ok and nextDay.today == 1 and #nextDay.items == Config.INVITE_DAILY_CAP + 1)
+	local _, dup = Growth.enqueue(rules, nextDay, 999, "late", 101)
+	check("invite: same friend not queued twice", dup == false)
+	-- sıra boşaltılır, günün sayacı korunur (aynı gün sınır yeniden dolmaz); geri koyma
+	local emptied, items = Growth.claim(rules, nextDay)
+	check("invite: claim takes all", #items == Config.INVITE_DAILY_CAP + 1 and #emptied.items == 0 and emptied.today == 1)
+	local restored = Growth.restore(rules, emptied, items)
+	check("invite: restore puts items back", #restored.items == #items and restored.today == 1)
+	-- sıra sınırı ve bozuk kayıt
+	local full: any = { day = 5, today = 0, items = {} }
+	for friend = 1, Config.INVITE_QUEUE_MAX do
+		table.insert(full.items, { u = friend, n = "a" })
+	end
+	local _, overflow = Growth.enqueue(rules, full, 99999, "x", 5)
+	check("invite: queue bounded", overflow == false)
+	local junk = Growth.sanitizeQueue(rules, { day = "x", today = 1e9, items = { { u = -1 }, { u = 3, n = "bad name!" }, 7 } })
+	check(
+		"invite: sanitize queue",
+		junk.day == 0 and junk.today == Config.INVITE_DAILY_CAP and #junk.items == 1 and junk.items[1].n == "",
+		`{junk.day} {junk.today} {#junk.items}`
+	)
+	-- ödüller: yeni oyuncuya taban, gelirle günlük ödül gibi büyür (en çok 10 kat)
+	check("invite: reward base", Growth.inviterReward(rules, 0) == Config.INVITE_REWARD)
+	check(
+		"invite: reward grows with income",
+		Growth.inviterReward(rules, Config.DAILY_INCOME_STEP) == Config.INVITE_REWARD * 2
+	)
+	check(
+		"invite: reward capped",
+		Growth.inviterReward(rules, 1e12) == Config.INVITE_REWARD * (1 + Config.DAILY_MAX_BONUS)
+	)
+	check(
+		"invite: rewards modest",
+		Config.INVITE_WELCOME <= Config.START_MONEY / 2
+			and Growth.inviterReward(rules, 1e12) * Config.INVITE_DAILY_CAP < Config.REBIRTH_BASE / 2
+	)
+	-- grup bonusu: yalnız GROUP_ID ayarlı ve üyeyse; çarpanlarla çarpılır
+	local off: any = table.clone(Config)
+	off.GROUP_ID = 0
+	local on: any = table.clone(Config)
+	on.GROUP_ID = 1234
+	check("group: off by default", Config.GROUP_ID == 0 and not Growth.groupEnabled(rules))
+	check("group: off → ×1", Growth.groupMultiplier(off, true) == 1)
+	check("group: non-member → ×1", Growth.groupMultiplier(on, false) == 1)
+	check("group: member → ×1.05", near(Growth.groupMultiplier(on, true), 1.05))
+	local total = Rebirth.incomeMultiplier(Config :: any, true, 1) * Growth.groupMultiplier(on, true)
+	check("group: stacks with 2x and rebirth", near(total, 2 * 1.5 * 1.05), tostring(total))
+	check(
+		"group: trip income uses product",
+		Economy.tripIncome(Config :: any, 500, 20, total) == math.floor(20 * Economy.fare(Config :: any, 500) * total)
+	)
+	-- rozetler: numarası 0 olan hiç verilmez; koşullar
+	local facts: Growth.Facts = { lines = 1, lineGoal = false, totalEarned = 2e6, rebirths = 1, world = true }
+	check("badges: all off by default", #Growth.badgesDue(rules, facts) == 0)
+	local withIds: any = table.clone(Config)
+	withIds.BADGES = { welcome = 11, firstLine = 12, millionaire = 13, firstRebirth = 14, worldTraveler = 15 }
+	check("badges: all due", #Growth.badgesDue(withIds, facts) == 5)
+	local fresh = Growth.badgesDue(withIds, { lines = 0, lineGoal = false, totalEarned = 0, rebirths = 0, world = false })
+	check("badges: new player only welcome", #fresh == 1 and fresh[1] == "welcome")
+	local afterRebirth =
+		Growth.badgesDue(withIds, { lines = 0, lineGoal = true, totalEarned = 999999, rebirths = 1, world = false })
+	check(
+		"badges: line goal counts after rebirth, millionaire threshold",
+		table.find(afterRebirth, "firstLine") ~= nil and table.find(afterRebirth, "millionaire") == nil
+	)
+	withIds.BADGES.millionaire = 0
+	check("badges: id 0 never awarded", table.find(Growth.badgesDue(withIds, facts), "millionaire") == nil)
+	check("badges: keys match config", #Growth.BADGE_KEYS == 5 and (function()
+		for _, key in Growth.BADGE_KEYS do
+			if Config.BADGES[key] == nil then
+				return false
+			end
+		end
+		return true
+	end)())
+	-- metinler iki dilde
+	for _, key in { "InviteWelcome", "InviteFriendJoined", "InviteFriendsJoined", "GroupBonusOn", "GroupNotMember" } do
+		check(`strings TR/EN: {key}`, (Strings.tr :: any)[key] ~= nil and (Strings.en :: any)[key] ~= nil)
+	end
 end
 
 print(`{count - failures}/{count} test geçti`)

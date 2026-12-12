@@ -99,6 +99,28 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   efektler ayrı ayrı açılıp kapanır. Seçim kayıttadır (`SetSetting`, `Profile.settings`, kayıt sürümü 4) ve ömür
   boyudur (ileride rebirth'te de korunur).
 * **Robux:** üç oyun geçişi vardır: **2x Gelir**, **Altın VIP Otobüs** ve **Büyük Garaj** (`Config.GAME_PASSES`).
+* **Oyuncu getiren oyuncu** (kurallar `src/shared/Util/Growth.luau`, ayarlar `Config`):
+  * **Arkadaşını davet et:** sol üstteki hapların en altında küçük bir hap (şehir hapı gibi krem, mercan "iki kişi"
+    simgesi, 44 px dokunma hedefi; `Ui/InviteButton.luau`) Roblox'un kendi davet penceresini açar
+    (`SocialService:CanSendGameInviteAsync` → `PromptGameInvite`); gönderilemiyorsa küçük bir bildirim çıkar. Davetle
+    gelen **yeni** oyuncu (kaydı ilk kez açılan; `PlayerData.isFresh`) $1.000 hoş geldin hediyesi (`INVITE_WELCOME`),
+    davet eden $2.500 × (1 + günlük ödülle aynı gelir payı) alır (`INVITE_REWARD`: yeni oyuncuya $2.500, büyük filoya
+    en çok $25.000). Davet eden günde en çok 5 arkadaş için ödül alır (`INVITE_DAILY_CAP`); her yeni oyuncu ömründe
+    tek bir davet edene sayılır, kendini davet ve ışınlanmayla gelen (şehir yolculuğu, dünya haritası:
+    `SourcePlaceId`/`TeleportData` dolu) sayılmaz. Kayıt profilden **ayrı** bir DataStore'dadır
+    (`OtobusImparatoru_referrals_v1`; `Systems/Referrals.luau`): `in_<davetli>` (ilk yazan kazanır) ve `q_<davet eden>`
+    (günün sayacı ve en çok 30 bekleyen). Davet eden aynı sunucudaysa ödülü hemen, değilse girişinde ya da 2 dakikada
+    bir yapılan bakışta alır. Profil sürümü (v6) değişmez. `INVITE_ENABLED = false` düğmeyi ve ödülleri kapatır.
+  * **Roblox grubu:** `Config.GROUP_ID` (0 = grup yok: kart gizli, hiç sorgu yok). Ayarlıysa sunucu girişte ve
+    Mağaza'daki grup kartının "Katıl" düğmesinden sonra (`GroupService:PromptJoinAsync`, ardından `CheckGroup` isteği;
+    hız sınırı ve oyuncu başına 10 sn bekleme) üyeliği sorar (`GroupService:GetGroupsAsync`, yedek `IsInGroup`;
+    `Systems/Group.luau`). Üyeye kalıcı +%5 sefer geliri (`GROUP_BONUS`): 2x geçişi × rebirth çarpanıyla çarpılır
+    (ör. 2x + 1 rebirth + grup = ×3,15). Şirket hapında "grup +%5" yazar, kart "Üyesin ✓" olur.
+  * **Rozetler:** `Config.BADGES` (hoş geldin, ilk hat, milyoner $1.000.000, ilk rebirth, dünya gezgini; numara 0 =
+    kapalı). Sunucu koşulu sağlanan rozeti oturumda bir kez dener: `UserHasBadgeAsync`, sonra `AwardBadge` (3 deneme,
+    artan bekleme), hepsi ayrı iş parçacığında (`Systems/Badges.luau`). Simgeler ve TR/EN ad ve açıklamalar
+    `store/badges/` altında (`python3 tools/make_badges.py`). Rozetler Creator Hub'da oluşturulunca numaraları
+    `Config.BADGES`'e yazılır.
 * **Şehirler:** her sunucu tek bir şehir çalıştırır. Herkese açık sunucular varsayılan şehri (İstanbul), öteki
   şehirler ayrılmış sunucuları çalıştırır: Türkiye'nin on şehri (İstanbul, Ankara, İzmir, Antalya, Bursa, Konya, Adana,
   Gaziantep, Kayseri, Samsun), dünya şehirleri (New York, Tokyo, Dubai, Rio de Janeiro) ve Avrupa şehirleri (Berlin,
@@ -192,7 +214,7 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 | `tests/sim` | — | Sahte Roblox (`Roblox.luau`) üstünde sunucu ve istemcinin baştan sona denemesi (`main.luau`) ve öteki şehirlerin sunucu açılışları (`boot.luau`) |
 | `tools/` | — | Şehir verisi üretici, ses üretici, sahte Roblox paketleyici, harita resmi çizici, mağaza görseli üretici, Open Cloud yardımcısı |
 | `assets/audio` | — (Open Cloud ile yüklenir) | Oyunun iki ses dosyası (efektler, müzik) ve efekt bölgeleri (`sounds.json`) |
-| `store/` | — | EN/TR oyun simgesi, tanıtım görselleri (`thumbnails/`), TR/EN açıklama metinleri |
+| `store/` | — | EN/TR oyun simgesi, tanıtım görselleri (`thumbnails/`), TR/EN açıklama metinleri, rozet simgeleri ve adları (`badges/`) |
 
 ## Denetimler (CI)
 
@@ -210,6 +232,11 @@ koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
    adımlı onay, sıfırlanan ve korunan alanlar; durak yükseltmeleri ve garaj binası da sıfırlanır, şehir kartı,
    telefon boyu ekranda şehir kartı, başarısız ve başarılı ışınlanma, "Burada devam et") ve başlangıç şehri seçimi de
    denenir. Kayıt göçleri: v4 ve v5 (durak yükseltmeli) kayıtlar v6'ya taşınır, v7 kaydı silinmeden reddedilir.
+   Davet, grup ve rozetler: davet hapı ve davet penceresi, davetle gelen yeni oyuncu ve aynı sunucudaki davet eden,
+   yeniden giriş ve silinen kayıtta tekrar ödül yok, kendini davet ve ışınlanmayla gelen ödülsüz, çevrimdışı davet
+   edenin günlük sınırlı sırası girişte alınır; grup kapalıyken kart gizli ve sorgu yok, "Katıl"dan sonra üyeye ×1,05,
+   art arda istek sorgu yapmaz; rozetler numarası 0 iken hiç, numara yazılınca koşulu sağlananlar oturumda bir kez
+   (geçici hatada yeniden denenir), sahip olunan yeniden verilmez.
    Ayrıca parça bütçeleri denetlenir (şehir en çok 56 000 parça, bütün garajlar en üst seviyedeyken en çok 57 000;
    istemcinin kenar halkası en çok 2 500, süs ve harita dışında). Ardından `tests/sim/boot.luau` öteki
    şehirlerin ayrılmış sunucu açılışlarını ayrı süreçlerde dener (kayıttan, TeleportData'dan, başka yerden gelen

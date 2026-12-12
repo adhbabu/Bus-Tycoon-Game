@@ -1,6 +1,6 @@
 --!strict
--- Oyuncuya giden tam durum (Types.PlayerState): profil + garaj + geçişler + araç durumları + günlük ödül, hedefler
--- ve ayarlar. Değişiklikler yalnız "kirli" işareti koyar; durum saniyede en çok 5 kez toplanıp yollanır. Toplamadan
+-- Oyuncuya giden tam durum (Types.PlayerState): profil + garaj + geçişler + araç durumları + günlük ödül, hedefler,
+-- ayarlar ve grup bonusu. Değişiklikler yalnız "kirli" işareti koyar; durum saniyede en çok 5 kez toplanıp yollanır. Toplamadan
 -- hemen önce hedefe varan hedefler tamamlanır (Rewards.evaluate): durum hep güncel hedefleri taşır. RequestSync de
 -- burada: tam durum ve bütün araçların ayakları buradan gider, sonra syncRequested ateşlenir (Lines hat
 -- güzergâhlarını yollar).
@@ -26,6 +26,7 @@ local Signal = require(script.Parent.Parent.Lib.Signal)
 local TravelState = require(script.Parent.Parent.Lib.TravelState)
 local BusSim = require(script.Parent.BusSim)
 local GamePasses = require(script.Parent.GamePasses)
+local Group = require(script.Parent.Group)
 local Garages = require(script.Parent.Garages)
 local PlayerData = require(script.Parent.PlayerData)
 local Rewards = require(script.Parent.Rewards)
@@ -161,7 +162,8 @@ function State.build(player: Player): Types.PlayerState?
 		garageLevel = profile.garageLevel,
 		slots = Economy.slots(RULES, profile.garageLevel, GamePasses.has(player, "bigGarage")),
 		nextUpgradeCost = Economy.upgradeCost(RULES, profile.garageLevel),
-		multiplier = Rebirth.incomeMultiplier(REBIRTH, GamePasses.has(player, "doubleIncome"), profile.rebirths),
+		multiplier = Rebirth.incomeMultiplier(REBIRTH, GamePasses.has(player, "doubleIncome"), profile.rebirths)
+			* Group.multiplier(player),
 		passes = GamePasses.all(player),
 		buses = buses,
 		lines = lines,
@@ -174,6 +176,7 @@ function State.build(player: Player): Types.PlayerState?
 		rebirth = rebirthInfo(profile),
 		-- durak yükseltmeleri (Systems/StopUpgrades); yolculukta ya da seçim beklerken boş
 		stopLevels = if settled then table.clone(profile.stopLevels) else {},
+		group = Group.info(player), -- grup bonusu (id 0: grup yok, kart gizli)
 	}
 	return state
 end
@@ -231,6 +234,7 @@ function State.init()
 	end)
 	PlayerData.changed.connect(State.markDirty)
 	GamePasses.changed.connect(State.markDirty)
+	Group.changed.connect(State.markDirty)
 	BusSim.changed.connect(State.markDirty)
 	Garages.assigned.connect(function(player: Player, _index: number)
 		State.markDirty(player)

@@ -233,6 +233,17 @@ local function normalizeRebirth(raw: any): Types.RebirthInfo
 	}
 end
 
+-- Grup bonusu: bozuksa grup yok (kart gizli)
+local function normalizeGroup(raw: any): Types.GroupInfo
+	local data = if typeof(raw) == "table" then raw else {}
+	local id = math.floor(num(data.id, 0))
+	return {
+		id = if id > 0 and id < 2 ^ 53 then id else 0,
+		member = id > 0 and id < 2 ^ 53 and data.member == true,
+		bonus = math.clamp(num(data.bonus, 0), 0, 1),
+	}
+end
+
 -- Gelen durumu sağlamlaştır: eksik alanlar boş/varsayılan olsun (arayüz hiç patlamasın)
 local function normalize(raw: any): Types.PlayerState?
 	if typeof(raw) ~= "table" then
@@ -294,6 +305,7 @@ local function normalize(raw: any): Types.PlayerState?
 		city = normalizeCity(raw.city),
 		rebirth = normalizeRebirth(raw.rebirth),
 		stopLevels = StopUpgrade.sanitize(Config :: any, raw.stopLevels), -- kendi durak yükseltmelerin
+		group = normalizeGroup(raw.group),
 	}
 end
 

@@ -9,6 +9,7 @@
 -- Günlük ödül alınabiliyorsa günde bir kez ortada ödül kartı açılır (Ui/Rewards; açıkken ipucu balonu gizli, oyuncu
 -- kartı kapatınca hemen geri gelir; Esc / oyun kolunda geri de kartı kapatır). Alınacak bir ödül varsa (günlük ödül
 -- ya da tamamlanan hedef) çubuktaki Hedefler düğmesinin köşesinde küçük bir rozet yanar.
+-- En altta küçük "Arkadaşını davet et" hapı Roblox'un davet penceresini açar (Ui/InviteButton).
 -- Şirket hapının altında bu sunucunun şehri ve (rebirth yapıldıysa) kalıcı gelir çarpanı durur; dokununca Rebirth
 -- paneli açılır ("Dünya Haritası · ×2,0"; çarpan hep bir ondalıklı). Dünya haritasında altında küçük bir yol lejantı
 -- durur (Ui/WorldLegend). Rebirth eşiği aşılınca çubuktaki Rebirth düğmesinde rozet yanar. Oyuncu kendi şehrinde değilse
@@ -42,6 +43,7 @@ local FleetPanel = require(Ui.FleetPanel)
 local GalleryPanel = require(Ui.GalleryPanel)
 local GaragePanel = require(Ui.GaragePanel)
 local GoalsPanel = require(Ui.GoalsPanel)
+local InviteButton = require(Ui.InviteButton)
 local LinePicker = require(Ui.LinePicker)
 local LinesPanel = require(Ui.LinesPanel)
 local PassesPanel = require(Ui.PassesPanel)
@@ -173,7 +175,14 @@ local function companyText(state: Types.PlayerState?): string
 	local name = LocalPlayer.DisplayName
 	if state and state.garageIndex > 0 then
 		local text = Text.fill(Text.CompanyGarage, { name = name, garage = state.garageIndex })
-		return if Store.ownsPass(state, "doubleIncome") then `{text} · {Text.DoubleIncome}` else text
+		if Store.ownsPass(state, "doubleIncome") then
+			text = `{text} · {Text.DoubleIncome}`
+		end
+		if state.group.member then
+			local percent = math.floor(state.group.bonus * 100 + 0.5)
+			text = `{text} · {Text.fill(Text.GroupBonus, { p = percent })}`
+		end
+		return text
 	end
 	return Text.fill(Text.Company, { name = name })
 end
@@ -244,7 +253,8 @@ function Hud.pop()
 	end
 end
 
--- Sol üstte iki hap: üstte para ve dakikalık gelir, altında şirket adı (garaj, 2x gelir)
+-- Sol üstte haplar: üstte para ve dakikalık gelir, altında şirket adı (garaj, 2x gelir, grup bonusu), şehir ve en
+-- altta "Arkadaşını davet et"
 local function buildInfo(parent: ScreenGui): Frame
 	local holder = Instance.new("Frame")
 	holder.Name = "ParaKarti"
@@ -332,6 +342,13 @@ local function buildInfo(parent: ScreenGui): Frame
 		local legend = WorldLegend.new()
 		legend.LayoutOrder = 4
 		legend.Parent = holder
+	end
+
+	-- "Arkadaşını davet et": Roblox'un davet penceresi (Ui/InviteButton; davet kapalıysa kurulmaz)
+	local invite = InviteButton.new()
+	if invite then
+		invite.LayoutOrder = 5
+		invite.Parent = holder
 	end
 
 	local value = Instance.new("NumberValue")

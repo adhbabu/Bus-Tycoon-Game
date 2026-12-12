@@ -68,6 +68,13 @@ local TR = table.freeze({
 	TravelStudio = "Studio'da ışınlanma yok: {city} sunucusu canlı oyunda açılır.",
 	CityWelcome = "{city} şehrine hoş geldin!",
 
+	InviteWelcome = "Bir arkadaşının davetiyle geldin: +{amount} hoş geldin hediyesi!",
+	InviteFriendJoined = "Davet ettiğin {name} oyuna katıldı: +{amount}!",
+	InviteFriendsJoined = "Davet ettiğin {n} arkadaşın oyuna katıldı: +{amount}!",
+	GroupBonusOn = "Grup bonusu açık: sefer gelirin +%{p}!",
+	GroupNotMember = "Henüz grupta görünmüyorsun. Katıldıysan birazdan yeniden dene.",
+	GroupCheckFailed = "Grup üyeliğine şu an bakılamadı. Birazdan yeniden dene.",
+
 	Company = "{name} Turizm",
 	GarageLabel = "No. {index} ({side})",
 	North = "kuzey",
@@ -138,6 +145,13 @@ local EN: Table = table.freeze({
 	TravelFailedWorld = "Couldn't travel to the World Map. Try again.",
 	TravelStudio = "No teleports in Studio: the {city} server opens in the live game.",
 	CityWelcome = "Welcome to {city}!",
+
+	InviteWelcome = "You joined from a friend's invite: +{amount} welcome gift!",
+	InviteFriendJoined = "{name} joined from your invite: +{amount}!",
+	InviteFriendsJoined = "{n} friends joined from your invites: +{amount}!",
+	GroupBonusOn = "Group bonus on: +{p}% trip income!",
+	GroupNotMember = "You're not in the group yet. If you just joined, try again in a moment.",
+	GroupCheckFailed = "Couldn't check your group membership right now. Try again soon.",
 
 	Company = "{name} Tours",
 	GarageLabel = "No. {index} ({side})",

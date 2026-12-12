@@ -21,6 +21,14 @@ Sim.remoteCounts = {} :: { [string]: number }
 Sim.prompts = {} :: { any }
 Sim.ownedPasses = {} :: { [number]: { [number]: boolean } }
 Sim.joinData = {} :: { [number]: any } -- UserId → Player:GetJoinData() (ör. { TeleportData = { cityId = "paris" } })
+Sim.groups = {} :: { [number]: { [number]: boolean } } -- UserId → üye olduğu grup numaraları (IsInGroup, GetGroupsAsync)
+Sim.groupQueries = 0 -- GroupService:GetGroupsAsync çağrı sayısı
+Sim.groupPrompts = {} :: { any } -- GroupService:PromptJoinAsync çağrıları (grup numarası)
+Sim.badgesOwned = {} :: { [number]: { [number]: boolean } } -- UserId → sahip olunan rozetler
+Sim.badgeAwards = {} :: { any } -- AwardBadge başarılı çağrıları: { userId, badgeId }
+Sim.badgeFailures = 0 -- doluysa sıradaki AwardBadge çağrıları hata verir (her biri birini tüketir)
+Sim.canInvite = false -- SocialService:CanSendGameInviteAsync yanıtı
+Sim.invitePrompts = {} :: { any } -- SocialService:PromptGameInvite çağrıları (oyuncu)
 Sim.teleports = {} :: { any } -- TeleportAsync çağrıları: { placeId, players, code, data }
 Sim.reservations = {} :: { any } -- ReserveServer çağrıları: { placeId, code, privateId }
 Sim.teleportError = nil :: string? -- doluysa TeleportAsync bu iletiyle hata verir (başarısız ışınlanma denemesi)
@@ -1867,8 +1875,9 @@ Methods.Player = {
 		end
 		return mouse
 	end,
-	IsInGroup = function()
-		return false
+	IsInGroup = function(self, groupId)
+		local groups = Sim.groups[self.UserId]
+		return groups ~= nil and groups[groupId] == true
 	end,
 	GetRankInGroup = function()
 		return 0
@@ -2473,10 +2482,19 @@ Methods.PolicyService = {
 	end,
 }
 Methods.BadgeService = {
-	UserHasBadgeAsync = function()
-		return false
+	UserHasBadgeAsync = function(_, userId, badgeId)
+		local owned = Sim.badgesOwned[userId]
+		return owned ~= nil and owned[badgeId] == true
 	end,
-	AwardBadge = function()
+	AwardBadge = function(_, userId, badgeId)
+		if Sim.badgeFailures > 0 then
+			Sim.badgeFailures -= 1
+			error("BadgeService:AwardBadge: geçici hata (deneme)", 2)
+		end
+		local owned = Sim.badgesOwned[userId] or {}
+		Sim.badgesOwned[userId] = owned
+		owned[badgeId] = true
+		table.insert(Sim.badgeAwards, { userId = userId, badgeId = badgeId })
 		return true
 	end,
 }
@@ -2617,15 +2635,26 @@ Methods.MemoryStoreSortedMap = {
 	end,
 }
 Methods.GroupService = {
-	GetGroupsAsync = function()
-		return {}
+	GetGroupsAsync = function(_, userId)
+		Sim.groupQueries += 1
+		local list = {}
+		for groupId in Sim.groups[userId] or {} do
+			table.insert(list, { Id = groupId, Name = "Grup", Rank = 1, Role = "Member", IsPrimary = false })
+		end
+		return list
+	end,
+	PromptJoinAsync = function(_, groupId)
+		table.insert(Sim.groupPrompts, groupId)
+		return nil
 	end,
 }
 Methods.SocialService = {
 	CanSendGameInviteAsync = function()
-		return false
+		return Sim.canInvite == true
 	end,
-	PromptGameInvite = function() end,
+	PromptGameInvite = function(_, player)
+		table.insert(Sim.invitePrompts, player)
+	end,
 }
 
 -- ---------------------------------------------------------------- oyun kodunun gördüğü ortam

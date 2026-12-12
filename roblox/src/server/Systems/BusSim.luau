@@ -28,6 +28,7 @@ local Network = require(script.Parent.Parent.Lib.Network)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 local WorldApi = require(script.Parent.Parent.Lib.WorldApi)
 local GamePasses = require(script.Parent.GamePasses)
+local Group = require(script.Parent.Group)
 local Garages = require(script.Parent.Garages)
 local Passengers = require(script.Parent.Passengers)
 local PlayerData = require(script.Parent.PlayerData)
@@ -408,10 +409,11 @@ local function beginDwell(bus: Bus, start: number)
 	local owner = bus.owner
 	local stopA, stopB = bus.stopA, bus.stopB
 	if bus.passengers > 0 and stopA and stopB then
-		-- 2x geçişi × kalıcı rebirth çarpanı: yalnız sefer gelirine (günlük ödül ve hedef ödülüne değil)
+		-- 2x geçişi × kalıcı rebirth çarpanı × grup bonusu: yalnız sefer gelirine (günlük ödül ve hedef ödülüne değil)
 		local profile = PlayerData.get(owner)
 		local rebirths = if profile then profile.rebirths else 0
 		local multiplier = Rebirth.incomeMultiplier(REBIRTH, GamePasses.has(owner, "doubleIncome"), rebirths)
+			* Group.multiplier(owner)
 		local income = Economy.tripIncome(RULES, Network.lineLength(stopA, stopB), bus.passengers, multiplier)
 		if income > 0 and PlayerData.addMoney(owner, income, true) then
 			PlayerData.addPassengers(owner, bus.passengers) -- ömür boyu yolcu sayacı (hedefler)

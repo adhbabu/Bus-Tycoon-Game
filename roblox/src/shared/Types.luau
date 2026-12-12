@@ -139,6 +139,13 @@ export type RebirthInfo = {
 	regionChoices: { string }, -- rebirth sonrası seçilebilecek kilitli bölgeler (boş ve nextRegion "": hepsi açık)
 }
 
+-- Roblox grubu bonusu (Systems/Group): id 0 = grup yok (Mağaza'daki kart gizli)
+export type GroupInfo = {
+	id: number, -- Config.GROUP_ID
+	member: boolean, -- oyuncu grupta (sunucu sorar)
+	bonus: number, -- üyelerin ek sefer geliri payı (0,05 = +%5)
+}
+
 export type PlayerState = {
 	money: number,
 	totalEarned: number,
@@ -146,7 +153,7 @@ export type PlayerState = {
 	garageLevel: number,
 	slots: number, -- park yeri (geçiş dahil)
 	nextUpgradeCost: number?, -- nil: en üst seviye
-	multiplier: number, -- sefer gelirinin toplam çarpanı (2x geçişi × rebirth çarpanı)
+	multiplier: number, -- sefer gelirinin toplam çarpanı (2x geçişi × rebirth çarpanı × grup bonusu)
 	passes: { [string]: boolean }, -- Config.GAME_PASSES[].key → sahip mi
 	buses: { BusInfo },
 	lines: { LineInfo },
@@ -158,6 +165,7 @@ export type PlayerState = {
 	city: CityInfo, -- şehir, seçim ve yolculuk
 	rebirth: RebirthInfo, -- rebirth paneli
 	stopLevels: { [string]: number }, -- kendi durak yükseltmelerin: durak kimliği → seviye (1..3)
+	group: GroupInfo, -- grup bonusu (Mağaza'daki grup kartı)
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)

@@ -62,6 +62,7 @@ local MAX_PASSENGERS = 1e12
 type Session = {
 	profile: Types.Profile,
 	memoryOnly: boolean, -- Studio yedeği: hiç kaydedilmez
+	fresh: boolean, -- kayıt ilk kez açıldı (DataStore'da bu oyuncunun verisi yoktu): davet ödülü buna bakar
 	saving: boolean,
 	closing: boolean,
 	nextSave: number, -- os.clock()
@@ -541,6 +542,7 @@ local function onPlayerAdded(player: Player)
 	local session: Session = {
 		profile = profile,
 		memoryOnly = memoryOnly,
+		fresh = result == "ok" and raw == nil,
 		saving = false,
 		closing = false,
 		nextSave = os.clock() + Config.AUTOSAVE_SECONDS + (userId % Config.AUTOSAVE_SECONDS),
@@ -627,6 +629,12 @@ function PlayerData.get(player: Player): Types.Profile?
 		return nil
 	end
 	return session.profile
+end
+
+--- Kayıt bu girişte ilk kez mi açıldı (yeni oyuncu; Studio'nun bellek yedeği sayılmaz)? Davet ödülü yalnız bunda.
+function PlayerData.isFresh(player: Player): boolean
+	local session = sessions[player]
+	return session ~= nil and not session.closing and session.fresh
 end
 
 --- Oyuncu kendi şehrinde oynuyor mu (garajı ve hatları bu sunucuda)?

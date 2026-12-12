@@ -3827,6 +3827,414 @@ if remotes and Systems then
 	check("rebirth ve yolculukta hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end
 
+-- ---------------------------------------------------------------- oyuncu getiren oyuncu
+-- "Arkadaşını davet et" hapı, davet ödülleri (ayrı DataStore sırası), grup bonusu ve rozetler (Util/Growth)
+section("Davet, grup ve rozetler")
+if remotes and Systems then
+	local errorsBefore = #Sim.errors
+	local PlayerData, Growth, State, Strings, Format, DailyReward, clientConfig, inviteModule
+	runIn("server", "büyüme modülleri", function()
+		PlayerData = Sim.require("server", Systems.PlayerData)
+		State = Sim.require("server", Systems.State)
+		Growth = Sim.require("server", Shared.Util.Growth)
+		Strings = Sim.require("server", Shared.Strings)
+		Format = Sim.require("server", Shared.Util.Format)
+		DailyReward = Sim.require("server", Shared.Util.DailyReward)
+	end)
+	do
+		local scripts = player:FindFirstChild("PlayerScripts")
+		local module = scripts and scripts:FindFirstChild("InviteButton", true)
+		runIn("client", "istemci ayarları", function()
+			clientConfig = Sim.require("client", Shared.Config)
+			inviteModule = if module then Sim.require("client", module) else nil
+		end)
+	end
+	local PLAYERS = "DataStore:OtobusImparatoru_v1:global"
+	local REFERRALS = "DataStore:OtobusImparatoru_referrals_v1:global"
+	local function referrals()
+		return Sim.stores[REFERRALS] or {}
+	end
+	local function notifiedSince(count, text)
+		for index = count + 1, #inbox.Notify do
+			if inbox.Notify[index][1] == text then
+				return true
+			end
+		end
+		return false
+	end
+	local function join(name, userId, data)
+		Sim.joinData[userId] = data
+		local who = Sim.addPlayer(name, userId, "tr-tr")
+		Sim.advance(3)
+		return who
+	end
+	local function leave(who, userId)
+		Sim.removePlayer(who)
+		Sim.advance(2)
+		Sim.joinData[userId] = nil
+	end
+	local function moneyOf(who)
+		local profile = serverProfile(who)
+		return if profile then profile.money else -1
+	end
+	-- UI ağacını "UI|" satırlarıyla yazar (tools/render_sim.py'den bağımsız küçük arayüz resmi için)
+	local function dumpGui(tag, root)
+		if not root then
+			return
+		end
+		local function hexOf(color)
+			if typeof(color) ~= "Color3" and type(color) ~= "table" then
+				return "-"
+			end
+			local function byte(value)
+				return math.clamp(math.floor((value or 0) * 255 + 0.5), 0, 255)
+			end
+			return string.format("%02x%02x%02x", byte(color.R), byte(color.G), byte(color.B))
+		end
+		local nodes = { root }
+		for _, node in root:GetDescendants() do
+			table.insert(nodes, node)
+		end
+		for _, node in nodes do
+			local class = node.ClassName
+			if class == "Frame" or class == "TextLabel" or class == "TextButton" then
+				local path = {}
+				local walk = node
+				while walk and walk ~= root do
+					table.insert(path, 1, walk.Name)
+					walk = walk.Parent
+				end
+				local size, position = node.Size, node.Position
+				local isText = class ~= "Frame"
+				local text = if isText then string.gsub(node.Text, "[|\n]", " ") else ""
+				print(table.concat({
+					"UI",
+					tag,
+					if #path > 0 then table.concat(path, "/") else ".",
+					class,
+					tostring(node.Visible ~= false),
+					tostring(node.LayoutOrder or 0),
+					`{size.X.Scale},{size.X.Offset},{size.Y.Scale},{size.Y.Offset}`,
+					`{position.X.Scale},{position.X.Offset},{position.Y.Scale},{position.Y.Offset}`,
+					hexOf(node.BackgroundColor3),
+					tostring(node.BackgroundTransparency or 0),
+					if isText then hexOf(node.TextColor3) else "-",
+					if isText then tostring(node.TextSize) else "0",
+					text,
+				}, "|"))
+			end
+		end
+	end
+
+	check(
+		"büyüme ayarları: davet açık, grup ve rozetler kapalı (0)",
+		Config.INVITE_ENABLED == true
+			and Config.GROUP_ID == 0
+			and Config.BADGES.welcome == 0
+			and Config.BADGES.firstLine == 0
+			and Config.BADGES.millionaire == 0
+			and Config.BADGES.firstRebirth == 0
+			and Config.BADGES.worldTraveler == 0
+	)
+
+	-- 1) "Arkadaşını davet et" hapı: sol üstte, 44 px, Roblox'un davet penceresi
+	local invite = guiNamed("DavetEt")
+	local holder = guiNamed("ParaKarti")
+	check(
+		"davet hapı sol üstteki haplarda, 44 px dokunma hedefi",
+		invite ~= nil and holder ~= nil and invite.Parent == holder and invite.Size.Y.Offset >= 44,
+		invite and `{invite.Size.Y.Offset} px`
+	)
+	local inviteText = invite and invite:FindFirstChild("Yazi", true)
+	check(
+		"davet hapının yazısı oyuncunun dilinde",
+		inviteText ~= nil and clientText ~= nil and inviteText.Text == clientText.Invite.button,
+		inviteText and inviteText.Text
+	)
+	dumpGui("growth-hud", holder)
+	Sim.canInvite = false
+	local promptsBefore = #Sim.invitePrompts
+	click(invite)
+	Sim.advance(0.5)
+	check(
+		"davet gönderilemiyorsa bildirim çıkar, pencere açılmaz",
+		#Sim.invitePrompts == promptsBefore and clientText ~= nil and toastShown(clientText.Invite.unavailable)
+	)
+	Sim.canInvite = true
+	click(invite)
+	Sim.advance(0.5)
+	check(
+		"davet hapı Roblox'un davet penceresini açtı",
+		#Sim.invitePrompts == promptsBefore + 1 and Sim.invitePrompts[#Sim.invitePrompts] == player,
+		`{#Sim.invitePrompts - promptsBefore} pencere`
+	)
+	Sim.canInvite = false
+	if inviteModule and clientConfig then
+		local built = nil
+		runIn("client", "davet kapalıyken hap", function()
+			clientConfig.INVITE_ENABLED = false
+			built = inviteModule.new()
+			clientConfig.INVITE_ENABLED = true
+		end)
+		check("davet kapalıyken (INVITE_ENABLED false) hap kurulmaz", built == nil)
+	end
+
+	-- 2) grup bonusu: GROUP_ID 0 iken kart gizli, sorgu yok; ayarlıyken yalnız üyeye +%5 (sunucu sorar)
+	local state = lastState()
+	local baseMultiplier = state and state.multiplier or 0
+	local queries = Sim.groupQueries
+	send("CheckGroup")
+	Sim.advance(1)
+	state = lastState()
+	check(
+		"grup kapalı: durumda grup yok, sorgu yapılmadı, çarpan değişmedi",
+		state ~= nil and state.group ~= nil and state.group.id == 0 and state.group.member == false
+			and Sim.groupQueries == queries and state.multiplier == baseMultiplier,
+		state and state.group and `id {state.group.id}, {Sim.groupQueries - queries} sorgu`
+	)
+	click(barButton("passes"))
+	local groupCard = guiNamed("Grup")
+	check("grup kapalıyken Mağaza'da grup kartı gizli", groupCard ~= nil and groupCard.Visible == false)
+	local GROUP = 4242
+	Config.GROUP_ID = GROUP
+	local notifies = #inbox.Notify
+	send("CheckGroup")
+	Sim.advance(1)
+	state = lastState()
+	local serverTexts = Strings and Strings.tr
+	check(
+		"grup açık, oyuncu üye değil: bonus yok, bildirim",
+		state ~= nil and state.group.id == GROUP and state.group.member == false
+			and state.multiplier == baseMultiplier and Sim.groupQueries == queries + 1
+			and serverTexts ~= nil and notifiedSince(notifies, serverTexts.GroupNotMember),
+		state and `id {state.group.id}, üye {tostring(state.group.member)}, ×{state.multiplier}`
+	)
+	local joinButton = groupCard and groupCard:FindFirstChild("Katil")
+	check(
+		"grup açıkken kart görünür, \"Katıl\" düğmesi",
+		groupCard ~= nil and groupCard.Visible == true and joinButton ~= nil and clientText ~= nil
+			and joinButton.Text == clientText.Group.join and joinButton.Size.Y.Offset >= 44,
+		joinButton and joinButton.Text
+	)
+	-- oyun içinde gruba katılır: "Katıl" Roblox penceresini açar, sonra sunucu yeniden sorar (bekleme süresinden sonra)
+	Sim.groups[player.UserId] = { [GROUP] = true }
+	Sim.advance(Config.GROUP_RECHECK_SECONDS)
+	local promptsJoin = #Sim.groupPrompts
+	notifies = #inbox.Notify
+	click(joinButton)
+	Sim.advance(1)
+	state = lastState()
+	local expected = baseMultiplier * (1 + Config.GROUP_BONUS)
+	check(
+		"\"Katıl\": grup penceresi açıldı, sunucu üyeliği gördü, çarpan ×1,05",
+		#Sim.groupPrompts == promptsJoin + 1 and Sim.groupPrompts[#Sim.groupPrompts] == GROUP
+			and state ~= nil and state.group.member == true
+			and math.abs(state.multiplier - expected) < 1e-9,
+		state and `×{baseMultiplier} → ×{state.multiplier} (beklenen ×{expected})`
+	)
+	check(
+		"grup bonusu bildirildi (TR)",
+		serverTexts ~= nil and notifiedSince(notifies, Strings.fill(serverTexts.GroupBonusOn, { p = 5 }))
+	)
+	check(
+		"grup kartı üyede \"Üyesin ✓\"",
+		joinButton ~= nil and clientText ~= nil and joinButton.Text == clientText.Group.member
+	)
+	local company = guiNamed("Sirket")
+	local companyLabel = company and company:FindFirstChildWhichIsA("TextLabel")
+	local bonusText = clientText and clientText.fill(clientText.GroupBonus, { p = 5 })
+	check(
+		"şirket hapı grup bonusunu gösteriyor",
+		companyLabel ~= nil and bonusText ~= nil and string.find(companyLabel.Text, bonusText, 1, true) ~= nil,
+		companyLabel and companyLabel.Text
+	)
+	dumpGui("growth-group", groupCard)
+	dumpGui("growth-hud-member", holder)
+	-- istemci üyeliği zorlayamaz: art arda istekler hız sınırı ve bekleme yüzünden yeni sorgu yapmaz
+	queries = Sim.groupQueries
+	Sim.groups[player.UserId] = nil
+	send("CheckGroup")
+	send("CheckGroup")
+	Sim.advance(1)
+	state = lastState()
+	check(
+		"art arda CheckGroup: yeni sorgu yok (bekleme), üyelik sunucudaki gibi",
+		Sim.groupQueries == queries and state ~= nil and state.group.member == true,
+		`{Sim.groupQueries - queries} sorgu`
+	)
+	Sim.groups[player.UserId] = { [GROUP] = true }
+	click(guiNamed("Kapat"))
+	-- grup kapatılınca (GROUP_ID 0) bonus ve kart kalkar
+	Config.GROUP_ID = 0
+	runIn("server", "durum yenilendi", function()
+		State.markDirty(player)
+	end)
+	Sim.advance(1)
+	click(barButton("passes"))
+	state = lastState()
+	check(
+		"GROUP_ID 0: bonus yok, kart gizli",
+		state ~= nil and state.group.id == 0 and state.group.member == false and state.multiplier == baseMultiplier
+			and groupCard ~= nil and groupCard.Visible == false,
+		state and `×{state.multiplier}`
+	)
+	click(guiNamed("Kapat"))
+	Sim.groups[player.UserId] = nil
+
+	-- 3) davet ödülleri
+	local today = DailyReward and DailyReward.dayOf(Sim.env().os.time()) or 0 -- sunucunun duvar saati
+	local inviterProfile = serverProfile(player)
+	local each = if inviterProfile and Growth
+		then Growth.inviterReward(Config, DailyReward.reference(inviterProfile.income, today))
+		else -1
+	local before = wallet(player)
+	notifies = #inbox.Notify
+	local invitee = join("Davetli", 2101, { ReferredByPlayerId = player.UserId })
+	check(
+		"davetle gelen yeni oyuncu hoş geldin hediyesi aldı",
+		moneyOf(invitee) == Config.START_MONEY + Config.INVITE_WELCOME,
+		tostring(moneyOf(invitee))
+	)
+	local reward = rewardSince(before, player)
+	check(
+		"aynı sunucudaki davet eden hemen ödül aldı (gelirine göre)",
+		reward ~= nil and reward == each and each >= Config.INVITE_REWARD,
+		`{reward} (beklenen {each})`
+	)
+	local friendText = serverTexts
+		and Strings.fill(serverTexts.InviteFriendJoined, { name = "Davetli", amount = Format.money(each, "tr") })
+	check("davet edene bildirim (TR)", friendText ~= nil and notifiedSince(notifies, friendText), friendText)
+	local mark = referrals()["in_2101"]
+	check(
+		"davetli tek davet edene yazıldı (ayrı DataStore; profil sürümü değişmedi)",
+		mark ~= nil and mark.by == player.UserId and serverProfile(invitee) ~= nil
+			and serverProfile(invitee).version == 6,
+		mark and tostring(mark.by)
+	)
+	leave(invitee, 2101)
+	-- aynı davetli yeniden girer (kayıt artık var): ödül yok
+	before = wallet(player)
+	invitee = join("Davetli", 2101, { ReferredByPlayerId = player.UserId })
+	check(
+		"yeniden giren davetli yeniden ödül almaz",
+		moneyOf(invitee) == Config.START_MONEY + Config.INVITE_WELCOME and rewardSince(before, player) == 0,
+		`{moneyOf(invitee)}, davet eden +{rewardSince(before, player)}`
+	)
+	leave(invitee, 2101)
+	-- kaydı silinse de (yeniden "yeni oyuncu") davetli ikinci kez sayılmaz
+	local playerStore = Sim.stores[PLAYERS]
+	if playerStore then
+		playerStore["u_2101"] = nil
+	end
+	before = wallet(player)
+	invitee = join("Davetli", 2101, { ReferredByPlayerId = player.UserId })
+	check(
+		"davetli ömründe bir kez sayılır (kaydı silinse de)",
+		moneyOf(invitee) == Config.START_MONEY and rewardSince(before, player) == 0,
+		`{moneyOf(invitee)}, davet eden +{rewardSince(before, player)}`
+	)
+	leave(invitee, 2101)
+	-- kendini davet sayılmaz
+	local selfInvited = join("Kendisi", 2102, { ReferredByPlayerId = 2102 })
+	check(
+		"kendini davet: ödül yok",
+		moneyOf(selfInvited) == Config.START_MONEY and referrals()["in_2102"] == nil and referrals()["q_2102"] == nil
+	)
+	leave(selfInvited, 2102)
+	-- ışınlanmayla gelen (şehir yolculuğu, dünya haritası) yeni kayıt bile olsa ödül almaz
+	before = wallet(player)
+	local teleported = join("Isinlanan", 2103, { ReferredByPlayerId = player.UserId, SourcePlaceId = 134999638558618 })
+	check(
+		"ışınlanmayla gelen davetli: ödül yok",
+		moneyOf(teleported) == Config.START_MONEY and referrals()["in_2103"] == nil and rewardSince(before, player) == 0
+	)
+	leave(teleported, 2103)
+	-- çevrimdışı davet eden: günde en çok INVITE_DAILY_CAP arkadaş sıraya yazılır, girince alır
+	local OFFLINE = 1050
+	for index = 1, Config.INVITE_DAILY_CAP + 1 do
+		local friend = join(`Arkadas{index}`, 2110 + index, { ReferredByPlayerId = OFFLINE })
+		check(
+			`çevrimdışı davet edenin arkadaşı {index} hoş geldin hediyesi aldı`,
+			moneyOf(friend) == Config.START_MONEY + Config.INVITE_WELCOME
+		)
+		leave(friend, 2110 + index)
+	end
+	local queue = referrals()["q_" .. OFFLINE]
+	check(
+		"günlük sınır: sırada en çok INVITE_DAILY_CAP arkadaş",
+		queue ~= nil and #queue.items == Config.INVITE_DAILY_CAP and queue.today == Config.INVITE_DAILY_CAP,
+		queue and `{#queue.items} bekleyen, bugün {queue.today}`
+	)
+	local offline = join("DavetEden", OFFLINE, {})
+	check(
+		"çevrimdışı davet eden girişte bekleyen ödüllerini aldı",
+		moneyOf(offline) == Config.START_MONEY + Config.INVITE_DAILY_CAP * Config.INVITE_REWARD
+			and #referrals()["q_" .. OFFLINE].items == 0,
+		tostring(moneyOf(offline))
+	)
+	leave(offline, OFFLINE)
+	offline = join("DavetEden", OFFLINE, {})
+	check(
+		"yeniden girişte ödül tekrar verilmez",
+		moneyOf(offline) == Config.START_MONEY + Config.INVITE_DAILY_CAP * Config.INVITE_REWARD
+	)
+	leave(offline, OFFLINE)
+
+	-- 4) rozetler: numarası 0 iken hiç verilmez; numaralar yazılınca koşulu sağlananlar oturumda bir kez
+	check("rozet numaraları 0 iken hiç rozet verilmedi", #Sim.badgeAwards == 0, `{#Sim.badgeAwards} rozet`)
+	local IDS = { welcome = 9001, firstLine = 9002, millionaire = 9003, firstRebirth = 9004, worldTraveler = 9005 }
+	Config.BADGES = table.freeze(table.clone(IDS))
+	Sim.badgeFailures = 1 -- ilk deneme hata verir: yeniden denenir
+	local profile = serverProfile(player)
+	runIn("server", "rozet değerlendirmesi", function()
+		PlayerData.changed.fire(player)
+	end)
+	Sim.advance(6)
+	local function awardsOf(userId)
+		local list = {}
+		for _, award in Sim.badgeAwards do
+			if award.userId == userId then
+				list[award.badgeId] = (list[award.badgeId] or 0) + 1
+			end
+		end
+		return list
+	end
+	local got = awardsOf(player.UserId)
+	local rich = profile ~= nil and profile.totalEarned >= Config.MILLIONAIRE
+	check(
+		"rozetler: hoş geldin, ilk hat, ilk rebirth verildi (birer kez); dünya gezgini şehirde verilmez",
+		got[IDS.welcome] == 1 and got[IDS.firstLine] == 1 and got[IDS.firstRebirth] == 1
+			and got[IDS.worldTraveler] == nil and (got[IDS.millionaire] == 1) == rich,
+		`hoş geldin {got[IDS.welcome]}, hat {got[IDS.firstLine]}, rebirth {got[IDS.firstRebirth]}, `
+			.. `milyoner {got[IDS.millionaire]}`
+	)
+	check("rozet: geçici hatada yeniden denendi", Sim.badgeFailures == 0)
+	local count = #Sim.badgeAwards
+	if profile then
+		profile.totalEarned = math.max(profile.totalEarned, Config.MILLIONAIRE)
+	end
+	runIn("server", "rozet değerlendirmesi 2", function()
+		PlayerData.changed.fire(player)
+	end)
+	Sim.advance(4)
+	got = awardsOf(player.UserId)
+	check(
+		"rozetler oturumda bir kez; milyoner eşiği aşılınca verildi",
+		got[IDS.welcome] == 1 and got[IDS.firstLine] == 1 and got[IDS.millionaire] == 1
+			and #Sim.badgeAwards == count + (if rich then 0 else 1),
+		`{#Sim.badgeAwards - count} yeni`
+	)
+	-- zaten sahip olunan rozet yeniden verilmez
+	Sim.badgesOwned[2120] = { [IDS.welcome] = true }
+	local owner = join("Rozetli", 2120, {})
+	Sim.advance(3)
+	check("sahip olunan rozet yeniden verilmez", next(awardsOf(2120)) == nil)
+	leave(owner, 2120)
+	Config.BADGES = table.freeze({ welcome = 0, firstLine = 0, millionaire = 0, firstRebirth = 0, worldTraveler = 0 })
+
+	check("davet, grup ve rozetlerde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+end
+
 -- ---------------------------------------------------------------- kayıt ve yeniden giriş
 section("Kayıt ve yeniden giriş")
 do

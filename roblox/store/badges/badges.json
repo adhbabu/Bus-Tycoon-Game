@@ -1,0 +1,74 @@
+{
+  "badges": [
+    {
+      "key": "welcome",
+      "file": "welcome.png",
+      "color": "#F2A60D",
+      "configKey": "Config.BADGES.welcome",
+      "name": {
+        "tr": "Hoş Geldin, Patron!",
+        "en": "Welcome, Boss!"
+      },
+      "description": {
+        "tr": "Otobüs İmparatoru'na ilk kez geldin. Garajın seni bekliyor!",
+        "en": "You arrived in Bus Empire Tycoon. Your garage is waiting!"
+      }
+    },
+    {
+      "key": "firstLine",
+      "file": "firstLine.png",
+      "color": "#2D7DD2",
+      "configKey": "Config.BADGES.firstLine",
+      "name": {
+        "tr": "İlk Hat",
+        "en": "First Line"
+      },
+      "description": {
+        "tr": "İki durağı birleştirip ilk otobüs hattını açtın.",
+        "en": "You linked two stops and opened your first bus line."
+      }
+    },
+    {
+      "key": "millionaire",
+      "file": "millionaire.png",
+      "color": "#22A06B",
+      "configKey": "Config.BADGES.millionaire",
+      "name": {
+        "tr": "Milyoner",
+        "en": "Millionaire"
+      },
+      "description": {
+        "tr": "Seferlerden toplam 1.000.000 $ kazandın. Kasa dolup taşıyor!",
+        "en": "You earned $1,000,000 in total from trips. The till is overflowing!"
+      }
+    },
+    {
+      "key": "firstRebirth",
+      "file": "firstRebirth.png",
+      "color": "#9A5AE6",
+      "configKey": "Config.BADGES.firstRebirth",
+      "name": {
+        "tr": "Yeniden Doğuş",
+        "en": "Reborn"
+      },
+      "description": {
+        "tr": "İlk rebirth'ünü yaptın: kalıcı gelir çarpanı ve yeni bir bölge senin.",
+        "en": "You did your first rebirth: a permanent income boost and a new region."
+      }
+    },
+    {
+      "key": "worldTraveler",
+      "file": "worldTraveler.png",
+      "color": "#0AA6A6",
+      "configKey": "Config.BADGES.worldTraveler",
+      "name": {
+        "tr": "Dünya Gezgini",
+        "en": "World Traveler"
+      },
+      "description": {
+        "tr": "Dünya Haritası'na ilk kez çıktın. Şehirler arası yollar seni bekliyor!",
+        "en": "You reached the World Map for the first time. The intercity roads await!"
+      }
+    }
+  ]
+}

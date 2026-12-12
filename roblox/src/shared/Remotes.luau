@@ -23,6 +23,7 @@
 --   ChooseCity(cityId: string)                       -- şehir seçimi: başlangıç şehri, rebirth sonrası sıradaki durak,
 --                                                       yolculuk olmadıysa yeniden dene (aynı hedef) ya da burada kal
 --   Rebirth()                                        -- eşik aşıldıysa rebirth (argümansız; sunucu denetler)
+--   CheckGroup()                                     -- grup üyeliğini yeniden sor ("Katıl"dan sonra; sunucu bekletir)
 --   Cheat(command: string, value: number?)          -- yalnız Studio / oyunun sahibi (Util/Admin; yönetici paneli)
 --
 -- Sunucu → istemci:
@@ -60,6 +61,7 @@ export type Name =
 	| "ChooseCity"
 	| "ChooseRegion"
 	| "Rebirth"
+	| "CheckGroup"
 	| "Cheat"
 	| "State"
 	| "BusLeg"
@@ -91,6 +93,7 @@ local NAMES: { Name } = {
 	"ChooseCity",
 	"ChooseRegion",
 	"Rebirth",
+	"CheckGroup",
 	"Cheat",
 	"State",
 	"BusLeg",

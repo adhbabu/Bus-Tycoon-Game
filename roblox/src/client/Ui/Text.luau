@@ -66,6 +66,7 @@ local TR = {
 	Company = "{name} Turizm",
 	CompanyGarage = "{name} Turizm · Garaj {garage}",
 	DoubleIncome = "2x gelir",
+	GroupBonus = "grup +%{p}", -- şirket hapında: grup üyesinin bonusu
 	PerMinute = "+{amount}/dk", -- son bir dakikanın geliri
 	Unknown = "Bilinmiyor",
 	GoToGarage = "Garaja git",
@@ -255,6 +256,19 @@ local TR = {
 		price = "{price} Robux",
 	}),
 
+	-- "Arkadaşını davet et" hapı (sol üst) ve Mağaza'daki grup kartı
+	Invite = table.freeze({
+		button = "Arkadaşını davet et",
+		unavailable = "Şu an davet gönderilemiyor.",
+	}),
+	Group = table.freeze({
+		title = "Grubumuza katıl",
+		description = "Grup üyelerine kalıcı +%{p} sefer geliri.",
+		bonus = "+%{p} gelir",
+		join = "Katıl",
+		member = "Üyesin ✓",
+	}),
+
 	-- Durak tabelası ve haritada bir durağa dokununca açılan bilgi kartı (Ui/StopCard)
 	Stops = table.freeze({
 		waiting = "{n} yolcu bekliyor",
@@ -394,6 +408,7 @@ local EN: Texts = {
 	Company = "{name} Tours",
 	CompanyGarage = "{name} Tours · Garage {garage}",
 	DoubleIncome = "2x income",
+	GroupBonus = "group +{p}%",
 	PerMinute = "+{amount}/min",
 	Unknown = "Unknown",
 	GoToGarage = "Go to garage",
@@ -575,6 +590,18 @@ local EN: Texts = {
 		soon = "Coming soon",
 		buy = "Buy",
 		price = "{price} Robux",
+	}),
+
+	Invite = table.freeze({
+		button = "Invite friends",
+		unavailable = "Invites aren't available right now.",
+	}),
+	Group = table.freeze({
+		title = "Join our group",
+		description = "Group members get a permanent +{p}% trip income.",
+		bonus = "+{p}% income",
+		join = "Join",
+		member = "Member ✓",
 	}),
 
 	Stops = table.freeze({
