@@ -1,0 +1,184 @@
+# Roblox sürümü (roblox/) — biçim, lint, tür denetimi, saf testler ve yer dosyası (.rbxl) derlemesi.
+# Pull request ve main'e gönderimde roblox/ değişince çalışır. "Run workflow" ile elle de çalışır; "Roblox'a yayınla"
+# işaretliyse ve Open Cloud anahtarı ekliyse oyunu Roblox'ta yayınlar (bkz. roblox/README.md).
+name: Roblox
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "roblox/**"
+      - ".github/workflows/roblox.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "roblox/**"
+      - ".github/workflows/roblox.yml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Roblox'a yayınla (ROBLOX_API_KEY sırrı, ROBLOX_UNIVERSE_ID ve ROBLOX_PLACE_ID değişkenleri gerekir)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roblox-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LUAU_VERSION: "0.749"
+
+jobs:
+  check:
+    name: Roblox ▸ denetim ve derleme
+    runs-on: ubuntu-latest
+    # Derleme çıktısı roblox-build dalına konur (aşağıdaki son adım): yazma izni yalnız bu iş için
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: roblox
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Araçları kur (Rokit)
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          path: roblox
+
+      - name: Luau'yu kur (saf testler için)
+        run: |
+          curl -sSfL -o /tmp/luau.zip "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
+          mkdir -p /tmp/luau && unzip -q /tmp/luau.zip -d /tmp/luau && chmod +x /tmp/luau/*
+          echo "/tmp/luau" >> "$GITHUB_PATH"
+
+      # Biçim farkı varsa düzeltilmiş hâli "stylua-patch" dosyası olarak yüklenir (git apply ile uygulanır).
+      # Sonraki denetimler biçim hatasında da çalışır: tek çalıştırmada bütün sorunlar görünsün.
+      - name: Biçim (StyLua)
+        id: format
+        run: |
+          stylua src tests
+          git diff --output=../stylua.patch -- .
+          if [ -s ../stylua.patch ]; then echo "::error::Biçim farkı var: stylua-patch dosyasını uygulayın"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.format.outcome == 'failure'
+        with:
+          name: stylua-patch
+          path: stylua.patch
+          retention-days: 7
+
+      # Denetim çıktıları dosyaya da yazılır: son adım bunları roblox-build dalına koyar
+      - name: Lint (Selene)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          selene src 2>&1 | tee ../selene.log
+
+      - name: Saf testler (Luau)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          luau tests/run.luau 2>&1 | tee ../tests.log
+
+      # Oyunun sunucu ve istemci kodu sahte Roblox üstünde (tests/sim) baştan sona çalıştırılır: dünya kurulur,
+      # oyuncu katılır, hat açar, araç alır, sefer yapar. Parça ve arazi dökümü resim üretmek için saklanır
+      # (tools/render_sim.py). Şimdilik bilgilendirici: düşerse iş kırmızı olmaz, sonuç sim.log'da yazar.
+      - name: Canlandırma denemesi (sahte Roblox)
+        if: success() || failure()
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          python3 tools/sim_bundle.py
+          set +e
+          luau tests/sim/main.luau > ../sim.out 2>&1
+          code=$?
+          set -e
+          grep -v -E '^V?(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out > ../sim.log || true
+          grep -E '^(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | gzip -9 > ../sim-world.txt.gz || true
+          grep -E '^V(P|TR|TG|TM|TW|CS|CD|CL)\|' ../sim.out | sed 's/^V//' | gzip -9 > ../sim-showcase.txt.gz || true
+          if ! grep -q '^SONUÇ: BAŞARILI' ../sim.log; then code=1; fi
+          echo "çıkış kodu: $code" >> ../sim.log
+          tail -n 80 ../sim.log
+          exit $code
+
+      - name: Yer dosyasını derle (Rojo)
+        if: success() || failure()
+        run: |
+          mkdir -p build
+          set -o pipefail
+          rojo build default.project.json --output build/OtobusImparatoru.rbxl 2>&1 | tee ../rojo.log
+          ls -la build
+
+      - name: Tür denetimi (luau-lsp, katı)
+        if: success() || failure()
+        run: |
+          curl -sSfL -o globalTypes.d.luau "https://luau-lsp.pages.dev/type-definitions/globalTypes.None.d.luau"
+          rojo sourcemap default.project.json --output sourcemap.json
+          set -o pipefail
+          luau-lsp analyze --definitions:@roblox=globalTypes.d.luau --sourcemap=sourcemap.json --base-luaurc=.luaurc src 2>&1 | tee ../types.log
+
+      - uses: actions/upload-artifact@v4
+        if: (success() || failure()) && hashFiles('roblox/build/OtobusImparatoru.rbxl') != ''
+        with:
+          name: roblox-place
+          path: roblox/build/OtobusImparatoru.rbxl
+          retention-days: 14
+          if-no-files-found: error
+
+      # Derlenen yer dosyası ve (varsa) biçim yaması tek commit'lik roblox-build dalına konur: indirme sayfasına
+      # erişemeyen ortamlardan (ör. kısıtlı ağlı bulut oturumu) "git fetch origin roblox-build" ile alınabilir.
+      # STATUS dosyası her adımın sonucunu yazar; yayınlamadan önce hepsinin "success" olduğuna bakılır.
+      - name: Derlemeyi roblox-build dalına koy
+        if: (success() || failure()) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          out=$(mktemp -d)
+          for file in roblox/build/OtobusImparatoru.rbxl selene.log tests.log rojo.log types.log sim.log sim-world.txt.gz sim-showcase.txt.gz; do
+            if [ -f "$file" ]; then cp "$file" "$out/"; fi
+          done
+          if [ -s stylua.patch ]; then cp stylua.patch "$out/"; fi
+          printf 'commit=%s\nstatus=%s\n' "$HEAD_SHA" "$JOB_STATUS" > "$out/STATUS"
+          cd "$out"
+          git init -q
+          git checkout -q --orphan roblox-build
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Roblox derlemesi: ${HEAD_SHA} (${JOB_STATUS})"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/roblox-build
+
+  publish:
+    name: Roblox'a yayınla (Open Cloud)
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: roblox-place
+
+      - name: Yayınla
+        env:
+          API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID }}
+          PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+        run: |
+          if [ -z "$API_KEY" ] || [ -z "$UNIVERSE_ID" ] || [ -z "$PLACE_ID" ]; then
+            echo "::error::ROBLOX_API_KEY sırrı ya da ROBLOX_UNIVERSE_ID / ROBLOX_PLACE_ID değişkeni eksik (roblox/README.md)"
+            exit 1
+          fi
+          status=$(curl -sS -o response.json -w "%{http_code}" -X POST \
+            "https://apis.roblox.com/universes/v1/${UNIVERSE_ID}/places/${PLACE_ID}/versions?versionType=Published" \
+            -H "x-api-key: ${API_KEY}" -H "Content-Type: application/octet-stream" \
+            --data-binary @OtobusImparatoru.rbxl)
+          cat response.json; echo
+          if [ "$status" != "200" ]; then echo "::error::Yayın başarısız (HTTP $status)"; exit 1; fi
+          version=$(python3 -c "import json; print(json.load(open('response.json')).get('versionNumber', '?'))")
+          echo "### Roblox'ta yayında: sürüm $version" >> "$GITHUB_STEP_SUMMARY"

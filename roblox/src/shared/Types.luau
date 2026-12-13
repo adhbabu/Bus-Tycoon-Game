@@ -1,0 +1,178 @@
+--!strict
+-- Sunucu ile istemci arasında gidip gelen veri türleri. İki taraf da bu dosyadan okur.
+
+-- ---------------------------------------------------------------- kayıt (DataStore; yalnız sunucu)
+
+-- İlk dakika rehberi (Util/TutorialFlow): "active" sürüyor, "done" bitti, "skipped" atlandı
+export type TutorialStatus = "active" | "done" | "skipped"
+
+export type SavedBus = {
+	id: string, -- oyuncu içinde benzersiz ("b12")
+	model: string, -- Config.BUSES[].id
+	line: string?, -- atandığı hat (yoksa garajda)
+}
+
+export type SavedLine = {
+	id: string, -- oyuncu içinde benzersiz ("h3")
+	a: string, -- durak kimliği (City.STOPS[].id)
+	b: string,
+}
+
+-- Hedefin durumu (Util/Goals): kayıtta yalnız "done" (tamamlandı, ödül bekliyor) ve "claimed" (ödül alındı) yazılır
+export type GoalStatus = "active" | "done" | "claimed"
+
+-- Günlük ödül serisi (Util/DailyReward). Ömür boyu: rebirth'te korunur (seri bozulmasın, aynı gün iki kez alınmasın).
+export type DailyState = {
+	lastDay: number, -- son alınan günün UTC gün numarası (os.time() // 86400); 0 = hiç alınmadı
+	streak: number, -- son alınan ödülün serideki günü (1..7); 0 = hiç
+	claims: number, -- alınan günlük ödül sayısı
+}
+
+-- Sefer gelirinin gün sayacı (Util/DailyReward): günlük ödülün gelir payı buradan. Tur başına: rebirth'te sıfırlanabilir.
+export type IncomeLog = {
+	day: number, -- "today" sayacının UTC gün numarası
+	today: number, -- o gün seferlerden kazanılan
+	previous: number, -- ondan önceki oynanan günün kazancı
+}
+
+-- Ömür boyu sayaçlar: rebirth'te korunur (hedefler bunlara bakar). Toplam kazanç Profile.totalEarned'dadır.
+export type LifetimeStats = {
+	passengers: number, -- taşınan (inen) yolcu
+}
+
+-- Oyuncu ayarları (Util/Settings ile aynı biçim). Ömür boyu: rebirth'te korunur.
+export type Settings = {
+	music: boolean, -- arka plan müziği açık mı
+	sfx: boolean, -- ses efektleri açık mı
+}
+
+export type Profile = {
+	version: number,
+	money: number,
+	totalEarned: number,
+	garageLevel: number,
+	nextId: number, -- araç ve hat kimlikleri için sayaç
+	buses: { SavedBus },
+	lines: { SavedLine },
+	tutorial: TutorialStatus, -- ömür boyu (ileride rebirth'te de korunur); v2'de eklendi
+	-- v3: günlük ödül ve hedefler
+	daily: DailyState, -- ömür boyu
+	income: IncomeLog, -- tur başına
+	stats: LifetimeStats, -- ömür boyu
+	goals: { [string]: GoalStatus }, -- ömür boyu: hedef kimliği → "done" | "claimed" (sürenler yazılmaz)
+	settings: Settings, -- v4: ses ayarları; ömür boyu
+	-- Durak yükseltmeleri (Util/StopUpgrade): durak kimliği → seviye (1..3). Tur başına (rebirth'te sıfırlanır).
+	-- Sürüm artmadan eklendi: eski kayıtta yoktur, sanitize boş tabloyla doldurur.
+	stopLevels: { [string]: number },
+}
+
+-- ---------------------------------------------------------------- istemciye giden durum (State)
+
+export type BusStatus = "garage" | "toLine" | "driving" | "loading" | "returning"
+
+export type BusInfo = {
+	id: string, -- oyuncu içindeki kimlik
+	model: string,
+	line: string?,
+	status: BusStatus,
+	passengers: number,
+}
+
+export type LineInfo = {
+	id: string,
+	a: string,
+	b: string,
+	length: number, -- stud (gidiş)
+	buses: number, -- atanmış araç sayısı
+	earned: number, -- bu oturumda kazandırdığı ($)
+	othersA: number?, -- başka oyuncuların a durağından geçen hat sayısı ("Otobüsleri ayarla" ortak yolcuyu böler)
+	othersB: number?, -- başka oyuncuların b durağından geçen hat sayısı
+}
+
+-- Günlük ödül kartı (Util/DailyReward)
+export type DailyInfo = {
+	today: number, -- sunucunun UTC gün numarası (istemci kartı günde bir kez açar)
+	day: number, -- serinin günü (1..7): bugün alınabilecek ya da bugün alınmış olan
+	claimable: boolean,
+	amounts: { number }, -- yedi günün ödülü ($, bugünkü gelir ölçüsüyle)
+}
+
+-- Hedef satırı (Util/Goals); hedefin tanımı (sayaç, hedef değer, ödül) Config.GOALS'ta
+export type GoalInfo = {
+	id: string,
+	progress: number, -- sayacın değeri, hedefe kırpılmış
+	status: GoalStatus,
+}
+
+export type PlayerState = {
+	money: number,
+	totalEarned: number,
+	garageIndex: number, -- 1..#City.DEPOTS, 0 = henüz yok
+	garageLevel: number,
+	slots: number, -- park yeri (geçiş dahil)
+	nextUpgradeCost: number?, -- nil: en üst seviye
+	multiplier: number, -- gelir çarpanı (2x geçişi)
+	passes: { [string]: boolean }, -- Config.GAME_PASSES[].key → sahip mi
+	buses: { BusInfo },
+	lines: { LineInfo },
+	tutorial: TutorialStatus, -- ilk dakika rehberinin durumu
+	tutorialStep: number, -- rehber sürüyorsa sıradaki adım (1..4, gerçek durumdan), sürmüyorsa 0
+	daily: DailyInfo, -- günlük ödül
+	goals: { GoalInfo }, -- hedefler (Config.GOALS sırasıyla)
+	settings: Settings, -- ses ayarları (istemci müziği ve efektleri buna göre açar/kapatır)
+	stopLevels: { [string]: number }, -- kendi durak yükseltmelerin: durak kimliği → seviye (1..3)
+}
+
+-- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)
+
+-- Sunucu otobüsü soyut olarak yürütür; her yeni ayakta (yola çıkış, durakta bekleme) bütün istemcilere bir
+-- BusLeg yollar. İstemci aracı bu veriden kendi çizer: konum = çizgi üzerinde (sunucuSaati - startTime) × speed.
+export type BusLeg = {
+	key: string, -- dünyada benzersiz araç anahtarı: "<UserId>:<busId>"
+	owner: number, -- UserId
+	model: string,
+	kind: "drive" | "dwell", -- yolda mı, durakta mı
+	points: { number }, -- düz XZ dizisi {x1, z1, x2, z2, ...} (şerit kaydırılmış, köşeler yuvarlanmış)
+	startTime: number, -- workspace:GetServerTimeNow() cinsinden
+	speed: number, -- stud/sn (dwell'de 0)
+	duration: number, -- ayağın süresi (sn)
+	passengers: number,
+	capacity: number,
+	line: string?, -- aracın çalıştığı hat (renk için); garajda/boşta nil
+}
+
+export type Earned = {
+	key: string, -- BusLeg.key
+	amount: number,
+	x: number,
+	z: number,
+}
+
+-- Hat önizlemesi: istemci iki durak seçince sunucudan ister (PreviewLine → LinePreview)
+export type LinePreview = {
+	a: string,
+	b: string,
+	ok: boolean, -- false: yol yok ya da durak geçersiz
+	length: number, -- stud
+	fee: number, -- ruhsat ($)
+	fare: number, -- yolcu başına bilet ($)
+	points: { number }, -- güzergâh, düz XZ dizisi (yol ortası)
+}
+
+-- Durak bilgi kartı: istemci bir durağa dokununca sorar (InspectStop → StopInfo), yalnız soran oyuncuya gider
+export type StopInfo = {
+	stop: string, -- durak kimliği
+	waiting: number, -- durakta herkese ortak bekleyen
+	extra: number, -- yükseltmeden biriken, yalnız bu oyuncunun araçlarını bekleyen
+	level: number, -- bu oyuncunun durak yükseltmesi (0..3)
+	nextCost: number?, -- sıradaki seviyenin bedeli ($); nil: en üst seviye
+	perMinute: number, -- bu oyuncu için dakikada gelen yolcu (ortak + ek)
+	bonusPerMinute: number, -- bunun yükseltmeden gelen kısmı
+	nextBonusPerMinute: number, -- sıradaki seviyeyle dakikada eklenecek yolcu (en üstte 0)
+	busy: number, -- yoğunluk noktası (1..5)
+	served: boolean, -- oyuncunun bir hattı bu duraktan geçiyor mu (yükseltme ancak öyleyse alınır)
+}
+
+export type NotifyKind = "info" | "success" | "error"
+
+return table.freeze({}) -- yalnız türler; Roblox modülü bir değer döndürmeli
