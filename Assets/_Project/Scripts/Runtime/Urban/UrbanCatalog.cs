@@ -10,6 +10,8 @@ namespace BusTycoon.Urban
     {
         /// <summary>StreamingAssets altındaki kök klasör.</summary>
         public const string Root = "Cities";
+        /// <summary>Piksel görünümün (Steam sürümü) haritaları: day.png ve dusk.png (Tools/build_pixel_city.py).</summary>
+        public const string PixelRoot = "PixelCities";
 
         static readonly Dictionary<string, string> Folders = new Dictionary<string, string>
         {
@@ -38,6 +40,13 @@ namespace BusTycoon.Urban
         {
             string folder = FolderFor(cityId);
             return folder != null ? $"{Root}/{folder}/{file}" : null;
+        }
+
+        /// <summary>Piksel haritanın StreamingAssets'e göre yolu (ör. "PixelCities/istanbul/day.png").</summary>
+        public static string PixelFilePath(string cityId, string file)
+        {
+            string folder = FolderFor(cityId);
+            return folder != null ? $"{PixelRoot}/{folder}/{file}" : null;
         }
     }
 }
