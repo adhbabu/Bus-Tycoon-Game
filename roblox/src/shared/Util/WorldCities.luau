@@ -193,12 +193,7 @@ end
 
 --- Maket parçasının dünyadaki yeri: taban ortası (x, BLOCK_BASE, z), Y çevresinde `yaw` dönmüş maketin yerel konumu
 --- (px, py, pz) → dünya (x, y, z). Kurucu ve denetimler aynı hesabı kullanır.
-function WorldCities.placeLocal(
-	landmark: Landmark,
-	px: number,
-	py: number,
-	pz: number
-): (number, number, number)
+function WorldCities.placeLocal(landmark: Landmark, px: number, py: number, pz: number): (number, number, number)
 	local yaw = math.rad(landmark.yaw)
 	local c, s = math.cos(yaw), math.sin(yaw)
 	-- Ry(yaw): yerel X → (cos, 0, −sin), yerel Z → (sin, 0, cos)

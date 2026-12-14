@@ -134,6 +134,8 @@ CHARACTER = {
     "america": (1.0, 0.0, 0.2, 1.18),
 }
 CITY_YAW = {"new_york": 29.0, "chicago": 0.0, "barcelona": 45.0, "washington_d_c": 0.0, "toronto": 17.0}
+# Bölge içinde payı ayrıca büyütülen şehirler (Amerika'nın blokları 40 şehre dağılır; Manhattan seyrek kalmasın)
+CITY_BOOST = {"new_york": 2.0}
 
 STYLE_PAPER = (0xE6, 0xE0, 0xD5)  # Style.map.building (önizleme: Style.buildingTint)
 STYLE_PAPER_SHARE = 0.5  # WorldLandmarks.BLOCK_PAPER (Style.BUILDING_PAPER 0,6'dan biraz canlı)
@@ -809,7 +811,7 @@ def city_blocks(info, place, occupancy, footprint, city, count, palette_index, r
     rng = rng_for("blok:" + city["id"])
     weight = city["weight"]
     height_scale, jitter, tower_share, pitch_scale = CHARACTER[rid]
-    reach = 18 + 62 * weight
+    reach = (18 + 62 * weight) * CITY_BOOST.get(city["id"], 1.0) ** 0.5  # daha çok blok, daha geniş alan
     blob = urban_radius(weight)
     pitch = (5.4 + 1.8 * weight) * pitch_scale  # parsel aralığı (stud)
     yaw0 = CITY_YAW.get(city["id"], float(rng.uniform(0, 90)) if rid != "america" else 0.0)
@@ -954,9 +956,9 @@ def build_region(info, coarse, roads, yards, all_stops, stops_by_id, features):
     cities = sorted(info.cities, key=lambda c: -c["weight"])
     budget = BLOCK_BUDGET[info.rid]
     town_budget = int(budget * TOWN_BLOCK_SHARE) if fp.town_parts else 0
-    # büyük şehirler belirgin: bölgenin ilk üçü ×1,6, sonraki beşi ×1,25; başkentler ×1,25
+    # büyük şehirler belirgin: bölgenin ilk üçü ×1,6, sonraki beşi ×1,25; başkentler ×1,25; CITY_BOOST ayrıca
     raw = [(3 + 130 * c["weight"] ** 2.6 * (1.25 if c.get("capital") else 1.0)
-            * (1.6 if i < 3 else 1.25 if i < 8 else 1.0)) for i, c in enumerate(cities)]
+            * (1.6 if i < 3 else 1.25 if i < 8 else 1.0) * CITY_BOOST.get(c["id"], 1.0)) for i, c in enumerate(cities)]
     scale = (budget - town_budget) / sum(raw)
     blocks, stats = [], []
     for city, want in zip(cities, raw):

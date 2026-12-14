@@ -147,12 +147,12 @@ function WorldLandmarks.build(parent: Instance)
 	local dataRoot = script.Parent.Parent:WaitForChild("RegionData")
 	local pace = Parts.pacer(50)
 	for _, region in Cities.REGIONS do
-		local ok, err = pcall(function()
+		local ok, err = pcall(function(): boolean
 			local folder = dataRoot:WaitForChild(region.folder)
 			local meta = (require :: any)(folder:WaitForChild("Meta")) :: { minX: number, minZ: number }
 			local data = WorldLandmarks.load(folder, meta.minX, meta.minZ)
 			if not data then
-				return
+				return false
 			end
 			buildUrban(urban, region.id, data, pace)
 			buildBlocks(blocks, region.id, data, pace)
@@ -163,6 +163,7 @@ function WorldLandmarks.build(parent: Instance)
 				landmarks = #data.landmarks,
 				landmarkParts = landmarkParts,
 			}
+			return true
 		end)
 		if not ok then
 			warn(`[WorldLandmarks] {region.id} şehirleri kurulamadı: {tostring(err)}`)

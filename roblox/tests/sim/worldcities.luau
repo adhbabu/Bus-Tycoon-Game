@@ -168,7 +168,11 @@ return function(Sim, check, City, Cities, cityFolder)
 		check(`{region.id} şehirleri kuruldu`, counts.urban > 0 and counts.blocks > 0, `{sum}`)
 	end
 	print(`  Cities toplam: {total} parça`)
-	check("şehirlerin parçası 5 000'i aşmıyor", #all == total and total > 2000 and total <= 5000, `{#all} / {total}`)
+	check(
+		"şehirlerin parçası 5 000'i aşmıyor",
+		#all == total and total > 2000 and total <= 5000,
+		`{#all} / {total}`
+	)
 	check("şehir parçaları RegionTint etiketli", tagged, firstBad)
 	check("şehir parçalarında Region ve BaseColor", attributed, firstBad)
 	check("şehir parçaları sabit, çarpışmasız, sorgusuz, dokunmasız", physical)
