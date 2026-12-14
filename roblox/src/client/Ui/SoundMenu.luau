@@ -330,7 +330,7 @@ local function makeCode(parent: Frame)
 	button.instance.Name = "Kullan"
 	button.instance.AnchorPoint = Vector2.new(1, 0)
 	button.instance.Position = UDim2.fromScale(1, 0)
-	button.instance.Size = UDim2.new(0, SUBMIT_WIDTH, 1, 0)
+	button.instance.Size = UDim2.fromOffset(SUBMIT_WIDTH, ROW_HEIGHT)
 	button.instance.Parent = box
 
 	local result = Components.label("", Theme.Fonts.bold, 13, Theme.Colors.textSoft)

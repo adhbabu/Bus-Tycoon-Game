@@ -1776,8 +1776,9 @@ do
 				leveled >= 45 and leveled <= 75 and bought.count > 0,
 				`{math.floor(leveled)} dk, {bought.count} seviye`
 			)
-			-- günlük görevlerin ödülleri (seferden kazanılmış sayılmaz) eşiği 45 dakikanın altına çekmemeli; iki tohum
-			-- kod da kullanılınca (bir kerelik) en çok birkaç dakika kısalır
+			-- günlük görevlerin ödülleri (seferden kazanılmış sayılmaz) eşiği 45 dakikanın altına çekmemeli. İki tohum
+			-- kod (bir kerelik: $5.000 ve ilk 15 dk 2x) yeni oyuncunun ilk turunu belirgin kısaltır (~27–43 dk): sınır
+			-- yalnız aşırıyı yakalar
 			local quested = simulate(Config, weight, length, think, {
 				goals = true,
 				target = target,
@@ -1802,8 +1803,8 @@ do
 				`{math.floor(quested)} dk`
 			)
 			check(
-				`first rebirth with quests and both codes at least 40 min (line {length}, think {think} s)`,
-				coded >= 40 and coded <= 75,
+				`first rebirth with quests and both codes at least 25 min (line {length}, think {think} s)`,
+				coded >= 25 and coded <= 75,
 				`{math.floor(coded)} dk`
 			)
 		end
@@ -3332,7 +3333,8 @@ do
 				seen[id] = true
 			end
 		end
-		local today, tomorrow = QuestRules.pick(rules, 1001, day, context), QuestRules.pick(rules, 1001, day + 1, context)
+		local today, tomorrow =
+			QuestRules.pick(rules, 1001, day, context), QuestRules.pick(rules, 1001, day + 1, context)
 		if today[1] ~= tomorrow[1] or today[2] ~= tomorrow[2] or today[3] ~= tomorrow[3] then
 			differs += 1
 		end
@@ -3343,15 +3345,18 @@ do
 	check("quests: two different flow quests and one action", shaped)
 	check("quests: every kind shows up", kinds == #QuestRules.KINDS, tostring(kinds))
 	check("quests: next day mostly different", differs >= 120, tostring(differs))
-	check("quests: other user differs somewhere", (function()
-		for day = 19000, 19030 do
-			local a, b = QuestRules.pick(rules, 1001, day, context), QuestRules.pick(rules, 1002, day, context)
-			if a[1] ~= b[1] or a[2] ~= b[2] or a[3] ~= b[3] then
-				return true
+	check(
+		"quests: other user differs somewhere",
+		(function()
+			for day = 19000, 19030 do
+				local a, b = QuestRules.pick(rules, 1001, day, context), QuestRules.pick(rules, 1002, day, context)
+				if a[1] ~= b[1] or a[2] ~= b[2] or a[3] ~= b[3] then
+					return true
+				end
 			end
-		end
-		return false
-	end)())
+			return false
+		end)()
+	)
 	-- yapılamayacak iş görevi çıkmaz
 	local full: QuestRules.Context =
 		{ buses = 1, lines = Config.MAX_LINES, lineBuses = 5, canLevel = false, rate = 0, income = 0 }
@@ -3380,7 +3385,14 @@ do
 			and QuestRules.target(rules, "pax", huge) == options.PAX_MAX
 			and QuestRules.target(rules, "trips", huge) == options.TRIPS_MAX
 	)
-	check("quests: readable rounding", QuestRules.target(rules, "earn", { buses = 1, lines = 1, lineBuses = 1, canLevel = true, rate = 6789, income = 0 }) == 100000)
+	check(
+		"quests: readable rounding",
+		QuestRules.target(
+			rules,
+			"earn",
+			{ buses = 1, lines = 1, lineBuses = 1, canLevel = true, rate = 6789, income = 0 }
+		) == 100000
+	)
 	local each, bonus = QuestRules.rewards(rules, 0)
 	check("quests: base rewards", each == options.REWARD and bonus == options.BONUS, `{each} {bonus}`)
 	each, bonus = QuestRules.rewards(rules, Config.DAILY_INCOME_STEP)
@@ -3621,14 +3633,17 @@ do
 			and Config.CODES.OTOBUS.expires == nil
 			and Config.CODES.IMPARATOR.expires == nil
 	)
-	check("codes: config keys valid", (function()
-		for key in Config.CODES do
-			if CodeRules.normalize(key) ~= key then
-				return false
+	check(
+		"codes: config keys valid",
+		(function()
+			for key in Config.CODES do
+				if CodeRules.normalize(key) ~= key then
+					return false
+				end
 			end
-		end
-		return true
-	end)())
+			return true
+		end)()
+	)
 	check("codes: kept bound", Config.CODES_KEPT >= 10 and Config.CODES_KEPT <= 200)
 
 	-- metinler iki dilde

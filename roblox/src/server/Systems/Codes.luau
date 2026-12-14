@@ -24,7 +24,7 @@ local Codes = {}
 
 local resultEvent: RemoteEvent
 
-local function reply(player: Player, status: CodeRules.Status, money: number, minutes: number)
+local function reply(player: Player, status: string, money: number, minutes: number)
 	resultEvent:FireClient(player, status, money, minutes)
 end
 
@@ -35,7 +35,7 @@ function Codes.redeem(player: Player, raw: unknown): (CodeRules.Status, number, 
 	if not profile or not code then
 		return "unknown", 0, 0
 	end
-	local status, def = CodeRules.check(CODES, profile.codes, code, os.time())
+	local status: CodeRules.Status, def: CodeRules.Def? = CodeRules.check(CODES, profile.codes, code, os.time())
 	if status ~= "ok" or not def then
 		return status, 0, 0
 	end

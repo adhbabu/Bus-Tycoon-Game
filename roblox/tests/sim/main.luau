@@ -4004,13 +4004,7 @@ if remotes and Systems and Shared and Lib then
 		end)
 		return lastState()
 	end
-	local function serverNow()
-		local value = 0
-		runIn("server", "sunucu saati", function()
-			value = os.time()
-		end)
-		return value
-	end
+	local serverNow = Sim.osTime -- oyunun duvar saati (bu betiğin kendi saati gerçek saattir)
 	local profile = serverProfile(player)
 	if
 		not (Quests and Weekly and Codes and Boost and PlayerData and Activity and QuestRules and WeeklyRules)
@@ -4052,20 +4046,23 @@ if remotes and Systems and Shared and Lib then
 		local expectedEach, expectedBonus = 0, 0
 		runIn("server", "beklenen görev ödülü", function()
 			expectedEach, expectedBonus =
-				QuestRules.rewards(Config, DailyReward.reference(profile.income, DailyReward.dayOf(os.time())))
+				QuestRules.rewards(Config, DailyReward.reference(profile.income, DailyReward.dayOf(serverNow())))
 		end)
 		check(
 			"görevler: ödül günlük ödül gibi gelirle ölçekli",
 			#list == 3 and list[1].reward == expectedEach and state.quests.bonus == expectedBonus,
 			#list > 0 and `{list[1].reward}/{expectedEach}, bonus {state.quests.bonus}/{expectedBonus}` or nil
 		)
-		print(`  görevler: {table.concat((function()
-			local out = {}
-			for _, quest in list do
-				table.insert(out, `{quest.id} {quest.target}`)
-			end
-			return out
-		end)(), ", ")}; ödül {expectedEach}, bonus {expectedBonus}`)
+		print(`  görevler: {table.concat(
+			(function()
+				local out = {}
+				for _, quest in list do
+					table.insert(out, `{quest.id} {quest.target}`)
+				end
+				return out
+			end)(),
+			", "
+		)}; ödül {expectedEach}, bonus {expectedBonus}`)
 		-- akış görevleri seferlerle kendiliğinden ilerler
 		local flowIndex = nil
 		for index, quest in list do
@@ -4078,7 +4075,11 @@ if remotes and Systems and Shared and Lib then
 		local moved = flowIndex ~= nil
 			and state.quests.list[flowIndex] ~= nil
 			and state.quests.list[flowIndex].progress > 0
-		check("görevler: seferler akış görevini ilerletti", moved, flowIndex and tostring(state.quests.list[flowIndex].progress))
+		check(
+			"görevler: seferler akış görevini ilerletti",
+			moved,
+			flowIndex and tostring(state.quests.list[flowIndex].progress)
+		)
 		-- iş görevi kendi olayından dolar (Activity); hedefe ulaşan görev "done"
 		local action = list[3]
 		if action and QuestRules.counted(action.id) then
@@ -4170,7 +4171,10 @@ if remotes and Systems and Shared and Lib then
 		check(
 			"görev düğmesi: Al · +ödül, 44 px",
 			row1Button ~= nil
-				and row1Button.Text == clientText.fill(clientText.Quests.claim, { amount = clientFormat.compact(first.reward) })
+				and row1Button.Text == clientText.fill(
+					clientText.Quests.claim,
+					{ amount = clientFormat.compact(first.reward) }
+				)
 				and row1Button.Size.Y.Offset >= 44,
 			row1Button and row1Button.Text
 		)
@@ -4183,10 +4187,16 @@ if remotes and Systems and Shared and Lib then
 		before = wallet(player)
 		click(row1Button)
 		local gained = rewardSince(before, player)
-		check("görev ödülü verildi (kesin tutar, seferden sayılmaz)", gained == first.reward, `{gained} (beklenen {first.reward})`)
+		check(
+			"görev ödülü verildi (kesin tutar, seferden sayılmaz)",
+			gained == first.reward,
+			`{gained} (beklenen {first.reward})`
+		)
 		check(
 			"görev satırı: alındı",
-			row1Button ~= nil and row1Button.Text == clientText.Quests.claimed and lastState().quests.list[1].status == "claimed",
+			row1Button ~= nil
+				and row1Button.Text == clientText.Quests.claimed
+				and lastState().quests.list[1].status == "claimed",
 			row1Button and row1Button.Text
 		)
 		before = wallet(player)
@@ -4241,7 +4251,8 @@ if remotes and Systems and Shared and Lib then
 			owedRow ~= nil
 				and owedRow.Visible == true
 				and owedButton ~= nil
-				and owedButton.Text == clientText.fill(clientText.Quests.claim, { amount = clientFormat.compact(owedExpected) }),
+				and owedButton.Text
+					== clientText.fill(clientText.Quests.claim, { amount = clientFormat.compact(owedExpected) }),
 			owedButton and owedButton.Text
 		)
 		dumpNode("quests-owed", goalsContent and goalsContent:FindFirstChild("List"))
@@ -4249,7 +4260,10 @@ if remotes and Systems and Shared and Lib then
 		click(owedButton)
 		gained = rewardSince(before, player)
 		check("dünden kalan alındı (kesin tutar)", gained == owedExpected, `{gained}/{owedExpected}`)
-		check("dünden kalan satırı gizlendi", owedRow ~= nil and owedRow.Visible == false and lastState().quests.owed == 0)
+		check(
+			"dünden kalan satırı gizlendi",
+			owedRow ~= nil and owedRow.Visible == false and lastState().quests.owed == 0
+		)
 		before = wallet(player)
 		send("ClaimQuest", QuestRules.OWED_ID)
 		check("dünden kalan ikinci kez verilmedi", rewardSince(before, player) == 0)
@@ -4260,7 +4274,10 @@ if remotes and Systems and Shared and Lib then
 			if firstGoal.Visible == false then
 				click(toggle) -- düğme taraması gizli bırakmış olabilir
 			end
-			check("hedef satırları açık, düğme 'Gizle'", firstGoal.Visible == true and toggle.Text == clientText.Goals.hide)
+			check(
+				"hedef satırları açık, düğme 'Gizle'",
+				firstGoal.Visible == true and toggle.Text == clientText.Goals.hide
+			)
 			click(toggle)
 			check(
 				"Gizle: hedef satırları gizlendi, düğme 'Göster', 44 px",
@@ -4310,7 +4327,7 @@ if remotes and Systems and Shared and Lib then
 				expected = WeeklyRules.reward(
 					Config,
 					rank,
-					DailyReward.reference(profile.income, DailyReward.dayOf(os.time()))
+					DailyReward.reference(profile.income, DailyReward.dayOf(serverNow()))
 				)
 			end)
 			before = wallet(player)
@@ -4350,7 +4367,10 @@ if remotes and Systems and Shared and Lib then
 		local stored = storeOf(week)[tostring(player.UserId)]
 		check(
 			"haftalık: kazanç haftanın sıralı deposuna tam sayı olarak yazıldı",
-			typeof(stored) == "number" and stored > 0 and stored == math.floor(stored) and stored <= profile.weekly.earned,
+			typeof(stored) == "number"
+				and stored > 0
+				and stored == math.floor(stored)
+				and stored <= profile.weekly.earned,
 			`{stored} ≤ {profile.weekly.earned}`
 		)
 		state = refresh()
@@ -4456,7 +4476,7 @@ if remotes and Systems and Shared and Lib then
 				value = WeeklyRules.reward(
 					Config,
 					rank,
-					DailyReward.reference(live and live.income or {}, DailyReward.dayOf(os.time()))
+					DailyReward.reference(live and live.income or {}, DailyReward.dayOf(serverNow()))
 				)
 			end)
 			return value
@@ -4576,13 +4596,16 @@ if remotes and Systems and Shared and Lib then
 				`{status}, {gained}, "{result.Text}"`
 			)
 			dumpNode("code-ok", menu)
-			check("kod düğmesi gönderimden sonra kısa süre kapalı", (function()
-				local count = #inbox.CodeResult
-				input.Text = "OTOBUS"
-				click(submit)
-				Sim.advance(0.5)
-				return #inbox.CodeResult == count
-			end)())
+			check(
+				"kod düğmesi gönderimden sonra kısa süre kapalı",
+				(function()
+					local count = #inbox.CodeResult
+					input.Text = "OTOBUS"
+					click(submit)
+					Sim.advance(0.5)
+					return #inbox.CodeResult == count
+				end)()
+			)
 			Sim.advance(3.5)
 			before = wallet(player)
 			status = redeem("OTOBUS")
@@ -4627,7 +4650,11 @@ if remotes and Systems and Shared and Lib then
 				end
 			end)
 			Sim.advance(1)
-			check("kod hız sınırı: 6 istekten 3'ü yanıtlandı", #inbox.CodeResult - replies == 3, tostring(#inbox.CodeResult - replies))
+			check(
+				"kod hız sınırı: 6 istekten 3'ü yanıtlandı",
+				#inbox.CodeResult - replies == 3,
+				tostring(#inbox.CodeResult - replies)
+			)
 			before = wallet(player)
 			send("RedeemCode", { "tablo" })
 			send("RedeemCode", 0 / 0)

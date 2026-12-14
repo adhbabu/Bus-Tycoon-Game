@@ -3097,6 +3097,12 @@ function Sim.now()
 	return now
 end
 
+--- Oyunun gördüğü duvar saati (os.time: başlangıç + Sim.shiftClock kayması + sanal zaman). Deneme betiğinin kendi
+--- os.time'ı gerçek saattir; sunucunun gününü ve haftasını hesaplarken bu kullanılır.
+function Sim.osTime()
+	return 1700000000 + clockOffset + math.floor(now)
+end
+
 --- Duvar saatini (os.time, tick) ileri alır; sanal zaman (os.clock, time, zamanlayıcılar) değişmez. Gerçekte de
 --- sunucunun duvar saati oyun döngüsünden bağımsızdır: günlük ödül gibi takvim günü denemeleri için.
 function Sim.shiftClock(seconds)
