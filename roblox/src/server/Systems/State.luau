@@ -34,7 +34,9 @@ local Garages = require(script.Parent.Garages)
 local Income = require(script.Parent.Income)
 local Offline = require(script.Parent.Offline)
 local PlayerData = require(script.Parent.PlayerData)
+local Quests = require(script.Parent.Quests)
 local Rewards = require(script.Parent.Rewards)
+local Weekly = require(script.Parent.Weekly)
 
 local RULES: Economy.Rules = Rules
 local REBIRTH: Rebirth.Rules = Config :: any
@@ -192,6 +194,8 @@ function State.build(player: Player): Types.PlayerState?
 		friends = Friends.count(player), -- sunucudaki arkadaş (bonusa sayılan, en çok Config.FRIEND_MAX)
 		friendBonus = Config.FRIEND_BONUS,
 		offline = Offline.info(player), -- "sen yokken" kartı (pending 0: gizli)
+		quests = Quests.info(player), -- günlük görevler (Hedefler panelinin üstü)
+		weekly = Weekly.info(player), -- haftalık sıralama ("Bu hafta" kartı)
 	}
 	return state
 end

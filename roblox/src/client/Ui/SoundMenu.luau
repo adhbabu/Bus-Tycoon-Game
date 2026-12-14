@@ -5,6 +5,15 @@
 -- SoundController üstünden hemen uygulanır ve kayda yazılır (SetSetting). Hoparlör simgesi iki ses de kapalıysa
 -- çarpılı görünür. Kart açıkken arkasındaki saydam örtüye dokunmak kartı kapatır (haritaya geçmez); hoparlöre yeniden
 -- dokunmak, Esc ya da bir panelin açılması da kapatır.
+-- Üçüncü satır "Kod gir": dokununca altında kod kutusu açılır (yazı kutusu + "Kullan" düğmesi + sonuç yazısı).
+-- Kodu sunucu dener (RedeemCode, Systems/Codes); sonucu CodeResult ile gelir. Düğme gönderimden sonra 3 sn kapalı
+-- kalır (sunucunun hız sınırı da 3 sn'de bir).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 
 local Components = require(script.Parent.Components)
 local Sfx = require(script.Parent.Sfx)
@@ -12,6 +21,7 @@ local Text = require(script.Parent.Text)
 local Theme = require(script.Parent.Theme)
 
 local SoundController = require(script.Parent.Parent.Controllers.SoundController)
+local Store = require(script.Parent.Parent.Controllers.Store)
 
 type Key = "music" | "sfx" -- Util/Settings.Key
 
@@ -33,6 +43,10 @@ local KNOB = 18
 local STATE_WIDTH = 56
 local GAP_FROM_BUTTONS = 10 -- kart ile harita düğmeleri arası
 local ENTER_SCALE = 0.94
+local SUBMIT_WIDTH = 84
+local RESULT_HEIGHT = 34
+local CODE_COOLDOWN = 3 -- sn; sunucunun hız sınırıyla aynı
+local CODE_MAX = 40 -- gönderilen en uzun metin
 
 local SoundMenu = {}
 
@@ -44,6 +58,15 @@ local rows: { [string]: Row } = {}
 local subscription: { disconnect: () -> () }? = nil
 local open = false
 local shownGlyph = ""
+local list: Frame? = nil
+local codeMark: TextLabel? = nil
+local codeBox: Frame? = nil
+local codeInput: TextBox? = nil
+local codeButton: Components.Button? = nil
+local codeResult: TextLabel? = nil
+local codeOpen = false
+local codeReady = 0 -- os.clock: düğmenin yeniden açılacağı an
+local resultConnection: RBXScriptConnection? = nil
 
 -- Hoparlör simgesi: iki ses de kapalıysa çarpılı
 local function glyphKind(): string
@@ -145,6 +168,188 @@ local function makeRow(key: Key, label: string, order: number, parent: Frame): R
 	return { button = button, state = state, track = track, knob = knob }
 end
 
+-- Kartın ve satır listesinin yüksekliği (kod kutusu açıksa uzar)
+local function layout()
+	local rowsHeight = ROW_HEIGHT * 3 + ROW_GAP * 2
+	if codeOpen then
+		rowsHeight += ROW_GAP + ROW_HEIGHT + ROW_GAP + RESULT_HEIGHT
+	end
+	local frame, rowsFrame = card, list
+	if frame then
+		frame.Size = UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + rowsHeight)
+	end
+	if rowsFrame then
+		rowsFrame.Size = UDim2.new(1, -PAD * 2, 0, rowsHeight)
+	end
+	local box, result, mark = codeBox, codeResult, codeMark
+	if box then
+		box.Visible = codeOpen
+	end
+	if result then
+		result.Visible = codeOpen
+	end
+	if mark then
+		mark.Text = if codeOpen then "-" else "+"
+	end
+end
+
+local function setCodeOpen(value: boolean)
+	codeOpen = value
+	local result = codeResult
+	if result and not value then
+		result.Text = ""
+	end
+	layout()
+end
+
+local function submitCode()
+	local input, button = codeInput, codeButton
+	if not input or not button or os.clock() < codeReady then
+		return
+	end
+	local text = string.sub(input.Text, 1, CODE_MAX)
+	if not string.find(text, "%S") then
+		return
+	end
+	codeReady = os.clock() + CODE_COOLDOWN
+	button.setEnabled(false)
+	Store.send("RedeemCode", text)
+	task.delay(CODE_COOLDOWN, function()
+		if codeButton == button then
+			button.setEnabled(true)
+		end
+	end)
+end
+
+-- Sunucunun yanıtı: (durum, para, dakika)
+local function onCodeResult(status: any, money: any, minutes: any)
+	local result = codeResult
+	if not result then
+		return
+	end
+	local ok = status == "ok"
+	local text = Text.Code.unknown
+	if ok then
+		local parts: { string } = {}
+		if typeof(money) == "number" and money > 0 then
+			table.insert(parts, Text.fill(Text.Code.money, { amount = Format.money(money) }))
+		end
+		if typeof(minutes) == "number" and minutes > 0 then
+			table.insert(parts, Text.fill(Text.Code.boost, { minutes = math.floor(minutes) }))
+		end
+		text = table.concat(parts, "\n")
+		local input = codeInput
+		if input then
+			input.Text = ""
+		end
+	elseif status == "used" then
+		text = Text.Code.used
+	elseif status == "expired" then
+		text = Text.Code.expired
+	elseif status == "full" then
+		text = Text.Code.full
+	end
+	result.Text = text
+	result.TextColor3 = if ok then Theme.Colors.money else Theme.Colors.danger
+	Sfx.play(if ok then "open" else "tap")
+end
+
+local function makeCode(parent: Frame)
+	local row = Instance.new("TextButton")
+	row.Name = "KodSatiri"
+	row.AutoButtonColor = false
+	row.Text = ""
+	row.BackgroundColor3 = Theme.Colors.creamDark
+	row.BorderSizePixel = 0
+	row.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
+	row.LayoutOrder = 3
+	Components.corner(row, Theme.RADIUS_SMALL)
+
+	local name = Components.label(Text.Code.row, Theme.Fonts.bold, 15, Theme.Colors.text)
+	name.Name = "Ad"
+	name.Position = UDim2.fromOffset(12, 0)
+	name.Size = UDim2.new(1, -(12 + 40), 1, 0)
+	name.Parent = row
+
+	local mark = Components.label("+", Theme.Fonts.title, 20, Theme.Colors.textSoft)
+	mark.Name = "Isaret"
+	mark.TextXAlignment = Enum.TextXAlignment.Center
+	mark.AnchorPoint = Vector2.new(1, 0)
+	mark.Position = UDim2.new(1, -10, 0, 0)
+	mark.Size = UDim2.new(0, 24, 1, 0)
+	mark.Parent = row
+
+	row.MouseEnter:Connect(function()
+		row.BackgroundColor3 = Components.shade(Theme.Colors.creamDark, 0.04)
+	end)
+	row.MouseLeave:Connect(function()
+		row.BackgroundColor3 = Theme.Colors.creamDark
+	end)
+	row.Activated:Connect(function()
+		Sfx.play("tap")
+		setCodeOpen(not codeOpen)
+	end)
+	row.Parent = parent
+
+	local box = Instance.new("Frame")
+	box.Name = "KodKutusu"
+	box.BackgroundTransparency = 1
+	box.BorderSizePixel = 0
+	box.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
+	box.LayoutOrder = 4
+	box.Visible = false
+	box.Parent = parent
+
+	local input = Instance.new("TextBox")
+	input.Name = "Kod"
+	input.Text = ""
+	input.PlaceholderText = Text.Code.placeholder
+	input.PlaceholderColor3 = Theme.Colors.textSoft
+	input.ClearTextOnFocus = false
+	input.Font = Theme.Fonts.bold
+	input.TextSize = 16
+	input.TextColor3 = Theme.Colors.text
+	input.TextXAlignment = Enum.TextXAlignment.Left
+	input.BackgroundColor3 = Theme.Colors.cream
+	input.BorderSizePixel = 0
+	input.Size = UDim2.new(1, -(SUBMIT_WIDTH + ROW_GAP), 1, 0)
+	Components.corner(input, Theme.RADIUS_SMALL)
+	Components.stroke(input)
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = UDim.new(0, 10)
+	padding.PaddingRight = UDim.new(0, 10)
+	padding.Parent = input
+	input.FocusLost:Connect(function(enter: boolean)
+		if enter then
+			submitCode()
+		end
+	end)
+	input.Parent = box
+
+	local button = Components.button(Text.Code.submit, "primary", submitCode)
+	button.instance.Name = "Kullan"
+	button.instance.AnchorPoint = Vector2.new(1, 0)
+	button.instance.Position = UDim2.fromScale(1, 0)
+	button.instance.Size = UDim2.new(0, SUBMIT_WIDTH, 1, 0)
+	button.instance.Parent = box
+
+	local result = Components.label("", Theme.Fonts.bold, 13, Theme.Colors.textSoft)
+	result.Name = "Sonuc"
+	result.TextWrapped = true
+	result.TextTruncate = Enum.TextTruncate.None
+	result.TextYAlignment = Enum.TextYAlignment.Top
+	result.Size = UDim2.new(1, 0, 0, RESULT_HEIGHT)
+	result.LayoutOrder = 5
+	result.Visible = false
+	result.Parent = parent
+
+	codeMark = mark
+	codeBox = box
+	codeInput = input
+	codeButton = button
+	codeResult = result
+end
+
 local function setOpen(value: boolean, quiet: boolean?)
 	local frame, scale, cover = card, cardScale, catcher
 	if not frame or not scale or not cover or open == value then
@@ -153,6 +358,9 @@ local function setOpen(value: boolean, quiet: boolean?)
 	open = value
 	frame.Visible = value
 	cover.Visible = value
+	if not value then
+		setCodeOpen(false)
+	end
 	if value then
 		refresh()
 		scale.Scale = ENTER_SCALE
@@ -213,7 +421,7 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	local frame = Components.card("SesMenusu")
 	frame.AnchorPoint = Vector2.new(1, 0.5)
 	frame.Position = UDim2.new(1, -(rightInset + GAP_FROM_BUTTONS), 0.5, 0)
-	frame.Size = UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + ROW_HEIGHT * 2 + ROW_GAP)
+	frame.Size = UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + ROW_HEIGHT * 3 + ROW_GAP * 2)
 	frame.ZIndex = 10
 	frame.Active = true -- karta dokunmak arkadaki örtüye geçmesin
 	frame.Visible = false
@@ -226,22 +434,26 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	title.Size = UDim2.new(1, -PAD * 2, 0, TITLE_HEIGHT)
 	title.Parent = frame
 
-	local list = Instance.new("Frame")
-	list.Name = "Satirlar"
-	list.BackgroundTransparency = 1
-	list.Position = UDim2.fromOffset(PAD, PAD + TITLE_HEIGHT + 8)
-	list.Size = UDim2.new(1, -PAD * 2, 0, ROW_HEIGHT * 2 + ROW_GAP)
-	Components.listLayout(list, Enum.FillDirection.Vertical, ROW_GAP)
-	list.Parent = frame
+	local rowsFrame = Instance.new("Frame")
+	rowsFrame.Name = "Satirlar"
+	rowsFrame.BackgroundTransparency = 1
+	rowsFrame.Position = UDim2.fromOffset(PAD, PAD + TITLE_HEIGHT + 8)
+	rowsFrame.Size = UDim2.new(1, -PAD * 2, 0, ROW_HEIGHT * 3 + ROW_GAP * 2)
+	Components.listLayout(rowsFrame, Enum.FillDirection.Vertical, ROW_GAP)
+	rowsFrame.Parent = frame
 
-	rows.music = makeRow("music", Text.Sound.music, 1, list)
-	rows.sfx = makeRow("sfx", Text.Sound.sfx, 2, list)
+	rows.music = makeRow("music", Text.Sound.music, 1, rowsFrame)
+	rows.sfx = makeRow("sfx", Text.Sound.sfx, 2, rowsFrame)
+	makeCode(rowsFrame)
 
 	frame.Parent = screen
 	card = frame
 	cardScale = scale
 	catcher = cover
+	list = rowsFrame
 	subscription = SoundController.changed.connect(refresh)
+	resultConnection = Net.event("CodeResult").OnClientEvent:Connect(onCodeResult)
+	layout()
 	refresh()
 end
 
@@ -252,6 +464,11 @@ function SoundMenu.destroy()
 		connection.disconnect()
 	end
 	subscription = nil
+	local results = resultConnection
+	if results then
+		results:Disconnect()
+	end
+	resultConnection = nil
 	local frame, cover = card, catcher
 	if frame then
 		frame:Destroy()
@@ -262,6 +479,14 @@ function SoundMenu.destroy()
 	card = nil
 	cardScale = nil
 	catcher = nil
+	list = nil
+	codeMark = nil
+	codeBox = nil
+	codeInput = nil
+	codeButton = nil
+	codeResult = nil
+	codeOpen = false
+	codeReady = 0
 	speaker = nil
 	table.clear(rows)
 	open = false

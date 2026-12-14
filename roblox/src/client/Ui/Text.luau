@@ -125,9 +125,47 @@ local TR = {
 		minutes = "{m} dk",
 	}),
 
+	-- Günlük görevler (Hedefler panelinin üstü; Util/Quests): adlar görev kimliğine göre, {n} hedef sayısı
+	Quests = table.freeze({
+		title = "Günlük görevler",
+		renews = "Yenilenme: {time}",
+		names = table.freeze({
+			pax = "{n} yolcu taşı",
+			earn = "Seferlerden {amount} kazan",
+			trips = "{n} sefer tamamla",
+			line3 = "Bir hatta {n} otobüs çalıştır",
+			stopUp = "Bir durağı yükselt",
+			lineOpen = "Yeni bir hat aç",
+			lineUp = "Bir hattın seviyesini yükselt",
+		}),
+		bonus = "Üçü de bitince bonus",
+		claim = "Al · +{amount}",
+		reward = "+{amount}",
+		claimed = "Alındı ✓",
+		completed = "Görev tamam: {name}. Ödülünü Hedefler'den al!",
+		loading = "Görevler hazırlanıyor…",
+		owed = "Dünden kalan görev ödülü",
+		hours = "{h} sa {m} dk",
+	}),
+
+	-- Haftalık sıralama (Hedefler panelindeki "Bu hafta" kartı; Util/Weekly)
+	Weekly = table.freeze({
+		title = "Bu hafta",
+		ends = "Bitiyor: {time}",
+		days = "{d} g {h} sa",
+		mine = "Senin sıran: {rank} · {amount}",
+		none = "Bu hafta henüz sefer gelirin yok",
+		over = "100+",
+		unknown = "Bir şirket",
+		empty = "Bu hafta henüz kimse yok. İlk seferinle listeye gir!",
+		note = "Hafta sonunda ilk 10'a giren şirket ödül alır.",
+	}),
+
 	Goals = table.freeze({
 		title = "Hedefler",
 		section = "Tamamlanan: {done}/{total}",
+		show = "Göster",
+		hide = "Gizle",
 		progress = "{value}/{target}",
 		claim = "Al · +{amount}",
 		reward = "+{amount}",
@@ -325,6 +363,19 @@ local TR = {
 		off = "Kapalı",
 	}),
 
+	-- Ses menüsündeki kod kutusu (Ui/SoundMenu; sunucu Systems/Codes)
+	Code = table.freeze({
+		row = "Kod gir",
+		placeholder = "KOD",
+		submit = "Kullan",
+		money = "Kod kullanıldı: +{amount}",
+		boost = "Kod kullanıldı: +{minutes} dk 2x bilet",
+		used = "Bu kodu zaten kullandın.",
+		expired = "Bu kodun süresi doldu.",
+		unknown = "Böyle bir kod yok.",
+		full = "2x biletin dolu; biraz sonra yeniden dene.",
+	}),
+
 	-- Şehir seçimi ve yolculuk (Ui/CityScreen): başlangıç şehri, rebirth sonrası sıradaki şehir, ışınlanma ekranı
 	City = table.freeze({
 		startTitle = "Başlangıç şehrini seç",
@@ -416,6 +467,11 @@ local TR = {
 		boost = "+15 dk 2x bilet",
 		boostOff = "2x bileti bitir",
 		friends = "Arkadaş bonusu: sıradaki",
+		quests = "Görevleri baştan kur",
+		questsDone = "Görevleri tamamla",
+		board = "Sıralamayı yaz ve yenile",
+		weekReward = "Haftalık 1.lik ödülü",
+		codes = "Kodları unut",
 		note = "Yalnız oyunun sahibi (ve Studio) kullanabilir; her komutu sunucu denetler.",
 	}),
 }
@@ -492,9 +548,45 @@ local EN: Texts = {
 		minutes = "{m} min",
 	}),
 
+	Quests = table.freeze({
+		title = "Daily quests",
+		renews = "New in {time}",
+		names = table.freeze({
+			pax = "Carry {n} passengers",
+			earn = "Earn {amount} from trips",
+			trips = "Complete {n} trips",
+			line3 = "Run {n} buses on one line",
+			stopUp = "Upgrade a stop",
+			lineOpen = "Open a new line",
+			lineUp = "Level up a line",
+		}),
+		bonus = "Bonus for all three",
+		claim = "Claim · +{amount}",
+		reward = "+{amount}",
+		claimed = "Claimed ✓",
+		completed = "Quest done: {name}. Claim your reward in Goals!",
+		loading = "Preparing quests…",
+		owed = "Quest rewards left from yesterday",
+		hours = "{h} h {m} min",
+	}),
+
+	Weekly = table.freeze({
+		title = "This week",
+		ends = "Ends in {time}",
+		days = "{d} d {h} h",
+		mine = "Your rank: {rank} · {amount}",
+		none = "No trip income yet this week",
+		over = "100+",
+		unknown = "A company",
+		empty = "Nobody here yet this week. Your first trip puts you on the list!",
+		note = "The top 10 companies get a reward when the week ends.",
+	}),
+
 	Goals = table.freeze({
 		title = "Goals",
 		section = "Completed: {done}/{total}",
+		show = "Show",
+		hide = "Hide",
 		progress = "{value}/{target}",
 		claim = "Claim · +{amount}",
 		reward = "+{amount}",
@@ -685,6 +777,18 @@ local EN: Texts = {
 		off = "Off",
 	}),
 
+	Code = table.freeze({
+		row = "Enter code",
+		placeholder = "CODE",
+		submit = "Redeem",
+		money = "Code redeemed: +{amount}",
+		boost = "Code redeemed: +{minutes} min 2x ticket",
+		used = "You already used this code.",
+		expired = "This code has expired.",
+		unknown = "That code doesn't exist.",
+		full = "Your 2x ticket is full; try again a bit later.",
+	}),
+
 	-- City choice and travel (Ui/CityScreen)
 	City = table.freeze({
 		startTitle = "Choose your starting city",
@@ -775,6 +879,11 @@ local EN: Texts = {
 		boost = "+15 min 2x ticket",
 		boostOff = "End 2x ticket",
 		friends = "Friend bonus: next",
+		quests = "Reset today's quests",
+		questsDone = "Complete quests",
+		board = "Write and refresh leaderboard",
+		weekReward = "Weekly #1 reward",
+		codes = "Forget used codes",
 		note = "Only the game owner (and Studio) can use these; the server checks every command.",
 	}),
 }

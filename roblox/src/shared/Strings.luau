@@ -53,6 +53,10 @@ local TR = table.freeze({
 
 	DailyClaimed = "Günlük ödül alındı: +{amount} ({day}. gün)",
 	GoalClaimed = "Hedef ödülü alındı: +{amount}",
+	QuestClaimed = "Görev ödülü alındı: +{amount}",
+	QuestBonusClaimed = "Bugünün üç görevi de tamam! Bonus: +{amount}",
+	QuestOwedClaimed = "Dünden kalan görev ödülü alındı: +{amount}",
+	WeeklyReward = "Geçen hafta sıralamada {rank}. oldun! Ödülün: +{amount}",
 
 	RebirthNotReady = "Rebirth için bu turda {need} kazanmalısın.",
 	RebirthDone = "Rebirth! Kalıcı gelir çarpanın artık ×{multiplier}. Dünya Haritası'nda {region} açıldı: nerede oynayacağını seç.",
@@ -139,6 +143,10 @@ local EN: Table = table.freeze({
 
 	DailyClaimed = "Daily reward claimed: +{amount} (day {day})",
 	GoalClaimed = "Goal reward claimed: +{amount}",
+	QuestClaimed = "Quest reward claimed: +{amount}",
+	QuestBonusClaimed = "All three of today's quests done! Bonus: +{amount}",
+	QuestOwedClaimed = "Quest rewards left from yesterday claimed: +{amount}",
+	WeeklyReward = "You finished #{rank} on last week's leaderboard! Your reward: +{amount}",
 
 	RebirthNotReady = "To rebirth, earn {need} in this run.",
 	RebirthDone = "Rebirth! Your permanent income multiplier is now ×{multiplier}. {region} unlocked on the World Map: pick where to play next.",

@@ -26,6 +26,8 @@
 --   CheckGroup()                                     -- grup üyeliğini yeniden sor ("Katıl"dan sonra; sunucu bekletir)
 --   ClaimOffline()                                   -- "sen yokken" kazancını kasaya al (argümansız; bekleyen yoksa yok sayılır)
 --   UpgradeLine(lineId: string, level: number)       -- hattı `level` seviyesine yükselt (şimdiki + 1 olmalı; Util/LineLevel)
+--   ClaimQuest(questId: string)                      -- tamamlanmış günlük görevin (ya da "bonus"un) ödülünü al (bir kez)
+--   RedeemCode(code: string)                         -- kod kutusu (Util/Codes): sonuç CodeResult ile döner
 --   Cheat(command: string, value: number?)          -- yalnız Studio / oyunun sahibi (Util/Admin; yönetici paneli)
 --
 -- Sunucu → istemci:
@@ -39,6 +41,8 @@
 --   StopInfo(StopInfo)                               -- yalnız o oyuncuya: InspectStop / UpgradeStop yanıtı (durak kartı)
 --   LineRoute(lineId: string, points: {number}?)     -- yalnız o oyuncuya: kendi hattının güzergâhı (düz XZ dizisi);
 --                                                       hat açılınca ve RequestSync'te gelir, hat kapanınca nil
+--   CodeResult(status: string, money: number, minutes: number) -- yalnız o oyuncuya: RedeemCode'un sonucu ("ok",
+--                                                       "used", "expired", "unknown", "full"; ok ise verilen para/dakika)
 --   LineMap(buffer)                                  -- yalnız o oyuncuya: BAŞKA oyuncuların hatları (sahip, hat kimliği,
 --                                                       renk sırası, güzergâh düğümleri; Util/LineMapCodec). İlk
 --                                                       RequestSync'te tam liste, sonra yalnız değişenler; çıkan
@@ -66,6 +70,8 @@ export type Name =
 	| "CheckGroup"
 	| "ClaimOffline"
 	| "UpgradeLine"
+	| "ClaimQuest"
+	| "RedeemCode"
 	| "Cheat"
 	| "State"
 	| "BusLeg"
@@ -77,6 +83,7 @@ export type Name =
 	| "StopInfo"
 	| "LineRoute"
 	| "LineMap"
+	| "CodeResult"
 
 local NAMES: { Name } = {
 	"BuyBus",
@@ -100,6 +107,8 @@ local NAMES: { Name } = {
 	"CheckGroup",
 	"ClaimOffline",
 	"UpgradeLine",
+	"ClaimQuest",
+	"RedeemCode",
 	"Cheat",
 	"State",
 	"BusLeg",
@@ -111,6 +120,7 @@ local NAMES: { Name } = {
 	"StopInfo",
 	"LineRoute",
 	"LineMap",
+	"CodeResult",
 }
 
 return table.freeze(NAMES)

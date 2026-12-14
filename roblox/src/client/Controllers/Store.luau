@@ -15,11 +15,13 @@ local DailyReward = require(Shared:WaitForChild("Util"):WaitForChild("DailyRewar
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local LineLevel = require(Shared:WaitForChild("Util"):WaitForChild("LineLevel"))
 local Net = require(Shared:WaitForChild("Net"))
+local Quests = require(Shared:WaitForChild("Util"):WaitForChild("Quests"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Settings = require(Shared:WaitForChild("Util"):WaitForChild("Settings"))
 local StopUpgrade = require(Shared:WaitForChild("Util"):WaitForChild("StopUpgrade"))
 local Types = require(Shared:WaitForChild("Types"))
 local TutorialFlow = require(Shared:WaitForChild("Util"):WaitForChild("TutorialFlow"))
+local Weekly = require(Shared:WaitForChild("Util"):WaitForChild("Weekly"))
 
 local Signal = require(script.Parent.Parent.Ui.Signal)
 
@@ -333,6 +335,8 @@ local function normalize(raw: any): Types.PlayerState?
 			pending = math.clamp(num(offline.pending, 0), 0, 1e15),
 			away = math.clamp(num(offline.away, 0), 0, 7 * 24 * 3600),
 		},
+		quests = Quests.normalize(raw.quests), -- günlük görevler: bozuksa boş
+		weekly = Weekly.normalize(raw.weekly), -- haftalık sıralama: bozuksa boş
 	}
 end
 

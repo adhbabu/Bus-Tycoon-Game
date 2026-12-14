@@ -9,7 +9,8 @@
 --   * Seri şeridi (Rewards.strip): yedi kutu; alınan günler yeşil ✓, bugünün kutusu koyu (alındıysa yeşil),
 --     sonrakiler soluk; 7. kutunun çevresi vurgulu (en büyük ödül). Kart ve Hedefler paneli aynı şeridi kullanır.
 --   * Hedef bildirimi: durumda bir hedef "active" → "done" olunca kısa bir bildirim (ilk durumda bildirim yok).
---   * Rozet sayısı (Rewards.pending): alınabilir günlük ödül + ödülü bekleyen hedefler.
+--   * Günlük görev bildirimi: aynı gün bir görev tamamlanınca kısa bildirim (Rewards.questName görevin adını kurar).
+--   * Rozet sayısı (Rewards.pending): alınabilir günlük ödül + ödülü bekleyen hedefler ve günlük görevler.
 -- İstemci yalnız ister (ClaimDaily); tutarı ve seriyi sunucu belirler, alım bildirimini sunucu yollar.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +19,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DailyReward = require(Shared:WaitForChild("Util"):WaitForChild("DailyReward"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local Goals = require(Shared:WaitForChild("Util"):WaitForChild("Goals"))
+local Quests = require(Shared:WaitForChild("Util"):WaitForChild("Quests"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Components = require(script.Parent.Components)
@@ -77,6 +79,7 @@ local connections: { RBXScriptConnection } = {}
 local shown = false
 local offeredDay = -1 -- kartın en son kendiliğinden açıldığı gün (günde bir kez)
 local lastGoals: { Types.GoalInfo }? = nil
+local lastQuests: Types.QuestsInfo? = nil
 
 -- ---------------------------------------------------------------- seri şeridi
 
@@ -223,12 +226,30 @@ end
 
 -- ---------------------------------------------------------------- dış kapı
 
---- Rozette gösterilecek sayı: alınabilir günlük ödül ve ödülü bekleyen hedefler.
+--- Günlük görevin adı, hedefiyle: "120 yolcu taşı", "Seferlerden $12,5 B kazan".
+function Rewards.questName(info: Types.QuestInfo): string
+	local template = Text.Quests.names[info.id] or info.id
+	return Text.fill(template, { n = Format.short(info.target), amount = Format.compact(info.target) })
+end
+
+-- Aynı gün yeni tamamlanan günlük görevler için kısa bildirim
+local function announceQuests(state: Types.PlayerState)
+	for _, id in Quests.newlyDone(lastQuests, state.quests) do
+		for _, info in state.quests.list do
+			if info.id == id then
+				Notifications.show(Text.fill(Text.Quests.completed, { name = Rewards.questName(info) }), "success")
+			end
+		end
+	end
+	lastQuests = state.quests
+end
+
+--- Rozette gösterilecek sayı: alınabilir günlük ödül, ödülü bekleyen hedefler ve günlük görevler.
 function Rewards.pending(state: Types.PlayerState?): number
 	if not state then
 		return 0
 	end
-	return Goals.pending(state.goals) + (if state.daily.claimable then 1 else 0)
+	return Goals.pending(state.goals) + (if state.daily.claimable then 1 else 0) + Quests.pending(state.quests)
 end
 
 --- Kartı ve bildirimleri duruma göre günceller. `free` false ise (panel ya da hat seçimi açık) kart kapanır.
@@ -239,6 +260,7 @@ function Rewards.update(state: Types.PlayerState?, free: boolean): boolean
 		return false
 	end
 	announceGoals(state)
+	announceQuests(state)
 	local daily = state.daily
 	fill(daily)
 	if shown and (not free or not daily.claimable) then
@@ -344,6 +366,7 @@ function Rewards.destroy()
 	shown = false
 	offeredDay = -1
 	lastGoals = nil
+	lastQuests = nil
 end
 
 return Rewards

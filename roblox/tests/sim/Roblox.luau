@@ -2270,6 +2270,23 @@ Methods.DataStoreService = {
 	end,
 }
 
+-- Görünen adlar: Sim.displayNames[numara] varsa o, yoksa "Gorunen<numara>" (sunucuda olmayan oyuncular için)
+Sim.displayNames = {}
+Methods.UserService = {
+	GetUserInfosByUserIdsAsync = function(_, userIds)
+		local infos = {}
+		for _, userId in userIds do
+			table.insert(infos, {
+				Id = userId,
+				Username = "Oyuncu" .. tostring(userId),
+				DisplayName = Sim.displayNames[userId] or ("Gorunen" .. tostring(userId)),
+				HasVerifiedBadge = false,
+			})
+		end
+		return infos
+	end,
+}
+
 Methods.MarketplaceService = {
 	UserOwnsGamePassAsync = function(_, userId, passId)
 		local owned = Sim.ownedPasses[userId]

@@ -17,6 +17,7 @@ local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
 local StopUpgrade = require(ReplicatedStorage.Shared.Util.StopUpgrade)
+local Activity = require(script.Parent.Parent.Lib.Activity)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local Passengers = require(script.Parent.Passengers)
 local PlayerData = require(script.Parent.PlayerData)
@@ -117,6 +118,7 @@ local function onUpgrade(player: Player, rawStop: unknown, rawLevel: unknown)
 		return
 	end
 	profile.stopLevels[stopId] = wanted
+	Activity.record(player, "stopUp", 1) -- günlük görev
 	local _, gain = StopUpgrade.perMinute(RULES, stop.weight, wanted)
 	State.notify(
 		player,

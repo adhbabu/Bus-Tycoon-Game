@@ -388,6 +388,57 @@ Config.LINE_LEVELS = table.freeze({
 } :: { { name: string, nameEn: string, bonus: number, cost: number } })
 Config.LINE_LEVEL_ROUND = 50
 
+-- "Günlük görevler" (Util/Quests, Systems/Quests): her UTC gününde kullanıcı numarası ve günden belirlenen üç görev:
+-- ikisi oynadıkça dolar (yolcu taşı, seferlerden kazan, sefer tamamla), biri bir iştir (bir hatta 3 otobüs, durak
+-- yükselt, hat aç, hat seviyesi; araç alıp satmak hiçbir görevi ilerletmez). Hedefler gün başında kurulur: yolcu
+-- otobüs başına PAX_PER_BUS, sefer otobüs başına TRIPS_PER_BUS, kazanç ölçülen dakikalık gelirin (Config.OFFLINE
+-- ölçüsü) EARN_MINUTES katı; hepsi sınırlı ve okunaklı yuvarlı. Ödül görev başına REWARD, üçü de bitince ek BONUS; ikisi
+-- de günlük ödülle aynı gelir payıyla büyür (× en çok 1 + MAX_BONUS: $10.000 ve $15.000). Ödüller seferden kazanılmış
+-- sayılmaz (rebirth eşiği, toplam kazanç, haftalık sıralama). Alınmamış ödül gün dönünce kendiliğinden kasaya geçer.
+-- Hat seviyesi görevi en az LEVEL_MIN_BUSES otobüslü oyuncuya çıkar (ilk dakikalarda bedeli ağır).
+Config.QUESTS = table.freeze({
+	REWARD = 1000,
+	BONUS = 1500,
+	MAX_BONUS = 9,
+	PAX_PER_BUS = 100,
+	PAX_MIN = 50,
+	PAX_MAX = 5000,
+	TRIPS_PER_BUS = 15,
+	TRIPS_MIN = 10,
+	TRIPS_MAX = 600,
+	EARN_MINUTES = 15,
+	EARN_MIN = 2000,
+	EARN_MAX = 1e9,
+	LINE_BUSES = 3,
+	LEVEL_MIN_BUSES = 3,
+})
+
+-- "Haftalık sıralama" (Util/Weekly, Systems/Weekly): ISO haftası (UTC Pazartesi) başına bir OrderedDataStore
+-- (STORE_PREFIX + Pazartesi'nin tarihi, ör. "OtobusImparatoru_week_20261214"), anahtar oyuncu numarası, değer o haftanın
+-- sefer geliri. Her oyuncunun değeri en çok WRITE_SECONDS'ta bir ve çıkışta yazılır (yazma bütçesine bakılır); her
+-- sunucu ilk RANKED'i READ_SECONDS'ta bir okur, ilk TOP'u gösterir. Hafta bitince ilk 10'a girenler sonraki girişte
+-- (son yazılar için GRACE_SECONDS bekleyerek) bir kez REWARDS[sıra] × (1 + günlük ödülle aynı gelir payı) alır.
+Config.WEEKLY = table.freeze({
+	STORE_PREFIX = "OtobusImparatoru_week_",
+	TOP = 10,
+	RANKED = 100,
+	WRITE_SECONDS = 300,
+	READ_SECONDS = 180,
+	GRACE_SECONDS = 600,
+	REWARDS = table.freeze({ 25000, 15000, 10000, 5000, 5000, 5000, 5000, 5000, 5000, 5000 }),
+	MAX_BONUS = 9,
+})
+
+-- Kod kutusu (Util/Codes, Systems/Codes): ses menüsündeki "Kod gir". Anahtar kodun kendisi (büyük harf; oyuncu küçük
+-- harfle de yazabilir), değer: money ($, seferden kazanılmış sayılmaz), boostMinutes (ücretsiz 2x gelir bileti, en çok
+-- BOOST_CAP_MINUTES'e dek), expires (os.time; nil = süresiz). Her kod hesap başına bir kez. NOT: Config istemciye de
+-- kopyalanır; burada yazan kod meraklı bir oyuncuya görünebilir (yalnız herkese duyurulacak kodlar yazılmalı).
+Config.CODES = table.freeze({
+	OTOBUS = { money = 5000 },
+	IMPARATOR = { boostMinutes = 15 },
+} :: { [string]: { money: number?, boostMinutes: number?, expires: number? } })
+Config.CODES_KEPT = 100 -- kayıtta tutulan kullanılmış kod (doluysa en eskisi düşer)
+
 function Config.busModel(id: string): BusModel?
 	for _, model in Config.BUSES do
 		if model.id == id then

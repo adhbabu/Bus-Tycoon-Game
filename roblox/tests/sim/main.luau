@@ -543,6 +543,7 @@ local INBOUND = {
 	"StopInfo",
 	"LineRoute",
 	"LineMap",
+	"CodeResult",
 }
 for _, name in INBOUND do
 	inbox[name] = {}
@@ -703,6 +704,16 @@ local function pendingOf(state)
 		if goal.status == "done" then
 			n += 1
 		end
+	end
+	-- günlük görevler: tamamlanmış görevler, açılmış bonus ve dünden kalan ödül
+	local quests = state and state.quests
+	if quests then
+		for _, quest in quests.list do
+			if quest.status == "done" then
+				n += 1
+			end
+		end
+		n += (if quests.bonusStatus == "done" then 1 else 0) + (if quests.owed > 0 then 1 else 0)
 	end
 	return n
 end
@@ -3929,6 +3940,710 @@ if remotes and Systems and Shared then
 		end
 	end
 	check("yeni gelir kaynaklarında hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+end
+
+-- ---------------------------------------------------------------- günlük görevler, haftalık sıralama, kod kutusu
+section("Günlük görevler, haftalık sıralama ve kodlar")
+if remotes and Systems and Shared and Lib then
+	local errorsBefore = #Sim.errors
+	local Quests, Weekly, Codes, Boost, PlayerData, Activity, QuestRules, WeeklyRules, DailyReward
+	runIn("server", "görev, sıralama ve kod modülleri", function()
+		Quests = Sim.require("server", Systems.Quests)
+		Weekly = Sim.require("server", Systems.Weekly)
+		Codes = Sim.require("server", Systems.Codes)
+		Boost = Sim.require("server", Systems.Boost)
+		PlayerData = Sim.require("server", Systems.PlayerData)
+		Activity = Sim.require("server", Lib.Activity)
+		QuestRules = Sim.require("server", Shared.Util.Quests)
+		WeeklyRules = Sim.require("server", Shared.Util.Weekly)
+		DailyReward = Sim.require("server", Shared.Util.DailyReward)
+	end)
+	-- arayüz ağacını "B2|" satırlarıyla yazar (mock resimler için: ad yolu, sınıf, görünürlük, boyut, konum, yazı)
+	local function dumpNode(tag, root)
+		if not root then
+			return
+		end
+		local nodes = { root }
+		for _, node in root:GetDescendants() do
+			table.insert(nodes, node)
+		end
+		for _, node in nodes do
+			local class = node.ClassName
+			if class == "Frame" or class == "TextLabel" or class == "TextButton" or class == "TextBox" then
+				local path = {}
+				local walk = node
+				while walk and walk ~= root do
+					table.insert(path, 1, walk.Name)
+					walk = walk.Parent
+				end
+				local size, position = node.Size, node.Position
+				local text = if class ~= "Frame" then string.gsub(node.Text, "[|\n]", " ") else ""
+				if class == "TextBox" and text == "" then
+					text = node.PlaceholderText or ""
+				end
+				print(table.concat({
+					"B2",
+					tag,
+					if #path > 0 then table.concat(path, "/") else ".",
+					class,
+					tostring(node.Visible ~= false),
+					`{size.X.Scale},{size.X.Offset},{size.Y.Scale},{size.Y.Offset}`,
+					`{position.X.Scale},{position.X.Offset},{position.Y.Scale},{position.Y.Offset}`,
+					text,
+				}, "|"))
+			end
+		end
+	end
+	local function serverDo(title, fn)
+		runIn("server", title, fn)
+		Sim.advance(0.5)
+	end
+	local function refresh()
+		serverDo("durum yenilendi", function()
+			PlayerData.changed.fire(player)
+		end)
+		return lastState()
+	end
+	local function serverNow()
+		local value = 0
+		runIn("server", "sunucu saati", function()
+			value = os.time()
+		end)
+		return value
+	end
+	local profile = serverProfile(player)
+	if
+		not (Quests and Weekly and Codes and Boost and PlayerData and Activity and QuestRules and WeeklyRules)
+		or not (profile and clientText and clientFormat and DailyReward)
+	then
+		check("görev, sıralama ve kod modülleri yüklendi", false)
+	else
+		local today = DailyReward.dayOf(serverNow())
+
+		-- 1) günlük görevler. Günlük ödül bölümünün saat atlaması görevleri yeniledi: tamamlanıp alınmamış olanlar
+		-- kendiliğinden ödenmedi, "dünden kalan"da bekliyor (varsa önce o alınır, kesin tutar)
+		local carried = profile.quests.owed
+		print(`  görevler: saat atlamasından kalan {carried}`)
+		if carried > 0 then
+			local before = wallet(player)
+			send("ClaimQuest", QuestRules.OWED_ID)
+			check("görevler: saat atlamasından kalan ödül alındı", rewardSince(before, player) == carried)
+		end
+		serverDo("görevler baştan (QA)", function()
+			Quests.reset(player)
+			profile.quests.owed = 0
+		end)
+		local state = refresh()
+		local list = state and state.quests and state.quests.list or {}
+		local shaped = #list == 3
+		for index, quest in list do
+			shaped = shaped
+				and QuestRules.known(quest.id)
+				and quest.status == "active"
+				and quest.target >= 1
+				and quest.reward == list[1].reward
+				and (index == 3 or table.find(QuestRules.FLOW, quest.id) ~= nil)
+		end
+		check(
+			"görevler: bugünün üç görevi (iki akış, bir iş), ödüller eşit, bonus büyük",
+			shaped and state.quests.day == today and state.quests.bonus > list[1].reward,
+			state and `{#list} görev, gün {state.quests.day}/{today}`
+		)
+		local expectedEach, expectedBonus = 0, 0
+		runIn("server", "beklenen görev ödülü", function()
+			expectedEach, expectedBonus =
+				QuestRules.rewards(Config, DailyReward.reference(profile.income, DailyReward.dayOf(os.time())))
+		end)
+		check(
+			"görevler: ödül günlük ödül gibi gelirle ölçekli",
+			#list == 3 and list[1].reward == expectedEach and state.quests.bonus == expectedBonus,
+			#list > 0 and `{list[1].reward}/{expectedEach}, bonus {state.quests.bonus}/{expectedBonus}` or nil
+		)
+		print(`  görevler: {table.concat((function()
+			local out = {}
+			for _, quest in list do
+				table.insert(out, `{quest.id} {quest.target}`)
+			end
+			return out
+		end)(), ", ")}; ödül {expectedEach}, bonus {expectedBonus}`)
+		-- akış görevleri seferlerle kendiliğinden ilerler
+		local flowIndex = nil
+		for index, quest in list do
+			if quest.id == "trips" or quest.id == "pax" or quest.id == "earn" then
+				flowIndex = flowIndex or index
+			end
+		end
+		Sim.advance(20, 0.1)
+		state = refresh()
+		local moved = flowIndex ~= nil
+			and state.quests.list[flowIndex] ~= nil
+			and state.quests.list[flowIndex].progress > 0
+		check("görevler: seferler akış görevini ilerletti", moved, flowIndex and tostring(state.quests.list[flowIndex].progress))
+		-- iş görevi kendi olayından dolar (Activity); hedefe ulaşan görev "done"
+		local action = list[3]
+		if action and QuestRules.counted(action.id) then
+			serverDo("iş görevinin olayı", function()
+				Activity.record(player, action.id, action.target)
+			end)
+			state = refresh()
+			check(
+				`görevler: "{action.id}" olayı görevi tamamladı`,
+				state.quests.list[3].status == "done",
+				state.quests.list[3].status
+			)
+		end
+		-- geçersiz alım istekleri: para vermez, hata üretmez
+		local before = wallet(player)
+		send("ClaimQuest", "yok_boyle")
+		send("ClaimQuest", { "tablo" })
+		send("ClaimQuest", 0 / 0)
+		send("ClaimQuest", string.rep("a", 500))
+		send("ClaimQuest", QuestRules.BONUS_ID) -- bonus henüz yok
+		send("ClaimQuest", QuestRules.OWED_ID) -- dünden kalan yok
+		send("ClaimQuest")
+		local activeId = nil
+		for _, quest in lastState().quests.list do
+			if quest.status == "active" then
+				activeId = activeId or quest.id
+			end
+		end
+		if activeId then
+			send("ClaimQuest", activeId)
+		end
+		check("görevler: geçersiz ve erken alımlar para vermedi", rewardSince(before, player) == 0)
+
+		-- hepsi tamam (QA): rozet, panel satırları, "Al" ile kesin ödül, bonus
+		serverDo("görevler tamam (QA)", function()
+			Quests.completeAll(player)
+		end)
+		state = refresh()
+		check(
+			"görevler: QA hepsini tamamladı, bonus açıldı",
+			state.quests.bonusStatus == "done" and state.quests.list[1].status == "done"
+		)
+		check(
+			"Hedefler rozeti görev ödülünü de sayıyor",
+			badgeShown() and pendingOf(state) >= 4,
+			`rozet {badgeShown()}, bekleyen {pendingOf(state)}`
+		)
+		click(barButton("goals"))
+		local body = guiNamed("Govde")
+		local goalsContent = body and body:FindFirstChild("goals")
+		local questHeader = goalsContent and goalsContent:FindFirstChild("Gorevler", true)
+		local row1 = goalsContent and goalsContent:FindFirstChild("Gorev_1", true)
+		local row1Button = row1 and row1:FindFirstChild("Al")
+		local row1Name = row1 and row1:FindFirstChild("Ad")
+		local bonusRow = goalsContent and goalsContent:FindFirstChild("GorevBonus", true)
+		local bonusButton = bonusRow and bonusRow:FindFirstChild("Al")
+		local owedRow = goalsContent and goalsContent:FindFirstChild("GorevBorc", true)
+		local daily = goalsContent and goalsContent:FindFirstChild("GunlukKart", true)
+		local weeklyCard = goalsContent and goalsContent:FindFirstChild("Haftalik", true)
+		local goalsHeader = goalsContent and goalsContent:FindFirstChild("HedefBaslik", true)
+		local firstGoal = goalsContent and goalsContent:FindFirstChild("Hedef_bus1", true)
+		check(
+			"Hedefler paneli: günlük kart, görevler, bonus, Bu hafta, sonra hedefler (sıra)",
+			daily ~= nil
+				and questHeader ~= nil
+				and row1 ~= nil
+				and bonusRow ~= nil
+				and weeklyCard ~= nil
+				and goalsHeader ~= nil
+				and firstGoal ~= nil
+				and daily.LayoutOrder < questHeader.LayoutOrder
+				and questHeader.LayoutOrder < row1.LayoutOrder
+				and row1.LayoutOrder < bonusRow.LayoutOrder
+				and bonusRow.LayoutOrder < weeklyCard.LayoutOrder
+				and weeklyCard.LayoutOrder < goalsHeader.LayoutOrder
+				and goalsHeader.LayoutOrder < firstGoal.LayoutOrder
+		)
+		check("dünden kalan yokken satırı gizli", owedRow ~= nil and owedRow.Visible == false)
+		local first = lastState().quests.list[1]
+		local expectedName = clientText.fill(
+			clientText.Quests.names[first.id],
+			{ n = clientFormat.short(first.target), amount = clientFormat.compact(first.target) }
+		)
+		check(
+			"görev satırı: adı hedefiyle",
+			row1Name ~= nil and row1Name.Text == expectedName,
+			row1Name and `"{row1Name.Text}" / "{expectedName}"`
+		)
+		check(
+			"görev düğmesi: Al · +ödül, 44 px",
+			row1Button ~= nil
+				and row1Button.Text == clientText.fill(clientText.Quests.claim, { amount = clientFormat.compact(first.reward) })
+				and row1Button.Size.Y.Offset >= 44,
+			row1Button and row1Button.Text
+		)
+		check(
+			"görev bölümü: başlık ve yenilenme süresi",
+			questHeader ~= nil and string.find(questHeader.Text, clientText.Quests.title, 1, true) == 1,
+			questHeader and questHeader.Text
+		)
+		dumpNode("quests-done", goalsContent and goalsContent:FindFirstChild("List"))
+		before = wallet(player)
+		click(row1Button)
+		local gained = rewardSince(before, player)
+		check("görev ödülü verildi (kesin tutar, seferden sayılmaz)", gained == first.reward, `{gained} (beklenen {first.reward})`)
+		check(
+			"görev satırı: alındı",
+			row1Button ~= nil and row1Button.Text == clientText.Quests.claimed and lastState().quests.list[1].status == "claimed",
+			row1Button and row1Button.Text
+		)
+		before = wallet(player)
+		click(row1Button)
+		send("ClaimQuest", first.id)
+		check("görev ödülü ikinci kez verilmedi", rewardSince(before, player) == 0)
+		before = wallet(player)
+		local second, third = lastState().quests.list[2], lastState().quests.list[3]
+		send("ClaimQuest", second.id)
+		send("ClaimQuest", third.id)
+		click(bonusButton)
+		gained = rewardSince(before, player)
+		local bonusAmount = lastState().quests.bonus
+		check(
+			"kalan iki görev ve bonus: kesin tutar",
+			gained == second.reward + third.reward + bonusAmount and lastState().quests.bonusStatus == "claimed",
+			`{gained} (beklenen {second.reward + third.reward + bonusAmount})`
+		)
+		before = wallet(player)
+		send("ClaimQuest", QuestRules.BONUS_ID)
+		check("bonus ikinci kez verilmedi", rewardSince(before, player) == 0)
+		check(
+			"görevler alınınca rozet durumla tutarlı",
+			badgeShown() == (pendingOf(lastState()) > 0),
+			`rozet {badgeShown()}, bekleyen {pendingOf(lastState())}`
+		)
+		dumpNode("quests-claimed", goalsContent and goalsContent:FindFirstChild("List"))
+
+		-- gün dönümü: alınmamış ödüller kaybolmaz, kendiliğinden de ödenmez; "dünden kalan" satırından alınır
+		serverDo("dünün görevleri (tamamlanmış, alınmamış)", function()
+			local context = { buses = 4, lines = 1, lineBuses = 1, canLevel = true, rate = 0, income = 0 }
+			local old = QuestRules.generate(Config, player.UserId, today - 1, context)
+			QuestRules.complete(old)
+			profile.quests = old
+		end)
+		local yesterday = profile.quests
+		local owedExpected = yesterday.bonus
+		for _, quest in yesterday.list do
+			owedExpected += quest.reward
+		end
+		before = wallet(player)
+		Sim.advance(32, 0.1) -- günlük kontrol (30 sn) görevleri yeniler
+		state = refresh()
+		check(
+			"gün dönümü: yeni görevler, dünkü ödüller bekliyor (kendiliğinden ödenmedi)",
+			state.quests.day == today and state.quests.owed == owedExpected and rewardSince(before, player) == 0,
+			`gün {state.quests.day}, bekleyen {state.quests.owed}/{owedExpected}`
+		)
+		local owedButton = owedRow and owedRow:FindFirstChild("Al")
+		check(
+			"dünden kalan satırı: görünür, Al · +tutar",
+			owedRow ~= nil
+				and owedRow.Visible == true
+				and owedButton ~= nil
+				and owedButton.Text == clientText.fill(clientText.Quests.claim, { amount = clientFormat.compact(owedExpected) }),
+			owedButton and owedButton.Text
+		)
+		dumpNode("quests-owed", goalsContent and goalsContent:FindFirstChild("List"))
+		before = wallet(player)
+		click(owedButton)
+		gained = rewardSince(before, player)
+		check("dünden kalan alındı (kesin tutar)", gained == owedExpected, `{gained}/{owedExpected}`)
+		check("dünden kalan satırı gizlendi", owedRow ~= nil and owedRow.Visible == false and lastState().quests.owed == 0)
+		before = wallet(player)
+		send("ClaimQuest", QuestRules.OWED_ID)
+		check("dünden kalan ikinci kez verilmedi", rewardSince(before, player) == 0)
+
+		-- hedefler bölümü gizlenip açılır (telefon boyu)
+		local toggle = goalsHeader and goalsHeader:FindFirstChild("Ac")
+		if toggle and firstGoal then
+			if firstGoal.Visible == false then
+				click(toggle) -- düğme taraması gizli bırakmış olabilir
+			end
+			check("hedef satırları açık, düğme 'Gizle'", firstGoal.Visible == true and toggle.Text == clientText.Goals.hide)
+			click(toggle)
+			check(
+				"Gizle: hedef satırları gizlendi, düğme 'Göster', 44 px",
+				firstGoal.Visible == false and toggle.Text == clientText.Goals.show and toggle.Size.Y.Offset >= 44
+			)
+			dumpNode("goals-collapsed", goalsContent and goalsContent:FindFirstChild("List"))
+			click(toggle)
+			check("Göster: hedef satırları geri geldi", firstGoal.Visible == true)
+		else
+			check("hedefler bölümünde gizle/göster düğmesi", false)
+		end
+
+		-- 2) haftalık sıralama
+		local week = WeeklyRules.weekOf(serverNow())
+		local function storeOf(w)
+			local key = "OrderedDataStore:" .. WeeklyRules.storeName(Config, w) .. ":global"
+			Sim.stores[key] = Sim.stores[key] or {}
+			return Sim.stores[key]
+		end
+		-- oyunun ortasında dönen hafta ödenmedi: geçen haftanın kontrolü girişe kaldı (1001 ilk haftada oynadı)
+		local pending = profile.weekly.check
+		check(
+			"haftalık: geçen haftanın ödül kontrolü bekliyor (oyun sırasında ödenmez)",
+			pending > 0 and pending < week and profile.weekly.week == week,
+			`kontrol {pending}, hafta {profile.weekly.week}/{week}`
+		)
+		if pending > 0 then
+			-- girişteki kontrolü çalıştır: geçen haftanın ilk 10'unda sıra × gelir payı
+			local entries = {}
+			for key, value in storeOf(pending) do
+				table.insert(entries, { id = tonumber(key), value = value })
+			end
+			table.sort(entries, function(a, b)
+				if a.value ~= b.value then
+					return a.value > b.value
+				end
+				return a.id < b.id
+			end)
+			local rank = 0
+			for index, entry in entries do
+				if entry.id == player.UserId and index <= 10 then
+					rank = index
+				end
+			end
+			local expected = 0
+			runIn("server", "beklenen haftalık ödül", function()
+				expected = WeeklyRules.reward(
+					Config,
+					rank,
+					DailyReward.reference(profile.income, DailyReward.dayOf(os.time()))
+				)
+			end)
+			before = wallet(player)
+			serverDo("giriş kontrolü (1001)", function()
+				Weekly.checkLogin(player)
+			end)
+			Sim.advance(6, 0.1)
+			gained = rewardSince(before, player)
+			check(
+				"haftalık: girişte geçen haftanın ödülü (kesin tutar), kontrol kapandı",
+				gained == expected and profile.weekly.check == 0 and profile.weekly.rewarded == pending,
+				`{gained}/{expected} (sıra {rank}), kontrol {profile.weekly.check}`
+			)
+			print(`  haftalık: geçen hafta sıra {rank}, ödül {expected}`)
+			before = wallet(player)
+			serverDo("ikinci giriş kontrolü", function()
+				Weekly.checkLogin(player)
+			end)
+			Sim.advance(6, 0.1)
+			check("haftalık: ödül bir kez", rewardSince(before, player) == 0)
+		end
+
+		-- bu haftanın değeri depoya yazılır; liste ve sıra
+		serverDo("sıralamaya yaz (QA)", function()
+			Weekly.flushNow(player)
+		end)
+		Sim.advance(2)
+		local function expectedRank()
+			local mine, ahead = profile.weekly.earned, 0
+			for key, value in storeOf(week) do
+				if key ~= tostring(player.UserId) and value > mine then
+					ahead += 1
+				end
+			end
+			return ahead + 1
+		end
+		local stored = storeOf(week)[tostring(player.UserId)]
+		check(
+			"haftalık: kazanç haftanın sıralı deposuna tam sayı olarak yazıldı",
+			typeof(stored) == "number" and stored > 0 and stored == math.floor(stored) and stored <= profile.weekly.earned,
+			`{stored} ≤ {profile.weekly.earned}`
+		)
+		state = refresh()
+		local mineRow = nil
+		for _, row in state.weekly.top do
+			if row.me then
+				mineRow = row
+			end
+		end
+		local rankNow = expectedRank()
+		check(
+			"haftalık: listede kendi satırım (görünen ad), sıram depoya göre",
+			state.weekly.rank == rankNow and mineRow ~= nil and mineRow.name == player.DisplayName,
+			`sıra {state.weekly.rank}/{rankNow}, {mineRow and mineRow.name}`
+		)
+		-- başka sunuculardaki 12 şirket: ilk 10 gösterilir, adlar Roblox görünen adı
+		local seeded = {}
+		local top = profile.weekly.earned * 4 + 1e6
+		for index = 1, 12 do
+			local id = 900000 + index
+			storeOf(week)[tostring(id)] = math.floor(top - index * 1000)
+			table.insert(seeded, id)
+		end
+		serverDo("liste yeniden okundu", function()
+			Weekly.flushNow(player)
+		end)
+		Sim.advance(6, 0.1)
+		state = refresh()
+		local sortedOk = #state.weekly.top == 10
+		for index = 2, #state.weekly.top do
+			sortedOk = sortedOk and state.weekly.top[index - 1].amount >= state.weekly.top[index].amount
+		end
+		rankNow = expectedRank()
+		check(
+			"haftalık: ilk 10 sıralı, görünen adlar çözüldü, sıram 12 şirketin ardında",
+			sortedOk and state.weekly.top[1].name == "Gorunen900001" and state.weekly.rank == rankNow and rankNow >= 13,
+			`{#state.weekly.top} satır, ilk {state.weekly.top[1] and state.weekly.top[1].name}, sıra {state.weekly.rank}/{rankNow}`
+		)
+		local mineLabel = weeklyCard and weeklyCard:FindFirstChild("Benim")
+		local line1 = weeklyCard and weeklyCard:FindFirstChild("Sira1")
+		local line1Name = line1 and line1:FindFirstChild("Ad")
+		check(
+			"Bu hafta kartı: şirket adı, kendi sıram ve kazancım",
+			line1Name ~= nil
+				and line1Name.Text == clientText.fill(clientText.Company, { name = "Gorunen900001" })
+				and mineLabel ~= nil
+				and mineLabel.Text
+					== clientText.fill(
+						clientText.Weekly.mine,
+						{ rank = tostring(state.weekly.rank), amount = clientFormat.compact(state.weekly.mine) }
+					),
+			mineLabel and mineLabel.Text
+		)
+		dumpNode("weekly", weeklyCard)
+		-- ilk 100'ün dışında: "100+"
+		for index = 13, 100 do
+			local id = 900000 + index
+			storeOf(week)[tostring(id)] = math.floor(top - index * 1000)
+			table.insert(seeded, id)
+		end
+		serverDo("liste yeniden okundu (100 şirket)", function()
+			Weekly.flushNow(player)
+		end)
+		Sim.advance(6, 0.1)
+		state = refresh()
+		check(
+			"haftalık: ilk 100'ün dışında sıra yok, kartta 100+",
+			state.weekly.rank == 0
+				and state.weekly.mine > 0
+				and mineLabel ~= nil
+				and mineLabel.Text
+					== clientText.fill(
+						clientText.Weekly.mine,
+						{ rank = clientText.Weekly.over, amount = clientFormat.compact(state.weekly.mine) }
+					),
+			mineLabel and mineLabel.Text
+		)
+		dumpNode("weekly-100", weeklyCard)
+		for _, id in seeded do
+			storeOf(week)[tostring(id)] = nil
+		end
+		serverDo("sahte şirketler silindi", function()
+			Weekly.flushNow(player)
+		end)
+		Sim.advance(6, 0.1)
+		check("haftalık: sahte şirketler gidince sıra geri geldi", refresh().weekly.rank == expectedRank())
+		click(guiNamed("Kapat"))
+
+		-- geçen haftanın ilk 10'u: ödül bir sonraki girişte, bir kez (iki yeni oyuncu; geçmiş bir haftanın deposu)
+		local past = week - 14
+		storeOf(past)["1032"] = 9000
+		storeOf(past)["1031"] = 8000
+		storeOf(past)["900050"] = 7000
+		local function arrive(name, id)
+			local who = Sim.addPlayer(name, id, "tr-tr")
+			Sim.advance(3)
+			return who, serverProfile(who)
+		end
+		local function expectedFor(who, rank)
+			local value = 0
+			runIn("server", "beklenen ödül", function()
+				local live = PlayerData.get(who)
+				value = WeeklyRules.reward(
+					Config,
+					rank,
+					DailyReward.reference(live and live.income or {}, DailyReward.dayOf(os.time()))
+				)
+			end)
+			return value
+		end
+		local second2, secondProfile = arrive("Ikinci", 1031)
+		if secondProfile then
+			serverDo("geçmiş haftada oynamış gibi", function()
+				secondProfile.weekly = { week = past, earned = 8000, check = 0, rewarded = 0 }
+			end)
+			local expected = expectedFor(second2, 2)
+			before = wallet(second2)
+			Sim.advance(8, 0.1)
+			check("haftalık: oyun sırasında ödül yok (girişi bekler)", rewardSince(before, second2) == 0)
+			serverDo("giriş kontrolü (1031)", function()
+				Weekly.checkLogin(second2)
+			end)
+			Sim.advance(6, 0.1)
+			gained = rewardSince(before, second2)
+			check(
+				"haftalık: 2. sıra ödülü (kesin tutar), bir kez",
+				gained == expected and expected == Config.WEEKLY.REWARDS[2] and secondProfile.weekly.rewarded == past,
+				`{gained}/{expected}`
+			)
+		else
+			check("ikinci oyuncu yüklendi", false)
+		end
+		Sim.removePlayer(second2)
+		Sim.advance(2)
+		-- kayıtla: çıkıp yeniden girince ödenir
+		local first2, firstProfile = arrive("Birinci", 1032)
+		if firstProfile then
+			serverDo("geçmiş haftada oynamış gibi", function()
+				firstProfile.weekly = { week = past, earned = 9000, check = 0, rewarded = 0 }
+			end)
+			Sim.advance(6, 0.1)
+		end
+		local savedMoney = firstProfile and firstProfile.money or 0
+		Sim.removePlayer(first2)
+		Sim.advance(2)
+		first2, firstProfile = arrive("Birinci", 1032)
+		Sim.advance(6, 0.1)
+		local expectedFirst = expectedFor(first2, 1)
+		check(
+			"haftalık: yeniden girişte 1. sıra ödülü (kayıttan, kesin tutar)",
+			firstProfile ~= nil
+				and firstProfile.money - savedMoney == expectedFirst
+				and expectedFirst == Config.WEEKLY.REWARDS[1]
+				and firstProfile.weekly.rewarded == past
+				and firstProfile.weekly.check == 0,
+			firstProfile and `{firstProfile.money - savedMoney}/{expectedFirst}`
+		)
+		Sim.removePlayer(first2)
+		Sim.advance(2)
+		first2, firstProfile = arrive("Birinci", 1032)
+		local again = firstProfile and firstProfile.money or -1
+		Sim.advance(6, 0.1)
+		check("haftalık: üçüncü girişte ödül yok", firstProfile ~= nil and firstProfile.money == again)
+		Sim.removePlayer(first2)
+		Sim.advance(2)
+		storeOf(past)["1032"] = nil
+		storeOf(past)["1031"] = nil
+		storeOf(past)["900050"] = nil
+
+		-- 3) kod kutusu: ses menüsünde "Kod gir"
+		local speaker = guiNamed("Ses")
+		local menu = guiNamed("SesMenusu")
+		local codeRow = menu and menu:FindFirstChild("KodSatiri", true)
+		local codeBox = menu and menu:FindFirstChild("KodKutusu", true)
+		local input = codeBox and codeBox:FindFirstChild("Kod")
+		local submit = codeBox and codeBox:FindFirstChild("Kullan")
+		local result = menu and menu:FindFirstChild("Sonuc", true)
+		check(
+			"kod kutusu kuruldu (ses menüsünde)",
+			speaker ~= nil and menu ~= nil and codeRow ~= nil and input ~= nil and submit ~= nil and result ~= nil
+		)
+		if speaker and menu and codeRow and codeBox and input and submit and result then
+			if menu and menu.Visible then
+				click(guiNamed("SesMenusuOrtu"))
+			end
+			click(speaker)
+			check("ses menüsü açıldı, kod kutusu kapalı", menu.Visible == true and codeBox.Visible == false)
+			click(codeRow)
+			check(
+				"Kod gir: kutu açıldı, düğme 44 px, kart ekrana sığıyor",
+				codeBox.Visible == true
+					and result.Visible == true
+					and submit.Size.Y.Offset >= 44
+					and codeRow.Size.Y.Offset >= 44
+					and menu.Size.Y.Offset <= 390 - 40,
+				`kart {menu.Size.Y.Offset} px`
+			)
+			serverDo("kodlar unutuldu (QA)", function()
+				Codes.forget(player)
+			end)
+			local boostBefore = profile.boostLeft
+			serverDo("bilet sıfır", function()
+				profile.boostLeft = 0
+			end)
+			Sim.advance(4)
+			local function redeem(text)
+				input.Text = text
+				local count = #inbox.CodeResult
+				click(submit)
+				Sim.advance(1)
+				local reply = inbox.CodeResult[#inbox.CodeResult]
+				return if #inbox.CodeResult > count and reply then reply[1] else nil
+			end
+			before = wallet(player)
+			local status = redeem(" otobus ")
+			gained = rewardSince(before, player)
+			check(
+				"kod OTOBUS (küçük harf, boşluklu): +$5.000 kesin, seferden sayılmaz",
+				status == "ok"
+					and gained == 5000
+					and table.find(profile.codes, "OTOBUS") ~= nil
+					and result.Text == clientText.fill(clientText.Code.money, { amount = clientFormat.money(5000) }),
+				`{status}, {gained}, "{result.Text}"`
+			)
+			dumpNode("code-ok", menu)
+			check("kod düğmesi gönderimden sonra kısa süre kapalı", (function()
+				local count = #inbox.CodeResult
+				input.Text = "OTOBUS"
+				click(submit)
+				Sim.advance(0.5)
+				return #inbox.CodeResult == count
+			end)())
+			Sim.advance(3.5)
+			before = wallet(player)
+			status = redeem("OTOBUS")
+			check(
+				"aynı kod ikinci kez: zaten kullanıldı, para yok",
+				status == "used" and rewardSince(before, player) == 0 and result.Text == clientText.Code.used,
+				`{status}, "{result.Text}"`
+			)
+			dumpNode("code-used", menu)
+			Sim.advance(3.5)
+			status = redeem("YOKBOYLE")
+			check("bilinmeyen kod", status == "unknown" and result.Text == clientText.Code.unknown, `{status}`)
+			Sim.advance(3.5)
+			status = redeem("\u{131}mparator") -- Türkçe ı
+			check(
+				"kod IMPARATOR (Türkçe ı): +15 dk 2x bileti",
+				status == "ok"
+					and profile.boostLeft > 15 * 60 - 10
+					and profile.boostLeft <= 15 * 60
+					and result.Text == clientText.fill(clientText.Code.boost, { minutes = 15 }),
+				`{status}, bilet {profile.boostLeft}, "{result.Text}"`
+			)
+			-- bilet doluyken kod harcanmaz
+			local fullStatus = nil
+			serverDo("bilet dolu, kodlar unutuldu", function()
+				Codes.forget(player)
+				profile.boostLeft = Config.BOOST_CAP_MINUTES * 60
+				fullStatus = Codes.redeem(player, "IMPARATOR")
+			end)
+			check(
+				"bilet doluyken kod: full, kod harcanmadı",
+				fullStatus == "full" and table.find(profile.codes, "IMPARATOR") == nil,
+				tostring(fullStatus)
+			)
+			-- hız sınırı: 3 sn'de bir, en çok 3 art arda
+			Sim.advance(10)
+			local remote = remotes:FindFirstChild("RedeemCode")
+			local replies = #inbox.CodeResult
+			Sim.run("client", function()
+				for index = 1, 6 do
+					remote:FireServer(`YOK{index}`)
+				end
+			end)
+			Sim.advance(1)
+			check("kod hız sınırı: 6 istekten 3'ü yanıtlandı", #inbox.CodeResult - replies == 3, tostring(#inbox.CodeResult - replies))
+			before = wallet(player)
+			send("RedeemCode", { "tablo" })
+			send("RedeemCode", 0 / 0)
+			send("RedeemCode", string.rep("A", 5000))
+			send("RedeemCode")
+			check("bozuk kod istekleri para vermedi", rewardSince(before, player) == 0)
+			click(codeRow)
+			check("Kod gir yeniden: kutu kapandı", codeBox.Visible == false)
+			click(guiNamed("SesMenusuOrtu"))
+			serverDo("bilet ve kodlar geri", function()
+				profile.boostLeft = boostBefore
+				Codes.forget(player)
+			end)
+		end
+	end
+	check("görev, sıralama ve kodlarda hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end
 
 -- ---------------------------------------------------------------- kalabalık sunucu

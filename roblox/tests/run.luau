@@ -30,6 +30,9 @@ local LineLevel = require("../src/shared/Util/LineLevel")
 local OfflineRules = require("../src/shared/Util/Offline")
 local BoostRules = require("../src/shared/Util/Boost")
 local Receipts = require("../src/shared/Util/Receipts")
+local QuestRules = require("../src/shared/Util/Quests")
+local WeeklyRules = require("../src/shared/Util/Weekly")
+local CodeRules = require("../src/shared/Util/Codes")
 
 -- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
 -- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
@@ -1529,12 +1532,16 @@ do
 	-- dakikalardaki toplam kazanç
 	-- levels: hat seviyesi de alınır (Util/LineLevel; en çok otobüslü hattın sıradaki seviyesi, para yetince); alınan
 	-- seviye sayısı buraya yazılır
+	-- quests: günün üç görevi ve bonusu 10. dakikada alınır (Util/Quests, yeni oyuncunun ödülü); codes: iki tohum kod
+	-- en başta kullanılır (Config.CODES: para ve ilk dakikalarda 2x bileti)
 	type Options = {
 		goals: boolean,
 		target: number?,
 		marks: { [number]: number }?,
 		seconds: number,
 		levels: { count: number }?,
+		quests: boolean?,
+		codes: boolean?,
 	}
 	local LEVELS: LineLevel.Rules = Config :: any
 
@@ -1558,6 +1565,14 @@ do
 		local fare = R.FARE_BASE + R.FARE_PER_STUD * length
 		local opening = R.PASSENGER_CAP * R.WALK_UP_SHARE * stopWeight
 		local nextThink = 20
+		local boostUntil = 0
+		if options.codes then
+			for _, def in Config.CODES do
+				money += def.money or 0
+				boostUntil += (def.boostMinutes or 0) * 60
+			end
+		end
+		local questsPaid = not options.quests
 		local function perLine(): { number }
 			local per = table.create(#lines, 0)
 			for _, bus in buses do
@@ -1576,7 +1591,9 @@ do
 					local model = models[bus.model]
 					local line = lines[bus.line]
 					if bus.load > 0 then
-						local income = math.floor(bus.load * fare * LineLevel.factor(LEVELS, lineLevels[bus.line] or 0))
+						local boost = if t <= boostUntil then 2 else 1
+						local factor = LineLevel.factor(LEVELS, lineLevels[bus.line] or 0) * boost
+						local income = math.floor(bus.load * fare * factor)
 						money += income
 						earned += income
 						passengers += bus.load
@@ -1616,6 +1633,11 @@ do
 					passengers = passengers,
 					earned = earned,
 				}
+				if not questsPaid and t >= 600 then
+					questsPaid = true
+					local each, bonus = QuestRules.rewards(Config :: any, 0)
+					money += each * QuestRules.COUNT + bonus
+				end
 				for i, goal in Config.GOALS do
 					if options.goals and not claimed[i] and stats[goal.stat] >= goal.target then
 						claimed[i] = true
@@ -1753,6 +1775,36 @@ do
 				`first rebirth with line levels in 45–75 min (line {length}, think {think} s)`,
 				leveled >= 45 and leveled <= 75 and bought.count > 0,
 				`{math.floor(leveled)} dk, {bought.count} seviye`
+			)
+			-- günlük görevlerin ödülleri (seferden kazanılmış sayılmaz) eşiği 45 dakikanın altına çekmemeli; iki tohum
+			-- kod da kullanılınca (bir kerelik) en çok birkaç dakika kısalır
+			local quested = simulate(Config, weight, length, think, {
+				goals = true,
+				target = target,
+				seconds = 3 * 3600,
+				levels = { count = 0 },
+				quests = true,
+			})
+			local coded = simulate(Config, weight, length, think, {
+				goals = true,
+				target = target,
+				seconds = 3 * 3600,
+				levels = { count = 0 },
+				quests = true,
+				codes = true,
+			})
+			print(
+				`  ekonomi: görevlerle {math.floor(quested * 10) / 10} dk; görev ve kodlarla {math.floor(coded * 10) / 10} dk`
+			)
+			check(
+				`first rebirth with quests and line levels in 45–75 min (line {length}, think {think} s)`,
+				quested >= 45 and quested <= 75,
+				`{math.floor(quested)} dk`
+			)
+			check(
+				`first rebirth with quests and both codes at least 40 min (line {length}, think {think} s)`,
+				coded >= 40 and coded <= 75,
+				`{math.floor(coded)} dk`
 			)
 		end
 	end
@@ -3246,6 +3298,341 @@ do
 
 	-- metinler iki dilde
 	for _, key in { "FriendHere", "OfflineClaimed", "BoostAdded", "BoostEnded", "LineUpgraded", "LineLevelMax" } do
+		check(`strings TR/EN: {key}`, (Strings.tr :: any)[key] ~= nil and (Strings.en :: any)[key] ~= nil)
+	end
+end
+
+-- ---------------------------------------------------------------- Günlük görevler, haftalık sıralama, kod kutusu
+do
+	-- günlük görevler (Util/Quests)
+	local rules: QuestRules.Rules = Config :: any
+	local options = Config.QUESTS
+	local context: QuestRules.Context = { buses = 6, lines = 2, lineBuses = 2, canLevel = true, rate = 400, income = 0 }
+	local first = QuestRules.pick(rules, 1001, 19700, context)
+	local again = QuestRules.pick(rules, 1001, 19700, context)
+	check(
+		"quests: same user and day → same quests",
+		#first == 3 and first[1] == again[1] and first[2] == again[2] and first[3] == again[3]
+	)
+	local shaped, differs, kinds = true, 0, 0
+	local seen: { [string]: boolean } = {}
+	for day = 19000, 19199 do
+		for _, user in { 1, 1001, 987654321 } do
+			local ids = QuestRules.pick(rules, user, day, context)
+			if
+				#ids ~= 3
+				or ids[1] == ids[2]
+				or not table.find(QuestRules.FLOW, ids[1])
+				or not table.find(QuestRules.FLOW, ids[2])
+				or not table.find(QuestRules.ACTIONS, ids[3])
+			then
+				shaped = false
+			end
+			for _, id in ids do
+				seen[id] = true
+			end
+		end
+		local today, tomorrow = QuestRules.pick(rules, 1001, day, context), QuestRules.pick(rules, 1001, day + 1, context)
+		if today[1] ~= tomorrow[1] or today[2] ~= tomorrow[2] or today[3] ~= tomorrow[3] then
+			differs += 1
+		end
+	end
+	for _ in seen do
+		kinds += 1
+	end
+	check("quests: two different flow quests and one action", shaped)
+	check("quests: every kind shows up", kinds == #QuestRules.KINDS, tostring(kinds))
+	check("quests: next day mostly different", differs >= 120, tostring(differs))
+	check("quests: other user differs somewhere", (function()
+		for day = 19000, 19030 do
+			local a, b = QuestRules.pick(rules, 1001, day, context), QuestRules.pick(rules, 1002, day, context)
+			if a[1] ~= b[1] or a[2] ~= b[2] or a[3] ~= b[3] then
+				return true
+			end
+		end
+		return false
+	end)())
+	-- yapılamayacak iş görevi çıkmaz
+	local full: QuestRules.Context =
+		{ buses = 1, lines = Config.MAX_LINES, lineBuses = 5, canLevel = false, rate = 0, income = 0 }
+	local onlyStop = true
+	for day = 19000, 19100 do
+		if QuestRules.pick(rules, 7, day, full)[3] ~= "stopUp" then
+			onlyStop = false
+		end
+	end
+	check("quests: impossible actions never picked", onlyStop)
+	check(
+		"quests: targets scale with fleet",
+		QuestRules.target(rules, "pax", context) == 600
+			and QuestRules.target(rules, "trips", context) == 90
+			and QuestRules.target(rules, "earn", context) == 6000
+			and QuestRules.target(rules, "line3", context) == options.LINE_BUSES
+			and QuestRules.target(rules, "stopUp", context) == 1
+	)
+	local tiny: QuestRules.Context = { buses = 0, lines = 0, lineBuses = 0, canLevel = false, rate = 0, income = 0 }
+	local huge: QuestRules.Context = { buses = 999, lines = 12, lineBuses = 9, canLevel = true, rate = 1e7, income = 0 }
+	check(
+		"quests: target bounds",
+		QuestRules.target(rules, "pax", tiny) == options.PAX_MIN
+			and QuestRules.target(rules, "trips", tiny) == options.TRIPS_MIN
+			and QuestRules.target(rules, "earn", tiny) == options.EARN_MIN
+			and QuestRules.target(rules, "pax", huge) == options.PAX_MAX
+			and QuestRules.target(rules, "trips", huge) == options.TRIPS_MAX
+	)
+	check("quests: readable rounding", QuestRules.target(rules, "earn", { buses = 1, lines = 1, lineBuses = 1, canLevel = true, rate = 6789, income = 0 }) == 100000)
+	local each, bonus = QuestRules.rewards(rules, 0)
+	check("quests: base rewards", each == options.REWARD and bonus == options.BONUS, `{each} {bonus}`)
+	each, bonus = QuestRules.rewards(rules, Config.DAILY_INCOME_STEP)
+	check("quests: rewards scale like daily", each == options.REWARD * 2 and bonus == options.BONUS * 2)
+	each, bonus = QuestRules.rewards(rules, 1e15)
+	check(
+		"quests: rewards capped",
+		each == options.REWARD * (1 + options.MAX_BONUS) and bonus == options.BONUS * (1 + options.MAX_BONUS)
+	)
+	each = QuestRules.rewards(rules, 0 / 0)
+	check("quests: junk income", each == options.REWARD)
+
+	-- ilerleme, alım, gün dönümü
+	local fixed: QuestRules.Context = { buses = 2, lines = 1, lineBuses = 1, canLevel = true, rate = 0, income = 0 }
+	local state = QuestRules.generate(rules, 1001, 19700, fixed)
+	state.list = {
+		{ id = "pax", target = 200, progress = 0, reward = 1000, status = "active" },
+		{ id = "trips", target = 30, progress = 0, reward = 1000, status = "active" },
+		{ id = "line3", target = 3, progress = 0, reward = 1000, status = "active" },
+	}
+	check("quests: generated day", state.day == 19700 and state.bonus == options.BONUS and state.owed == 0)
+	check("quests: junk amount ignored", #QuestRules.record(state, "pax", -5) == 0 and state.list[1].progress == 0)
+	check("quests: line3 not counted", #QuestRules.record(state, "line3", 99) == 0 and state.list[3].progress == 0)
+	QuestRules.record(state, "pax", 150)
+	check("quests: progress", state.list[1].progress == 150 and state.list[1].status == "active")
+	local done = QuestRules.record(state, "pax", 999)
+	check("quests: done once, capped", #done == 1 and state.list[1].progress == 200 and state.list[1].status == "done")
+	check("quests: no second completion", #QuestRules.record(state, "pax", 5) == 0)
+	check("quests: claim active refused", QuestRules.claim(state, "trips") == nil)
+	check("quests: bonus not ready", QuestRules.claim(state, QuestRules.BONUS_ID) == nil)
+	check("quests: claim done", QuestRules.claim(state, "pax") == 1000 and state.list[1].status == "claimed")
+	check("quests: claim twice refused", QuestRules.claim(state, "pax") == nil)
+	check("quests: unknown id refused", QuestRules.claim(state, "nope") == nil)
+	check("quests: line3 observes busiest line", #QuestRules.observe(state, 2) == 0 and state.list[3].progress == 2)
+	check("quests: line3 done", #QuestRules.observe(state, 3) == 1 and state.list[3].status == "done")
+	QuestRules.record(state, "trips", 30)
+	check("quests: bonus unlocks when all done", state.bonusStatus == "done")
+	check(
+		"quests: pending counts done and bonus",
+		QuestRules.pending(QuestRules.view(state)) == 3,
+		tostring(QuestRules.pending(QuestRules.view(state)))
+	)
+	check("quests: claim bonus", QuestRules.claim(state, QuestRules.BONUS_ID) == options.BONUS)
+	-- trips ve line3 alınmadı: ertesi gün "owed"a geçer (kendiliğinden ödenmez)
+	local nextDay = QuestRules.roll(rules, state, 1001, 19701, fixed)
+	check("quests: roll keeps unclaimed as owed", nextDay.owed == 2000 and nextDay.day == 19701, tostring(nextDay.owed))
+	check("quests: old state all claimed", state.list[2].status == "claimed" and state.list[3].status == "claimed")
+	check("quests: new day fresh", #nextDay.list == 3 and nextDay.list[1].progress == 0)
+	local later = QuestRules.roll(rules, nextDay, 1001, 19702, fixed)
+	check("quests: owed carries over", later.owed == 2000)
+	check("quests: pending counts owed", QuestRules.pending(QuestRules.view(later)) == 1)
+	check("quests: claim owed", QuestRules.claim(later, QuestRules.OWED_ID) == 2000 and later.owed == 0)
+	check("quests: owed claimed once", QuestRules.claim(later, QuestRules.OWED_ID) == nil)
+	QuestRules.complete(later)
+	check("quests: complete marks all", later.bonusStatus == "done" and later.list[1].status == "done")
+	local old = QuestRules.view(nextDay)
+	local new = QuestRules.view(nextDay)
+	new.list[1].status = "done"
+	check("quests: newly done", #QuestRules.newlyDone(old, new) == 1 and #QuestRules.newlyDone(nil, new) == 0)
+	new.day += 1
+	check("quests: no toast on new day", #QuestRules.newlyDone(old, new) == 0)
+
+	-- kayıttan okuma: bilinmeyen, yinelenen, fazla görev düşer; değerler sınırlı
+	local cleaned = QuestRules.sanitize({
+		day = 19700.7,
+		list = {
+			{ id = "pax", target = 100, progress = 500, reward = 1000, status = "done" },
+			{ id = "pax", target = 1, progress = 1, reward = 9, status = "done" },
+			{ id = "hack", target = 1, progress = 1, reward = 1e9, status = "done" },
+			{ id = "earn", target = -5, progress = "x", reward = 0 / 0, status = "weird" },
+			{ id = "trips", target = 10, progress = 3, reward = 1000, status = "active" },
+			{ id = "stopUp", target = 1, progress = 0, reward = 1000, status = "active" },
+			"junk",
+		},
+		bonus = 1e30,
+		bonusStatus = "claimed",
+		owed = -40,
+	})
+	check("quests: sanitize bounds list", #cleaned.list == 3 and cleaned.day == 19700)
+	check(
+		"quests: sanitize values",
+		cleaned.list[1].progress == 100
+			and cleaned.list[2].id == "earn"
+			and cleaned.list[2].target == 1
+			and cleaned.list[2].progress == 0
+			and cleaned.list[2].reward == 0
+			and cleaned.list[2].status == "active"
+			and cleaned.list[3].id == "trips"
+	)
+	check("quests: sanitize totals", cleaned.bonus == 1e15 and cleaned.owed == 0 and cleaned.bonusStatus == "claimed")
+	local empty = QuestRules.sanitize({ day = 19700, list = {}, owed = 3000, bonusStatus = "done" })
+	check("quests: empty list → rebuild", empty.day == 0 and empty.owed == 3000 and empty.bonusStatus == "active")
+	check("quests: sanitize junk", QuestRules.sanitize("x").day == 0 and #QuestRules.sanitize(nil).list == 0)
+	check("quests: normalize client view", #QuestRules.normalize({ list = { { id = "pax", target = 5 } } }).list == 1)
+
+	-- haftalık sıralama (Util/Weekly)
+	local weekly: WeeklyRules.Rules = Config :: any
+	local monday = WeeklyRules.weekOf(1700000000) -- Salı 14 Kasım 2023 → Pazartesi 13 Kasım
+	check("weekly: week of a tuesday", monday == 19674, tostring(monday))
+	check("weekly: monday 00:00 starts the week", WeeklyRules.weekOf(19674 * 86400) == 19674)
+	check("weekly: sunday 23:59 still same week", WeeklyRules.weekOf(19681 * 86400 - 1) == 19674)
+	check("weekly: next monday", WeeklyRules.weekOf(19681 * 86400) == 19681 and WeeklyRules.previous(19681) == 19674)
+	check("weekly: junk time", WeeklyRules.weekOf(0 / 0) <= 0 and WeeklyRules.weekOf(-5) <= 0)
+	local y, m, d = WeeklyRules.date(19674)
+	check("weekly: date", y == 2023 and m == 11 and d == 13, `{y}-{m}-{d}`)
+	y, m, d = WeeklyRules.date(0)
+	check("weekly: epoch date", y == 1970 and m == 1 and d == 1)
+	y, m, d = WeeklyRules.date(11016) -- 29 Şubat 2000
+	check("weekly: leap day", y == 2000 and m == 2 and d == 29, `{y}-{m}-{d}`)
+	check(
+		"weekly: store name",
+		WeeklyRules.storeName(weekly, 19674) == Config.WEEKLY.STORE_PREFIX .. "20231113"
+			and #WeeklyRules.storeName(weekly, 19674) <= 50
+	)
+	check("weekly: ends at next monday", WeeklyRules.endsAt(19674) == 19681 * 86400)
+	local week = WeeklyRules.default()
+	local oldWeek, oldEarned = WeeklyRules.roll(week, 19674)
+	check("weekly: first roll", oldWeek == nil and oldEarned == 0 and week.week == 19674 and week.check == 0)
+	WeeklyRules.add(week, 1234.9)
+	WeeklyRules.add(week, -50)
+	WeeklyRules.add(week, 0 / 0)
+	check("weekly: add", week.earned == 1234, tostring(week.earned))
+	check("weekly: same week no roll", WeeklyRules.roll(week, 19674) == nil)
+	oldWeek, oldEarned = WeeklyRules.roll(week, 19681)
+	check("weekly: roll returns last week", oldWeek == 19674 and oldEarned == 1234 and week.earned == 0)
+	check("weekly: check set", week.check == 19674)
+	check("weekly: not due before grace", not WeeklyRules.due(weekly, week, 19681 * 86400 + 5))
+	check("weekly: due after grace", WeeklyRules.due(weekly, week, 19681 * 86400 + Config.WEEKLY.GRACE_SECONDS))
+	WeeklyRules.resolve(week, 19674)
+	check("weekly: resolved", week.check == 0 and week.rewarded == 19674)
+	check("weekly: resolved not due", not WeeklyRules.due(weekly, week, 1e10))
+	local idle = WeeklyRules.sanitize({ week = 19674, earned = 0, check = 0, rewarded = 0 })
+	WeeklyRules.roll(idle, 19681)
+	check("weekly: no income no check", idle.check == 0)
+	local cleanWeek = WeeklyRules.sanitize({ week = "x", earned = 1e30, check = -1, rewarded = 19674.5 })
+	check(
+		"weekly: sanitize",
+		cleanWeek.week == 0 and cleanWeek.earned == 1e15 and cleanWeek.check == 0 and cleanWeek.rewarded == 19674
+	)
+	local merged = WeeklyRules.merge(
+		{ { userId = 1, amount = 500 }, { userId = 2, amount = 900 }, { userId = 3, amount = 0 } },
+		{ { userId = 1, amount = 700 }, { userId = 4, amount = 900 }, { userId = 2, amount = 100 } }
+	)
+	check(
+		"weekly: merge keeps max, drops zero, sorts",
+		#merged == 3
+			and merged[1].userId == 2
+			and merged[2].userId == 4
+			and merged[3].userId == 1
+			and merged[3].amount == 700
+	)
+	check("weekly: rank on board", WeeklyRules.rank(weekly, merged, 4, 900) == 2)
+	check("weekly: rank off board", WeeklyRules.rank(weekly, merged, 9, 800) == 3)
+	check("weekly: no income no rank", WeeklyRules.rank(weekly, merged, 9, 0) == 0)
+	local full100: { WeeklyRules.Entry } = {}
+	for index = 1, Config.WEEKLY.RANKED do
+		table.insert(full100, { userId = index, amount = 100000 - index })
+	end
+	check("weekly: below a full board → 100+", WeeklyRules.rank(weekly, full100, 5000, 5) == 0)
+	check("weekly: inside a full board", WeeklyRules.rank(weekly, full100, 5000, 99950) == 51)
+	check(
+		"weekly: rewards",
+		WeeklyRules.reward(weekly, 1, 0) == Config.WEEKLY.REWARDS[1]
+			and WeeklyRules.reward(weekly, 10, 0) == Config.WEEKLY.REWARDS[10]
+			and WeeklyRules.reward(weekly, 11, 0) == 0
+			and WeeklyRules.reward(weekly, 0, 0) == 0
+			and WeeklyRules.reward(weekly, 1, Config.DAILY_INCOME_STEP) == Config.WEEKLY.REWARDS[1] * 2
+	)
+	check("weekly: top 10 rewarded", #Config.WEEKLY.REWARDS == Config.WEEKLY.TOP)
+	local card = WeeklyRules.normalize({
+		top = {
+			{ name = "A", amount = 5, me = true },
+			{ name = string.rep("x", 65), amount = 1 },
+			{ name = "B", amount = -3 },
+			7,
+		},
+		rank = 4,
+		mine = 99.5,
+	})
+	check(
+		"weekly: normalize",
+		#card.top == 2 and card.top[1].me and card.top[2].amount == 0 and card.rank == 4 and card.mine == 99
+	)
+	local many = {}
+	for index = 1, 30 do
+		table.insert(many, { name = `P{index}`, amount = index })
+	end
+	check("weekly: normalize bounds rows", #WeeklyRules.normalize({ top = many }).top == 10)
+
+	-- kod kutusu (Util/Codes)
+	check(
+		"codes: normalize",
+		CodeRules.normalize(" otobus ") == "OTOBUS"
+			and CodeRules.normalize("Imparator") == "IMPARATOR"
+			and CodeRules.normalize("\u{130}MPARATOR") == "IMPARATOR"
+			and CodeRules.normalize("\u{131}mparator") == "IMPARATOR"
+			and CodeRules.normalize("o t o b u s") == "OTOBUS"
+	)
+	check(
+		"codes: normalize refuses junk",
+		CodeRules.normalize("") == nil
+			and CodeRules.normalize("   ") == nil
+			and CodeRules.normalize("OTO-BUS") == nil
+			and CodeRules.normalize(string.rep("A", 21)) == nil
+			and CodeRules.normalize(5) == nil
+			and CodeRules.normalize("ÖTOBÜS") == nil
+	)
+	local defs: { [string]: CodeRules.Def } = {
+		OTOBUS = { money = 5000 },
+		IMPARATOR = { boostMinutes = 15 },
+		OLD = { money = 1, expires = 1000 },
+		mixed = { money = 2 },
+	}
+	local used: { string } = {}
+	local status, def = CodeRules.check(defs, used, "OTOBUS", 500)
+	check("codes: ok", status == "ok" and def ~= nil and def.money == 5000)
+	check("codes: unknown", (CodeRules.check(defs, used, "NOPE", 500)) == "unknown")
+	check("codes: expired", (CodeRules.check(defs, used, "OLD", 1001)) == "expired")
+	check("codes: not yet expired", (CodeRules.check(defs, used, "OLD", 1000)) == "ok")
+	check("codes: config key case-insensitive", (CodeRules.check(defs, used, "MIXED", 0)) == "ok")
+	CodeRules.remember(used, "OTOBUS", 3)
+	CodeRules.remember(used, "OTOBUS", 3)
+	check("codes: used", (CodeRules.check(defs, used, "OTOBUS", 500)) == "used" and #used == 1)
+	for _, code in { "A1", "A2", "A3" } do
+		CodeRules.remember(used, code, 3)
+	end
+	check("codes: remember bounded, oldest dropped", #used == 3 and used[1] == "A1" and not table.find(used, "OTOBUS"))
+	local saved = CodeRules.sanitize({ "otobus", "OTOBUS", 5, "bad-code", "x2", "X3", "X4" }, 3)
+	check("codes: sanitize", #saved == 3 and saved[1] == "X2" and saved[3] == "X4", table.concat(saved, ","))
+	check("codes: sanitize junk", #CodeRules.sanitize("x", 3) == 0)
+	check("codes: status", CodeRules.status("used") == "used" and CodeRules.status("hack") == nil)
+	check(
+		"codes: seeded codes",
+		Config.CODES.OTOBUS ~= nil
+			and Config.CODES.OTOBUS.money == 5000
+			and Config.CODES.IMPARATOR ~= nil
+			and Config.CODES.IMPARATOR.boostMinutes == 15
+			and Config.CODES.OTOBUS.expires == nil
+			and Config.CODES.IMPARATOR.expires == nil
+	)
+	check("codes: config keys valid", (function()
+		for key in Config.CODES do
+			if CodeRules.normalize(key) ~= key then
+				return false
+			end
+		end
+		return true
+	end)())
+	check("codes: kept bound", Config.CODES_KEPT >= 10 and Config.CODES_KEPT <= 200)
+
+	-- metinler iki dilde
+	for _, key in { "QuestClaimed", "QuestBonusClaimed", "QuestOwedClaimed", "WeeklyReward" } do
 		check(`strings TR/EN: {key}`, (Strings.tr :: any)[key] ~= nil and (Strings.en :: any)[key] ~= nil)
 	end
 end

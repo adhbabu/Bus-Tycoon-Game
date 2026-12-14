@@ -24,8 +24,11 @@
 -- girebilir, yalnız bu alanlar eski sürümün ilk kaydında düşer (kalan bilet süresi, hat seviyeleri, bekleyen kazanç).
 -- Sürüm artsaydı eski sürüm v7 kaydını reddeder, geri dönüşte bu oyuncular hiç giremezdi. Bekleyen kazanç girişten
 -- en geç AUTO_CLAIM_SECONDS sonra kasaya geçer; satın alma onayı kayıt yazıldıktan sonra verilir (Systems/Products).
+-- Ek alanlar, ikinci tur (yine sürüm artmadan): quests (günlük görevler), weekly (haftalık sıralama sayacı), codes
+-- (kullanılmış kodlar; en çok CODES_KEPT). Geri dönülürse bunlar da düşer: o günün görevleri sıfırdan kurulur, haftalık
+-- sayaç sıfırlanır (depodaki değer büyük olanı tutar: Systems/Weekly), kullanılmış kodlar unutulur.
 -- Ömür boyu alanlar (tutorial, daily, stats, goals, settings, totalEarned, rebirths, regions, offline, boostLeft,
--- receipts) rebirth'te korunur;
+-- receipts, quests, weekly, codes) rebirth'te korunur;
 -- tur başına alanlar (money, buses, lines, garageLevel, income, runEarned, stopLevels) sıfırlanır (Systems/Progress).
 -- Hatlar oyuncunun KENDİ şehrinin duraklarına göre doğrulanır (Lib/CityCatalog): başka şehrin sunucusunda yüklenen
 -- kayıt düşmez. Oyuncu "yerleşik" (settled) olunca, yani şehri bu sunucunun şehriyse ve seçim beklemiyorsa, garaj
@@ -42,17 +45,21 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Boost = require(ReplicatedStorage.Shared.Util.Boost)
+local Codes = require(ReplicatedStorage.Shared.Util.Codes)
 local DailyReward = require(ReplicatedStorage.Shared.Util.DailyReward)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
 local Goals = require(ReplicatedStorage.Shared.Util.Goals)
 local LineLevel = require(ReplicatedStorage.Shared.Util.LineLevel)
 local Offline = require(ReplicatedStorage.Shared.Util.Offline)
+local Quests = require(ReplicatedStorage.Shared.Util.Quests)
 local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
 local Receipts = require(ReplicatedStorage.Shared.Util.Receipts)
 local Settings = require(ReplicatedStorage.Shared.Util.Settings)
 local StopUpgrade = require(ReplicatedStorage.Shared.Util.StopUpgrade)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
+local Weekly = require(ReplicatedStorage.Shared.Util.Weekly)
+local Activity = require(script.Parent.Parent.Lib.Activity)
 local CityCatalog = require(script.Parent.Parent.Lib.CityCatalog)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
@@ -138,6 +145,9 @@ local function defaultProfile(): Types.Profile
 		offline = Offline.default(), -- sen yokken kazanç: hiç görülmedi
 		boostLeft = 0,
 		receipts = {},
+		quests = Quests.default(), -- günlük görevler: ilk girişte kurulur
+		weekly = Weekly.default(),
+		codes = {},
 	}
 end
 
@@ -174,6 +184,9 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 		offline = table.clone(profile.offline),
 		boostLeft = profile.boostLeft,
 		receipts = table.clone(profile.receipts),
+		quests = Quests.sanitize(profile.quests), -- derin kopya
+		weekly = table.clone(profile.weekly),
+		codes = table.clone(profile.codes),
 	}
 end
 
@@ -359,6 +372,9 @@ local function sanitize(raw: any): (Types.Profile, number)
 	profile.offline = Offline.sanitize(data.offline)
 	profile.boostLeft = Boost.sanitize(BOOST, data.boostLeft)
 	profile.receipts = Receipts.sanitize(RECEIPTS, data.receipts)
+	profile.quests = Quests.sanitize(data.quests)
+	profile.weekly = Weekly.sanitize(data.weekly)
+	profile.codes = Codes.sanitize(data.codes, Config.CODES_KEPT)
 	return profile, dropped
 end
 
@@ -749,6 +765,7 @@ function PlayerData.addPassengers(player: Player, count: number): boolean
 	end
 	profile.stats.passengers = math.min(profile.stats.passengers + math.floor(count), MAX_PASSENGERS)
 	PlayerData.changed.fire(player)
+	Activity.record(player, "pax", math.floor(count)) -- günlük görev
 	return true
 end
 
@@ -795,6 +812,9 @@ function PlayerData.reset(player: Player): boolean
 	-- QA: sen yokken kazanç ve 2x bileti de baştan; işlenmiş satın almalar korunur (bir alım iki kez verilmesin)
 	profile.offline = fresh.offline
 	profile.boostLeft = fresh.boostLeft
+	-- QA: günlük görevler de baştan (bugünün görevleri yeniden kurulur); haftalık sayaç (herkese açık sıralama) ve
+	-- kullanılmış kodlar korunur (kodları "codes" yönetici komutu unutturur)
+	profile.quests = fresh.quests
 	-- ayarlar (sesler) ve açılmış bölgeler QA sıfırlamasında da korunur: oyuncunun tercihi, ilerleme değil
 	PlayerData.changed.fire(player)
 	return true

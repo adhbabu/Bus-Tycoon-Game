@@ -21,6 +21,7 @@ local Economy = require(ReplicatedStorage.Shared.Util.Economy)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
 local LineLevel = require(ReplicatedStorage.Shared.Util.LineLevel)
 local RoadGraph = require(ReplicatedStorage.Shared.Util.RoadGraph)
+local Activity = require(script.Parent.Parent.Lib.Activity)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local Network = require(script.Parent.Parent.Lib.Network)
 local BusSim = require(script.Parent.BusSim)
@@ -197,6 +198,7 @@ local function onCreateLine(player: Player, rawA: unknown, rawB: unknown)
 	end
 	local line: Types.SavedLine = { id = id, a = stopA.id, b = stopB.id }
 	table.insert(profile.lines, line)
+	Activity.record(player, "lineOpen", 1) -- günlük görev
 	local queued = pendingLines[player] or {}
 	table.insert(queued, line.id)
 	pendingLines[player] = queued
@@ -283,6 +285,7 @@ local function onUpgradeLine(player: Player, rawLine: unknown, rawLevel: unknown
 		return
 	end
 	line.level = level
+	Activity.record(player, "lineUp", 1) -- günlük görev
 	local lang: Strings.Lang = Strings.lang(player)
 	local stopA, stopB = City.stopById(line.a), City.stopById(line.b)
 	local name = if stopA and stopB then `{City.stopName(stopA, lang)} – {City.stopName(stopB, lang)}` else line.id

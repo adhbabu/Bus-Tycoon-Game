@@ -239,6 +239,37 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   `boost [dk]` (ücretsiz bilet, varsayılan 15), `boostoff`, `friends [n]` (arkadaş sayısını zorla; sayısız:
   0 → 1 → 2 → gerçek). Panelde düğmeleri: "2 sa yokmuş gibi", "+15 dk 2x bilet", "2x bileti bitir",
   "Arkadaş bonusu: sıradaki".
+* **Günlük görevler** (`Systems/Quests.luau`, kurallar `Util/Quests.luau`, ayarlar `Config.QUESTS`): her UTC
+  günü 3 görev, oyuncu numarası ve günden (Park–Miller) her sunucuda aynı seçilir: iki akış görevi ("N yolcu taşı",
+  "N sefer tamamla", "Seferlerden $X kazan") ve bir iş görevi ("Bir hatta 3 otobüs çalıştır", "Bir durağı yükselt",
+  "Yeni bir hat aç", "Bir hattın seviyesini yükselt"; yapılamayacak olan çıkmaz). Al-sat döngüsüyle dolan görev yok.
+  Hedefler o anki filoya göre: yolcu = otobüs × 100 (50–5.000), sefer = otobüs × 15 (10–600), kazanç = ölçülen
+  dakikalık gelir × 15 ($2.000'den), iki anlamlı basamağa yuvarlı. Ödül görev başına $1.000, üçü de bitince bonus
+  $1.500; ikisi de günlük ödül gibi gelir payıyla × (1 + gelir / 20.000, en çok ×10). Ödüller seferden kazanılmış
+  sayılmaz (rebirth eşiği, toplam kazanç ve sıralama dışı). İlerlemeyi sunucu sayar (`Lib/Activity.luau`).
+  Gün dönünce tamamlanıp alınmamış ödüller kaybolmaz ve kendiliğinden de ödenmez: "Dünden kalan görev ödülü"
+  satırından **Al** ile alınır (`ClaimQuest("owed")`). Hedefler panelinin en üstünde, günlük kartın altında
+  gösterilir; 12 ömürlük hedefin bölümü "Gizle/Göster" ile kapanır (telefon boyu). Ekonomi modeli: görevlerle de ilk
+  rebirth 45–75 dakika.
+* **Haftalık sıralama** (`Systems/Weekly.luau`, kurallar `Util/Weekly.luau`, ayarlar `Config.WEEKLY`): her ISO
+  haftası (UTC Pazartesi) için ayrı OrderedDataStore (`OtobusImparatoru_week_YYYYMMDD`), değer oyuncunun o haftaki
+  sefer geliri (tam sayı; UpdateAsync büyük olanı tutar). Yazma oyuncu başına en çok 5 dakikada bir ve çıkışta,
+  bütçe azsa ertelenir; her sunucu ilk 100'ü 3 dakikada bir okur. Hedefler panelindeki "Bu hafta" kartı ilk 10
+  şirketi ("<görünen ad> Turizm"; oyuncunun yazdığı metin yok), oyuncunun kazancını ve sırasını (ilk 100'ün dışında
+  "100+") gösterir. Hafta bitince ilk 10'a $25.000 / $15.000 / $10.000 / 7 × $5.000 (× gelir payı); ödül oyuncunun
+  bir sonraki girişinde bir kez verilir (`Profile.weekly.check/rewarded`; oyun sırasında dönen hafta bir sonraki
+  girişte ödenir, son yazılar için 10 dk beklenir).
+* **Kod kutusu** (`Systems/Codes.luau`, kurallar `Util/Codes.luau`): ses menüsünde "Kod gir". Kodlar
+  `Config.CODES` (`money`, `boostMinutes`, `expires`); büyük-küçük harf ve boşluk fark etmez, Türkçe İ/ı = I. Her
+  kod hesap başına bir kez (`Profile.codes`, en çok 100). Hız sınırı 3 sn'de bir (en çok 3 art arda). Tohum kodlar:
+  **OTOBUS** ($5.000) ve **IMPARATOR** (15 dk 2x bileti; bilet doluysa kod harcanmaz). Not: `Config` istemciye de
+  gider; gizli kod gerekiyorsa listeyi sunucuya taşıyın.
+* **Kayıt (ek 2):** `quests`, `weekly`, `codes` de sürüm 6'ya eklenen isteğe bağlı alanlardır (aynı gerekçe). Geri
+  alınan yayında bunlar sıfırlanır: bugünün görevleri yeniden kurulur, haftalık sayaç sıfırlanır (depodaki değer
+  küçülmez) ve kullanılmış kodlar unutulur (kod yeniden kullanılabilir).
+* **Yönetici paneli (ek 2):** `quests` (görevleri baştan kur), `questsdone` (hepsini tamamla), `board` (haftalık
+  kazancı hemen yaz, listeyi yeniden oku), `weekreward [n]` (geçen haftayı n. bitirmiş gibi ödül), `codes`
+  (kullanılmış kodları unut). Panelde aynı adlı düğmeler.
 
 Kod bir [Rojo](https://rojo.space) projesidir. Harita, yollar, binalar, duraklar, garajlar ve otobüsler açılışta
 koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
@@ -403,3 +434,7 @@ Oyun geçişlerinin numaraları `src/shared/Config.luau` ▸ `GAME_PASSES` liste
 sayfasında üç ürün açın: "2x Gelir · 15 dk" (önerilen 25 Robux), "2x Gelir · 1 saat" (75 Robux), "2x Gelir ·
 4 saat" (199 Robux). Numaralarını `src/shared/Config.luau` ▸ `DEV_PRODUCTS` (`boost15`, `boost60`, `boost240`)
 alanlarına yazın. Numarası 0 olan bilet "Yakında" görünür ve satın alınamaz.
+
+**Kodlar (isteğe bağlı):** yeni kod için `src/shared/Config.luau` ▸ `CODES` listesine ekleyin (ör.
+`YAZ2025 = { money = 10000, expires = 1756684800 }`), sonra yayınlayın. Günlük görevler, haftalık sıralama ve kodlar
+için Creator Hub'da yapılacak bir şey yok (ürün, rozet yok; sıralama depoları kendiliğinden açılır).

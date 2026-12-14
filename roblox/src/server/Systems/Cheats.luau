@@ -19,6 +19,11 @@
 --   boost [dakika]  : süreli 2x gelir bileti ekle (varsayılan 15; ücretsiz, en çok Config.BOOST_CAP_MINUTES)
 --   boostoff        : 2x gelir biletini bitir
 --   friends [sayı]  : arkadaş bonusu için sunucudaki arkadaş sayısını zorla (sayısız: 0 → 1 → 2 → gerçek sayı)
+--   quests          : bugünün günlük görevlerini baştan kur (ilerleme ve alımlar silinir)
+--   questsdone      : bugünün görevlerini tamamla (ödüller Hedefler'den "Al" ile alınır)
+--   board           : haftalık kazancını sıralamaya hemen yaz ve listeyi yeniden oku
+--   weekreward [n]  : geçen haftayı n. (varsayılan 1) bitirmiş gibi ilk 10 ödülünü al (depoya bakmadan)
+--   codes           : kullanılmış kodları unut (kodlar yeniden denenebilir)
 -- Başka yere giderken araçlar garaja çekilir; eski haritanın hatları varılan sunucuda kapanır (ruhsat iade edilir),
 -- o haritada çalışmayan araçlar (şehir ↔ dünya) satılır (PlayerData.sanitize).
 
@@ -33,14 +38,17 @@ local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local Boost = require(script.Parent.Boost)
 local BusSim = require(script.Parent.BusSim)
+local Codes = require(script.Parent.Codes)
 local Friends = require(script.Parent.Friends)
 local GamePasses = require(script.Parent.GamePasses)
 local Offline = require(script.Parent.Offline)
 local PlayerData = require(script.Parent.PlayerData)
 local Progress = require(script.Parent.Progress)
+local Quests = require(script.Parent.Quests)
 local State = require(script.Parent.State)
 local StopUpgrades = require(script.Parent.StopUpgrades)
 local Travel = require(script.Parent.Travel)
+local Weekly = require(script.Parent.Weekly)
 
 local DEFAULT_MONEY = 100000
 local MAX_MONEY_STEP = 1e9
@@ -222,6 +230,30 @@ local function onCheat(player: Player, rawCommand: unknown, rawValue: unknown)
 		local word = if count then `{now}` else `gerçek ({now})`
 		State.notify(player, `Yönetici: arkadaş sayısı {word}`, "info")
 		log(player, `arkadaş sayısı {word}`)
+	elseif command == "quests" then
+		if Quests.reset(player) then
+			State.notify(player, "Yönetici: bugünün görevleri baştan", "info")
+			log(player, "günlük görevler baştan")
+		end
+	elseif command == "questsdone" then
+		if Quests.completeAll(player) then
+			State.notify(player, "Yönetici: bugünün görevleri tamam (Hedefler'den al)", "info")
+			log(player, "günlük görevler tamamlandı")
+		end
+	elseif command == "board" then
+		if Weekly.flushNow(player) then
+			State.notify(player, "Yönetici: haftalık kazanç yazıldı, sıralama yenileniyor", "info")
+			log(player, "haftalık sıralama yazıldı")
+		end
+	elseif command == "weekreward" then
+		local rank = math.clamp(math.floor(value or 1), 1, #Config.WEEKLY.REWARDS)
+		local amount = Weekly.grantReward(player, rank)
+		log(player, `haftalık ödül ({rank}.) → {amount}`)
+	elseif command == "codes" then
+		if Codes.forget(player) then
+			State.notify(player, "Yönetici: kullanılmış kodlar unutuldu", "info")
+			log(player, "kodlar unutuldu")
+		end
 	elseif command == "reset" then
 		BusSim.clearPlayer(player)
 		if PlayerData.reset(player) then

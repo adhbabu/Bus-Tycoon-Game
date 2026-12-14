@@ -56,6 +56,33 @@ export type OfflineState = {
 }
 
 -- Şehir seçimi (Util/Rebirth.Pick ile aynı): "none" şehrinde oynuyor
+-- Günlük görevler (Util/Quests): görev başına hedef, ilerleme, ödül ve durum; gün başında kurulur
+export type QuestStatus = "active" | "done" | "claimed"
+
+export type SavedQuest = {
+	id: string, -- Util/Quests.KINDS: "pax" | "earn" | "trips" | "line3" | "stopUp" | "lineOpen" | "lineUp"
+	target: number,
+	progress: number,
+	reward: number, -- $
+	status: QuestStatus,
+}
+
+export type QuestState = {
+	day: number, -- görevlerin UTC gün numarası; 0 = hiç
+	list: { SavedQuest }, -- en çok 3
+	bonus: number, -- üçü de bitince ek ödül ($)
+	bonusStatus: QuestStatus,
+	owed: number, -- önceki günlerden kalan, alınmamış görev ödülleri ($; "Al" ile alınır)
+}
+
+-- Haftalık sıralama (Util/Weekly): bu haftanın sefer geliri ve geçen haftanın ilk 10 ödülü
+export type WeeklyState = {
+	week: number, -- sayacın haftası (UTC Pazartesi'nin gün numarası); 0 = hiç
+	earned: number, -- o haftanın sefer geliri ($)
+	check: number, -- ilk 10 ödülüne bakılacak geçmiş hafta; 0 = yok
+	rewarded: number, -- ödülüne bakılmış son hafta (aynı hafta iki kez ödüllenmez)
+}
+
 export type CityPick = "none" | "start" | "region" | "travel"
 
 export type Profile = {
@@ -86,6 +113,9 @@ export type Profile = {
 	offline: OfflineState, -- sen yokken kazanç (Util/Offline); ömür boyu
 	boostLeft: number, -- 2x gelir biletinin kalan süresi (sn; Util/Boost); ömür boyu
 	receipts: { string }, -- işlenmiş satın alma numaraları (Util/Receipts; en çok RECEIPTS_KEPT); ömür boyu
+	quests: QuestState, -- günlük görevler (Util/Quests); ömür boyu (rebirth'te korunur), gün başında yenilenir
+	weekly: WeeklyState, -- haftalık sıralama sayacı (Util/Weekly); ömür boyu
+	codes: { string }, -- kullanılmış kodlar (Util/Codes; en çok CODES_KEPT); ömür boyu
 }
 
 -- ---------------------------------------------------------------- istemciye giden durum (State)
@@ -168,6 +198,36 @@ export type OfflineInfo = {
 	away: number, -- kazancın sayıldığı ayrılık süresi (sn; en çok Config.OFFLINE.MAX_SECONDS)
 }
 
+export type QuestInfo = {
+	id: string,
+	progress: number,
+	target: number,
+	reward: number, -- $
+	status: QuestStatus,
+}
+
+export type QuestsInfo = {
+	day: number, -- UTC gün numarası
+	list: { QuestInfo }, -- bugünün görevleri (en çok 3)
+	bonus: number, -- üçü de bitince ek ödül ($)
+	bonusStatus: QuestStatus,
+	owed: number, -- dünden kalan, alınmamış görev ödülleri ($)
+}
+
+export type WeeklyRow = {
+	name: string, -- Roblox görünen adı (istemci "<ad> Turizm" yazar); "" = bilinmiyor
+	amount: number, -- bu haftanın sefer geliri ($)
+	me: boolean, -- bu satır oyuncunun kendisi
+}
+
+export type WeeklyInfo = {
+	week: number, -- UTC Pazartesi'nin gün numarası
+	endsAt: number, -- haftanın bittiği an (os.time)
+	top: { WeeklyRow }, -- ilk 10
+	mine: number, -- oyuncunun bu haftaki sefer geliri
+	rank: number, -- sırası; 0 = sırası yok (kazancı yok ya da ilk 100'ün dışında)
+}
+
 export type PlayerState = {
 	money: number,
 	totalEarned: number,
@@ -192,6 +252,8 @@ export type PlayerState = {
 	friends: number, -- bu sunucuda sayılan Roblox arkadaşı (0..Config.FRIEND_MAX)
 	friendBonus: number, -- arkadaş başına ek sefer geliri payı (0,1 = +%10)
 	offline: OfflineInfo, -- sen yokken kazanç kartı
+	quests: QuestsInfo, -- günlük görevler (Hedefler panelinin üstü)
+	weekly: WeeklyInfo, -- haftalık sıralama ("Bu hafta" kartı)
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)
