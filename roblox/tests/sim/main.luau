@@ -668,14 +668,11 @@ if World and city and serverRoot then
 		)
 
 		-- süsler: bütün süsler 4. seviyede (kuleli: süslü kadran), bilinmeyen anahtar atılır
-		World.setGarageLook(
-			1,
-			{
-				color = chosen,
-				style = 3,
-				decor = { "saatkulesi", "x", "agaclar", "cicekler", "bayraklar", "cesme", "sacak", "agaclar" },
-			}
-		)
+		World.setGarageLook(1, {
+			color = chosen,
+			style = 3,
+			decor = { "saatkulesi", "x", "agaclar", "cicekler", "bayraklar", "cesme", "sacak", "agaclar" },
+		})
 		local decor = model:FindFirstChild("Decor")
 		local counts = {}
 		for _, item in (decor or city):GetDescendants() do

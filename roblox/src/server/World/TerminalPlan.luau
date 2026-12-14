@@ -251,7 +251,7 @@ function TerminalPlan.citySlots(): { Slot }
 	local slots: { Slot } = {}
 	for row = 0, plan.rows - 1 do
 		local u = plan.frontEdge - (row + 0.5) * plan.rowPitch
-		local order = if row == plan.rows - 1 then CITY_LAST else CITY_ORDER
+		local order: { number } = if row == plan.rows - 1 then CITY_LAST else CITY_ORDER
 		for _, bay in order do
 			if #slots < TerminalPlan.SLOT_COUNT then
 				table.insert(slots, { u = u, v = bay * plan.bayPitch })
