@@ -1744,7 +1744,11 @@ do
 				seconds = 3 * 3600,
 				levels = bought,
 			})
-			print(`  ekonomi: hat {length}, karar {think} sn → {math.floor(minutes * 10) / 10} dk; seviyeyle {math.floor(leveled * 10) / 10} dk ({bought.count} seviye)`)
+			print(
+				`  ekonomi: hat {length}, karar {think} sn → {math.floor(minutes * 10) / 10} dk; seviyeyle {math.floor(
+					leveled * 10
+				) / 10} dk ({bought.count} seviye)`
+			)
 			check(
 				`first rebirth with line levels in 45–75 min (line {length}, think {think} s)`,
 				leveled >= 45 and leveled <= 75 and bought.count > 0,
@@ -3132,7 +3136,10 @@ do
 	local c1, c2, c3 = LineLevel.cost(levels, 1, fare), LineLevel.cost(levels, 2, fare), LineLevel.cost(levels, 3, fare)
 	check("line level: costs rise", c1 ~= nil and c2 ~= nil and c3 ~= nil and c1 < c2 and c2 < c3, `{c1} {c2} {c3}`)
 	check("line level: cost rounded to $50", c1 ~= nil and c1 % 50 == 0 and c1 >= 600 * fare)
-	check("line level: no cost past max", LineLevel.cost(levels, 4, fare) == nil and LineLevel.nextCost(levels, 3, fare) == nil)
+	check(
+		"line level: no cost past max",
+		LineLevel.cost(levels, 4, fare) == nil and LineLevel.nextCost(levels, 3, fare) == nil
+	)
 	check("line level: next cost", LineLevel.nextCost(levels, 0, fare) == c1)
 	local longFare = Economy.fare(Config :: any, 1500)
 	local long = LineLevel.cost(levels, 1, longFare)
@@ -3151,9 +3158,15 @@ do
 	check("offline: share is a third", near(O.SHARE, 1 / 3) and O.MAX_SECONDS == 8 * 3600 and O.MIN_SECONDS == 300)
 	check("offline: nothing under 5 min", OfflineRules.earnings(offline, 600, 299) == 0)
 	check("offline: 2 h at $600/min", OfflineRules.earnings(offline, 600, 7200) == 24000)
-	check("offline: capped at 8 h", OfflineRules.earnings(offline, 600, 30 * 3600) == OfflineRules.earnings(offline, 600, 8 * 3600))
+	check(
+		"offline: capped at 8 h",
+		OfflineRules.earnings(offline, 600, 30 * 3600) == OfflineRules.earnings(offline, 600, 8 * 3600)
+	)
 	check("offline: no rate, nothing", OfflineRules.earnings(offline, 0, 7200) == 0)
-	check("offline: NaN safe", OfflineRules.earnings(offline, 0 / 0, 7200) == 0 and OfflineRules.earnings(offline, 10, 0 / 0) == 0)
+	check(
+		"offline: NaN safe",
+		OfflineRules.earnings(offline, 0 / 0, 7200) == 0 and OfflineRules.earnings(offline, 10, 0 / 0) == 0
+	)
 	check("offline: away", OfflineRules.away(1000, 4600) == 3600 and OfflineRules.away(0, 4600) == 0)
 	check("offline: clock back", OfflineRules.away(5000, 4600) == 0)
 	check("offline: smoothing", near(OfflineRules.smooth(offline, 100, 200), 100 + 100 * O.SMOOTHING))
@@ -3169,8 +3182,14 @@ do
 
 	-- süreli 2x bileti (Util/Boost)
 	local boost: BoostRules.Rules = Config :: any
-	check("boost: options 15/60/240 min", #Config.BOOSTS == 3 and Config.BOOSTS[1].minutes == 15 and Config.BOOSTS[3].minutes == 240)
-	check("boost: products default 0 (hidden)", Config.DEV_PRODUCTS.boost15 == 0 and Config.DEV_PRODUCTS.boost60 == 0 and Config.DEV_PRODUCTS.boost240 == 0)
+	check(
+		"boost: options 15/60/240 min",
+		#Config.BOOSTS == 3 and Config.BOOSTS[1].minutes == 15 and Config.BOOSTS[3].minutes == 240
+	)
+	check(
+		"boost: products default 0 (hidden)",
+		Config.DEV_PRODUCTS.boost15 == 0 and Config.DEV_PRODUCTS.boost60 == 0 and Config.DEV_PRODUCTS.boost240 == 0
+	)
 	check("boost: id 0 never matches", BoostRules.option(boost, 0) == nil and BoostRules.option(boost, "x") == nil)
 	local left, added = BoostRules.add(boost, 0, 15, true)
 	check("boost: add 15 min", left == 900 and added == 900)
@@ -3185,25 +3204,44 @@ do
 	check("boost: paid over hard cap refused whole", added == 0 and left == BoostRules.hardCap(boost) - 60)
 	check("boost: can buy", BoostRules.canBuy(boost, 0, 240) and not BoostRules.canBuy(boost, cap - 60, 15))
 	check("boost: multiplier", BoostRules.multiplier(boost, 1) == 2 and BoostRules.multiplier(boost, 0) == 1)
-	check("boost: clock", BoostRules.clock(872) == "14:32" and BoostRules.clock(3725) == "1:02:05" and BoostRules.clock(0) == "0:00")
-	check("boost: sanitize", BoostRules.sanitize(boost, -3) == 0 and BoostRules.sanitize(boost, 1e12) == BoostRules.hardCap(boost) and BoostRules.sanitize(boost, "9") == 0)
+	check(
+		"boost: clock",
+		BoostRules.clock(872) == "14:32" and BoostRules.clock(3725) == "1:02:05" and BoostRules.clock(0) == "0:00"
+	)
+	check(
+		"boost: sanitize",
+		BoostRules.sanitize(boost, -3) == 0
+			and BoostRules.sanitize(boost, 1e12) == BoostRules.hardCap(boost)
+			and BoostRules.sanitize(boost, "9") == 0
+	)
 	local withIds = table.clone(Config) :: any
 	withIds.DEV_PRODUCTS = { boost15 = 111, boost60 = 222, boost240 = 0 }
 	local option = BoostRules.option(withIds, 222)
-	check("boost: product id → option", option ~= nil and option.minutes == 60 and BoostRules.option(withIds, 333) == nil)
+	check(
+		"boost: product id → option",
+		option ~= nil and option.minutes == 60 and BoostRules.option(withIds, 333) == nil
+	)
 
 	-- işlenmiş satın almalar (Util/Receipts)
 	local receipts: Receipts.Rules = { RECEIPTS_KEPT = 3 }
 	local list = Receipts.sanitize(receipts, { "a", "a", "b", 5, "", "c", "d" })
 	check("receipts: sanitize dedupes and bounds", #list == 3 and list[1] == "b" and list[3] == "d")
-	check("receipts: add new", Receipts.add(receipts, list, "e") and #list == 3 and list[3] == "e" and not Receipts.has(list, "b"))
+	check(
+		"receipts: add new",
+		Receipts.add(receipts, list, "e") and #list == 3 and list[3] == "e" and not Receipts.has(list, "b")
+	)
 	check("receipts: duplicate refused", not Receipts.add(receipts, list, "e") and Receipts.has(list, "e"))
 	check("receipts: long id key", #Receipts.key(string.rep("x", 200)) == 64 and Receipts.key("abc") == "abc")
 	check("receipts: kept bound in config", Config.RECEIPTS_KEPT >= 10 and Config.RECEIPTS_KEPT <= 200)
 
 	-- arkadaş bonusu (Util/Growth)
 	local growth: Growth.Rules = Config :: any
-	check("friends: +10% each, max 2", near(Growth.friendMultiplier(growth, 1), 1.1) and near(Growth.friendMultiplier(growth, 2), 1.2) and near(Growth.friendMultiplier(growth, 5), 1.2))
+	check(
+		"friends: +10% each, max 2",
+		near(Growth.friendMultiplier(growth, 1), 1.1)
+			and near(Growth.friendMultiplier(growth, 2), 1.2)
+			and near(Growth.friendMultiplier(growth, 5), 1.2)
+	)
 	check("friends: none", Growth.friendMultiplier(growth, 0) == 1 and Growth.friendCount(growth, 0 / 0) == 0)
 
 	-- metinler iki dilde

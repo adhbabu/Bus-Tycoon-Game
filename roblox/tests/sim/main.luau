@@ -3339,7 +3339,7 @@ if remotes then
 end
 
 -- ---------------------------------------------------------------- sen yokken, 2x bileti, arkadaş, hat seviyesi
--- Hat seviyesi (UpgradeLine ve satırdaki düğme), arkadaş bonusu (IsFriendsWith, şirket hapı), süreli 2x bileti
+-- Hat seviyesi (UpgradeLine ve satırdaki düğme), arkadaş bonusu (IsFriendsWithAsync, şirket hapı), süreli 2x bileti
 -- (ProcessReceipt: oyuncu yokken bekler, bir alım bir kez, kayıt yazılamazsa onaylanmaz; Mağaza kartı, para hapı) ve
 -- "sen yokken" kazancı (kart, "Al", kendiliğinden alım, yeniden girişte süre/sınır). Bölüm sonunda her şey eski hâline.
 section("Sen yokken, 2x bileti, arkadaş ve hat seviyesi")
@@ -3416,17 +3416,28 @@ if remotes and Systems and Shared then
 
 		-- 1) hat seviyesi
 		local line = state and state.lines[1]
-		check("hat seviyesi: ilk hat Normal, bedeli durumda", line ~= nil and line.level == 0 and (line.upgradeCost or 0) > 0)
+		check(
+			"hat seviyesi: ilk hat Normal, bedeli durumda",
+			line ~= nil and line.level == 0 and (line.upgradeCost or 0) > 0
+		)
 		if line and profile then
 			serverDo("para eklendi", function()
 				PlayerData.addMoney(player, 5e6)
 			end)
 			local cost1 = line.upgradeCost
-			local moneyBefore = profile.money
+			-- seferler gönderim sırasında para ekleyebilir: harcama = düşen para + o arada kazanılan
+			local function spentSince(money: number, earned: number): number
+				return (money - profile.money) + (profile.totalEarned - earned)
+			end
+			local moneyBefore, earnedBefore = profile.money, profile.totalEarned
 			send("UpgradeLine", line.id, 2) -- seviye atlanamaz
 			send("UpgradeLine", line.id, "1") -- bozuk sayı
 			send("UpgradeLine", "h999", 1)
-			check("hat seviyesi: geçersiz istekler bir şey değiştirmedi", profile.money == moneyBefore and (profile.lines[1].level or 0) == 0)
+			check(
+				"hat seviyesi: geçersiz istekler bir şey değiştirmedi",
+				spentSince(moneyBefore, earnedBefore) == 0 and (profile.lines[1].level or 0) == 0
+			)
+			moneyBefore, earnedBefore = profile.money, profile.totalEarned
 			send("UpgradeLine", line.id, 1)
 			state = lastState()
 			local upgraded = nil
@@ -3439,22 +3450,29 @@ if remotes and Systems and Shared then
 				"hat seviyesi: Hızlı oldu, bedel düştü, sıradaki bedel daha yüksek",
 				upgraded ~= nil
 					and upgraded.level == 1
-					and math.abs(moneyBefore - cost1 - profile.money) < 1
+					and math.abs(spentSince(moneyBefore, earnedBefore) - cost1) < 1
 					and (upgraded.upgradeCost or 0) > cost1,
-				upgraded and `seviye {upgraded.level}, para {moneyBefore} → {profile.money}, bedel {cost1}`
+				upgraded and `seviye {upgraded.level}, harcanan {spentSince(moneyBefore, earnedBefore)}, bedel {cost1}`
 			)
 			local tr = ServerStrings.tr
 			local upgradedText = false
 			for index = math.max(#inbox.Notify - 3, 1), #inbox.Notify do
 				local text = inbox.Notify[index][1]
-				upgradedText = upgradedText or (typeof(text) == "string" and string.find(text, "Hızlı", 1, true) ~= nil)
+				upgradedText = upgradedText
+					or (typeof(text) == "string" and string.find(text, "Hızlı", 1, true) ~= nil)
 			end
 			check("hat seviyesi: bildirim geldi", upgradedText and tr.LineUpgraded ~= nil)
-			local afterOne = profile.money
+			local afterOne, earnedOne = profile.money, profile.totalEarned
 			send("UpgradeLine", line.id, 1) -- eski durumdan gelen ikinci dokunuş
-			check("hat seviyesi: aynı istek iki kez yükseltmedi", profile.money == afterOne and profile.lines[1].level == 1)
+			check(
+				"hat seviyesi: aynı istek iki kez yükseltmedi",
+				spentSince(afterOne, earnedOne) == 0 and profile.lines[1].level == 1
+			)
 			-- seviyenin çarpanı gelire girer (BusSim, Income × LineLevel)
-			check("hat seviyesi: çarpan +%25", math.abs(LineLevel.factor(Config, profile.lines[1].level) - 1.25) < 1e-9)
+			check(
+				"hat seviyesi: çarpan +%25",
+				math.abs(LineLevel.factor(Config, profile.lines[1].level) - 1.25) < 1e-9
+			)
 
 			-- arayüz: satırdaki düğme (ilk dokunuş bedel, ikincisi yükseltir)
 			click(barButton("lines"))
@@ -3486,7 +3504,9 @@ if remotes and Systems and Shared then
 			Sim.advance(0.5)
 			check(
 				"hatlar paneli: ikinci dokunuş Ekspres yaptı",
-				profile.lines[1].level == 2 and chip ~= nil and chip.Text == fill(lines.levelChip, { level = "Ekspres" }),
+				profile.lines[1].level == 2
+					and chip ~= nil
+					and chip.Text == fill(lines.levelChip, { level = "Ekspres" }),
 				chip and `{profile.lines[1].level} {chip.Text}`
 			)
 			-- en üst seviye
@@ -3504,10 +3524,13 @@ if remotes and Systems and Shared then
 				chip and chip.Text
 			)
 			dumpNode("lines-max", row)
-			local atMax = profile.money
+			local atMax, earnedMax = profile.money, profile.totalEarned
 			send("UpgradeLine", line.id, 4)
 			send("UpgradeLine", line.id, 3)
-			check("hat seviyesi: en üstte yükseltme yok", profile.money == atMax and profile.lines[1].level == 3)
+			check(
+				"hat seviyesi: en üstte yükseltme yok",
+				spentSince(atMax, earnedMax) == 0 and profile.lines[1].level == 3
+			)
 			serverDo("seviye geri", function()
 				profile.lines[1].level = 1
 				PlayerData.changed.fire(player)
@@ -3535,7 +3558,8 @@ if remotes and Systems and Shared then
 				and companyLabel ~= nil
 				and string.find(companyLabel.Text, friendText, 1, true) ~= nil
 				and toastShown(ServerStrings.fill(ServerStrings.tr.FriendHere, { name = "ArkadasA", p = 10 })),
-			state and `{state.friends} arkadaş, çarpan {state.multiplier} (taban {baseMultiplier}), hap "{companyLabel and companyLabel.Text}"`
+			state
+				and `{state.friends} arkadaş, çarpan {state.multiplier} (taban {baseMultiplier}), hap "{companyLabel and companyLabel.Text}"`
 		)
 		local friendB = Sim.addPlayer("ArkadasB", 3002, "en-us")
 		local friendC = Sim.addPlayer("ArkadasC", 3003, "tr-tr")
@@ -3546,17 +3570,29 @@ if remotes and Systems and Shared then
 			state ~= nil and state.friends == 2 and math.abs(state.multiplier - baseMultiplier * 1.2) < 1e-6,
 			state and `{state.friends} arkadaş, çarpan {state.multiplier}`
 		)
-		check("arkadaş bonusu: sunucu çarpanı da +%20", math.abs(Income.timed(player) - 1.2) < 1e-6, tostring(Income.timed(player)))
+		check(
+			"arkadaş bonusu: sunucu çarpanı da +%20",
+			math.abs(Income.timed(player) - 1.2) < 1e-6,
+			tostring(Income.timed(player))
+		)
 		print(`  B1|company|{companyLabel and companyLabel.Text}`)
 		local asked = Sim.friendQueries
 		Sim.advance(5)
 		refresh()
-		check("arkadaşlık bir kez sorulur (önbellek)", Sim.friendQueries == asked and asked > queries, `{asked - queries} sorgu`)
+		check(
+			"arkadaşlık bir kez sorulur (önbellek)",
+			Sim.friendQueries == asked and asked > queries,
+			`{asked - queries} sorgu`
+		)
 		Sim.removePlayer(friendC)
 		Sim.removePlayer(friendB)
 		Sim.advance(1)
 		state = refresh()
-		check("arkadaş çıkınca bonus düşer", state ~= nil and state.friends == 1, state and tostring(state.friends))
+		check(
+			"arkadaş çıkınca bonus düşer",
+			state ~= nil and state.friends == 1,
+			state and tostring(state.friends)
+		)
 		Sim.removePlayer(friendA)
 		Sim.advance(1)
 		state = refresh()
@@ -3596,8 +3632,14 @@ if remotes and Systems and Shared then
 			return decision
 		end
 		check("oyuncu sunucuda değilse alım bekler", receipt("alim-0", 31337, IDS.boost15) == NotYet)
-		check("bilinmeyen ürün onaylanmaz", receipt("alim-x", 1001, 123456) == NotYet and profile and profile.boostLeft == 0)
-		check("bozuk alım onaylanmaz", receipt(nil, 1001, IDS.boost15) == NotYet and receipt("", 1001, IDS.boost15) == NotYet)
+		check(
+			"bilinmeyen ürün onaylanmaz",
+			receipt("alim-x", 1001, 123456) == NotYet and profile and profile.boostLeft == 0
+		)
+		check(
+			"bozuk alım onaylanmaz",
+			receipt(nil, 1001, IDS.boost15) == NotYet and receipt("", 1001, IDS.boost15) == NotYet
+		)
 		local saves = Sim.stores["DataStore:OtobusImparatoru_v1:global"]
 		local decision = receipt("alim-1", 1001, IDS.boost15)
 		local savedRecord = saves and saves["u_1001"]
@@ -3615,14 +3657,21 @@ if remotes and Systems and Shared then
 			`{decision}, kalan {profile and profile.boostLeft}`
 		)
 		local leftAfter = profile and profile.boostLeft or 0
-		check("aynı alım ikinci kez verilmez (onaylanır)", receipt("alim-1", 1001, IDS.boost15) == Granted and profile ~= nil and profile.boostLeft <= leftAfter)
+		check(
+			"aynı alım ikinci kez verilmez (onaylanır)",
+			receipt("alim-1", 1001, IDS.boost15) == Granted and profile ~= nil and profile.boostLeft <= leftAfter
+		)
 		-- kayıt yazılamazsa onay yok; yeniden sorulunca ürün ikinci kez verilmez, yalnız kayıt yeniden denenir
 		Sim.updateFaults["u_1001"] = { "before", "before", "before", "before", "before", "before", "before", "before" }
 		local beforeFault = profile and profile.boostLeft or 0
 		local failed = receipt("alim-2", 1001, IDS.boost60)
 		Sim.updateFaults["u_1001"] = nil
 		local afterFault = profile and profile.boostLeft or 0
-		check("kayıt yazılamadı: alım onaylanmadı", failed == NotYet and afterFault > beforeFault + 3000, `{failed}, {beforeFault} → {afterFault}`)
+		check(
+			"kayıt yazılamadı: alım onaylanmadı",
+			failed == NotYet and afterFault > beforeFault + 3000,
+			`{failed}, {beforeFault} → {afterFault}`
+		)
 		local retried = receipt("alim-2", 1001, IDS.boost60)
 		check(
 			"yeniden sorulunca onaylandı, süre ikinci kez eklenmedi",
@@ -3635,7 +3684,10 @@ if remotes and Systems and Shared then
 			state ~= nil and state.boostLeft > 4000 and math.abs(state.multiplier - baseMultiplier * 2) < 1e-6,
 			state and `{state.boostLeft} sn, çarpan {state.multiplier}`
 		)
-		check("2x bileti: sunucu çarpanı", Boost.multiplier(player) == 2 and math.abs(Income.timed(player) - 2) < 1e-9)
+		check(
+			"2x bileti: sunucu çarpanı",
+			Boost.multiplier(player) == 2 and math.abs(Income.timed(player) - 2) < 1e-9
+		)
 		local pill = guiNamed("Bilet")
 		check(
 			"para hapında “2x …” görünüyor",
@@ -3787,7 +3839,10 @@ if remotes and Systems and Shared then
 			)
 			check(
 				"Offline.claimed ateşlendi (oyuncu, tutar, elle)",
-				#claimedLog == 1 and claimedLog[1].who == player and claimedLog[1].amount == 24000 and claimedLog[1].auto == false
+				#claimedLog == 1
+					and claimedLog[1].who == player
+					and claimedLog[1].amount == 24000
+					and claimedLog[1].auto == false
 			)
 			send("ClaimOffline") -- bekleyen yokken bir şey olmaz
 			check("bekleyen yokken “Al” bir şey yapmaz", #claimedLog == 1)
@@ -3837,7 +3892,11 @@ if remotes and Systems and Shared then
 			away = Sim.addPlayer("Yokcu", AWAY, "tr-tr")
 			Sim.advance(3)
 			local twoHours = pendingOf(away)
-			check("2 saat sonra dönüş: 300 $/dk × 2 sa × 1/3 ≈ $12.000 bekliyor", twoHours >= 12000 and twoHours < 12100, tostring(twoHours))
+			check(
+				"2 saat sonra dönüş: 300 $/dk × 2 sa × 1/3 ≈ $12.000 bekliyor",
+				twoHours >= 12000 and twoHours < 12100,
+				tostring(twoHours)
+			)
 			local awayProfile = serverProfile(away)
 			local moneyAtLeave = awayProfile and awayProfile.money or 0
 			Sim.removePlayer(away)
@@ -3854,7 +3913,11 @@ if remotes and Systems and Shared then
 			setAway(30 * 3600, 300)
 			away = Sim.addPlayer("Yokcu", AWAY, "tr-tr")
 			Sim.advance(3)
-			check("30 saat sonra dönüş: en çok 8 saat sayılır ($48.000)", pendingOf(away) == 48000, tostring(pendingOf(away)))
+			check(
+				"30 saat sonra dönüş: en çok 8 saat sayılır ($48.000)",
+				pendingOf(away) == 48000,
+				tostring(pendingOf(away))
+			)
 			Sim.removePlayer(away)
 			Sim.advance(2)
 			setAway(0, 300) -- hız var ama ayrılık birkaç saniye

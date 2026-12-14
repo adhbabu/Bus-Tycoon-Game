@@ -52,7 +52,9 @@ local claimedAt = -1 -- "Al"a basılan bekleyen tutar: yeni durum gelene dek kar
 -- Sayılan ayrılık süresi: "2 sa 5 dk" / "40 dk"
 local function awayText(seconds: number): string
 	local minutes = math.max(math.floor(seconds / 60 + 0.5), 1)
-	if minutes >= 60 then
+	if minutes >= 60 and minutes % 60 == 0 then
+		return Text.fill(Text.Offline.hoursOnly, { h = minutes // 60 })
+	elseif minutes >= 60 then
 		return Text.fill(Text.Offline.hours, { h = minutes // 60, m = minutes % 60 })
 	end
 	return Text.fill(Text.Offline.minutes, { m = minutes })

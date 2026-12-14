@@ -121,6 +121,7 @@ local TR = {
 		subtitle = "{away} boyunca, normal kazancının üçte biri. Almazsan birazdan kendiliğinden kasana geçer.",
 		claim = "Al",
 		hours = "{h} sa {m} dk",
+		hoursOnly = "{h} sa",
 		minutes = "{m} dk",
 	}),
 
@@ -207,7 +208,7 @@ local TR = {
 		levelChip = "{level} ↑",
 		levelConfirm = "{cost} ↑",
 		levelMax = "{level} ✓",
-		levelHint = "{next}: bilet +%{p} · {cost} (tekrar dokun)",
+		levelHint = "{next}: bilet +%{p} · tekrar dokun",
 		levelDetails = "{km} km · Bilet ≈ {fare} · {level}",
 	}),
 
@@ -274,7 +275,7 @@ local TR = {
 		boostTitle = "Süreli 2x Gelir Bileti",
 		boostBody = "Oyunda geçen sürede sefer gelirin 2 katı. Süreler birikir.",
 		boostLeft = "Kalan: {time}",
-		boostOption = "{duration} · {price}",
+		boostOption = "{duration}\n{price}",
 		boostMinutes = "{minutes} dk",
 		boostHours = "{hours} sa",
 		boostFull = "Dolu",
@@ -487,6 +488,7 @@ local EN: Texts = {
 		subtitle = "Over {away}, a third of your usual income. If you don't collect it, it goes to your cash soon anyway.",
 		claim = "Collect",
 		hours = "{h} h {m} min",
+		hoursOnly = "{h} h",
 		minutes = "{m} min",
 	}),
 
@@ -571,7 +573,7 @@ local EN: Texts = {
 		levelChip = "{level} ↑",
 		levelConfirm = "{cost} ↑",
 		levelMax = "{level} ✓",
-		levelHint = "{next}: fares +{p}% · {cost} (tap again)",
+		levelHint = "{next}: fares +{p}% · tap again",
 		levelDetails = "{km} km · Fare ≈ {fare} · {level}",
 	}),
 
@@ -636,7 +638,7 @@ local EN: Texts = {
 		boostTitle = "Timed 2x Income Ticket",
 		boostBody = "2x trip income while you play. Times add up.",
 		boostLeft = "Left: {time}",
-		boostOption = "{duration} · {price}",
+		boostOption = "{duration}\n{price}",
 		boostMinutes = "{minutes} min",
 		boostHours = "{hours} h",
 		boostFull = "Full",

@@ -433,7 +433,6 @@ local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasI
 		row.stats.Text = Text.fill(Text.Lines.levelHint, {
 			next = LineLevel.name(LEVELS, upcoming, Text.lang),
 			p = math.floor(LineLevel.bonus(LEVELS, upcoming) * 100 + 0.5),
-			cost = Format.money(cost),
 		})
 		row.stats.TextColor3 = Theme.Colors.text
 	else

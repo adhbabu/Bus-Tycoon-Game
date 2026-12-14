@@ -6,7 +6,7 @@
 -- görünür. "Katıl" Roblox'un grup penceresini açar (GroupService:PromptJoinAsync), sonra sunucudan üyeliği yeniden
 -- sormasını ister (CheckGroup); bonusu yalnız sunucu verir. Üyeyse düğme "Üyesin ✓".
 -- Geçişlerle grup kartı arasında "Süreli 2x Gelir Bileti" kartı (geliştirici ürünleri, Config.DEV_PRODUCTS): üstte ad,
--- kısa açıklama ve kalan süre; altta her bilet için bir düğme ("15 dk · 49 Robux"). Numarası 0 olan bilet "Yakında";
+-- kısa açıklama ve kalan süre; altta her bilet için bir düğme (iki satır: "15 dk" / "49 Robux"). Numarası 0 olan bilet "Yakında";
 -- kalan süreyle Config.BOOST_CAP_MINUTES'i aşacak bilet "Dolu". Alımı sunucu işler (Systems/Products).
 
 local GroupService = game:GetService("GroupService")

@@ -1,7 +1,7 @@
 --!strict
 -- "Arkadaşla oyna": aynı sunucudaki her Roblox arkadaşı sefer gelirine +FRIEND_BONUS katar, en çok FRIEND_MAX arkadaş
 -- (Util/Growth.friendMultiplier; Systems/Income okur). Arkadaşlığı yalnız sunucu sorar: bir oyuncu girince sunucudaki
--- her oyuncuyla çifti bir kez Player:IsFriendsWith ile (pcall, ayrı iş parçacığında) sorulur ve önbelleğe alınır;
+-- her oyuncuyla çifti bir kez Player:IsFriendsWithAsync ile (pcall, ayrı iş parçacığında) sorulur ve önbelleğe alınır;
 -- çıkan oyuncunun çiftleri silinir (yeniden girerse yeniden sorulur). Başarısız sorgu arkadaş saymaz. Sayı artınca
 -- oyuncuya kısa bir bildirim gider; şirket hapı " · arkadaş +%10" yazar (State.friends).
 
@@ -83,7 +83,7 @@ local function ask(a: Player, b: Player)
 	end
 	asking[key] = true
 	local ok, result = pcall(function(): boolean
-		return a:IsFriendsWith(b.UserId)
+		return a:IsFriendsWithAsync(b.UserId)
 	end)
 	asking[key] = nil
 	if not present(a) or not present(b) then
@@ -129,7 +129,11 @@ end
 
 --- QA: oturumluk arkadaş sayısını zorlar (nil: gerçek sayı). Yeni sayıyı döndürür.
 function Friends.setOverride(player: Player, count: number?): number
-	overrides[player] = if count then math.max(math.floor(count), 0) else nil
+	if count then
+		overrides[player] = math.max(math.floor(count), 0)
+	else
+		overrides[player] = nil
+	end
 	refresh(player, nil)
 	Friends.changed.fire(player)
 	return Friends.count(player)

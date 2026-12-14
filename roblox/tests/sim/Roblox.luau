@@ -24,8 +24,8 @@ Sim.joinData = {} :: { [number]: any } -- UserId → Player:GetJoinData() (ör. 
 Sim.groups = {} :: { [number]: { [number]: boolean } } -- UserId → üye olduğu grup numaraları (IsInGroup, GetGroupsAsync)
 Sim.groupQueries = 0 -- GroupService:GetGroupsAsync çağrı sayısı
 Sim.groupPrompts = {} :: { any } -- GroupService:PromptJoinAsync çağrıları (grup numarası)
-Sim.friends = {} :: { [string]: boolean } -- "küçükId:büyükId" → arkadaşlar (Player:IsFriendsWith)
-Sim.friendQueries = 0 -- Player:IsFriendsWith çağrı sayısı
+Sim.friends = {} :: { [string]: boolean } -- "küçükId:büyükId" → arkadaşlar (Player:IsFriendsWithAsync)
+Sim.friendQueries = 0 -- Player:IsFriendsWithAsync çağrı sayısı
 Sim.badgesOwned = {} :: { [number]: { [number]: boolean } } -- UserId → sahip olunan rozetler
 Sim.badgeAwards = {} :: { any } -- AwardBadge başarılı çağrıları: { userId, badgeId }
 Sim.badgeFailures = 0 -- doluysa sıradaki AwardBadge çağrıları hata verir (her biri birini tüketir)
@@ -1893,7 +1893,7 @@ Methods.Player = {
 	GetRoleInGroup = function()
 		return "Guest"
 	end,
-	IsFriendsWith = function(self, userId)
+	IsFriendsWithAsync = function(self, userId)
 		Sim.friendQueries += 1
 		local a, b = math.min(self.UserId, userId), math.max(self.UserId, userId)
 		return Sim.friends[`{a}:{b}`] == true

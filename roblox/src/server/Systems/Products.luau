@@ -77,15 +77,17 @@ function Products.process(receipt: any): Enum.ProductPurchaseDecision
 	local receipts = profile.receipts
 	inflight[purchaseId] = true
 	local decision = notYet
-	local ok, err = pcall(function()
-		if not Receipts.has(receipts, purchaseId) then
-			if not grant(buyer, productId) then
+	local ok, err = pcall(function(): ()
+		local owned = Receipts.has(receipts, purchaseId)
+		if not owned then
+			owned = grant(buyer, productId)
+			if owned then
+				Receipts.add(RECEIPTS, receipts, purchaseId)
+			else
 				warn(`[Products] {userId}: bilinmeyen ya da verilemeyen ürün {productId}`)
-				return
 			end
-			Receipts.add(RECEIPTS, receipts, purchaseId)
 		end
-		if PlayerData.saveNow(buyer) then
+		if owned and PlayerData.saveNow(buyer) then
 			decision = Enum.ProductPurchaseDecision.PurchaseGranted
 		end
 	end)

@@ -23,7 +23,8 @@ local Income = {}
 function Income.permanent(player: Player): number
 	local profile = PlayerData.get(player)
 	local rebirths = if profile then profile.rebirths else 0
-	return Rebirth.incomeMultiplier(REBIRTH, GamePasses.has(player, "doubleIncome"), rebirths) * Group.multiplier(player)
+	return Rebirth.incomeMultiplier(REBIRTH, GamePasses.has(player, "doubleIncome"), rebirths)
+		* Group.multiplier(player)
 end
 
 --- Anlık çarpan: arkadaş bonusu × 2x gelir bileti.

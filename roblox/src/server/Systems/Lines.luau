@@ -285,9 +285,7 @@ local function onUpgradeLine(player: Player, rawLine: unknown, rawLevel: unknown
 	line.level = level
 	local lang: Strings.Lang = Strings.lang(player)
 	local stopA, stopB = City.stopById(line.a), City.stopById(line.b)
-	local name = if stopA and stopB
-		then `{City.stopName(stopA, lang)} – {City.stopName(stopB, lang)}`
-		else line.id
+	local name = if stopA and stopB then `{City.stopName(stopA, lang)} – {City.stopName(stopB, lang)}` else line.id
 	State.notify(
 		player,
 		Strings.fill(Strings.of(player).LineUpgraded, {
