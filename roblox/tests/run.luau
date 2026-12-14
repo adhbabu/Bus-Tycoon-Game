@@ -1796,8 +1796,7 @@ do
 				`{math.floor(leveled)} dk, {bought.count} seviye`
 			)
 			-- günlük görevlerin ödülleri (seferden kazanılmış sayılmaz) eşiği 45 dakikanın altına çekmemeli. İki tohum
-			-- kod (bir kerelik: $5.000 ve ilk 15 dk 2x) yeni oyuncunun ilk turunu belirgin kısaltır (~27–43 dk): sınır
-			-- yalnız aşırıyı yakalar
+			-- kod (bir kerelik: $1.500 ve ilk 5 dk 2x) da ilk turu 45 dakikanın altına indirmemeli (sahibin kararı)
 			local quested = simulate(Config, weight, length, think, {
 				goals = true,
 				target = target,
@@ -1822,8 +1821,8 @@ do
 				`{math.floor(quested)} dk`
 			)
 			check(
-				`first rebirth with quests and both codes at least 25 min (line {length}, think {think} s)`,
-				coded >= 25 and coded <= 75,
+				`first rebirth with quests and both codes in 45–75 min (line {length}, think {think} s)`,
+				coded >= 45 and coded <= 75,
 				`{math.floor(coded)} dk`
 			)
 		end
@@ -3558,8 +3557,12 @@ do
 		#Config.BOOSTS == 3 and Config.BOOSTS[1].minutes == 15 and Config.BOOSTS[3].minutes == 240
 	)
 	check(
-		"boost: products default 0 (hidden)",
-		Config.DEV_PRODUCTS.boost15 == 0 and Config.DEV_PRODUCTS.boost60 == 0 and Config.DEV_PRODUCTS.boost240 == 0
+		"boost: product ids set and distinct",
+		Config.DEV_PRODUCTS.boost15 > 0
+			and Config.DEV_PRODUCTS.boost60 > 0
+			and Config.DEV_PRODUCTS.boost240 > 0
+			and Config.DEV_PRODUCTS.boost15 ~= Config.DEV_PRODUCTS.boost60
+			and Config.DEV_PRODUCTS.boost60 ~= Config.DEV_PRODUCTS.boost240
 	)
 	check("boost: id 0 never matches", BoostRules.option(boost, 0) == nil and BoostRules.option(boost, "x") == nil)
 	local left, added = BoostRules.add(boost, 0, 15, true)
@@ -3981,9 +3984,9 @@ do
 	check(
 		"codes: seeded codes",
 		Config.CODES.OTOBUS ~= nil
-			and Config.CODES.OTOBUS.money == 5000
+			and Config.CODES.OTOBUS.money == 1500
 			and Config.CODES.IMPARATOR ~= nil
-			and Config.CODES.IMPARATOR.boostMinutes == 15
+			and Config.CODES.IMPARATOR.boostMinutes == 5
 			and Config.CODES.OTOBUS.expires == nil
 			and Config.CODES.IMPARATOR.expires == nil
 	)

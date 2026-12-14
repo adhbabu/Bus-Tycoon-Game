@@ -362,11 +362,15 @@ Config.OFFLINE = table.freeze({
 	AUTO_CLAIM_SECONDS = 90,
 })
 
--- "Süreli 2x Gelir Bileti" (Util/Boost, Systems/Boost, Systems/Products): üç geliştirici ürünü. Numara 0 = ürün henüz
--- oluşturulmadı (Mağaza'da "Yakında", satın alınamaz). Creator Hub'da oluşturulunca numaraları buraya yazılır.
+-- "Süreli 2x Gelir Bileti" (Util/Boost, Systems/Boost, Systems/Products): üç geliştirici ürünü (15 / 49 / 149 Robux;
+-- fiyat Creator Hub'da, oyun GetProductInfo'dan okur). Numara 0 = o bilet kapalı (Mağaza'da "Yakında", satın alınamaz).
 -- Süre yalnız oyuncu kendi şehrinde oynarken azalır, eklenerek birikir (BOOST_CAP_MINUTES'e dek satın alınabilir),
 -- girişte ve yolculukta korunur. Sefer gelirini BOOST_MULTIPLIER katına çıkarır (öteki çarpanlarla çarpılır).
-Config.DEV_PRODUCTS = table.freeze({ boost15 = 0, boost60 = 0, boost240 = 0 } :: { [string]: number })
+Config.DEV_PRODUCTS = table.freeze({
+	boost15 = 3745619402, -- 2x Gelir - 15 dk
+	boost60 = 3745619409, -- 2x Gelir - 1 saat
+	boost240 = 3745619412, -- 2x Gelir - 4 saat
+} :: { [string]: number })
 Config.BOOSTS = table.freeze({
 	{ key = "boost15", minutes = 15 },
 	{ key = "boost60", minutes = 60 },
@@ -376,7 +380,7 @@ Config.BOOST_MULTIPLIER = 2
 Config.BOOST_CAP_MINUTES = 24 * 60
 Config.RECEIPTS_KEPT = 50 -- kayıtta tutulan son satın alma numarası (ProcessReceipt bir alımı iki kez vermesin)
 
--- Hat seviyesi (Util/LineLevel): her hat Normal → Hızlı → Ekspres → Süper Ekspres. Bonus o hattın biletine eklenir
+-- Hat seviyesi (Util/LineLevel): her hat Normal → Hızlı → Ekspres → VIP Hat. Bonus o hattın biletine eklenir
 -- (+%25 / +%60 / +%100, toplam). Seviyeye çıkma bedeli = cost × hattın bileti (uzun hat pahalı), LINE_LEVEL_ROUND'a
 -- yukarı yuvarlı: 500 stud'luk hatta (bilet $19) $11.400 / $28.500 / $66.500. İlk rebirth süresi seviyelerle de
 -- 45–75 dakika kalır (tests/run.luau ekonomi modeli). Seviye hatla birlikte kaydedilir; hat kapanınca ve rebirth'te
@@ -384,7 +388,7 @@ Config.RECEIPTS_KEPT = 50 -- kayıtta tutulan son satın alma numarası (Process
 Config.LINE_LEVELS = table.freeze({
 	{ name = "Hızlı", nameEn = "Fast", bonus = 0.25, cost = 600 },
 	{ name = "Ekspres", nameEn = "Express", bonus = 0.6, cost = 1500 },
-	{ name = "Süper Ekspres", nameEn = "Super Express", bonus = 1.0, cost = 3500 },
+	{ name = "VIP Hat", nameEn = "VIP Line", bonus = 1.0, cost = 3500 },
 } :: { { name: string, nameEn: string, bonus: number, cost: number } })
 Config.LINE_LEVEL_ROUND = 50
 
@@ -434,8 +438,8 @@ Config.WEEKLY = table.freeze({
 -- BOOST_CAP_MINUTES'e dek), expires (os.time; nil = süresiz). Her kod hesap başına bir kez. NOT: Config istemciye de
 -- kopyalanır; burada yazan kod meraklı bir oyuncuya görünebilir (yalnız herkese duyurulacak kodlar yazılmalı).
 Config.CODES = table.freeze({
-	OTOBUS = { money = 5000 },
-	IMPARATOR = { boostMinutes = 15 },
+	OTOBUS = { money = 1500 },
+	IMPARATOR = { boostMinutes = 5 },
 } :: { [string]: { money: number?, boostMinutes: number?, expires: number? } })
 Config.CODES_KEPT = 100 -- kayıtta tutulan kullanılmış kod (doluysa en eskisi düşer)
 

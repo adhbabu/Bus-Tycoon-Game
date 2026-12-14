@@ -1,5 +1,5 @@
 --!strict
--- Hat seviyesi (saf): Normal (0) → Hızlı → Ekspres → Süper Ekspres (Config.LINE_LEVELS). Seviyenin bonusu o hattın
+-- Hat seviyesi (saf): Normal (0) → Hızlı → Ekspres → VIP Hat (Config.LINE_LEVELS). Seviyenin bonusu o hattın
 -- sefer gelirine eklenir (bilet × (1 + bonus)); bedel hattın biletiyle orantılıdır. Kurallar parametreyle verilir:
 -- modül hiçbir şey require etmez (CI testleri de okur). Sunucu tek yetkilidir (Systems/Lines: UpgradeLine); istemci
 -- yalnız hatlar panelinde gösterir.
@@ -67,7 +67,7 @@ function LineLevel.name(rules: Rules, level: number, lang: string): string
 	return if lang == "en" then entry.nameEn else entry.name
 end
 
---- Dar yerler için kısa ad: ilk sözcük ("Süper Ekspres" → "Süper").
+--- Dar yerler için kısa ad: ilk sözcük ("VIP Hat" → "VIP").
 function LineLevel.short(rules: Rules, level: number, lang: string): string
 	local name = LineLevel.name(rules, level, lang)
 	return string.match(name, "^(%S+)") or name

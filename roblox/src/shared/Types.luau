@@ -16,7 +16,7 @@ export type SavedLine = {
 	id: string, -- oyuncu içinde benzersiz ("h3")
 	a: string, -- durak kimliği (City.STOPS[].id)
 	b: string,
-	level: number?, -- hat seviyesi (Util/LineLevel: 1 Hızlı, 2 Ekspres, 3 Süper Ekspres); nil/0 = Normal. v6'ya ek alan
+	level: number?, -- hat seviyesi (Util/LineLevel: 1 Hızlı, 2 Ekspres, 3 VIP Hat); nil/0 = Normal. v6'ya ek alan
 }
 
 -- Hedefin durumu (Util/Goals): kayıtta yalnız "done" (tamamlandı, ödül bekliyor) ve "claimed" (ödül alındı) yazılır

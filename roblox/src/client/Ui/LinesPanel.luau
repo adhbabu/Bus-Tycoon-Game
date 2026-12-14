@@ -9,7 +9,7 @@
 -- ayrıntısını yazar, ikinci dokunuş (birkaç saniye içinde) onaylar; yapılacak bir şey yoksa kısa bir bildirim çıkar.
 -- Satırın sağ üstünde hat seviyesi düğmesi ("Normal ↑"; Util/LineLevel): ilk dokunuş bedeli gösterir ("$11.400 ↑") ve
 -- satırın gelir yazısının yerine ne kazandıracağını yazar, ikinci dokunuş (birkaç saniye içinde) yükseltir
--- (UpgradeLine). En üst seviyede "Süper Ekspres ✓". Bedeli ve kararı sunucu verir (LineInfo.upgradeCost).
+-- (UpgradeLine). En üst seviyede "VIP Hat ✓". Bedeli ve kararı sunucu verir (LineInfo.upgradeCost).
 -- Panelin üstünde (hat varsa) "Hepsini ayarla" düğmesi ve "Otomatik" anahtarı: geniş listede başlık satırında
 -- ("+ Yeni hat"ın solunda), dar ekranda başlığın altında ayrı bir satırda (liste aşağı kayar). "Hepsini ayarla"
 -- bütün hatların planını birden uygular: ilk dokunuş planı bildirimle yazar ve düğme "Onayla · $18.000" olur, ikinci

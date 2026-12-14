@@ -3551,11 +3551,11 @@ if remotes and Systems and Shared then
 			end)
 			state = lastState()
 			check(
-				"hat seviyesi: en üstte bedel yok, düğme “Süper Ekspres ✓”",
+				"hat seviyesi: en üstte bedel yok, düğme “VIP Hat ✓”",
 				state ~= nil
 					and state.lines[1].upgradeCost == nil
 					and chip ~= nil
-					and chip.Text == fill(lines.levelMax, { level = "Süper Ekspres" }),
+					and chip.Text == fill(lines.levelMax, { level = "VIP Hat" }),
 				chip and chip.Text
 			)
 			dumpNode("lines-max", row)
@@ -3822,10 +3822,11 @@ if remotes and Systems and Shared then
 				and pill.Visible == false,
 			state and `{state.boostLeft}, çarpan {state.multiplier}`
 		)
-		-- ürün numaraları 0: kart "Yakında", düğmeler kapalı
-		Config.DEV_PRODUCTS = realProducts
+		-- ürün numaraları 0: kart "Yakında", düğmeler kapalı (Config'teki gerçek numaralar sonra geri konur)
+		local NO_PRODUCTS = table.freeze({ boost15 = 0, boost60 = 0, boost240 = 0 })
+		Config.DEV_PRODUCTS = NO_PRODUCTS
 		if clientConfig then
-			clientConfig.DEV_PRODUCTS = realProducts
+			clientConfig.DEV_PRODUCTS = NO_PRODUCTS
 		end
 		click(guiNamed("Kapat"))
 		click(barButton("passes"))
@@ -3839,6 +3840,10 @@ if remotes and Systems and Shared then
 		)
 		dumpNode("store-soon", card)
 		click(guiNamed("Kapat"))
+		Config.DEV_PRODUCTS = realProducts
+		if clientConfig then
+			clientConfig.DEV_PRODUCTS = realProducts
+		end
 
 		-- 4) sen yokken kazanç
 		if profile then
@@ -4636,11 +4641,11 @@ if remotes and Systems and Shared and Lib then
 			local status = redeem(" otobus ")
 			gained = rewardSince(before, player)
 			check(
-				"kod OTOBUS (küçük harf, boşluklu): +$5.000 kesin, seferden sayılmaz",
+				"kod OTOBUS (küçük harf, boşluklu): +$1.500 kesin, seferden sayılmaz",
 				status == "ok"
-					and gained == 5000
+					and gained == 1500
 					and table.find(profile.codes, "OTOBUS") ~= nil
-					and result.Text == clientText.fill(clientText.Code.money, { amount = clientFormat.money(5000) }),
+					and result.Text == clientText.fill(clientText.Code.money, { amount = clientFormat.money(1500) }),
 				`{status}, {gained}, "{result.Text}"`
 			)
 			dumpNode("code-ok", menu)
@@ -4669,11 +4674,11 @@ if remotes and Systems and Shared and Lib then
 			Sim.advance(3.5)
 			status = redeem("\u{131}mparator") -- Türkçe ı
 			check(
-				"kod IMPARATOR (Türkçe ı): +15 dk 2x bileti",
+				"kod IMPARATOR (Türkçe ı): +5 dk 2x bileti",
 				status == "ok"
-					and profile.boostLeft > 15 * 60 - 10
-					and profile.boostLeft <= 15 * 60
-					and result.Text == clientText.fill(clientText.Code.boost, { minutes = 15 }),
+					and profile.boostLeft > 5 * 60 - 10
+					and profile.boostLeft <= 5 * 60
+					and result.Text == clientText.fill(clientText.Code.boost, { minutes = 5 }),
 				`{status}, bilet {profile.boostLeft}, "{result.Text}"`
 			)
 			-- bilet doluyken kod harcanmaz

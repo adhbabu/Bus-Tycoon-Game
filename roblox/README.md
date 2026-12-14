@@ -224,8 +224,8 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 * **Arkadaşla oyna** (`Systems/Friends.luau`): aynı sunucudaki her Roblox arkadaşı sefer gelirine **+%10**, en çok
   2 arkadaş (+%20; `Config.FRIEND_BONUS`, `FRIEND_MAX`). Arkadaşlık `IsFriendsWith` ile (pcall) bir kez sorulur ve
   önbelleğe alınır; giriş ve çıkışta yenilenir. Şirket hapı " · arkadaş +%10" yazar, arkadaş gelince bildirim çıkar.
-* **Hat seviyesi** (`Util/LineLevel.luau`, `UpgradeLine`): Normal → Hızlı (+%25 bilet) → Ekspres (+%60) → Süper
-  Ekspres (+%100) (`Config.LINE_LEVELS`). Bedel hattın biletiyle ölçeklenir: bilet × 600 / 1.500 / 3.500, $50'ye
+* **Hat seviyesi** (`Util/LineLevel.luau`, `UpgradeLine`): Normal → Hızlı (+%25 bilet) → Ekspres (+%60) → VIP
+  Hat (+%100) (`Config.LINE_LEVELS`). Bedel hattın biletiyle ölçeklenir: bilet × 600 / 1.500 / 3.500, $50'ye
   yukarı yuvarlı (500 stud'luk hat, bilet $19: $11.400 / $28.500 / $66.500). Hatlar panelinde her satırın sağ
   üstünde seviye düğmesi (ilk dokunuş bedeli gösterir, ikincisi yükseltir). Seviye hatla kaydedilir. Hat kapanınca
   ve rebirth'te gider. Ekonomi modeli seviyeli oyunda da ilk rebirth'ü 45–75 dakikada tutar (`tests/run.luau`).
@@ -263,10 +263,9 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 * **Kod kutusu** (`Systems/Codes.luau`, kurallar `Util/Codes.luau`): ses menüsünde "Kod gir". Kodlar
   `Config.CODES` (`money`, `boostMinutes`, `expires`); büyük-küçük harf ve boşluk fark etmez, Türkçe İ/ı = I. Her
   kod hesap başına bir kez (`Profile.codes`, en çok 100). Hız sınırı 3 sn'de bir (en çok 3 art arda). Tohum kodlar:
-  **OTOBUS** ($5.000) ve **IMPARATOR** (15 dk 2x bileti; bilet doluysa kod harcanmaz). Not: `Config` istemciye de
+  **OTOBUS** ($1.500) ve **IMPARATOR** (5 dk 2x bileti; bilet doluysa kod harcanmaz). Not: `Config` istemciye de
   gider; gizli kod gerekiyorsa listeyi sunucuya taşıyın. Ekonomi notu: iki tohum kodu hemen kullanan yeni oyuncunun
-  ilk rebirth'ü simde ~27–43 dk sürer (kodsuz 45–75 dk). Daha yavaş isterseniz tutarları küçültün (ör. $1.500 ve
-  5 dk) ve `tests/run.luau`'daki "both codes" sınırını yükseltin.
+  ilk rebirth'ü de 45–75 dk içinde kalmalı (`tests/run.luau`, "both codes"); kodları büyütürseniz bu deneme uyarır.
 * **Kayıt (ek 2):** `quests`, `weekly`, `codes` de sürüm 6'ya eklenen isteğe bağlı alanlardır (aynı gerekçe). Geri
   alınan yayında bunlar sıfırlanır: bugünün görevleri yeniden kurulur, haftalık sayaç sıfırlanır (depodaki değer
   küçülmez) ve kullanılmış kodlar unutulur (kod yeniden kullanılabilir).
@@ -480,10 +479,11 @@ komutlarıyla yüklenir. Açıklama metinleri `store/description-en.txt` ve `sto
 Oyun geçişlerinin numaraları `src/shared/Config.luau` ▸ `GAME_PASSES` listesindedir. Numarası 0 olan geçiş oyunda
 "Yakında" görünür ve satın alınamaz.
 
-**2x Gelir Bileti ürünleri (sahibin yapacağı):** Creator Hub ▸ deneyim ▸ **Monetization ▸ Developer Products**
-sayfasında üç ürün açın: "2x Gelir · 15 dk" (önerilen 25 Robux), "2x Gelir · 1 saat" (75 Robux), "2x Gelir ·
-4 saat" (199 Robux). Numaralarını `src/shared/Config.luau` ▸ `DEV_PRODUCTS` (`boost15`, `boost60`, `boost240`)
-alanlarına yazın. Numarası 0 olan bilet "Yakında" görünür ve satın alınamaz.
+**2x Gelir Bileti ürünleri:** üç geliştirici ürünü açık (Creator Hub ▸ deneyim ▸ **Monetization ▸ Developer
+Products**): "2x Income - 15 min" / "2x Gelir - 15 dk" (15 Robux, 3745619402), "2x Income - 1 hour" / "2x Gelir -
+1 saat" (49 Robux, 3745619409), "2x Income - 4 hours" / "2x Gelir - 4 saat" (149 Robux, 3745619412). Numaraları
+`src/shared/Config.luau` ▸ `DEV_PRODUCTS` (`boost15`, `boost60`, `boost240`) alanlarında; fiyat yalnız Creator Hub'dan
+değişir (oyun GetProductInfo ile okur). Numarası 0 yazılan bilet "Yakında" görünür ve satın alınamaz.
 
 **Kodlar (isteğe bağlı):** yeni kod için `src/shared/Config.luau` ▸ `CODES` listesine ekleyin (ör.
 `YAZ2027 = { money = 10000, expires = 1819756800 }`; `expires` isteğe bağlı bitiş anıdır, UTC Unix saniyesi:

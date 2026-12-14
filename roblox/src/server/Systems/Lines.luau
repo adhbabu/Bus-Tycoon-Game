@@ -5,7 +5,7 @@
 -- LineRoute ile gider: hat açılınca, RequestSync'te bütün hatlar için, hat kapanınca nil. Güzergâh hep o hattı
 -- içeren State'ten SONRA yollanır: istemci güzergâhı aldığında hat durumunda zaten vardır.
 -- Dünya haritasında hat yalnız oyuncunun açtığı bölgelerin şehirleri arasında açılır (LineLocked).
--- Hat seviyesi (UpgradeLine; Util/LineLevel): Normal → Hızlı → Ekspres → Süper Ekspres, bileti çarpar. Bedel hattın
+-- Hat seviyesi (UpgradeLine; Util/LineLevel): Normal → Hızlı → Ekspres → VIP Hat, bileti çarpar. Bedel hattın
 -- biletiyle ölçeklenir; seviye hatla kaydedilir, hat kapanınca ve rebirth'te gider.
 
 local Players = game:GetService("Players")
