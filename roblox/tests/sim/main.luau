@@ -996,6 +996,13 @@ if remotes then
 
 	-- ömür boyu yolcu sayacı: her gelirli seferde (Earned) en az 1, en çok araç kapasitesi kadar yolcu
 	local profile = serverProfile(player)
+	-- Bu bölümün saat atlaması haftayı döndürür; haftalık ödül oyun sırasında ödendiğinden kesin tutar denemelerine
+	-- karışmasın diye geçmiş haftalar "bakılmış" sayılır ("Görevler, sıralama ve kod" bölümü geri alır).
+	runIn("server", "haftalık ödül bu bölümde bekletildi", function()
+		if profile then
+			profile.weekly.rewarded = 1e8
+		end
+	end)
 	local ownTrips = 0
 	for _, packed in inbox.Earned do
 		local raw = packed[1]
@@ -3633,7 +3640,30 @@ if remotes and Systems and Shared then
 				and string.find(companyLabel.Text, friendText, 1, true) == nil,
 			state and `{state.friends} arkadaş, çarpan {state.multiplier}`
 		)
+		-- geçici sorgu hatası "arkadaş değil" diye saklanmaz: çift biraz sonra yeniden sorulur
+		Sim.friends["1001:3004"] = true
+		Sim.friendFailures["1001:3004"] = 1
+		local friendD = Sim.addPlayer("ArkadasD", 3004, "tr-tr")
+		Sim.advance(3)
+		state = refresh()
+		check(
+			"arkadaş bonusu: sorgu hata verince henüz bonus yok",
+			state ~= nil and state.friends == 0 and Sim.friendFailures["1001:3004"] == 0,
+			state and tostring(state.friends)
+		)
+		Sim.advance(50, 0.5)
+		state = refresh()
+		check(
+			"arkadaş bonusu: hatadan sonra yeniden soruldu, bonus geldi",
+			state ~= nil and state.friends == 1 and math.abs(state.multiplier - baseMultiplier * 1.1) < 1e-6,
+			state and `{state.friends} arkadaş, çarpan {state.multiplier}`
+		)
+		Sim.removePlayer(friendD)
+		Sim.advance(1)
+		state = refresh()
+		check("arkadaş D çıkınca bonus düşer", state ~= nil and state.friends == 0, state and tostring(state.friends))
 		table.clear(Sim.friends)
+		table.clear(Sim.friendFailures)
 
 		-- 3) süreli 2x bileti (ProcessReceipt)
 		local IDS = { boost15 = 9015, boost60 = 9060, boost240 = 9240 }
@@ -4314,58 +4344,45 @@ if remotes and Systems and Shared and Lib then
 			Sim.stores[key] = Sim.stores[key] or {}
 			return Sim.stores[key]
 		end
-		-- oyunun ortasında dönen hafta ödenmedi: geçen haftanın kontrolü girişe kaldı (1001 ilk haftada oynadı)
-		local pending = profile.weekly.check
-		check(
-			"haftalık: geçen haftanın ödül kontrolü bekliyor (oyun sırasında ödenmez)",
-			pending > 0 and pending < week and profile.weekly.week == week,
-			`kontrol {pending}, hafta {profile.weekly.week}/{week}`
-		)
-		if pending > 0 then
-			-- girişteki kontrolü çalıştır: geçen haftanın ilk 10'unda sıra × gelir payı
-			local entries = {}
-			for key, value in storeOf(pending) do
-				table.insert(entries, { id = tonumber(key), value = value })
-			end
-			table.sort(entries, function(a, b)
-				if a.value ~= b.value then
-					return a.value > b.value
-				end
-				return a.id < b.id
-			end)
-			local rank = 0
-			for index, entry in entries do
-				if entry.id == player.UserId and index <= 10 then
-					rank = index
-				end
-			end
-			local expected = 0
-			runIn("server", "beklenen haftalık ödül", function()
-				expected = WeeklyRules.reward(
-					Config,
-					rank,
-					DailyReward.reference(profile.income, DailyReward.dayOf(serverNow()))
-				)
-			end)
-			before = wallet(player)
-			serverDo("giriş kontrolü (1001)", function()
-				Weekly.checkLogin(player)
-			end)
-			Sim.advance(6, 0.1)
-			gained = rewardSince(before, player)
-			check(
-				"haftalık: girişte geçen haftanın ödülü (kesin tutar), kontrol kapandı",
-				gained == expected and profile.weekly.check == 0 and profile.weekly.rewarded == pending,
-				`{gained}/{expected} (sıra {rank}), kontrol {profile.weekly.check}`
+		-- oyun sırasında biten haftanın ödülü bekleme süresi dolunca aynı oturumda ödenir (girişi beklemez), bir kez.
+		-- Günlük ödül bölümü geçmiş haftaları "bakılmış" saymıştı; burada geri alınır. Boş bir geçmiş haftanın deposunda
+		-- 1001 ikinci sırada.
+		local lastWeek = week - 21
+		storeOf(lastWeek)[tostring(player.UserId)] = 6000
+		storeOf(lastWeek)["900070"] = 9000
+		local expectedLast = 0
+		runIn("server", "beklenen haftalık ödül", function()
+			expectedLast = WeeklyRules.reward(
+				Config,
+				2,
+				DailyReward.reference(profile.income, DailyReward.dayOf(serverNow()))
 			)
-			print(`  haftalık: geçen hafta sıra {rank}, ödül {expected}`)
-			before = wallet(player)
-			serverDo("ikinci giriş kontrolü", function()
-				Weekly.checkLogin(player)
-			end)
-			Sim.advance(6, 0.1)
-			check("haftalık: ödül bir kez", rewardSince(before, player) == 0)
-		end
+		end)
+		before = wallet(player)
+		runIn("server", "geçmiş haftanın kontrolü bekliyor", function()
+			profile.weekly.rewarded = 0
+			profile.weekly.prior = 0
+			profile.weekly.check = lastWeek
+		end)
+		Sim.advance(16, 0.1)
+		gained = rewardSince(before, player)
+		check(
+			"haftalık: oyun sırasında, bekleme bitince ödendi (2. sıra, kesin tutar), kontrol kapandı",
+			gained == expectedLast
+				and expectedLast >= Config.WEEKLY.REWARDS[2]
+				and profile.weekly.check == 0
+				and profile.weekly.rewarded == lastWeek,
+			`{gained}/{expectedLast}, kontrol {profile.weekly.check}, bakılan {profile.weekly.rewarded}`
+		)
+		print(`  haftalık: oturumda geçmiş hafta 2. sıra, ödül {expectedLast}`)
+		before = wallet(player)
+		serverDo("giriş kontrolü (1001)", function()
+			Weekly.checkLogin(player)
+		end)
+		Sim.advance(6, 0.1)
+		check("haftalık: ödül bir kez", rewardSince(before, player) == 0)
+		storeOf(lastWeek)[tostring(player.UserId)] = nil
+		storeOf(lastWeek)["900070"] = nil
 
 		-- bu haftanın değeri depoya yazılır; liste ve sıra
 		serverDo("sıralamaya yaz (QA)", function()
@@ -4501,12 +4518,16 @@ if remotes and Systems and Shared and Lib then
 		local second2, secondProfile = arrive("Ikinci", 1031)
 		if secondProfile then
 			serverDo("geçmiş haftada oynamış gibi", function()
-				secondProfile.weekly = { week = past, earned = 8000, check = 0, rewarded = 0 }
+				secondProfile.weekly = { week = past, earned = 8000, check = 0, prior = 0, rewarded = 0 }
 			end)
 			local expected = expectedFor(second2, 2)
 			before = wallet(second2)
-			Sim.advance(8, 0.1)
-			check("haftalık: oyun sırasında ödül yok (girişi bekler)", rewardSince(before, second2) == 0)
+			Sim.advance(16, 0.1)
+			check(
+				"haftalık: oyun sırasında dönen hafta oturumda ödendi (2. sıra, kesin tutar)",
+				rewardSince(before, second2) == expected and secondProfile.weekly.rewarded == past,
+				`{rewardSince(before, second2)}/{expected}`
+			)
 			serverDo("giriş kontrolü (1031)", function()
 				Weekly.checkLogin(second2)
 			end)
@@ -4522,13 +4543,12 @@ if remotes and Systems and Shared and Lib then
 		end
 		Sim.removePlayer(second2)
 		Sim.advance(2)
-		-- kayıtla: çıkıp yeniden girince ödenir
+		-- kayıtla: hafta dönüp bekleme dolmadan çıkan oyuncuya yeniden girince ödenir (döngü işlemeden hemen çıkar)
 		local first2, firstProfile = arrive("Birinci", 1032)
 		if firstProfile then
-			serverDo("geçmiş haftada oynamış gibi", function()
-				firstProfile.weekly = { week = past, earned = 9000, check = 0, rewarded = 0 }
+			runIn("server", "geçmiş haftada oynamış gibi", function()
+				firstProfile.weekly = { week = past, earned = 9000, check = 0, prior = 0, rewarded = 0 }
 			end)
-			Sim.advance(6, 0.1)
 		end
 		local savedMoney = firstProfile and firstProfile.money or 0
 		Sim.removePlayer(first2)
@@ -4575,15 +4595,23 @@ if remotes and Systems and Shared and Lib then
 			end
 			click(speaker)
 			check("ses menüsü açıldı, kod kutusu kapalı", menu.Visible == true and codeBox.Visible == false)
+			local closedHeight = menu.Size.Y.Offset
 			click(codeRow)
+			local musicRow = menu:FindFirstChild("MuzikSatiri", true)
+			-- 844×390 telefon: Roblox üst çubuğu 58 px, kart üstte ve altta en az 4 px boşlukla sığmalı
 			check(
-				"Kod gir: kutu açıldı, düğme 44 px, kart ekrana sığıyor",
+				"Kod gir: kutu açıldı, düğme 44 px, kart 844×390'da üst çubuğun altına sığıyor",
 				codeBox.Visible == true
 					and result.Visible == true
 					and submit.Size.Y.Offset >= 44
 					and codeRow.Size.Y.Offset >= 44
-					and menu.Size.Y.Offset <= 390 - 40,
-				`kart {menu.Size.Y.Offset} px`
+					and menu.Size.Y.Offset <= 390 - 58 - 8
+					and menu.Size.Y.Offset <= closedHeight,
+				`kart {menu.Size.Y.Offset} px (kapalıyken {closedHeight})`
+			)
+			check(
+				"kod kutusu açıkken ses satırları gizli",
+				musicRow ~= nil and musicRow.Visible == false and codeRow.Visible == true
 			)
 			serverDo("kodlar unutuldu (QA)", function()
 				Codes.forget(player)
@@ -4679,7 +4707,14 @@ if remotes and Systems and Shared and Lib then
 			send("RedeemCode")
 			check("bozuk kod istekleri para vermedi", rewardSince(before, player) == 0)
 			click(codeRow)
-			check("Kod gir yeniden: kutu kapandı", codeBox.Visible == false)
+			check(
+				"Kod gir yeniden: kutu kapandı, ses satırları ve kart boyu geri geldi",
+				codeBox.Visible == false
+					and musicRow ~= nil
+					and musicRow.Visible == true
+					and menu.Size.Y.Offset == closedHeight,
+				`kart {menu.Size.Y.Offset}/{closedHeight}`
+			)
 			click(guiNamed("SesMenusuOrtu"))
 			serverDo("bilet ve kodlar geri", function()
 				profile.boostLeft = boostBefore
@@ -4941,7 +4976,7 @@ if remotes and Systems and Shared and Lib then
 			check("yoğun saat bildirimi kapandı (kayıtta)", profile.settings.rush == false)
 			check(
 				"satır 'Kapalı', kart ekrana sığıyor",
-				rushRow:FindFirstChild("Durum").Text == clientText.Sound.off and menu.Size.Y.Offset <= 390 - 40,
+				rushRow:FindFirstChild("Durum").Text == clientText.Sound.off and menu.Size.Y.Offset <= 390 - 58 - 8,
 				`kart {menu.Size.Y.Offset} px`
 			)
 			dumpNode("sound-menu", menu)

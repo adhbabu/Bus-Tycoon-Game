@@ -82,6 +82,7 @@ export type WeeklyState = {
 	week: number, -- sayacın haftası (UTC Pazartesi'nin gün numarası); 0 = hiç
 	earned: number, -- o haftanın sefer geliri ($)
 	check: number, -- ilk 10 ödülüne bakılacak geçmiş hafta; 0 = yok
+	prior: number, -- check'ten önceki, henüz bakılmamış hafta (önce bu çözülür); 0 = yok
 	rewarded: number, -- ödülüne bakılmış son hafta (aynı hafta iki kez ödüllenmez)
 }
 

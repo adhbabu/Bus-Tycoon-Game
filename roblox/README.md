@@ -256,14 +256,17 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   sefer geliri (tam sayı; UpdateAsync büyük olanı tutar). Yazma oyuncu başına en çok 5 dakikada bir ve çıkışta,
   bütçe azsa ertelenir; her sunucu ilk 100'ü 3 dakikada bir okur. Hedefler panelindeki "Bu hafta" kartı ilk 10
   şirketi ("<görünen ad> Turizm"; oyuncunun yazdığı metin yok), oyuncunun kazancını ve sırasını (ilk 100'ün dışında
-  "100+") gösterir. Hafta bitince ilk 10'a $25.000 / $15.000 / $10.000 / 7 × $5.000 (× gelir payı); ödül oyuncunun
-  bir sonraki girişinde bir kez verilir (`Profile.weekly.check/rewarded`; oyun sırasında dönen hafta bir sonraki
-  girişte ödenir, son yazılar için 10 dk beklenir).
+  "100+") gösterir. Hafta bitince ilk 10'a $25.000 / $15.000 / $10.000 / 7 × $5.000 (× gelir payı); ödül bir kez
+  verilir: hafta bitip son yazılar için 10 dk beklendikten sonra oyuncu oyundaysa hemen, değilse bir sonraki
+  girişinde (`Profile.weekly.check/prior/rewarded`). Bakılmamış bir hafta yeni haftanın kontrolüyle ezilmez: en çok
+  iki hafta sırayla bekler, önce eskisi çözülür.
 * **Kod kutusu** (`Systems/Codes.luau`, kurallar `Util/Codes.luau`): ses menüsünde "Kod gir". Kodlar
   `Config.CODES` (`money`, `boostMinutes`, `expires`); büyük-küçük harf ve boşluk fark etmez, Türkçe İ/ı = I. Her
   kod hesap başına bir kez (`Profile.codes`, en çok 100). Hız sınırı 3 sn'de bir (en çok 3 art arda). Tohum kodlar:
   **OTOBUS** ($5.000) ve **IMPARATOR** (15 dk 2x bileti; bilet doluysa kod harcanmaz). Not: `Config` istemciye de
-  gider; gizli kod gerekiyorsa listeyi sunucuya taşıyın.
+  gider; gizli kod gerekiyorsa listeyi sunucuya taşıyın. Ekonomi notu: iki tohum kodu hemen kullanan yeni oyuncunun
+  ilk rebirth'ü simde ~27–43 dk sürer (kodsuz 45–75 dk). Daha yavaş isterseniz tutarları küçültün (ör. $1.500 ve
+  5 dk) ve `tests/run.luau`'daki "both codes" sınırını yükseltin.
 * **Kayıt (ek 2):** `quests`, `weekly`, `codes` de sürüm 6'ya eklenen isteğe bağlı alanlardır (aynı gerekçe). Geri
   alınan yayında bunlar sıfırlanır: bugünün görevleri yeniden kurulur, haftalık sayaç sıfırlanır (depodaki değer
   küçülmez) ve kullanılmış kodlar unutulur (kod yeniden kullanılabilir).
@@ -483,7 +486,8 @@ sayfasında üç ürün açın: "2x Gelir · 15 dk" (önerilen 25 Robux), "2x Ge
 alanlarına yazın. Numarası 0 olan bilet "Yakında" görünür ve satın alınamaz.
 
 **Kodlar (isteğe bağlı):** yeni kod için `src/shared/Config.luau` ▸ `CODES` listesine ekleyin (ör.
-`YAZ2025 = { money = 10000, expires = 1756684800 }`), sonra yayınlayın. Günlük görevler, haftalık sıralama ve kodlar
+`YAZ2027 = { money = 10000, expires = 1819756800 }`; `expires` isteğe bağlı bitiş anıdır, UTC Unix saniyesi:
+1819756800 = 1 Eylül 2027 00:00 UTC; yazılmazsa kod süresizdir), sonra yayınlayın. Günlük görevler, haftalık sıralama ve kodlar
 için Creator Hub'da yapılacak bir şey yok (ürün, rozet yok; sıralama depoları kendiliğinden açılır).
 
 **Deneyim bildirimleri (sahibin yapacağı, isteğe bağlı).** `Config.NOTIFY.templateId` boş kaldıkça özellik

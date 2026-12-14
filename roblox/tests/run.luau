@@ -3850,6 +3850,42 @@ do
 		"weekly: sanitize",
 		cleanWeek.week == 0 and cleanWeek.earned == 1e15 and cleanWeek.check == 0 and cleanWeek.rewarded == 19674
 	)
+	check("weekly: sanitize adds prior", cleanWeek.prior == 0 and WeeklyRules.default().prior == 0)
+	-- A haftasında ilk 10; hafta oyun sırasında döner (A bakılmadı), B'de biraz kazanıp çıkar, C'de girer: A düşmez
+	local chain = WeeklyRules.default()
+	WeeklyRules.roll(chain, 19674)
+	WeeklyRules.add(chain, 900)
+	WeeklyRules.roll(chain, 19681)
+	WeeklyRules.add(chain, 50)
+	WeeklyRules.roll(chain, 19688)
+	check(
+		"weekly: unresolved older week kept",
+		chain.prior == 19674 and chain.check == 19681 and WeeklyRules.pending(chain) == 19674,
+		`prior {chain.prior} check {chain.check}`
+	)
+	check("weekly: older week due first", WeeklyRules.due(weekly, chain, 19688 * 86400 + 60))
+	WeeklyRules.resolve(chain, WeeklyRules.pending(chain))
+	check(
+		"weekly: older resolved, newer still pending",
+		chain.prior == 0 and chain.rewarded == 19674 and WeeklyRules.pending(chain) == 19681
+	)
+	check("weekly: newer not due inside grace", not WeeklyRules.due(weekly, chain, 19688 * 86400 + 60))
+	check("weekly: newer due after grace", WeeklyRules.due(weekly, chain, 19688 * 86400 + Config.WEEKLY.GRACE_SECONDS))
+	WeeklyRules.resolve(chain, WeeklyRules.pending(chain))
+	check(
+		"weekly: each week resolved once",
+		chain.check == 0 and chain.prior == 0 and chain.rewarded == 19681 and not WeeklyRules.due(weekly, chain, 1e10)
+	)
+	WeeklyRules.roll(chain, 19695)
+	check("weekly: resolved week not checked again", chain.check == 0 and chain.prior == 0)
+	-- üçüncü bakılmamış hafta: sınır iki, en eskisi düşer
+	local three = WeeklyRules.default()
+	for index, w in { 19674, 19681, 19688 } do
+		WeeklyRules.roll(three, w)
+		WeeklyRules.add(three, 10 * index)
+	end
+	WeeklyRules.roll(three, 19695)
+	check("weekly: at most two pending", three.prior == 19681 and three.check == 19688)
 	local merged = WeeklyRules.merge(
 		{ { userId = 1, amount = 500 }, { userId = 2, amount = 900 }, { userId = 3, amount = 0 } },
 		{ { userId = 1, amount = 700 }, { userId = 4, amount = 900 }, { userId = 2, amount = 100 } }

@@ -10,10 +10,11 @@
 --   * Okuma: her sunucu ilk RANKED'i READ_SECONDS'ta bir okur (okuma bütçesine bakarak). Gösterilen liste bu okuma ile
 --     sunucudaki oyuncuların canlı kazancının birleşimidir (BOARD_SECONDS'ta bir kurulur); ilk TOP'un görünen adları
 --     (Roblox görünen adı, oyuncunun yazdığı metin değil) UserService'ten bir kez sorulup önbelleğe alınır.
---   * Ödül: yalnız girişte bakılır. Profile.weekly.check'teki geçmiş hafta bitip GRACE_SECONDS geçtiyse o haftanın
---     ilk 10'u (sunucu başına bir kez) okunur; oyuncu oradaysa REWARDS[sıra] × gelir payı bir kez kasaya geçer
---     (seferden kazanılmış sayılmaz) ve check kapanır. Okuma o an bitmediyse ya da başarısızsa aynı oturumda yeniden
---     denenir; oyun sırasında dönen hafta ise bir sonraki girişte ödenir (para oyuncu oynarken kendiliğinden gelmez).
+--   * Ödül: girişte ve oyun sırasında (döngü her TICK'te) bakılır. Bekleyen geçmiş hafta (Util/Weekly.pending: önce
+--     prior, sonra check) bitip GRACE_SECONDS geçtiyse o haftanın ilk 10'u (sunucu başına bir kez) okunur; oyuncu
+--     oradaysa REWARDS[sıra] × gelir payı bir kez kasaya geçer (seferden kazanılmış sayılmaz) ve o hafta kapanır.
+--     Okuma o an bitmediyse ya da başarısızsa yeniden denenir. Oyun sırasında dönen hafta da bekleme bitince aynı
+--     oturumda ödenir; bakılmamış bir hafta yeni haftanın kontrolüyle ezilmez (en çok iki hafta bekler).
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -61,7 +62,7 @@ local naming = false
 local past: { [number]: { WeeklyRules.Entry } } = {} -- biten haftaların ilk 10'u (sunucu başına bir kez okunur)
 local pastReading: { [number]: boolean } = {}
 local pastFailedAt: { [number]: number } = {}
-local checking: { [Player]: boolean } = {} -- girişte ödül kontrolü süren oyuncular
+local checking: { [Player]: boolean } = {} -- ödül kontrolü süren oyuncular (giriş ya da döngü başlatır)
 local board: Board = { week = 0, stored = {}, readAt = -math.huge, reading = false, merged = {}, mergedAt = -math.huge }
 local started = false
 
@@ -299,10 +300,10 @@ local function checkReward(player: Player, profile: Types.Profile)
 		checking[player] = nil
 		return
 	end
-	local week = state.check
+	local week = WeeklyRules.pending(state)
 	if week <= state.rewarded then
 		WeeklyRules.resolve(state, week)
-		checking[player] = nil
+		checking[player] = if WeeklyRules.due(RULES, state, now()) then true else nil
 		return
 	end
 	local top = past[week]
@@ -333,7 +334,7 @@ local function checkReward(player: Player, profile: Types.Profile)
 		end
 	end
 	WeeklyRules.resolve(state, week)
-	checking[player] = nil
+	checking[player] = if WeeklyRules.due(RULES, state, now()) then true else nil -- daha eski/yeni bekleyen varsa sürer
 	local amount = WeeklyRules.reward(RULES, rank, DailyReward.reference(profile.income, DailyReward.dayOf(now())))
 	if amount > 0 and PlayerData.addMoney(player, amount) then
 		Notify.send(
@@ -475,6 +476,10 @@ function Weekly.start()
 			if player.Parent == Players then
 				roll(player, profile)
 				flushPlayer(player, profile, false)
+				-- oyun sırasında biten haftanın bekleme süresi de dolmuş olabilir: ödül oturumda kapanır
+				if not checking[player] and WeeklyRules.due(RULES, profile.weekly, now()) then
+					checking[player] = true
+				end
 				if checking[player] then
 					checkReward(player, profile)
 				end

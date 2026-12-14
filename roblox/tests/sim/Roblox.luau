@@ -26,6 +26,7 @@ Sim.groupQueries = 0 -- GroupService:GetGroupsAsync çağrı sayısı
 Sim.groupPrompts = {} :: { any } -- GroupService:PromptJoinAsync çağrıları (grup numarası)
 Sim.friends = {} :: { [string]: boolean } -- "küçükId:büyükId" → arkadaşlar (Player:IsFriendsWithAsync)
 Sim.friendQueries = 0 -- Player:IsFriendsWithAsync çağrı sayısı
+Sim.friendFailures = {} :: { [string]: number } -- "küçükId:büyükId" → bu kadar sorgu hata verir (geçici hata)
 Sim.badgesOwned = {} :: { [number]: { [number]: boolean } } -- UserId → sahip olunan rozetler
 Sim.badgeAwards = {} :: { any } -- AwardBadge başarılı çağrıları: { userId, badgeId }
 Sim.badgeFailures = 0 -- doluysa sıradaki AwardBadge çağrıları hata verir (her biri birini tüketir)
@@ -1903,6 +1904,11 @@ Methods.Player = {
 	IsFriendsWithAsync = function(self, userId)
 		Sim.friendQueries += 1
 		local a, b = math.min(self.UserId, userId), math.max(self.UserId, userId)
+		local failures = Sim.friendFailures[`{a}:{b}`] or 0
+		if failures > 0 then
+			Sim.friendFailures[`{a}:{b}`] = failures - 1
+			error("HTTP 429 (Too Many Requests)")
+		end
 		return Sim.friends[`{a}:{b}`] == true
 	end,
 	GetJoinData = function(self)

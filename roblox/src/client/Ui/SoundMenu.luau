@@ -6,7 +6,9 @@
 -- çarpılı görünür. Kart açıkken arkasındaki saydam örtüye dokunmak kartı kapatır (haritaya geçmez); hoparlöre yeniden
 -- dokunmak, Esc ya da bir panelin açılması da kapatır.
 -- Üçüncü satır "Yoğun saat": sunucu çapındaki yoğun saat bildirimlerini susturur (durak halkası yine görünür;
--- Controllers/RushHour). Dördüncü satır "Kod gir": dokununca altında kod kutusu açılır (yazı kutusu + "Kullan" düğmesi + sonuç yazısı).
+-- Controllers/RushHour). Dördüncü satır "Kod gir": dokununca altında kod kutusu açılır (yazı kutusu + "Kullan" düğmesi
+-- + sonuç yazısı); kutu açıkken üç ses satırı gizlenir, kart kısalır (alçak telefonda üst çubuğun altına sığsın:
+-- 844×390'da 390 − 58 = 332 px). "Kod gir"e yeniden dokunmak ya da kartı kapatmak satırları geri getirir.
 -- Kodu sunucu dener (RedeemCode, Systems/Codes); sonucu CodeResult ile gelir. Düğme gönderimden sonra 3 sn kapalı
 -- kalır (sunucunun hız sınırı da 3 sn'de bir).
 
@@ -166,11 +168,15 @@ local function makeRow(key: Key, label: string, order: number, parent: Frame): R
 	return { button = button, state = state, track = track, knob = knob }
 end
 
--- Kartın ve satır listesinin yüksekliği (kod kutusu açıksa uzar)
+-- Kartın ve satır listesinin yüksekliği. Kod kutusu açıkken ses satırları gizlenir: yalnız "Kod gir", kutu ve sonuç
 local function layout()
-	local rowsHeight = ROW_HEIGHT * ROW_COUNT + ROW_GAP * (ROW_COUNT - 1)
+	local shown = if codeOpen then 1 else ROW_COUNT
+	local rowsHeight = ROW_HEIGHT * shown + ROW_GAP * (shown - 1)
 	if codeOpen then
 		rowsHeight += ROW_GAP + ROW_HEIGHT + ROW_GAP + RESULT_HEIGHT
+	end
+	for _, row in rows do
+		row.button.Visible = not codeOpen
 	end
 	local frame, rowsFrame = card, list
 	if frame then

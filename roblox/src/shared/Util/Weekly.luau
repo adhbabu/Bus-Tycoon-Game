@@ -6,15 +6,17 @@
 -- 86400; 1970-01-05 Pazartesi = 4). Her haftanın ayrı OrderedDataStore'u vardır: ad öneki + Pazartesi'nin tarihi
 -- ("OtobusImparatoru_week_20261214"), anahtar oyuncunun numarası, değer o haftanın sefer geliri (tam sayı).
 --
--- Kayıttaki biçim (Types.WeeklyState): { week, earned, check, rewarded }. earned yalnız sefer geliridir (sen yokken
--- kazancı, ödüller, kodlar yazılmaz). Hafta dönünce eski haftanın kazancı varsa o hafta "check"e yazılır: süre
+-- Kayıttaki biçim (Types.WeeklyState): { week, earned, check, prior, rewarded }. earned yalnız sefer geliridir (sen
+-- yokken kazancı, ödüller, kodlar yazılmaz). Hafta dönünce eski haftanın kazancı varsa o hafta "check"e yazılır: süre
 -- bitip son yazılar geldikten sonra (GRACE_SECONDS) o haftanın ilk 10'una bakılır, oyuncu oradaysa bir kez ödül alır
--- ("rewarded" o haftaya ilerler; aynı hafta iki kez ödüllenmez).
+-- ("rewarded" o haftaya ilerler; aynı hafta iki kez ödüllenmez). Bakılmamış bir hafta yenisi gelince düşmez: "prior"a
+-- geçer ve önce o çözülür (en çok iki hafta bekler; üçüncüsü gelirse en eskisi düşer).
 
 export type State = {
 	week: number, -- sayacın haftası (Pazartesi'nin gün numarası); 0 = hiç
 	earned: number, -- o haftanın sefer geliri ($)
 	check: number, -- ilk 10 ödülüne bakılacak geçmiş hafta; 0 = yok
+	prior: number, -- check'ten önceki, henüz bakılmamış hafta (önce bu çözülür); 0 = yok
 	rewarded: number, -- ödülüne bakılmış (verilmiş ya da hak edilmemiş) son hafta; 0 = hiç
 }
 
@@ -112,7 +114,7 @@ end
 
 --- Boş durum.
 function Weekly.default(): State
-	return { week = 0, earned = 0, check = 0, rewarded = 0 }
+	return { week = 0, earned = 0, check = 0, prior = 0, rewarded = 0 }
 end
 
 --- Kayıttan gelen durum (eksik ya da bozuk alanlar sıfır).
@@ -122,18 +124,23 @@ function Weekly.sanitize(raw: unknown): State
 		week = whole(data.week, MAX_DAY),
 		earned = whole(data.earned, MAX_AMOUNT),
 		check = whole(data.check, MAX_DAY),
+		prior = whole(data.prior, MAX_DAY),
 		rewarded = whole(data.rewarded, MAX_DAY),
 	}
 end
 
 --- Sayaç bu haftaya geçer (yerinde). Geçen haftanın kazancı varsa ve ödülüne henüz bakılmadıysa o hafta "check"
---- olur. Sayaç değiştiyse eski hafta ve kazancı döner (son yazı için), yoksa nil.
+--- olur; "check"te bakılmamış daha eski bir hafta varsa o "prior"a geçer (düşmez). Sayaç değiştiyse eski hafta ve
+--- kazancı döner (son yazı için), yoksa nil.
 function Weekly.roll(state: State, week: number): (number?, number)
 	if state.week == week then
 		return nil, 0
 	end
 	local oldWeek, oldEarned = state.week, state.earned
 	if oldWeek > 0 and oldWeek < week and oldEarned > 0 and oldWeek > state.rewarded then
+		if state.check > state.rewarded and state.check < oldWeek then
+			state.prior = state.check
+		end
 		state.check = oldWeek
 	end
 	state.week = week
@@ -150,15 +157,24 @@ function Weekly.add(state: State, amount: number)
 	state.earned = math.min(math.floor(state.earned + value), MAX_AMOUNT)
 end
 
---- Ödül kontrolü zamanı geldi mi: "check" haftası bitmiş ve son yazıların beklemesi (GRACE_SECONDS) geçmiş.
-function Weekly.due(rules: Rules, state: State, now: number): boolean
-	return state.check > 0 and now >= Weekly.endsAt(state.check) + rules.WEEKLY.GRACE_SECONDS
+--- Sıradaki bakılacak hafta: önce "prior" (eski), sonra "check"; 0 = yok.
+function Weekly.pending(state: State): number
+	return if state.prior > 0 then state.prior else state.check
 end
 
---- Haftanın ödül kontrolü bitti (yerinde): "rewarded" o haftaya ilerler, "check" temizlenir.
+--- Ödül kontrolü zamanı geldi mi: sıradaki hafta bitmiş ve son yazıların beklemesi (GRACE_SECONDS) geçmiş.
+function Weekly.due(rules: Rules, state: State, now: number): boolean
+	local week = Weekly.pending(state)
+	return week > 0 and now >= Weekly.endsAt(week) + rules.WEEKLY.GRACE_SECONDS
+end
+
+--- Haftanın ödül kontrolü bitti (yerinde): "rewarded" o haftaya ilerler; o hafta ve daha eskileri bekleyenlerden düşer.
 function Weekly.resolve(state: State, week: number)
 	state.rewarded = math.max(state.rewarded, week)
-	if state.check == week then
+	if state.prior <= state.rewarded then
+		state.prior = 0
+	end
+	if state.check <= state.rewarded then
 		state.check = 0
 	end
 end

@@ -2,7 +2,8 @@
 -- "Arkadaşla oyna": aynı sunucudaki her Roblox arkadaşı sefer gelirine +FRIEND_BONUS katar, en çok FRIEND_MAX arkadaş
 -- (Util/Growth.friendMultiplier; Systems/Income okur). Arkadaşlığı yalnız sunucu sorar: bir oyuncu girince sunucudaki
 -- her oyuncuyla çifti bir kez Player:IsFriendsWithAsync ile (pcall, ayrı iş parçacığında) sorulur ve önbelleğe alınır;
--- çıkan oyuncunun çiftleri silinir (yeniden girerse yeniden sorulur). Başarısız sorgu arkadaş saymaz. Sayı artınca
+-- çıkan oyuncunun çiftleri silinir (yeniden girerse yeniden sorulur). Başarısız sorgu önbelleğe yazılmaz: çift
+-- RETRY_SECONDS (+ rastgele en çok RETRY_JITTER) sonra yeniden sorulur, en çok MAX_TRIES kez. Sayı artınca
 -- oyuncuya kısa bir bildirim gider; şirket hapı " · arkadaş +%10" yazar (State.friends).
 
 local Players = game:GetService("Players")
@@ -15,6 +16,10 @@ local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 
 local RULES: Growth.Rules = Config :: any
+local MAX_TRIES = 3 -- başarısız sorgu: toplam deneme
+local RETRY_SECONDS = 30
+local RETRY_JITTER = 15
+local rng = Random.new()
 
 local Friends = {}
 
@@ -76,9 +81,9 @@ local function refresh(player: Player, newcomer: Player?)
 	Friends.changed.fire(player)
 end
 
-local function ask(a: Player, b: Player)
+local function ask(a: Player, b: Player, attempt: number?)
 	local key = pairKey(a.UserId, b.UserId)
-	if pairsKnown[key] ~= nil or asking[key] then
+	if pairsKnown[key] ~= nil or asking[key] or not present(a) or not present(b) then
 		return
 	end
 	asking[key] = true
@@ -90,9 +95,15 @@ local function ask(a: Player, b: Player)
 		return -- biri sorgu sürerken çıktı: çift kaydedilmez
 	end
 	if not ok then
-		warn(`[Friends] {key}: arkadaşlık sorgusu başarısız: {result}`)
+		-- geçici hata (kısıtlama, ağ): "arkadaş değil" diye saklanmaz, biraz sonra yeniden sorulur
+		local tries = attempt or 1
+		warn(`[Friends] {key}: arkadaşlık sorgusu başarısız ({tries}/{MAX_TRIES}): {result}`)
+		if tries < MAX_TRIES then
+			task.delay(RETRY_SECONDS + rng:NextNumber() * RETRY_JITTER, ask, a, b, tries + 1)
+		end
+		return
 	end
-	pairsKnown[key] = ok and result == true
+	pairsKnown[key] = result == true
 	if pairsKnown[key] then
 		refresh(a, b)
 		refresh(b, a)
