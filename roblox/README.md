@@ -270,6 +270,53 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
 * **Yönetici paneli (ek 2):** `quests` (görevleri baştan kur), `questsdone` (hepsini tamamla), `board` (haftalık
   kazancı hemen yaz, listeyi yeniden oku), `weekreward [n]` (geçen haftayı n. bitirmiş gibi ödül), `codes`
   (kullanılmış kodları unut). Panelde aynı adlı düğmeler.
+* **Yoğun saat** (`Systems/RushHour.luau`, kurallar `Util/Rush.luau`, ayarlar `Config.RUSH`): sunucu çapında ortalama
+  12 dakikada bir (± 2 dk), üstünden en az bir hat geçen bir durakta 3 dakika boyunca ortak yolcu gelişi 2 katı
+  (`Systems/Passengers.setRush`). Durağın bekleyen sınırı (`PASSENGER_CAP`) yine geçerli.
+  * Durak ağırlıklı rastgele seçilir: puan = durağın ağırlığı × (1 + üstünden geçen hat, en çok 4). Az önceki durak,
+    başka aday varsa seçilmez. Uygun durak yoksa 60 sn sonra yeniden bakılır.
+  * Olay `ReplicatedStorage` niteliği `RushStop` ile herkese gider; geç gelen de halkayı görür.
+  * İstemci (`Controllers/RushHour.luau`) üstte kısa bir bildirim gösterir: "Yoğun saat: <durak>!" ve **Göster**.
+    Göster paneli kapatır ve kamerayı durağa götürür (260 stud). Durakta vurgu renginde ince, nabız gibi atan bir halka
+    durur (rehber halkasıyla aynı biçim: 2 px çizgi, 44 px'ten 70 px'e büyüyüp söner, 1,4 sn).
+  * Ses menüsünde yeni satır **Yoğun saat** (Açık/Kapalı) bildirimi susturur (`settings.rush`, varsayılan açık).
+    Halka yine görünür. Bildirim yalnız oyuncu kendi şehrinde oynarken ve rehber bittiyse çıkar.
+* **Hepsini ayarla** (`AutoFleetAll`, `FleetPlanner.runAll` ve `planAll`): Hatlar panelinin üstünde (hat varsa) bir
+  düğme. Bütün hatlara sırayla kendi "Otobüsleri ayarla" planı uygulanır.
+  * 1. tur parasızdır ve yalnız hattı tam karşılayan planlar uygulanır: fazlalıklar garaja döner, garajdaki boş
+    otobüsler talebi tek başına karşıladıkları hatta çıkar. Sonraki turlar parayla (en çok 3 tur).
+  * İlk dokunuş planı bildirimle yazar ("Hepsini ayarla: 3 hat · +4, $18.000 · 2 garaja. Onaylamak için yeniden
+    dokun.") ve düğme "Onayla · $18.000" olur. 5 sn içinde ikinci dokunuş onaylar.
+  * Sunucu planı kayıttan yeniden kurar; gösterilen bedelden ve kasadan fazla harcamaz. Sonuç tek bildirimle gelir
+    ("Bütün hatlar ayarlandı (3 hat): …").
+* **Otomatik** (`Systems/Dispatch.luau`, kural `FleetPlanner.dispatch`, ayarlar `Config.AUTO_DISPATCH`): Hatlar
+  panelindeki anahtar (varsayılan kapalı, kayıtta `settings.auto`).
+  * Açıkken 3 dakikada bir (açılınca ilk kez 15 sn sonra) en çok eksiği olan hatlara en çok 3 otobüs geçer: önce
+    garajda boş bekleyenler, yoksa talebin 1,25 katından fazlasını taşıyan (en az iki otobüslü) hatlardakiler.
+  * Para harcamaz, otobüs almaz ya da satmaz. Oyuncunun son 60 sn içinde elle dokunduğu otobüse dokunmaz: aldığı,
+    hatta verdiği, garaja çektiği ya da "Otobüsleri ayarla"/"Hepsini ayarla" ile değişen otobüs (`Lib/BusTouch.luau`).
+  * Taşıma olunca tek kısa bildirim: "Otomatik: 2 otobüs kalabalık hatlara geçti."
+  * Yerleşim: geniş listede (≥ 700 px) iki öğe başlık satırında, "+ Yeni hat"ın solunda durur ("Hepsini ayarla"
+    160×44, "Otomatik" 190×44). Dar ekranda başlığın altında ayrı bir satırdır; liste 50 px aşağı kayar.
+* **Deneyim bildirimleri** (`Systems/Reminders.luau`, `Controllers/NotifyOptIn.luau`, kurallar `Util/Reminder.luau`,
+  ayarlar `Config.NOTIFY`). **`Config.NOTIFY.templateId` boşken her şey kapalıdır:** izin sorulmaz, MemoryStore'a
+  yazılmaz, istek gitmez, döngü çalışmaz. Açmak için sahibin adımları aşağıda ("Deneyim bildirimleri").
+  * İzin: oyuncunun ilk "sen yokken" alımından sonra bir kez sorulur (`Profile.notifyAsked`). Roblox'un kendi
+    penceresi açılır (`ExperienceNotificationService`, pcall). "Hayır" diyen oyuncuya bir daha sorulmaz.
+  * Kuyruk: izni sorulmuş, ölçülmüş bir geliri ve otobüsü olan oyuncu çıkınca, "sen yokken" kazancının dolacağı an
+    (çıkış + 8 sa) MemoryStore sıralı haritasına (`OtobusImparatoru_notify`) yazılır. Oyuncu herhangi bir sunucuya
+    dönünce kaydı silinir.
+  * Gönderim: her sunucu dakikada bir vadesi gelen en çok 20 kaydı alır. Kaydı önce kendine ayırır (iki sunucu aynı
+    bildirimi göndermesin), oyuncu oyundaysa ya da bugün bildirim aldıysa siler. Değilse Open Cloud isteğini
+    (`POST /cloud/v2/users/{id}/notifications`) `HttpService` ile yollar; anahtar `HttpService:GetSecret` ile okunur,
+    kodda yoktur. Oyuncu başına günde en çok 1 bildirim. Geçici hatada (429, 5xx) en çok 3 deneme, 10 dk arayla.
+  * Metin, sahibin Creator Hub'da yazdığı bildirim metnidir. Oyun yalnız hangisinin gideceğini seçer.
+* **Kayıt (ek 3):** `notifyAsked` ile ayarlardaki `rush` ve `auto` da sürüm 6'ya eklenen isteğe bağlı alanlardır
+  (aynı gerekçe). Geri alınan yayında bunlar varsayılana döner (izin bir kez daha sorulabilir, Otomatik kapanır).
+* **Yönetici paneli (ek 3):** `rush` (yoğun saati hemen başlat), `dispatch` (otomatik dağıtımı bir kez çalıştır;
+  anahtar kapalı olsa da), `notify` (bildirimler açıksa izin penceresini yeniden aç ve kendine hemen bir deneme
+  bildirimi gönder; kapalıysa yalnız "kapalı" der). Panelde düğmeleri: "Yoğun saati başlat", "Otomatik dağıtımı
+  çalıştır", "Bildirim denemesi".
 
 Kod bir [Rojo](https://rojo.space) projesidir. Harita, yollar, binalar, duraklar, garajlar ve otobüsler açılışta
 koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
@@ -438,3 +485,21 @@ alanlarına yazın. Numarası 0 olan bilet "Yakında" görünür ve satın alın
 **Kodlar (isteğe bağlı):** yeni kod için `src/shared/Config.luau` ▸ `CODES` listesine ekleyin (ör.
 `YAZ2025 = { money = 10000, expires = 1756684800 }`), sonra yayınlayın. Günlük görevler, haftalık sıralama ve kodlar
 için Creator Hub'da yapılacak bir şey yok (ürün, rozet yok; sıralama depoları kendiliğinden açılır).
+
+**Deneyim bildirimleri (sahibin yapacağı, isteğe bağlı).** `Config.NOTIFY.templateId` boş kaldıkça özellik
+kapalıdır; yayınlamak güvenlidir. Açmak için:
+
+1. Creator Hub ▸ deneyim ▸ **Engagement ▸ Notifications** ▸ **Create a Notification String**. Dürüst, kısa bir metin
+   yazın. Öneri (EN): "Your buses kept earning while you were away. Your offline earnings are ready." (TR çevirisi:
+   "Sen yokken otobüslerin kazanmaya devam etti. Birikimin hazır."). Abartı, sahte aciliyet ya da "kaçırırsın" dili
+   kullanmayın.
+2. Metnin numarasını (Notification String ID) `src/shared/Config.luau` ▸ `NOTIFY.templateId` alanına yazın.
+3. Creator Hub ▸ **Open Cloud ▸ API Keys** ▸ yeni anahtar: **user-notification ▸ Write** izni
+   (`user.user-notification:write`), deneyim olarak yalnız Bus Empire Tycoon (`10783787394`). Roblox sunucularının
+   adresi sabit olmadığından izinli IP olarak `0.0.0.0/0` gerekir; bu yüzden anahtara başka hiçbir izin vermeyin.
+4. Creator Hub ▸ deneyim ▸ **Secrets** ▸ **Create Secret**: ad `notify_api_key` (`Config.NOTIFY.secretName`),
+   değer anahtarın kendisi, alan adı `apis.roblox.com`. Anahtarı koda ya da depoya yazmayın.
+5. Studio ▸ **Game Settings ▸ Security ▸ Allow HTTP Requests** açık olsun.
+6. Yayınlayın. Denemek için: oyunda yönetici panelinde **Bildirim denemesi** (izin penceresini açar ve size hemen bir
+   bildirim gönderir; sunucu günlüğünde `[Yönetici] … bildirim denemesi → ok 200`). Bildirim yalnız izin veren
+   oyunculara gider; Roblox ayrıca kendi sınırlarını uygular.

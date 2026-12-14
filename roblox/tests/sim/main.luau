@@ -84,6 +84,9 @@ table.insert(Cities.START, Cities.DEFAULT)
 -- deneme numaralarıyla sınanır; öncesindeki bölümler rozetsiz yürür.
 local REAL_BADGES = Config.BADGES
 Config.BADGES = table.freeze({ welcome = 0, firstLine = 0, millionaire = 0, firstRebirth = 0, worldTraveler = 0 })
+-- "Yoğun saat" kendiliğinden başlamasın: rastgele 2x yolcu öteki bölümlerin sayılarını bozmasın. Olay kendi bölümünde
+-- ("Yoğun saat, hepsini ayarla ve bildirimler") kısa ayarlarla sınanır.
+Config.RUSH = table.freeze({ INTERVAL = 1e7, JITTER = 0, DURATION = 180, FACTOR = 2, RETRY = 1e7 })
 -- ses dosyalarının uzunlukları (gerçekte Sound.TimeLength; yüklenen dosyalarla aynı, tools/make_sounds.py yazar)
 if Sounds then
 	local spriteUri, musicUri = Sounds.uri(Sounds.SPRITE_ID), Sounds.uri(Sounds.MUSIC_ID)
@@ -544,6 +547,7 @@ local INBOUND = {
 	"LineRoute",
 	"LineMap",
 	"CodeResult",
+	"NotifyOptIn",
 }
 for _, name in INBOUND do
 	inbox[name] = {}
@@ -2190,6 +2194,19 @@ if remotes then
 	print(`  {clicked} düğme tıklandı, {#Sim.prompts} satın alma penceresi istendi`)
 	check("düğmeler bulundu", clicked > 5, `{clicked} düğme`)
 	check("düğme taramasında hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+	-- tarama ayar anahtarlarına da dokundu: "Otomatik" kapalı (otobüsler kendiliğinden yer değiştirmesin), yoğun saat
+	-- bildirimi açık kalsın; sonraki bölümler otobüslerin yerini kendileri kurar
+	runIn("server", "ayarlar taramadan sonra", function()
+		local module = Systems and Systems:FindFirstChild("PlayerData")
+		local data = module and Sim.require("server", module)
+		local live = data and data.get(player)
+		if live then
+			live.settings.auto = false
+			live.settings.rush = true
+			data.changed.fire(player)
+		end
+	end)
+	Sim.advance(4)
 
 	-- ---------------------------------------------------------------- girdi (kamera, harita seçimi)
 	section("Girdi (kamera ve harita)")
@@ -4671,6 +4688,712 @@ if remotes and Systems and Shared and Lib then
 		end
 	end
 	check("görev, sıralama ve kodlarda hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+end
+
+-- ---------------------------------------------------------------- yoğun saat, hepsini ayarla, otomatik, bildirimler
+section("Yoğun saat, hepsini ayarla ve bildirimler")
+if remotes and Systems and Shared and Lib then
+	local errorsBefore = #Sim.errors
+	local RushHour, Passengers, Dispatch, Reminders, AutoFleetSys, Fleet, BusSim, Offline, PlayerData, BusTouch
+	local Reminder, Planner, Rules, ServerPlayers
+	runIn("server", "üçüncü tur modülleri", function()
+		RushHour = Sim.require("server", Systems.RushHour)
+		Passengers = Sim.require("server", Systems.Passengers)
+		Dispatch = Sim.require("server", Systems.Dispatch)
+		Reminders = Sim.require("server", Systems.Reminders)
+		AutoFleetSys = Sim.require("server", Systems.AutoFleet)
+		Fleet = Sim.require("server", Systems.Fleet)
+		BusSim = Sim.require("server", Systems.BusSim)
+		Offline = Sim.require("server", Systems.Offline)
+		PlayerData = Sim.require("server", Systems.PlayerData)
+		BusTouch = Sim.require("server", Lib.BusTouch)
+		Reminder = Sim.require("server", Shared.Util.Reminder)
+		Planner = Sim.require("server", Shared.Util.FleetPlanner)
+		Rules = Sim.require("server", Shared.Rules)
+		ServerPlayers = game:GetService("Players")
+	end)
+	-- arayüz ağacını "B3|" satırlarıyla yazar (mock resimler için: ad yolu, sınıf, görünürlük, boyut, konum, yazı)
+	local function dumpNode(tag, root)
+		if not root then
+			return
+		end
+		local nodes = { root }
+		for _, node in root:GetDescendants() do
+			table.insert(nodes, node)
+		end
+		for _, node in nodes do
+			local class = node.ClassName
+			if class == "Frame" or class == "TextLabel" or class == "TextButton" then
+				local path = {}
+				local walk = node
+				while walk and walk ~= root do
+					table.insert(path, 1, walk.Name)
+					walk = walk.Parent
+				end
+				local size, position = node.Size, node.Position
+				local text = if class ~= "Frame" then string.gsub(node.Text, "[|\n]", " ") else ""
+				print(table.concat({
+					"B3",
+					tag,
+					if #path > 0 then table.concat(path, "/") else ".",
+					class,
+					tostring(node.Visible ~= false),
+					`{size.X.Scale},{size.X.Offset},{size.Y.Scale},{size.Y.Offset}`,
+					`{position.X.Scale},{position.X.Offset},{position.Y.Scale},{position.Y.Offset}`,
+					text,
+				}, "|"))
+			end
+		end
+	end
+	local function serverDo(title, fn)
+		runIn("server", title, fn)
+		Sim.advance(0.5)
+	end
+	local function refresh()
+		serverDo("durum yenilendi", function()
+			PlayerData.changed.fire(player)
+		end)
+		return lastState()
+	end
+	local function notified(prefix, since)
+		for index = since + 1, #inbox.Notify do
+			local text = inbox.Notify[index][1]
+			if type(text) == "string" and string.sub(text, 1, #prefix) == prefix then
+				return true
+			end
+		end
+		return false
+	end
+	local function toastNamed(text)
+		local toasts = guiNamed("Bildirimler")
+		for _, item in (if toasts then toasts:GetDescendants() else {}) do
+			if item.Name == "Toast" and item.Text == text then
+				return item
+			end
+		end
+		return nil
+	end
+	local function busesOn(profile, lineId)
+		local n = 0
+		for _, bus in profile.buses do
+			if bus.line == lineId then
+				n += 1
+			end
+		end
+		return n
+	end
+	local function spentSince(before)
+		local after = wallet(player)
+		if not before or not after then
+			return nil
+		end
+		return -((after.money - before.money) - (after.earned - before.earned))
+	end
+	local scripts = player:FindFirstChild("PlayerScripts")
+	local routerModule = scripts and scripts:FindFirstChild("Router", true)
+	local cameraModule = scripts and scripts:FindFirstChild("Camera", true)
+	local autoModule = scripts and scripts:FindFirstChild("AutoFleet", true)
+	local Router, CameraApi, ClientAutoFleet = nil, nil, nil
+	if routerModule and cameraModule and autoModule then
+		runIn("client", "panel, kamera ve otobüs planı", function()
+			Router = Sim.require("client", routerModule)
+			CameraApi = Sim.require("client", cameraModule)
+			ClientAutoFleet = Sim.require("client", autoModule)
+		end)
+	end
+	local profile = serverProfile(player)
+	if
+		not (RushHour and Passengers and Dispatch and Reminders and AutoFleetSys and Fleet and BusSim and Offline)
+		or not (PlayerData and BusTouch and Reminder and Planner and Rules and Router and CameraApi)
+		or not (ClientAutoFleet and profile and clientText and clientFormat)
+	then
+		check("üçüncü tur modülleri yüklendi", false)
+	else
+		-- ayarlar: yoğun saat bildirimi açık, otomatik kapalı (varsayılanlar; State taşır)
+		serverDo("ayarlar varsayılana", function()
+			profile.settings.rush = true
+			profile.settings.auto = false
+		end)
+		local state = refresh()
+		check(
+			"State ayarları: yoğun saat açık, otomatik kapalı",
+			state ~= nil and state.settings.rush == true and state.settings.auto == false
+		)
+		check("oyuncunun hattı var", #profile.lines >= 1, tostring(#profile.lines))
+
+		-- 1) yoğun saat ---------------------------------------------------------------
+		local QUIET_RUSH = Config.RUSH
+		Config.RUSH = table.freeze({ INTERVAL = 40, JITTER = 0, DURATION = 5, FACTOR = 2, RETRY = 10 })
+		local firstStop, owned = nil, false
+		serverDo("yoğun saat başladı", function()
+			firstStop = RushHour.begin(nil)
+			for _, other in ServerPlayers:GetPlayers() do
+				local live = PlayerData.get(other)
+				for _, line in (if live then live.lines else {}) do
+					owned = owned or line.a == firstStop or line.b == firstStop
+				end
+			end
+		end)
+		check("yoğun saat: hattı olan bir durak seçildi", firstStop ~= nil and owned, tostring(firstStop))
+		check(
+			"yoğun saat: nitelik herkese gitti",
+			ReplicatedStorage:GetAttribute("RushStop") == firstStop,
+			tostring(ReplicatedStorage:GetAttribute("RushStop"))
+		)
+		local line = profile.lines[1]
+		local stopA, stopB = City.stopById(line.a), City.stopById(line.b)
+		local rushText = function(stop)
+			return clientText.fill(clientText.Rush.toast, { stop = stop.name })
+		end
+		-- belirli durak: hattın A ucu
+		local rateA, baseA, waitingCap = 0, 0, 0
+		serverDo("yoğun saat A durağında", function()
+			RushHour.begin(line.a)
+			rateA = Passengers.arrivalRate(line.a)
+			baseA = Rules.PASSENGER_RATE * math.max(stopA.weight, 0)
+			waitingCap = Rules.PASSENGER_CAP
+		end)
+		check(
+			"yoğun saat: yolcu gelişi 2 katı",
+			math.abs(rateA - baseA * 2) < 1e-6 and baseA > 0,
+			`{rateA} / {baseA}`
+		)
+		local toast = toastNamed(rushText(stopA))
+		check("yoğun saat bildirimi: 'Yoğun saat: <durak>!' ve Göster", toast ~= nil and toast:FindFirstChild("Eylem") ~= nil)
+		local folder = workspace:FindFirstChild("ClientRush")
+		local anchor = folder and folder:FindFirstChild("YogunSaat")
+		local pulse = anchor and anchor:FindFirstChild("Nabiz", true)
+		check(
+			"durakta nabız gibi atan halka",
+			anchor ~= nil and anchor:GetAttribute("StopId") == line.a and pulse ~= nil,
+			anchor and tostring(anchor:GetAttribute("StopId"))
+		)
+		if pulse then
+			local sizeBefore = pulse.Size.X.Offset
+			Sim.advance(0.5)
+			check("halka büyüyüp küçülüyor", pulse.Size.X.Offset ~= sizeBefore, `{sizeBefore} → {pulse.Size.X.Offset}`)
+		end
+		if toast then
+			dumpNode("rush-toast", toast)
+			local action = toast:FindFirstChild("Eylem")
+			check("Göster düğmesi 44 px", action ~= nil and action.Size.Y.Offset >= 44)
+			runIn("client", "panel açık", function()
+				Router.open("lines")
+			end)
+			Sim.advance(0.5)
+			click(action)
+			Sim.advance(2.5)
+			local fx, fz = CameraApi.focus()
+			local gap = math.sqrt((fx - stopA.x) ^ 2 + (fz - stopA.z) ^ 2)
+			local route = "?"
+			runIn("client", "panel durumu", function()
+				route = Router.current()
+			end)
+			check(
+				"Göster: panel kapandı, kamera durağa gitti",
+				route == nil and gap < 40,
+				string.format("panel %s, odak %.0f birim uzakta", tostring(route), gap)
+			)
+		end
+		Sim.advance(6)
+		local rateAfter = -1
+		serverDo("yoğun saat bitti mi", function()
+			rateAfter = Passengers.arrivalRate(line.a)
+		end)
+		check(
+			"yoğun saat süresi dolunca bitti (nitelik boş, geliş normal, halka yok)",
+			ReplicatedStorage:GetAttribute("RushStop") == ""
+				and math.abs(rateAfter - baseA) < 1e-6
+				and folder ~= nil
+				and folder:FindFirstChild("YogunSaat") == nil,
+			`{tostring(ReplicatedStorage:GetAttribute("RushStop"))} {rateAfter}`
+		)
+		local waitingA = -1
+		serverDo("bekleyen sınırı", function()
+			waitingA = Passengers.waiting(line.a)
+		end)
+		check("bekleyen sınırı yine geçerli", waitingA >= 0 and waitingA <= waitingCap, `{waitingA}/{waitingCap}`)
+
+		-- susturma: ses menüsündeki "Yoğun saat" satırı
+		local speaker = guiNamed("Ses")
+		local menu = guiNamed("SesMenusu")
+		local rushRow = guiNamed("YogunSaatSatiri")
+		check("ses menüsünde 'Yoğun saat' satırı (44 px)", rushRow ~= nil and rushRow.Size.Y.Offset >= 44)
+		if speaker and menu and rushRow then
+			if menu.Visible then
+				click(guiNamed("SesMenusuOrtu"))
+			end
+			click(speaker)
+			click(rushRow)
+			Sim.advance(1)
+			check("yoğun saat bildirimi kapandı (kayıtta)", profile.settings.rush == false)
+			check(
+				"satır 'Kapalı', kart ekrana sığıyor",
+				rushRow:FindFirstChild("Durum").Text == clientText.Sound.off and menu.Size.Y.Offset <= 390 - 40,
+				`kart {menu.Size.Y.Offset} px`
+			)
+			dumpNode("sound-menu", menu)
+			click(guiNamed("SesMenusuOrtu"))
+			serverDo("yoğun saat B durağında (sessiz)", function()
+				RushHour.begin(line.b)
+			end)
+			Sim.advance(0.5)
+			local ringB = folder and folder:FindFirstChild("YogunSaat")
+			check(
+				"susturulmuşken bildirim yok, halka var",
+				toastNamed(rushText(stopB)) == nil and ringB ~= nil and ringB:GetAttribute("StopId") == line.b
+			)
+			Sim.advance(6)
+			click(speaker)
+			click(rushRow)
+			Sim.advance(1)
+			check("yoğun saat bildirimi yeniden açık", profile.settings.rush == true)
+			click(guiNamed("SesMenusuOrtu"))
+		end
+		-- zamanlayıcı: bittikten sonra INTERVAL (40 sn) içinde yenisi kendiliğinden başlar
+		local seen = nil
+		for _ = 1, 50 do
+			Sim.advance(1, 0.25)
+			local current = ReplicatedStorage:GetAttribute("RushStop")
+			if current ~= "" then
+				seen = current
+				break
+			end
+		end
+		check("zamanlayıcı yeni yoğun saati kendiliğinden başlattı", seen ~= nil, tostring(seen))
+		Sim.advance(6)
+		Config.RUSH = QUIET_RUSH
+		serverDo("yoğun saat sessiz ayarlara döndü", function()
+			RushHour.reschedule()
+		end)
+		check("yoğun saat sonunda kapalı", ReplicatedStorage:GetAttribute("RushStop") == "")
+		-- yetkisiz oyuncu "rush" komutunu kullanamaz
+		send("Cheat", "rush")
+		check("yetkisiz 'rush' komutu bir şey başlatmadı", ReplicatedStorage:GetAttribute("RushStop") == "")
+
+		-- 2) hepsini ayarla -----------------------------------------------------------
+		local function release()
+			serverDo("otobüsler garaja (deneme)", function()
+				for _, bus in profile.buses do
+					if bus.line then
+						bus.line = nil
+						BusSim.setLine(player, bus.id, nil)
+					end
+				end
+				BusTouch.clear(player)
+				PlayerData.addMoney(player, 200000)
+				PlayerData.changed.fire(player)
+			end)
+			Sim.advance(1)
+		end
+		local function serverPlanAll()
+			local steps, summary = {}, nil
+			runIn("server", "sunucu planı", function()
+				steps, summary = Planner.planAll(
+					Rules,
+					AutoFleetSys.snapshot(player, profile),
+					AutoFleetSys.weights(profile),
+					AutoFleetSys.sharedWeight
+				)
+			end)
+			return steps, summary
+		end
+		release()
+		runIn("client", "hatlar paneli", function()
+			Router.open("lines")
+		end)
+		Sim.advance(1)
+		local body = guiNamed("Govde")
+		local content = body and body:FindFirstChild("lines")
+		local toolbar = content and content:FindFirstChild("Toplu")
+		local allButton = toolbar and toolbar:FindFirstChild("HepsiniAyarla")
+		local switch = toolbar and toolbar:FindFirstChild("Otomatik")
+		local list = nil
+		for _, child in (if content then content:GetChildren() else {}) do
+			if child.ClassName == "ScrollingFrame" then
+				list = child
+			end
+		end
+		check(
+			"hatlar paneli: 'Hepsini ayarla' ve 'Otomatik' kuruldu",
+			toolbar ~= nil and toolbar.Visible == true and allButton ~= nil and switch ~= nil and list ~= nil
+		)
+		if toolbar and allButton and switch and list then
+			check(
+				"dar ekranda toplu satır başlığın altında, liste aşağıda (üst üste binmez)",
+				toolbar.Position.Y.Offset == 54
+					and toolbar.Size.Y.Offset == 44
+					and list.Position.Y.Offset >= 54 + 44
+					and allButton.Size.Y.Scale == 1
+					and switch.Size.Y.Scale == 1
+					and switch.Size.X.Offset >= 150,
+				`satır y={toolbar.Position.Y.Offset} liste y={list.Position.Y.Offset}`
+			)
+			check(
+				"düğme yazıları",
+				allButton.Text == clientText.Lines.allButton
+					and switch:FindFirstChild("Ad").Text == clientText.Lines.autoSwitch
+					and switch:FindFirstChild("Durum").Text == clientText.Sound.off
+			)
+			dumpNode("lines-toolbar", toolbar)
+			local steps, summary = serverPlanAll()
+			check("hepsini ayarla: yapılacak iş var", #steps > 0 and summary.added > 0, tostring(#steps))
+			click(allButton)
+			local expectedButton = if summary.cost > 0
+				then clientText.fill(clientText.Lines.allConfirm, { cost = clientFormat.money(summary.cost) })
+				else clientText.Lines.allConfirmFree
+			local lineCount = clientText.fill(
+				if summary.lines == 1 then clientText.Lines.allLineOne else clientText.Lines.allLineMany,
+				{ n = summary.lines }
+			)
+			local planText = clientText.fill(
+				clientText.Lines.allPlan,
+				{ lines = lineCount, change = ClientAutoFleet.allChange(summary) }
+			)
+			check(
+				"ilk dokunuş: düğme bedeli gösteriyor, plan bildirimde",
+				allButton.Text == expectedButton and toastNamed(planText) ~= nil,
+				`"{allButton.Text}" / "{expectedButton}"`
+			)
+			dumpNode("lines-toolbar-confirm", toolbar)
+			local before = wallet(player)
+			local notes = #inbox.Notify
+			click(allButton)
+			Sim.advance(1)
+			local spent = spentSince(before)
+			local empty = 0
+			for _, each in profile.lines do
+				if busesOn(profile, each.id) == 0 then
+					empty += 1
+				end
+			end
+			check(
+				"onay: hatlar doldu, harcanan gösterilen bedeli aşmadı",
+				empty < #profile.lines and spent ~= nil and spent <= summary.cost,
+				`boş hat {empty}/{#profile.lines}, harcanan {spent} / {summary.cost}`
+			)
+			check(
+				"onay bildirimi (sunucu)",
+				notified("Bütün hatlar ayarlandı", notes),
+				inbox.Notify[#inbox.Notify] and tostring(inbox.Notify[#inbox.Notify][1])
+			)
+			check("düğme eski hâline döndü", allButton.Text == clientText.Lines.allButton)
+			local again = serverPlanAll()
+			check("ikinci basış: değişiklik yok (sunucu planı boş)", #again == 0, tostring(#again))
+			Sim.advance(4)
+			click(allButton)
+			check("ikinci basış: 'zaten ayarlı' bildirimi", toastNamed(clientText.Lines.allNothing) ~= nil)
+			-- bütçe: 0 bedelle onay para harcamaz (garajdakiler yine hatta çıkar)
+			release()
+			before = wallet(player)
+			send("AutoFleetAll", 0)
+			check("bütçe 0: para harcanmadı", (spentSince(before) or 1) <= 0, tostring(spentSince(before)))
+			-- bozuk istekler
+			before = wallet(player)
+			send("AutoFleetAll", -5)
+			send("AutoFleetAll", 0 / 0)
+			send("AutoFleetAll", "çok")
+			send("AutoFleetAll", 100, "fazla")
+			check("bozuk AutoFleetAll istekleri para harcamadı", (spentSince(before) or 1) <= 0)
+
+			-- 3) otomatik dağıtım -------------------------------------------------------
+			release()
+			-- bir hattı boşaltıp garajda boş otobüs bırak: eldeki son plan sonrası
+			serverDo("hatlar dolduruldu", function()
+				AutoFleetSys.applyAll(player, profile.money)
+				BusTouch.clear(player)
+			end)
+			local target = profile.lines[1]
+			local emptied = {}
+			serverDo("bir hat boşaltıldı (elle değil)", function()
+				for _, bus in profile.buses do
+					if bus.line == target.id then
+						bus.line = nil
+						BusSim.setLine(player, bus.id, nil)
+						table.insert(emptied, bus.id)
+					end
+				end
+				PlayerData.changed.fire(player)
+			end)
+			check("deneme hattı boşaldı", #emptied > 0 and busesOn(profile, target.id) == 0)
+			local idleBefore = {}
+			for _, bus in profile.buses do
+				if bus.line == nil then
+					idleBefore[bus.id] = true
+				end
+			end
+			local notes2 = #inbox.Notify
+			before = wallet(player)
+			local busCount = #profile.buses
+			click(switch)
+			Sim.advance(1)
+			check(
+				"Otomatik açıldı (kayıtta), ipucu bildirimi",
+				profile.settings.auto == true
+					and switch:FindFirstChild("Durum").Text == clientText.Sound.on
+					and toastNamed(clientText.Lines.autoOnHint) ~= nil
+			)
+			dumpNode("lines-toolbar-auto", toolbar)
+			Sim.advance(Config.AUTO_DISPATCH.FIRST_DELAY + 12, 0.25)
+			local placed = 0
+			for _, bus in profile.buses do
+				if idleBefore[bus.id] and bus.line ~= nil then
+					placed += 1
+				end
+			end
+			check(
+				"otomatik dağıtım: garajdaki boş otobüs hatta geçti, para harcanmadı, otobüs alınmadı",
+				placed > 0 and (spentSince(before) or 1) <= 0 and #profile.buses == busCount,
+				`{placed} otobüs hatta, harcanan {spentSince(before)}`
+			)
+			check("otomatik dağıtım bildirimi", notified("Otomatik:", notes2))
+			-- elle dokunulan otobüse 60 sn dokunulmaz: hepsi elle garaja çekilir
+			serverDo("bütün otobüsler elle garaja", function()
+				for _, bus in profile.buses do
+					if bus.line then
+						Fleet.assign(player, bus, nil)
+					end
+				end
+			end)
+			local movedNow = -1
+			serverDo("dağıtım (elle bırakılanlar bekliyor)", function()
+				movedNow = Dispatch.run(player)
+			end)
+			local onLines = 0
+			for _, bus in profile.buses do
+				if bus.line ~= nil then
+					onLines += 1
+				end
+			end
+			check("elle bırakılan otobüslere dokunulmadı (60 sn)", movedNow == 0 and onLines == 0, `{movedNow} taşındı`)
+			Sim.advance(Config.AUTO_DISPATCH.HOLD_SECONDS + 1)
+			before = wallet(player)
+			serverDo("dağıtım (süre doldu)", function()
+				movedNow = Dispatch.run(player)
+			end)
+			check(
+				"60 sn sonra dağıtım yeniden yapabiliyor (en çok 3 otobüs, para yok)",
+				movedNow > 0 and movedNow <= Config.AUTO_DISPATCH.MAX_MOVES and (spentSince(before) or 1) <= 0,
+				`{movedNow} taşındı`
+			)
+			click(switch)
+			Sim.advance(1)
+			check("Otomatik kapandı (kayıtta)", profile.settings.auto == false)
+			send("SetSetting", "auto", "evet")
+			check("bozuk ayar isteği otomatiği açmadı", profile.settings.auto == false)
+		end
+		runIn("client", "panel kapandı", function()
+			Router.close()
+		end)
+
+		-- 4) deneyim bildirimleri -----------------------------------------------------
+		local REAL_NOTIFY = Config.NOTIFY
+		local mapName = REAL_NOTIFY.mapName
+		local enabledNow = true
+		runIn("server", "bildirim kapısı", function()
+			enabledNow = Reminders.enabled()
+		end)
+		check(
+			"bildirimler kapalı (şablon boş): izin sorulmadı, kuyruk ve istek yok",
+			not enabledNow
+				and #inbox.NotifyOptIn == 0
+				and Sim.optInPrompts == 0
+				and Sim.memory[mapName] == nil
+				and #Sim.httpRequests == 0
+				and profile.notifyAsked == false,
+			`izin {#inbox.NotifyOptIn}, istek {#Sim.httpRequests}`
+		)
+		local polled = -1
+		serverDo("kapalıyken bakış", function()
+			polled = Reminders.poll()
+		end)
+		check("kapalıyken bakış hiçbir şey yapmadı", polled == 0 and Sim.memory[mapName] == nil)
+		local testOutcome = nil
+		serverDo("kapalıyken yönetici denemesi", function()
+			testOutcome = Reminders.test(player)
+		end)
+		check("kapalıyken yönetici denemesi: 'off'", testOutcome == "off" and #Sim.httpRequests == 0)
+
+		-- aç: şablon ve gizli değer (deneme değerleri)
+		local ON = table.clone(REAL_NOTIFY)
+		ON.templateId = "sim-template"
+		Config.NOTIFY = table.freeze(ON)
+		Sim.secrets[ON.secretName] = "sim-key"
+		-- ilk "sen yokken" alımından sonra bir kez izin
+		serverDo("sen yokken kazanç", function()
+			Offline.simulateAway(player, 3600)
+		end)
+		send("ClaimOffline")
+		Sim.advance(2.5)
+		check(
+			"ilk alımdan sonra bir kez izin istendi",
+			profile.notifyAsked == true and #inbox.NotifyOptIn == 1 and Sim.optInChecks == 1 and Sim.optInPrompts == 1,
+			`olay {#inbox.NotifyOptIn}, sorgu {Sim.optInChecks}, pencere {Sim.optInPrompts}`
+		)
+		serverDo("yine sen yokken kazanç", function()
+			Offline.simulateAway(player, 3600)
+		end)
+		Sim.advance(1.5)
+		send("ClaimOffline")
+		Sim.advance(2.5)
+		check("ikinci alımda yeniden sorulmadı", #inbox.NotifyOptIn == 1 and Sim.optInPrompts == 1)
+		Sim.canOptIn = false
+		serverDo("yönetici denemesi", function()
+			testOutcome = Reminders.test(player)
+		end)
+		Sim.advance(2)
+		local last = Sim.httpRequests[#Sim.httpRequests]
+		check(
+			"yönetici denemesi: istek gitti, Roblox izin vermiyorsa pencere açılmadı",
+			testOutcome == "ok" and last ~= nil and last.Url == Reminder.url(player.UserId) and Sim.optInPrompts == 1,
+			tostring(testOutcome)
+		)
+		local requestsBefore = #Sim.httpRequests
+
+		-- çıkışta kuyruğa: izni sorulmuş, geliri ve otobüsü olan oyuncu
+		local who = Sim.addPlayer("Bildirim", 1003, "tr-tr")
+		Sim.advance(3)
+		local whoProfile = serverProfile(who)
+		check("ikinci oyuncu yüklendi", whoProfile ~= nil)
+		if whoProfile then
+			serverDo("izin sorulmuş, gelirli, otobüslü", function()
+				whoProfile.notifyAsked = true
+				whoProfile.offline.rate = 5
+				-- garajda bir otobüs (yalnız kayıt: oyuncu birazdan çıkıyor)
+				table.insert(whoProfile.buses, { id = PlayerData.newId(who, "b"), model = Config.BUSES[1].id })
+			end)
+			local leftAt = Sim.osTime()
+			Sim.removePlayer(who)
+			Sim.advance(2)
+			local entry = Sim.memory[mapName] and Sim.memory[mapName][Reminder.pendingKey(1003)]
+			check(
+				"çıkışta kuyruğa yazıldı: vade 8 sa sonra (sen yokken sınırı)",
+				entry ~= nil
+					and math.abs(entry.value.due - (leftAt + Config.OFFLINE.MAX_SECONDS)) <= 3
+					and entry.sortKey == entry.value.due
+					and entry.value.tries == 0,
+				entry and `vade {entry.value.due - leftAt}` or "kayıt yok"
+			)
+			local sent = -1
+			serverDo("vadeden önce bakış", function()
+				sent = Reminders.poll()
+			end)
+			check("vadeden önce gönderilmedi", sent == 0 and #Sim.httpRequests == requestsBefore)
+			Sim.shiftClock(Config.OFFLINE.MAX_SECONDS + 60)
+			serverDo("vadeden sonra bakış", function()
+				sent = Reminders.poll()
+			end)
+			local request = Sim.httpRequests[#Sim.httpRequests]
+			local sentMap = Sim.memory[mapName .. "_sent"]
+			check(
+				"vadede gönderildi: Open Cloud isteği, anahtar gizli değerden",
+				sent == 1
+					and #Sim.httpRequests == requestsBefore + 1
+					and request.Url == "https://apis.roblox.com/cloud/v2/users/1003/notifications"
+					and request.Method == "POST"
+					and request.Headers["x-api-key"] == "<secret>"
+					and request.secret == "sim-key"
+					and string.find(request.Body, '"message_id":"sim-template"', 1, true) ~= nil
+					and string.find(request.Body, '"universe":"universes/10783787394"', 1, true) ~= nil
+					and Sim.memory[mapName][Reminder.pendingKey(1003)] == nil
+					and sentMap ~= nil
+					and sentMap[Reminder.sentKey(1003)] ~= nil,
+				request and request.Body
+			)
+			print(`B3|notify-body|{request and request.Body}`)
+			-- günde en çok bir
+			serverDo("aynı gün yeniden kuyrukta", function()
+				Reminders.queue(1003, Sim.osTime() - Config.OFFLINE.MAX_SECONDS - 5)
+				sent = Reminders.poll()
+			end)
+			check(
+				"aynı gün ikinci bildirim gitmedi, kayıt silindi",
+				sent == 0
+					and #Sim.httpRequests == requestsBefore + 1
+					and Sim.memory[mapName][Reminder.pendingKey(1003)] == nil
+			)
+			-- geri gelince silinir
+			serverDo("ileri vadeli kayıt", function()
+				Reminders.queue(1003, Sim.osTime())
+			end)
+			check("kayıt kuyrukta", Sim.memory[mapName][Reminder.pendingKey(1003)] ~= nil)
+			local back = Sim.addPlayer("Bildirim", 1003, "tr-tr")
+			Sim.advance(3)
+			check("oyuncu dönünce bekleyen bildirimi silindi", Sim.memory[mapName][Reminder.pendingKey(1003)] == nil)
+			-- oyundayken vadesi gelen kayıt gönderilmez
+			serverDo("oyundayken vadesi gelmiş kayıt", function()
+				Reminders.queue(1003, Sim.osTime() - Config.OFFLINE.MAX_SECONDS - 5)
+				sent = Reminders.poll()
+			end)
+			check(
+				"oyundaki oyuncuya gönderilmedi",
+				sent == 0
+					and #Sim.httpRequests == requestsBefore + 1
+					and Sim.memory[mapName][Reminder.pendingKey(1003)] == nil
+			)
+			Sim.removePlayer(back)
+			Sim.advance(2)
+			if Sim.memory[mapName] then
+				Sim.memory[mapName][Reminder.pendingKey(1003)] = nil
+			end
+		end
+		-- geçici hata: en çok 3 deneme; kalıcı hata: bırakılır
+		Sim.httpStatus = 503
+		local requests503 = #Sim.httpRequests
+		local tries = {}
+		serverDo("geçici hata", function()
+			Reminders.queue(1004, Sim.osTime() - Config.OFFLINE.MAX_SECONDS - 5)
+			Reminders.poll()
+		end)
+		local retry = Sim.memory[mapName][Reminder.pendingKey(1004)]
+		table.insert(tries, retry and retry.value.tries or -1)
+		for _ = 1, 2 do
+			Sim.shiftClock(Config.NOTIFY.retrySeconds + 5)
+			serverDo("yeniden deneme", function()
+				Reminders.poll()
+			end)
+			retry = Sim.memory[mapName][Reminder.pendingKey(1004)]
+			table.insert(tries, retry and retry.value.tries or -1)
+		end
+		check(
+			"geçici hata (503): 3 deneme, sonra bırakıldı",
+			#Sim.httpRequests - requests503 == 3 and tries[1] == 1 and tries[2] == 2 and tries[3] == -1,
+			`{#Sim.httpRequests - requests503} istek, denemeler {table.concat(tries, ",")}`
+		)
+		Sim.httpStatus = 403
+		local requests403 = #Sim.httpRequests
+		serverDo("kalıcı hata", function()
+			Reminders.queue(1005, Sim.osTime() - Config.OFFLINE.MAX_SECONDS - 5)
+			Reminders.poll()
+		end)
+		check(
+			"kalıcı hata (403): bir istek, kayıt silindi",
+			#Sim.httpRequests - requests403 == 1 and Sim.memory[mapName][Reminder.pendingKey(1005)] == nil
+		)
+		Sim.httpStatus = 200
+		Sim.secrets[ON.secretName] = nil
+		local requestsSecret = #Sim.httpRequests
+		serverDo("gizli değer yok", function()
+			Reminders.queue(1006, Sim.osTime() - Config.OFFLINE.MAX_SECONDS - 5)
+			Reminders.poll()
+		end)
+		local waiting6 = Sim.memory[mapName][Reminder.pendingKey(1006)]
+		check(
+			"gizli değer yoksa istek gitmedi, kayıt yeniden denenecek",
+			#Sim.httpRequests == requestsSecret and waiting6 ~= nil and waiting6.value.tries == 1
+		)
+		-- kapat: kuyruktaki kayıt bile gönderilmez
+		Config.NOTIFY = REAL_NOTIFY
+		Sim.shiftClock(Config.NOTIFY.retrySeconds + 5)
+		serverDo("kapalıyken bakış", function()
+			polled = Reminders.poll()
+		end)
+		check("kapatınca kuyruktaki kayıt da gönderilmedi", polled == 0 and #Sim.httpRequests == requestsSecret)
+		Sim.memory[mapName] = nil
+		Sim.memory[mapName .. "_sent"] = nil
+		Sim.canOptIn = true
+	end
+	check("yoğun saat, hepsini ayarla ve bildirimlerde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end
 
 -- ---------------------------------------------------------------- kalabalık sunucu

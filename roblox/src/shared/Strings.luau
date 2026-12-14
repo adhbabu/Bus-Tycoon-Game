@@ -44,6 +44,12 @@ local TR = table.freeze({
 	LimitSlots = "garajda boş park yeri yok",
 	LimitMax = "bir hatta en çok {max} otobüs",
 	AutoFleetChanged = "Plan değişti: güncel öneriye bak, yeniden onayla.",
+	-- "Hepsini ayarla" ve "Otomatik" dağıtım (Systems/AutoFleet, Systems/Dispatch)
+	LineCountOne = "{n} hat",
+	LineCountMany = "{n} hat",
+	AutoAllDone = "Bütün hatlar ayarlandı ({lines}): {details}.",
+	AutoAllNothing = "Bütün hatların otobüsleri zaten ayarlı.",
+	DispatchMoved = "Otomatik: {buses} kalabalık hatlara geçti.",
 
 	-- Durak yükseltmeleri (Systems/StopUpgrades)
 	StopUpgraded = "{stop}: {name} kuruldu! Otobüslerine dakikada +{n} yolcu.",
@@ -135,6 +141,11 @@ local EN: Table = table.freeze({
 	LimitSlots = "no free parking spot in your garage",
 	LimitMax = "at most {max} buses per line",
 	AutoFleetChanged = "The plan changed: check the new suggestion and confirm again.",
+	LineCountOne = "{n} line",
+	LineCountMany = "{n} lines",
+	AutoAllDone = "All lines adjusted ({lines}): {details}.",
+	AutoAllNothing = "All lines already have the right buses.",
+	DispatchMoved = "Auto: {buses} moved to busy lines.",
 
 	StopUpgraded = "{stop}: {name} built! +{n} passengers/min for your buses.",
 	StopNeedsLine = "Open a line through this stop first.",

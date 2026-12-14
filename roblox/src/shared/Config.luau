@@ -439,6 +439,50 @@ Config.CODES = table.freeze({
 } :: { [string]: { money: number?, boostMinutes: number?, expires: number? } })
 Config.CODES_KEPT = 100 -- kayıtta tutulan kullanılmış kod (doluysa en eskisi düşer)
 
+-- "Yoğun saat" (Util/Rush, Systems/RushHour): sunucu çapında kısa olay. Ortalama INTERVAL saniyede bir (± JITTER),
+-- üstünden en az bir hat geçen bir durakta (kalabalık ve çok hatlı duraklar daha olası) DURATION saniye boyunca yolcu
+-- gelişi FACTOR katı. Durağın bekleyen sınırı (PASSENGER_CAP) yine geçerli. Uygun durak yoksa RETRY saniye sonra yeniden
+-- bakılır. Oyuncu ekranında kısa bir bildirim ("Göster" kamerayı durağa götürür) ve durakta ince, nabız gibi atan bir
+-- halka; bildirim ses menüsündeki "Yoğun saat" anahtarıyla susturulur.
+Config.RUSH = table.freeze({
+	INTERVAL = 12 * 60,
+	JITTER = 2 * 60,
+	DURATION = 3 * 60,
+	FACTOR = 2,
+	RETRY = 60,
+})
+
+-- "Otomatik" dağıtım (FleetPlanner.dispatch, Systems/Dispatch): hatlar panelindeki anahtar (varsayılan kapalı, ayarlarda
+-- kayıtlı). Açıkken INTERVAL saniyede bir (açılınca ilk kez FIRST_DELAY sonra) garajdaki boş otobüsler ve talebin
+-- EXCESS katından fazlasını taşıyan hatlardaki otobüsler en çok eksiği olan hatlara geçer; bir turda en çok MAX_MOVES
+-- otobüs. Hiç para harcamaz, otobüs almaz ya da satmaz; oyuncunun son HOLD_SECONDS içinde elle taşıdığı (aldığı, hatta
+-- verdiği, "Otobüsleri ayarla"yla değiştirdiği) otobüse dokunmaz.
+Config.AUTO_DISPATCH = table.freeze({
+	INTERVAL = 180,
+	FIRST_DELAY = 15,
+	HOLD_SECONDS = 60,
+	EXCESS = 1.25,
+	MAX_MOVES = 3,
+})
+
+-- Roblox deneyim bildirimleri (Util/Reminder, Systems/Reminders). templateId "" iken HER ŞEY KAPALI: izin sorulmaz,
+-- MemoryStore'a yazılmaz, istek gitmez. Açmak için sahibin Creator Hub'da bir bildirim metni (templateId) ve Open Cloud
+-- anahtarını gizli değer (secretName) olarak tanımlaması gerekir (README ▸ "Deneyim bildirimleri"). Açıkken: oyuncunun
+-- ilk "sen yokken" alımından sonra bir kez izin sorulur; çıkışta "sen yokken" kazancının dolacağı an (OFFLINE.MAX_SECONDS
+-- sonra) MemoryStore sıralı haritasına (mapName) yazılır; her sunucu pollSeconds'ta bir vadesi gelenleri alır ve Open
+-- Cloud ile gönderir. Oyuncu başına UTC gününde en çok bir bildirim; geri dönen oyuncunun kaydı silinir.
+Config.NOTIFY = table.freeze({
+	templateId = "",
+	secretName = "notify_api_key",
+	mapName = "OtobusImparatoru_notify",
+	pollSeconds = 60,
+	batch = 20, -- bir bakışta en çok bu kadar vadesi gelen
+	retries = 3, -- geçici hatada (429, 5xx) en çok deneme
+	retrySeconds = 600, -- geçici hatadan sonra yeniden deneme arası
+	claimSeconds = 120, -- bir sunucunun aldığı kaydı ötekilerin beklediği süre
+	category = "offline_full", -- Open Cloud analytics_data.category
+})
+
 function Config.busModel(id: string): BusModel?
 	for _, model in Config.BUSES do
 		if model.id == id then

@@ -13,13 +13,16 @@
 --   AutoFleet(lineId: string, confirm: boolean, budget: number?) -- "Otobüsleri ayarla": false → yalnız plan
 --                                                       (AutoFleetPlan döner, hiçbir şey değişmez); true → plan sunucuda
 --                                                       yeniden kurulur, bedeli budget'ı aşmıyorsa bir kerede uygulanır
+--   AutoFleetAll(budget: number)                     -- "Hepsini ayarla": bütün hatların planı sunucuda yeniden kurulur ve
+--                                                       en çok budget (oyuncunun gördüğü toplam) harcanarak uygulanır
 --   InspectStop(stopId: string)                      -- durak bilgi kartı: bekleyenler, yoğunluk, yükseltme (StopInfo döner)
 --   UpgradeStop(stopId: string, level: number)       -- durağı `level` seviyesine yükselt (şimdiki + 1 olmalı; sonra StopInfo)
 --   RequestSync()                                    -- açılışta tam durum + bütün araçların ayakları + kendi hat güzergâhları
 --   SkipTutorial()                                   -- ilk dakika rehberini atla (argümansız; süren rehber kapanır)
 --   ClaimDaily()                                     -- bugünün günlük ödülünü al (argümansız; günde bir kez)
 --   ClaimGoal(goalId: string)                        -- tamamlanmış hedefin ödülünü al (her hedef bir kez)
---   SetSetting(key: string, value: boolean)          -- oyuncu ayarı (Util/Settings: "music" | "sfx"), kayda yazılır
+--   SetSetting(key: string, value: boolean)          -- oyuncu ayarı (Util/Settings: "music" | "sfx" | "rush" | "auto"),
+--                                                       kayda yazılır
 --   ChooseCity(cityId: string)                       -- şehir seçimi: başlangıç şehri, rebirth sonrası sıradaki durak,
 --                                                       yolculuk olmadıysa yeniden dene (aynı hedef) ya da burada kal
 --   Rebirth()                                        -- eşik aşıldıysa rebirth (argümansız; sunucu denetler)
@@ -43,6 +46,8 @@
 --                                                       hat açılınca ve RequestSync'te gelir, hat kapanınca nil
 --   CodeResult(status: string, money: number, minutes: number) -- yalnız o oyuncuya: RedeemCode'un sonucu ("ok",
 --                                                       "used", "expired", "unknown", "full"; ok ise verilen para/dakika)
+--   NotifyOptIn()                                    -- yalnız o oyuncuya: Roblox bildirim iznini bir kez sor (istemci
+--                                                       ExperienceNotificationService ile; Systems/Reminders)
 --   LineMap(buffer)                                  -- yalnız o oyuncuya: BAŞKA oyuncuların hatları (sahip, hat kimliği,
 --                                                       renk sırası, güzergâh düğümleri; Util/LineMapCodec). İlk
 --                                                       RequestSync'te tam liste, sonra yalnız değişenler; çıkan
@@ -57,6 +62,7 @@ export type Name =
 	| "UpgradeGarage"
 	| "PreviewLine"
 	| "AutoFleet"
+	| "AutoFleetAll"
 	| "InspectStop"
 	| "UpgradeStop"
 	| "RequestSync"
@@ -84,6 +90,7 @@ export type Name =
 	| "LineRoute"
 	| "LineMap"
 	| "CodeResult"
+	| "NotifyOptIn"
 
 local NAMES: { Name } = {
 	"BuyBus",
@@ -94,6 +101,7 @@ local NAMES: { Name } = {
 	"UpgradeGarage",
 	"PreviewLine",
 	"AutoFleet",
+	"AutoFleetAll",
 	"InspectStop",
 	"UpgradeStop",
 	"RequestSync",
@@ -121,6 +129,7 @@ local NAMES: { Name } = {
 	"LineRoute",
 	"LineMap",
 	"CodeResult",
+	"NotifyOptIn",
 }
 
 return table.freeze(NAMES)

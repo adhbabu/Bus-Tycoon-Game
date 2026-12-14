@@ -10,6 +10,10 @@
 --   kerede düşülür (yetmezse hiçbir şey değişmez); garajdaki boş otobüsler hatta çıkar, fazlası garaja döner
 --   (satılmaz), yeni otobüsler alınıp doğrudan hatta verilir; sonunda tek bir özet bildirimi gider.
 -- Uygulanan planın ardından aynı durumda plan boştur: ikinci istek hiçbir şey değiştirmez.
+-- "Hepsini ayarla" (AutoFleetAll(budget) isteği): bütün hatlara sırayla kendi planı uygulanır (FleetPlanner.runAll: 1. tur
+-- parasız, sonra parayla; her plan bir öncekinin sonucunu görür). Toplam harcama oyuncunun gördüğü toplamı (budget) ve
+-- kasayı aşmaz; sonunda tek bir özet bildirimi gider. Bu işlerin dokunduğu otobüsler elle taşınmış sayılır (Lib/BusTouch:
+-- "Otomatik" dağıtım onlara bir süre dokunmaz).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -22,6 +26,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local FleetPlanner = require(ReplicatedStorage.Shared.Util.FleetPlanner)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
 local StopUpgrade = require(ReplicatedStorage.Shared.Util.StopUpgrade)
+local BusTouch = require(script.Parent.Parent.Lib.BusTouch)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local BusSim = require(script.Parent.BusSim)
 local Fleet = require(script.Parent.Fleet)
@@ -54,6 +59,14 @@ local function sharedWeight(stopId: string): number
 	local stop = City.stopById(stopId)
 	return if stop then stop.weight else 0
 end
+
+--- Oyuncunun durak ağırlıkları (planın weightOf'u; Systems/Dispatch da kullanır).
+function AutoFleet.weights(profile: Types.Profile): (string) -> number
+	return weightsFor(profile)
+end
+
+--- Durağın ortak ağırlığı (planın sharedOf'u).
+AutoFleet.sharedWeight = sharedWeight
 
 --- Planın girdisi (istemcinin PlayerState'ten kurduğuyla aynı değerler; başka oyuncuların duraklardan geçen hat
 --- sayıları State.otherLines'tan, LineInfo.othersA/B ile aynı).
@@ -181,42 +194,58 @@ local function notifyUnchanged(player: Player, name: string, plan: FleetPlanner.
 end
 
 -- Planı tek seferde uygular. Önce her şey denetlenir, sonra bedel bir kerede düşülür: yetmezse hiçbir şey değişmez.
-local function apply(player: Player, profile: Types.Profile, line: Types.SavedLine, plan: FleetPlanner.Plan)
+-- quiet: bildirim yok ("Hepsini ayarla" sonunda tek özet yollar). Uygulandıysa true.
+local function apply(
+	player: Player,
+	profile: Types.Profile,
+	line: Types.SavedLine,
+	plan: FleetPlanner.Plan,
+	quiet: boolean?
+): boolean
 	local name = Fleet.lineName(line)
 	if not FleetPlanner.changes(plan) then
-		notifyUnchanged(player, name, plan)
-		return
+		if not quiet then
+			notifyUnchanged(player, name, plan)
+		end
+		return false
 	end
 	if #profile.buses + #plan.buy > Fleet.slots(player, profile) then
-		State.notify(player, Strings.of(player).GarageFull, "error")
-		return
+		if not quiet then
+			State.notify(player, Strings.of(player).GarageFull, "error")
+		end
+		return false
 	end
 	for _, modelId in plan.buy do
 		local model = Config.busModel(modelId)
 		local passKey = if model then model.pass else nil
 		if not model or (passKey and not GamePasses.has(player, passKey)) then
-			return
+			return false
 		end
 	end
 	for _, busId in plan.assign do
 		local bus = findBus(profile, busId)
 		if not bus or bus.line ~= nil then
-			return
+			return false
 		end
 	end
 	for _, busId in plan.release do
 		local bus = findBus(profile, busId)
 		if not bus or bus.line ~= line.id then
-			return
+			return false
 		end
 	end
 	if plan.cost > 0 and not PlayerData.spend(player, plan.cost) then
-		State.notify(
-			player,
-			Strings.fill(Strings.of(player).NotEnoughMoney, { cost = Format.money(plan.cost, Strings.lang(player)) }),
-			"error"
-		)
-		return
+		if not quiet then
+			State.notify(
+				player,
+				Strings.fill(
+					Strings.of(player).NotEnoughMoney,
+					{ cost = Format.money(plan.cost, Strings.lang(player)) }
+				),
+				"error"
+			)
+		end
+		return false
 	end
 
 	-- buradan sonra hiçbir adım geri dönmez (bekleme yok: aynı karede, tek seferde)
@@ -224,20 +253,26 @@ local function apply(player: Player, profile: Types.Profile, line: Types.SavedLi
 		local bus = findBus(profile, busId) :: Types.SavedBus
 		bus.line = line.id
 		BusSim.setLine(player, bus.id, line.id)
+		BusTouch.mark(player, bus.id)
 	end
 	for _, busId in plan.release do
 		local bus = findBus(profile, busId) :: Types.SavedBus
 		bus.line = nil
 		BusSim.setLine(player, bus.id, nil)
+		BusTouch.mark(player, bus.id)
 	end
 	for _, modelId in plan.buy do
 		local id = PlayerData.newId(player, "b") :: string -- profil yukarıda alındı, arada bekleme yok
 		local saved: Types.SavedBus = { id = id, model = modelId, line = line.id }
 		table.insert(profile.buses, saved)
 		BusSim.addBus(player, saved) -- garajdan sırayla hatta çıkar
+		BusTouch.mark(player, id)
 	end
-	State.notify(player, summary(player, name, plan), "success")
+	if not quiet then
+		State.notify(player, summary(player, name, plan), "success")
+	end
 	State.markDirty(player)
+	return true
 end
 
 local function onAutoFleet(player: Player, rawLine: unknown, rawConfirm: unknown, rawBudget: unknown)
@@ -281,9 +316,68 @@ local function onAutoFleet(player: Player, rawLine: unknown, rawConfirm: unknown
 	apply(player, profile, line, plan)
 end
 
+--- "Hepsini ayarla": bütün hatlar sırayla, en çok `budget` harcanarak (FleetPlanner.runAll). Döner: uygulanan planlar.
+function AutoFleet.applyAll(player: Player, budget: number): { FleetPlanner.Plan }
+	local profile = PlayerData.home(player)
+	if not profile or not Garages.indexOf(player) then
+		return {}
+	end
+	local home: Types.Profile = profile
+	local lineIds: { string } = table.create(#home.lines)
+	for _, line in home.lines do
+		table.insert(lineIds, line.id)
+	end
+	local limit = math.min(math.max(budget, 0), home.money)
+	return FleetPlanner.runAll(RULES, lineIds, function(): FleetPlanner.Snapshot
+		return AutoFleet.snapshot(player, home)
+	end, weightsFor(home), sharedWeight, limit, function(plan: FleetPlanner.Plan): boolean
+		local line = findLine(home, plan.line)
+		return line ~= nil and apply(player, home, line, plan, true)
+	end)
+end
+
+-- "Hepsini ayarla"nın özeti: "Bütün hatlar ayarlandı (3 hat): 2 garajdan · 2 yeni: $18.000 · 1 garaja döndü."
+local function allSummary(player: Player, steps: { FleetPlanner.Plan }): string
+	local texts = Strings.of(player)
+	local lang: Strings.Lang = Strings.lang(player)
+	local total = FleetPlanner.summarize(steps)
+	local parts: { string } = {}
+	if total.fromGarage > 0 then
+		table.insert(parts, Strings.fill(texts.AutoFleetFromGarage, { n = total.fromGarage }))
+	end
+	if total.bought > 0 then
+		table.insert(
+			parts,
+			Strings.fill(texts.AutoFleetBought, { n = total.bought, cost = Format.money(total.cost, lang) })
+		)
+	end
+	if total.released > 0 then
+		table.insert(parts, Strings.fill(texts.AutoFleetToGarage, { n = total.released }))
+	end
+	local lines = Strings.fill(if total.lines == 1 then texts.LineCountOne else texts.LineCountMany, { n = total.lines })
+	return Strings.fill(texts.AutoAllDone, { lines = lines, details = table.concat(parts, " · ") })
+end
+
+local function onAutoFleetAll(player: Player, rawBudget: unknown, ...: unknown)
+	if select("#", ...) > 0 then
+		return
+	end
+	local budget = Guard.number(rawBudget, 0, MAX_BUDGET)
+	if budget == nil or not PlayerData.home(player) or not Garages.indexOf(player) then
+		return
+	end
+	local steps = AutoFleet.applyAll(player, budget)
+	if #steps == 0 then
+		State.notify(player, Strings.of(player).AutoAllNothing, "info")
+		return
+	end
+	State.notify(player, allSummary(player, steps), "success")
+end
+
 function AutoFleet.init()
 	planEvent = Net.event("AutoFleetPlan")
 	Guard.listen("AutoFleet", 2, 4, onAutoFleet)
+	Guard.listen("AutoFleetAll", 0.5, 2, onAutoFleetAll)
 end
 
 return AutoFleet

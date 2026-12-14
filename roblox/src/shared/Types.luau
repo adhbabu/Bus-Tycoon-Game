@@ -45,6 +45,8 @@ export type LifetimeStats = {
 export type Settings = {
 	music: boolean, -- arka plan müziği açık mı
 	sfx: boolean, -- ses efektleri açık mı
+	rush: boolean, -- "Yoğun saat" bildirimi açık mı (v6'ya ek; Systems/RushHour)
+	auto: boolean, -- otomatik dağıtım açık mı (v6'ya ek; hatlar panelindeki "Otomatik", Systems/Dispatch)
 }
 
 -- "Sen yokken kazanç" durumu (Util/Offline ile aynı biçim). Ömür boyu: rebirth'te korunur.
@@ -116,6 +118,7 @@ export type Profile = {
 	quests: QuestState, -- günlük görevler (Util/Quests); ömür boyu (rebirth'te korunur), gün başında yenilenir
 	weekly: WeeklyState, -- haftalık sıralama sayacı (Util/Weekly); ömür boyu
 	codes: { string }, -- kullanılmış kodlar (Util/Codes; en çok CODES_KEPT); ömür boyu
+	notifyAsked: boolean, -- Roblox deneyim bildirimleri izni bir kez soruldu mu (Systems/Reminders); ömür boyu
 }
 
 -- ---------------------------------------------------------------- istemciye giden durum (State)

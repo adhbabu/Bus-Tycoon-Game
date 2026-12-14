@@ -5,7 +5,8 @@
 -- SoundController üstünden hemen uygulanır ve kayda yazılır (SetSetting). Hoparlör simgesi iki ses de kapalıysa
 -- çarpılı görünür. Kart açıkken arkasındaki saydam örtüye dokunmak kartı kapatır (haritaya geçmez); hoparlöre yeniden
 -- dokunmak, Esc ya da bir panelin açılması da kapatır.
--- Üçüncü satır "Kod gir": dokununca altında kod kutusu açılır (yazı kutusu + "Kullan" düğmesi + sonuç yazısı).
+-- Üçüncü satır "Yoğun saat": sunucu çapındaki yoğun saat bildirimlerini susturur (durak halkası yine görünür;
+-- Controllers/RushHour). Dördüncü satır "Kod gir": dokununca altında kod kutusu açılır (yazı kutusu + "Kullan" düğmesi + sonuç yazısı).
 -- Kodu sunucu dener (RedeemCode, Systems/Codes); sonucu CodeResult ile gelir. Düğme gönderimden sonra 3 sn kapalı
 -- kalır (sunucunun hız sınırı da 3 sn'de bir).
 
@@ -14,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
+local Settings = require(Shared:WaitForChild("Util"):WaitForChild("Settings"))
 
 local Components = require(script.Parent.Components)
 local Sfx = require(script.Parent.Sfx)
@@ -23,7 +25,7 @@ local Theme = require(script.Parent.Theme)
 local SoundController = require(script.Parent.Parent.Controllers.SoundController)
 local Store = require(script.Parent.Parent.Controllers.Store)
 
-type Key = "music" | "sfx" -- Util/Settings.Key
+type Key = "music" | "sfx" | "rush" -- Util/Settings.Key (bu kartta gösterilenler)
 
 type Row = {
 	button: TextButton,
@@ -37,6 +39,8 @@ local PAD = 12
 local TITLE_HEIGHT = 24
 local ROW_HEIGHT = 44 -- dokunmaya rahat
 local ROW_GAP = 6
+local ROW_COUNT = 4 -- müzik, efektler, yoğun saat, kod gir
+local ROW_NAMES: { [Key]: string } = { music = "MuzikSatiri", sfx = "EfektSatiri", rush = "YogunSaatSatiri" }
 local TRACK_WIDTH = 40
 local TRACK_HEIGHT = 24
 local KNOB = 18
@@ -100,19 +104,18 @@ end
 
 local function refresh()
 	local now = SoundController.settings()
-	local music, sfx = rows.music, rows.sfx
-	if music then
-		paintRow(music, now.music)
-	end
-	if sfx then
-		paintRow(sfx, now.sfx)
+	for key, row in rows do
+		local known = Settings.key(key)
+		if known then
+			paintRow(row, Settings.get(now, known))
+		end
 	end
 	paintSpeaker()
 end
 
 local function makeRow(key: Key, label: string, order: number, parent: Frame): Row
 	local button = Instance.new("TextButton")
-	button.Name = if key == "music" then "MuzikSatiri" else "EfektSatiri"
+	button.Name = ROW_NAMES[key]
 	button.AutoButtonColor = false
 	button.Text = ""
 	button.BackgroundColor3 = Theme.Colors.creamDark
@@ -159,9 +162,7 @@ local function makeRow(key: Key, label: string, order: number, parent: Frame): R
 	end)
 	button.Activated:Connect(function()
 		Sfx.play("tap") -- efektler kapatılıyorsa çalmaz (karar karenin sonunda)
-		local now = SoundController.settings()
-		local value = if key == "music" then now.music else now.sfx
-		SoundController.set(key, not value)
+		SoundController.set(key, not Settings.get(SoundController.settings(), key))
 		refresh()
 	end)
 	button.Parent = parent
@@ -170,7 +171,7 @@ end
 
 -- Kartın ve satır listesinin yüksekliği (kod kutusu açıksa uzar)
 local function layout()
-	local rowsHeight = ROW_HEIGHT * 3 + ROW_GAP * 2
+	local rowsHeight = ROW_HEIGHT * ROW_COUNT + ROW_GAP * (ROW_COUNT - 1)
 	if codeOpen then
 		rowsHeight += ROW_GAP + ROW_HEIGHT + ROW_GAP + RESULT_HEIGHT
 	end
@@ -262,7 +263,7 @@ local function makeCode(parent: Frame)
 	row.BackgroundColor3 = Theme.Colors.creamDark
 	row.BorderSizePixel = 0
 	row.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
-	row.LayoutOrder = 3
+	row.LayoutOrder = 4
 	Components.corner(row, Theme.RADIUS_SMALL)
 
 	local name = Components.label(Text.Code.row, Theme.Fonts.bold, 15, Theme.Colors.text)
@@ -296,7 +297,7 @@ local function makeCode(parent: Frame)
 	box.BackgroundTransparency = 1
 	box.BorderSizePixel = 0
 	box.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
-	box.LayoutOrder = 4
+	box.LayoutOrder = 5
 	box.Visible = false
 	box.Parent = parent
 
@@ -339,7 +340,7 @@ local function makeCode(parent: Frame)
 	result.TextTruncate = Enum.TextTruncate.None
 	result.TextYAlignment = Enum.TextYAlignment.Top
 	result.Size = UDim2.new(1, 0, 0, RESULT_HEIGHT)
-	result.LayoutOrder = 5
+	result.LayoutOrder = 6
 	result.Visible = false
 	result.Parent = parent
 
@@ -421,7 +422,7 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	local frame = Components.card("SesMenusu")
 	frame.AnchorPoint = Vector2.new(1, 0.5)
 	frame.Position = UDim2.new(1, -(rightInset + GAP_FROM_BUTTONS), 0.5, 0)
-	frame.Size = UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + ROW_HEIGHT * 3 + ROW_GAP * 2)
+	frame.Size = UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + ROW_HEIGHT * ROW_COUNT + ROW_GAP * (ROW_COUNT - 1))
 	frame.ZIndex = 10
 	frame.Active = true -- karta dokunmak arkadaki örtüye geçmesin
 	frame.Visible = false
@@ -438,12 +439,13 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	rowsFrame.Name = "Satirlar"
 	rowsFrame.BackgroundTransparency = 1
 	rowsFrame.Position = UDim2.fromOffset(PAD, PAD + TITLE_HEIGHT + 8)
-	rowsFrame.Size = UDim2.new(1, -PAD * 2, 0, ROW_HEIGHT * 3 + ROW_GAP * 2)
+	rowsFrame.Size = UDim2.new(1, -PAD * 2, 0, ROW_HEIGHT * ROW_COUNT + ROW_GAP * (ROW_COUNT - 1))
 	Components.listLayout(rowsFrame, Enum.FillDirection.Vertical, ROW_GAP)
 	rowsFrame.Parent = frame
 
 	rows.music = makeRow("music", Text.Sound.music, 1, rowsFrame)
 	rows.sfx = makeRow("sfx", Text.Sound.sfx, 2, rowsFrame)
+	rows.rush = makeRow("rush", Text.Sound.rush, 3, rowsFrame)
 	makeCode(rowsFrame)
 
 	frame.Parent = screen

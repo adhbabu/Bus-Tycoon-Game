@@ -89,16 +89,18 @@ local function current(key: Settings.Key): boolean
 	if choice and os.clock() - choice.at < PENDING_TIME then
 		return choice.value
 	end
-	local server = serverSettings
-	if not server then
-		return true -- ilk durum gelmeden: varsayılan (müzik zaten ilk durumu bekler)
-	end
-	return if key == "music" then server.music else server.sfx
+	-- ilk durum gelmeden: varsayılan (müzik zaten ilk durumu bekler)
+	return Settings.get(serverSettings or Settings.default(), key)
 end
 
---- Şu an geçerli ayarlar (oyuncunun son seçimi, sunucu onaylamadıysa da birkaç saniye).
+--- Şu an geçerli ayarlar (oyuncunun son seçimi, sunucu onaylamadıysa da birkaç saniye). Ses dışındaki anahtarlar da
+--- (yoğun saat bildirimleri, otomatik dağıtım) burada: aynı istek ve aynı bekleyen seçim düzeni.
 function SoundController.settings(): Types.Settings
-	return { music = current("music"), sfx = current("sfx") }
+	local now = Settings.default()
+	for _, key in Settings.KEYS do
+		Settings.apply(now, key, current(key))
+	end
+	return now
 end
 
 --- Ses varlıkları yüklü mü (en az biri)?
@@ -179,7 +181,15 @@ local function applySettings()
 	end
 	applyMusic(now.music and musicReady)
 	local previous = lastApplied
-	if not previous or previous.music ~= now.music or previous.sfx ~= now.sfx then
+	local differs = previous == nil
+	if previous then
+		for _, key in Settings.KEYS do
+			if Settings.get(previous, key) ~= Settings.get(now, key) then
+				differs = true
+			end
+		end
+	end
+	if differs then
 		lastApplied = now
 		changed.fire()
 	end
@@ -358,7 +368,7 @@ local function onState(state: Types.PlayerState)
 	-- sunucu seçimi onayladıysa yerel seçim biter
 	for _, key in Settings.KEYS do
 		local choice = pending[key]
-		local server = if key == "music" then state.settings.music else state.settings.sfx
+		local server = Settings.get(state.settings, key)
 		if choice and choice.value == server then
 			pending[key] = nil
 		end

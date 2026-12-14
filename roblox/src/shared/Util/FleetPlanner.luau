@@ -381,6 +381,37 @@ local function solve(
 	return { fleet = fleet, released = released, cost = cost, limit = limit }
 end
 
+-- Hattın gereken taşıması (yolcu/dk): durağın ortak yolcusu o duraktan geçen bütün hatlara (başka oyuncularınki
+-- dahil), yalnız oyuncuya gelen ek yolcu oyuncunun hatlarına bölünür. Döner: gereken (tepe × (1 − pay), en az MIN_NEED),
+-- tepe, toplam.
+local function needOf(
+	rules: Rules,
+	snapshot: Snapshot,
+	line: LineEntry,
+	weightOf: (stopId: string) -> number,
+	sharedOf: ((stopId: string) -> number)?
+): (number, number, number)
+	local atA, atB = 0, 0
+	for _, other in snapshot.lines do
+		if other.a == line.a or other.b == line.a then
+			atA += 1
+		end
+		if other.a == line.b or other.b == line.b then
+			atB += 1
+		end
+	end
+	local function share(stopId: string, own: number, others: number?): number
+		local weight = math.max(finite(weightOf(stopId), 0), 0)
+		local base = if sharedOf then math.clamp(finite(sharedOf(stopId), weight), 0, weight) else weight
+		local all = own + math.max(math.floor(finite(others or 0, 0)), 0)
+		return FleetPlanner.stopDemand(rules, base) / math.max(all, 1)
+			+ FleetPlanner.stopDemand(rules, weight - base) / math.max(own, 1)
+	end
+	local shareA, shareB = share(line.a, atA, line.othersA), share(line.b, atB, line.othersB)
+	local peak, demand = math.max(shareA, shareB), shareA + shareB
+	return math.max(peak * (1 - slack(rules)), MIN_NEED), peak, demand
+end
+
 --- Hattın planı; hat yoksa nil. weightOf: durak kimliği → oyuncunun gördüğü ağırlık (City.STOPS[].weight, durak
 --- yükseltmesiyle büyümüş; bilinmeyen durak 0). sharedOf (isteğe bağlı): durağın ortak ağırlığı; aradaki fark yalnız
 --- oyuncuya gelen yolcudur ve başka oyuncuların hatlarıyla bölünmez (verilmezse ağırlığın hepsi ortak sayılır).
@@ -402,27 +433,7 @@ function FleetPlanner.plan(
 		return nil
 	end
 
-	-- talep: durağın ortak yolcusu o duraktan geçen bütün hatlara (başka oyuncularınki dahil), yalnız oyuncuya gelen
-	-- ek yolcu oyuncunun hatlarına bölünür
-	local atA, atB = 0, 0
-	for _, other in snapshot.lines do
-		if other.a == line.a or other.b == line.a then
-			atA += 1
-		end
-		if other.a == line.b or other.b == line.b then
-			atB += 1
-		end
-	end
-	local function share(stopId: string, own: number, others: number?): number
-		local weight = math.max(finite(weightOf(stopId), 0), 0)
-		local base = if sharedOf then math.clamp(finite(sharedOf(stopId), weight), 0, weight) else weight
-		local all = own + math.max(math.floor(finite(others or 0, 0)), 0)
-		return FleetPlanner.stopDemand(rules, base) / math.max(all, 1)
-			+ FleetPlanner.stopDemand(rules, weight - base) / math.max(own, 1)
-	end
-	local shareA, shareB = share(line.a, atA, line.othersA), share(line.b, atB, line.othersB)
-	local peak, demand = math.max(shareA, shareB), shareA + shareB
-	local need = math.max(peak * (1 - slack(rules)), MIN_NEED)
+	local need, _, demand = needOf(rules, snapshot, line, weightOf, sharedOf)
 	local length = line.length
 
 	-- modellerin bu hattaki taşıması; satın alınabilenler (geçişi gerekenler yalnız geçişle) seçenek olur
@@ -503,6 +514,280 @@ end
 --- Plan bir şey değiştiriyor mu?
 function FleetPlanner.changes(plan: Plan): boolean
 	return #plan.assign + #plan.buy + #plan.release > 0
+end
+
+-- ---------------------------------------------------------------- "Hepsini ayarla"
+
+--- Planı girdinin üstüne uygular (sunucunun Systems/AutoFleet'te uyguladığı gibi): garajdan çıkanlar hatta, dönenler
+--- garaja, yeni otobüsler (kimliklerini `newId` verir) hatta; bedel paradan düşer.
+function FleetPlanner.applyTo(snapshot: Snapshot, plan: Plan, newId: (modelId: string) -> string)
+	local byId: { [string]: BusEntry } = {}
+	for _, bus in snapshot.buses do
+		byId[bus.id] = bus
+	end
+	for _, busId in plan.assign do
+		local bus = byId[busId]
+		if bus then
+			bus.line = plan.line
+		end
+	end
+	for _, busId in plan.release do
+		local bus = byId[busId]
+		if bus then
+			bus.line = nil
+		end
+	end
+	for _, modelId in plan.buy do
+		table.insert(snapshot.buses, { id = newId(modelId), model = modelId, line = plan.line })
+	end
+	snapshot.money = math.max(finite(snapshot.money, 0) - plan.cost, 0)
+end
+
+FleetPlanner.ALL_ROUNDS = 3
+
+--- "Hepsini ayarla": bütün hatlara sırayla kendi planı ("Otobüsleri ayarla") uygulanır; her plan bir öncekinin
+--- sonucunu görür. 1. tur parasızdır ve yalnız hattı tam karşılayan planları uygular (fazlalıklar garaja döner, garajdaki
+--- boş otobüsler talebi tek başına karşıladıkları hatta çıkar: bir hattan dönen otobüs başka hatta para harcanmadan
+--- çalışsın; yarım kalan hat bir sonraki turda parayla bütün olarak planlanır), sonraki turlar parayla (en çok ALL_ROUNDS tur; bir tur hiçbir
+--- şey değiştirmezse biter). Harcanan toplam `budget`'ı aşmaz. snapshotOf() her plandan önce güncel girdiyi verir
+--- (para alanı burada değiştirilir: kopya olmalı); applyPlan(plan) planı uygular, uygulandıysa true. İstemci aynı
+--- işlevi kendi kopyasıyla (önizleme), sunucu kayıtla (uygulama) çalıştırır. Döner: uygulanan planlar, sırayla.
+function FleetPlanner.runAll(
+	rules: Rules,
+	lineIds: { string },
+	snapshotOf: () -> Snapshot,
+	weightOf: (stopId: string) -> number,
+	sharedOf: ((stopId: string) -> number)?,
+	budget: number,
+	applyPlan: (plan: Plan) -> boolean
+): { Plan }
+	local steps: { Plan } = {}
+	local left = math.max(finite(budget, 0), 0)
+	for round = 1, FleetPlanner.ALL_ROUNDS do
+		local changed = false
+		for _, lineId in lineIds do
+			local snapshot = snapshotOf()
+			local money = math.max(finite(snapshot.money, 0), 0)
+			snapshot.money = if round == 1 then 0 else math.min(money, left)
+			local plan = FleetPlanner.plan(rules, snapshot, lineId, weightOf, sharedOf)
+			local whole = round > 1 or plan ~= nil and plan.limit == nil
+			if plan and whole and FleetPlanner.changes(plan) and plan.cost <= left + EPS and applyPlan(plan) then
+				left = math.max(left - plan.cost, 0)
+				table.insert(steps, plan)
+				changed = true
+			end
+		end
+		if round > 1 and not changed then
+			break
+		end
+	end
+	return steps
+end
+
+export type AllSummary = {
+	steps: number, -- uygulanan plan
+	lines: number, -- değişen hat
+	added: number, -- hatta çıkan otobüs (garajdan ve yeni)
+	fromGarage: number,
+	bought: number,
+	released: number, -- garaja dönen
+	cost: number,
+}
+
+--- Planların özeti (bir otobüs bir hattan dönüp başka hatta çıkarsa ikisinde de sayılır).
+function FleetPlanner.summarize(steps: { Plan }): AllSummary
+	local lines: { [string]: boolean } = {}
+	local summary: AllSummary =
+		{ steps = #steps, lines = 0, added = 0, fromGarage = 0, bought = 0, released = 0, cost = 0 }
+	for _, plan in steps do
+		if not lines[plan.line] then
+			lines[plan.line] = true
+			summary.lines += 1
+		end
+		summary.fromGarage += #plan.assign
+		summary.bought += #plan.buy
+		summary.released += #plan.release
+		summary.cost += plan.cost
+	end
+	summary.added = summary.fromGarage + summary.bought
+	return summary
+end
+
+--- İstemcinin önizlemesi: snapshot'ın kopyası üstünde runAll (snapshot değişmez). Döner: planlar ve özeti.
+function FleetPlanner.planAll(
+	rules: Rules,
+	snapshot: Snapshot,
+	weightOf: (stopId: string) -> number,
+	sharedOf: ((stopId: string) -> number)?
+): ({ Plan }, AllSummary)
+	local buses: { BusEntry } = table.create(#snapshot.buses)
+	for _, bus in snapshot.buses do
+		table.insert(buses, { id = bus.id, model = bus.model, line = bus.line })
+	end
+	local work: Snapshot = {
+		money = snapshot.money,
+		slots = snapshot.slots,
+		garageLevel = snapshot.garageLevel,
+		passes = snapshot.passes,
+		buses = buses,
+		lines = snapshot.lines,
+	}
+	local lineIds: { string } = table.create(#snapshot.lines)
+	for _, line in snapshot.lines do
+		table.insert(lineIds, line.id)
+	end
+	local counter = 0
+	local function newId(_modelId: string): string
+		counter += 1
+		return `~{counter}` -- önizlemenin geçici kimliği (sunucu gerçek kimlik verir)
+	end
+	local steps = FleetPlanner.runAll(rules, lineIds, function(): Snapshot
+		return table.clone(work)
+	end, weightOf, sharedOf, work.money, function(plan: Plan): boolean
+		FleetPlanner.applyTo(work, plan, newId)
+		return true
+	end)
+	return steps, FleetPlanner.summarize(steps)
+end
+
+-- ---------------------------------------------------------------- "Otomatik" dağıtım
+
+export type Move = {
+	bus: string,
+	from: string?, -- nil: garajdan
+	to: string,
+}
+
+type LineState = {
+	id: string,
+	need: number,
+	carried: number,
+	count: number,
+	carryOf: { [string]: number }, -- model → bu hattaki taşıma
+	blocked: boolean, -- bu turda verilecek otobüs bulunamadı
+}
+
+--- "Otomatik" dağıtım (para harcamaz, otobüs almaz/satmaz): talebinin altında taşıyan hatlardan en çok eksiği olana
+--- sırayla bir otobüs verilir: önce garajda boş bekleyenlerden, yoksa açıkça fazla taşıyan hatlardan (otobüs gidince
+--- de talebin `excess` katını taşıyan, en az iki otobüslü hat). Eksiği tek başına kapatan en küçük otobüs, yoksa en
+--- büyüğü seçilir (plan'ın 2. adımı gibi). held[busId] olan otobüse (oyuncu az önce elle taşıdı) dokunulmaz; bir
+--- otobüs bir turda bir kez taşınır; hat başına sınır (AUTO_FLEET_MAX_PER_LINE) aşılmaz; en çok maxMoves taşıma.
+--- Talep plan'daki gibi hesaplanır (yoğun saat gibi geçici artışlar sayılmaz). snapshot.buses'ın hatları yerinde
+--- değişir (kopya verilmeli).
+function FleetPlanner.dispatch(
+	rules: Rules,
+	snapshot: Snapshot,
+	weightOf: (stopId: string) -> number,
+	sharedOf: ((stopId: string) -> number)?,
+	held: { [string]: boolean },
+	excess: number,
+	maxMoves: number
+): { Move }
+	local limitPerLine = maxPerLine(rules)
+	local margin = math.max(finite(excess, 1.25), 1)
+	local states: { LineState } = {}
+	local byLine: { [string]: LineState } = {}
+	for _, line in snapshot.lines do
+		local need = needOf(rules, snapshot, line, weightOf, sharedOf)
+		local carryOf: { [string]: number } = {}
+		for _, model in rules.BUSES do
+			carryOf[model.id] = FleetPlanner.throughput(rules, model, line.length)
+		end
+		local state: LineState =
+			{ id = line.id, need = need, carried = 0, count = 0, carryOf = carryOf, blocked = false }
+		table.insert(states, state)
+		byLine[line.id] = state
+	end
+	for _, bus in snapshot.buses do
+		local busLine = bus.line
+		local state = if busLine then byLine[busLine] else nil
+		if state then
+			state.carried += state.carryOf[bus.model] or 0
+			state.count += 1
+		end
+	end
+
+	local moves: { Move } = {}
+	local moved: { [string]: boolean } = {}
+	local limit = math.max(math.floor(finite(maxMoves, 0)), 0)
+	while #moves < limit do
+		-- en çok eksiği olan hat
+		local target: LineState? = nil
+		for _, state in states do
+			local missing = state.need - state.carried
+			if not state.blocked and state.count < limitPerLine and missing > EPS then
+				local best = target
+				if
+					not best
+					or missing > best.need - best.carried + EPS
+					or (math.abs(missing - (best.need - best.carried)) <= EPS and state.id < best.id)
+				then
+					target = state
+				end
+			end
+		end
+		if not target then
+			break
+		end
+		local goal: LineState = target
+		local missing = goal.need - goal.carried
+
+		-- adaylar: önce garajdakiler, yoksa fazla taşıyan hatlardakiler
+		local function choose(fromLines: boolean): (BusEntry?, number)
+			local pick: BusEntry? = nil
+			local pickCarry, fits = 0, false
+			for _, bus in snapshot.buses do
+				local busLine = bus.line
+				local carry = goal.carryOf[bus.model] or 0
+				local eligible = carry > 0 and not held[bus.id] and not moved[bus.id] and busLine ~= goal.id
+				if eligible then
+					if fromLines then
+						local donor = if busLine then byLine[busLine] else nil
+						eligible = donor ~= nil
+							and donor.count >= 2
+							and donor.carried - (donor.carryOf[bus.model] or 0) >= donor.need * margin - EPS
+					else
+						eligible = busLine == nil or busLine == ""
+					end
+				end
+				if eligible then
+					local covers = carry >= missing - EPS
+					local better: boolean
+					if not pick then
+						better = true
+					elseif covers then
+						better = not fits or carry < pickCarry - EPS
+					else
+						better = not fits and carry > pickCarry + EPS
+					end
+					if better then
+						pick, pickCarry, fits = bus, carry, covers
+					end
+				end
+			end
+			return pick, pickCarry
+		end
+		local bus, carry = choose(false)
+		if not bus then
+			bus, carry = choose(true)
+		end
+		if not bus then
+			goal.blocked = true
+		else
+			local from = bus.line
+			local donor = if from then byLine[from] else nil
+			if donor then
+				donor.carried -= donor.carryOf[bus.model] or 0
+				donor.count -= 1
+			end
+			bus.line = goal.id
+			goal.carried += carry
+			goal.count += 1
+			moved[bus.id] = true
+			table.insert(moves, { bus = bus.id, from = if from == "" then nil else from, to = goal.id })
+		end
+	end
+	return moves
 end
 
 return FleetPlanner

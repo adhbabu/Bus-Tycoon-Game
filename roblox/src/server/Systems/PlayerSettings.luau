@@ -1,6 +1,7 @@
 --!strict
 -- Oyuncu ayarları (sunucu): SetSetting(anahtar, değer) isteği kayıttaki ayarı değiştirir (Profile.settings; kurallar
--- Util/Settings). Şimdilik iki ses anahtarı: "music" ve "sfx". İstek hız sınırlıdır; bilinmeyen anahtar, boolean
+-- Util/Settings). Dört anahtar: "music" ve "sfx" (sesler), "rush" (yoğun saat bildirimleri) ve "auto" (otomatik
+-- dağıtım, Systems/Dispatch). İstek hız sınırlıdır; bilinmeyen anahtar, boolean
 -- olmayan değer ya da fazladan argüman düşer. Ayar kayıtla birlikte saklanır (oyuncu başka cihazdan girince de
 -- geçerli) ve State ile istemciye döner; istemci sesi buna göre açar/kapatır. Ayarlar ömür boyudur (rebirth'te
 -- korunur). Bu modül State'i require etmez: PlayerData.changed durumu kirli işaretler.

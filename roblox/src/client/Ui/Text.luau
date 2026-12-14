@@ -242,6 +242,16 @@ local TR = {
 		autoPlanCost = "toplam {cost}",
 		autoPrompt = "Yeni hattın için önerilen: {buses} ({change})",
 		autoPromptButton = "Ayarla",
+		-- "Hepsini ayarla" ve "Otomatik" (panelin üstü): bütün hatların planı bir arada; otomatik dağıtım anahtarı
+		allButton = "Hepsini ayarla",
+		allConfirm = "Onayla · {cost}",
+		allConfirmFree = "Onayla",
+		allLineOne = "{n} hat",
+		allLineMany = "{n} hat",
+		allPlan = "Hepsini ayarla: {lines} · {change}. Onaylamak için yeniden dokun.",
+		allNothing = "Bütün hatların otobüsleri zaten ayarlı ✓",
+		autoSwitch = "Otomatik",
+		autoOnHint = "Otomatik açık: birkaç dakikada bir boştaki otobüsler kalabalık hatlara geçer. Para harcanmaz.",
 		-- hat seviyesi (Util/LineLevel): satırdaki küçük düğme; ilk dokunuş bedeli gösterir, ikincisi yükseltir
 		levelChip = "{level} ↑",
 		levelConfirm = "{cost} ↑",
@@ -359,8 +369,15 @@ local TR = {
 		title = "Ses",
 		music = "Müzik",
 		sfx = "Efektler",
+		rush = "Yoğun saat",
 		on = "Açık",
 		off = "Kapalı",
+	}),
+
+	-- "Yoğun saat" bildirimi (Controllers/RushHour; sunucu Systems/RushHour)
+	Rush = table.freeze({
+		toast = "Yoğun saat: {stop}!",
+		show = "Göster",
 	}),
 
 	-- Ses menüsündeki kod kutusu (Ui/SoundMenu; sunucu Systems/Codes)
@@ -472,6 +489,9 @@ local TR = {
 		board = "Sıralamayı yaz ve yenile",
 		weekReward = "Haftalık 1.lik ödülü",
 		codes = "Kodları unut",
+		rushNow = "Yoğun saati başlat",
+		dispatchNow = "Otomatik dağıtımı çalıştır",
+		notifyTest = "Bildirim denemesi",
 		note = "Yalnız oyunun sahibi (ve Studio) kullanabilir; her komutu sunucu denetler.",
 	}),
 }
@@ -662,6 +682,15 @@ local EN: Texts = {
 		autoPlanCost = "total {cost}",
 		autoPrompt = "Suggested for your new line: {buses} ({change})",
 		autoPromptButton = "Set up",
+		allButton = "Adjust all",
+		allConfirm = "Confirm · {cost}",
+		allConfirmFree = "Confirm",
+		allLineOne = "{n} line",
+		allLineMany = "{n} lines",
+		allPlan = "Adjust all: {lines} · {change}. Tap again to confirm.",
+		allNothing = "All lines already have the right buses ✓",
+		autoSwitch = "Auto",
+		autoOnHint = "Auto is on: every few minutes idle buses move to busy lines. No money is spent.",
 		levelChip = "{level} ↑",
 		levelConfirm = "{cost} ↑",
 		levelMax = "{level} ✓",
@@ -773,8 +802,14 @@ local EN: Texts = {
 		title = "Sound",
 		music = "Music",
 		sfx = "Effects",
+		rush = "Rush hour",
 		on = "On",
 		off = "Off",
+	}),
+
+	Rush = table.freeze({
+		toast = "Rush hour: {stop}!",
+		show = "Show",
 	}),
 
 	Code = table.freeze({
@@ -884,6 +919,9 @@ local EN: Texts = {
 		board = "Write and refresh leaderboard",
 		weekReward = "Weekly #1 reward",
 		codes = "Forget used codes",
+		rushNow = "Start rush hour",
+		dispatchNow = "Run auto dispatch",
+		notifyTest = "Test notification",
 		note = "Only the game owner (and Studio) can use these; the server checks every command.",
 	}),
 }

@@ -6,6 +6,9 @@
 -- planı yeniden kurar, daha pahalıysa uygulamaz (güncel planı gösterir). Kararı ve bedeli hep sunucu verir.
 -- Yeni bir hat açılınca (rehber sürmüyorsa ve plan bir şey değiştiriyorsa) üstte düğmeli kısa bir bildirim önerir:
 -- "Ayarla" tek dokunuşla planı onaylar. Rehber sürerken öneri çıkmaz (rehberin adımları bozulmasın).
+-- "Hepsini ayarla" (hatlar panelinin üstü): bütün hatların planı sırayla, sunucunun uygulayacağı kuralla
+-- (FleetPlanner.planAll ↔ sunucuda runAll). Onayla oyuncunun gördüğü toplam bedel gider (AutoFleetAll); sunucu
+-- yeniden hesaplar ve bundan fazla harcamaz.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -177,6 +180,33 @@ function AutoFleet.details(plan: FleetPlanner.Plan): string
 		return AutoFleet.summary(plan)
 	end
 	return table.concat(parts, " · ")
+end
+
+--- "Hepsini ayarla"nın önizlemesi: bütün hatların planları (sırayla) ve özeti. Hiçbir şey değişmez.
+function AutoFleet.planAll(state: Types.PlayerState): ({ FleetPlanner.Plan }, FleetPlanner.AllSummary)
+	return FleetPlanner.planAll(RULES, AutoFleet.snapshot(state), weightsFor(state), sharedWeight)
+end
+
+--- Toplu değişimin kısa yazısı: "+4, $18.000 · 2 garaja", "+2 garajdan".
+function AutoFleet.allChange(summary: FleetPlanner.AllSummary): string
+	local parts: { string } = {}
+	if summary.added > 0 then
+		if summary.cost > 0 then
+			table.insert(parts, Text.fill(Text.Lines.autoAdd, { n = summary.added, cost = Format.money(summary.cost) }))
+		else
+			table.insert(parts, Text.fill(Text.Lines.autoAddFree, { n = summary.added }))
+		end
+	end
+	if summary.released > 0 then
+		table.insert(parts, Text.fill(Text.Lines.autoRemove, { n = summary.released }))
+	end
+	return table.concat(parts, " · ")
+end
+
+--- "Hepsini ayarla"yı onaylar: sunucu bütün hatları yeniden hesaplayıp uygular, `budget`tan fazla harcamaz.
+function AutoFleet.confirmAll(budget: number)
+	table.clear(serverPlans)
+	Store.send("AutoFleetAll", math.max(budget, 0))
 end
 
 --- Sunucudan hattın planını ister (hiçbir şey değişmez; yanıt AutoFleet.planned ile gelir).

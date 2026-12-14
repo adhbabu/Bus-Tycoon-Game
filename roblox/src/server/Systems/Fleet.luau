@@ -12,6 +12,7 @@ local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
+local BusTouch = require(script.Parent.Parent.Lib.BusTouch)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local BusSim = require(script.Parent.BusSim)
 local GamePasses = require(script.Parent.GamePasses)
@@ -61,8 +62,10 @@ function Fleet.slots(player: Player, profile: Types.Profile): number
 	return Economy.slots(RULES, profile.garageLevel, GamePasses.has(player, "bigGarage"))
 end
 
---- Aracı hatta ata (lineId nil: garaja çek); profil ve simülasyon birlikte güncellenir.
+--- Aracı hatta ata (lineId nil: garaja çek); profil ve simülasyon birlikte güncellenir. Elle taşıma sayılır: "Otomatik"
+--- dağıtım bu otobüse bir süre dokunmaz (Lib/BusTouch).
 function Fleet.assign(player: Player, bus: Types.SavedBus, line: Types.SavedLine?)
+	BusTouch.mark(player, bus.id)
 	bus.line = if line then line.id else nil
 	BusSim.setLine(player, bus.id, bus.line)
 	if line then
@@ -132,6 +135,7 @@ local function onBuyBus(player: Player, rawModel: unknown)
 	local saved: Types.SavedBus = { id = id, model = model.id, line = nil }
 	table.insert(profile.buses, saved)
 	BusSim.addBus(player, saved)
+	BusTouch.mark(player, id) -- yeni alınan otobüs: oyuncu hatta kendisi vermek isteyebilir ("Otomatik" bir süre bekler)
 	State.notify(
 		player,
 		Strings.fill(Strings.of(player).BusBought, { name = Config.busName(model, Strings.lang(player)) }),

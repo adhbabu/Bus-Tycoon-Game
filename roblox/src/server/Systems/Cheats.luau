@@ -24,6 +24,10 @@
 --   board           : haftalık kazancını sıralamaya hemen yaz ve listeyi yeniden oku
 --   weekreward [n]  : geçen haftayı n. (varsayılan 1) bitirmiş gibi ilk 10 ödülünü al (depoya bakmadan)
 --   codes           : kullanılmış kodları unut (kodlar yeniden denenebilir)
+--   rush            : "Yoğun saat"i hemen başlat (sunucu çapında; durak rastgele, sürmekte olan biter)
+--   dispatch        : "Otomatik" dağıtımı bir kez hemen çalıştır (anahtar kapalı olsa da; para harcamaz)
+--   notify          : bildirimler açıksa izin penceresini yeniden aç ve kendine hemen bir deneme bildirimi gönder
+--                     (Config.NOTIFY.templateId boşsa yalnız "kapalı" der)
 -- Başka yere giderken araçlar garaja çekilir; eski haritanın hatları varılan sunucuda kapanır (ruhsat iade edilir),
 -- o haritada çalışmayan araçlar (şehir ↔ dünya) satılır (PlayerData.sanitize).
 
@@ -39,12 +43,15 @@ local Guard = require(script.Parent.Parent.Lib.Guard)
 local Boost = require(script.Parent.Boost)
 local BusSim = require(script.Parent.BusSim)
 local Codes = require(script.Parent.Codes)
+local Dispatch = require(script.Parent.Dispatch)
 local Friends = require(script.Parent.Friends)
 local GamePasses = require(script.Parent.GamePasses)
 local Offline = require(script.Parent.Offline)
 local PlayerData = require(script.Parent.PlayerData)
 local Progress = require(script.Parent.Progress)
 local Quests = require(script.Parent.Quests)
+local Reminders = require(script.Parent.Reminders)
+local RushHour = require(script.Parent.RushHour)
 local State = require(script.Parent.State)
 local StopUpgrades = require(script.Parent.StopUpgrades)
 local Travel = require(script.Parent.Travel)
@@ -254,6 +261,27 @@ local function onCheat(player: Player, rawCommand: unknown, rawValue: unknown)
 			State.notify(player, "Yönetici: kullanılmış kodlar unutuldu", "info")
 			log(player, "kodlar unutuldu")
 		end
+	elseif command == "rush" then
+		local stopId = RushHour.begin(nil)
+		local stop = if stopId then City.stopById(stopId) else nil
+		if stop then
+			State.notify(player, `Yönetici: yoğun saat → {City.stopName(stop, "tr")}`, "info")
+		else
+			State.notify(player, "Yönetici: hattı olan durak yok", "info")
+		end
+		log(player, `yoğun saat → {stopId or "-"}`)
+	elseif command == "dispatch" then
+		local moved = Dispatch.run(player)
+		State.notify(player, `Yönetici: otomatik dağıtım → {moved} otobüs`, "info")
+		log(player, `otomatik dağıtım → {moved}`)
+	elseif command == "notify" then
+		local outcome, status = Reminders.test(player)
+		if outcome == "off" then
+			State.notify(player, "Yönetici: bildirimler kapalı (Config.NOTIFY.templateId boş)", "info")
+		else
+			State.notify(player, `Yönetici: bildirim denemesi → {outcome} ({status})`, "info")
+		end
+		log(player, `bildirim denemesi → {outcome} {status}`)
 	elseif command == "reset" then
 		BusSim.clearPlayer(player)
 		if PlayerData.reset(player) then

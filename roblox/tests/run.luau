@@ -33,6 +33,8 @@ local Receipts = require("../src/shared/Util/Receipts")
 local QuestRules = require("../src/shared/Util/Quests")
 local WeeklyRules = require("../src/shared/Util/Weekly")
 local CodeRules = require("../src/shared/Util/Codes")
+local Rush = require("../src/shared/Util/Rush")
+local Reminder = require("../src/shared/Util/Reminder")
 
 -- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
 -- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
@@ -922,7 +924,21 @@ do
 	check("settings apply bad key", not Settings.apply(live, "volume", false) and live.sfx == true)
 	check("settings apply non-boolean", not Settings.apply(live, "sfx", 0) and live.sfx == true)
 	check("settings apply sfx", Settings.apply(live, "sfx", false) and live.sfx == false and live.music == false)
-	check("settings keys", #Settings.KEYS == 2)
+	check("settings keys", #Settings.KEYS == 4)
+	-- üçüncü tur: yoğun saat bildirimi (varsayılan açık) ve otomatik dağıtım (varsayılan kapalı)
+	check("settings rush/auto defaults", defaults.rush == true and defaults.auto == false)
+	check("settings key rush/auto", Settings.key("rush") == "rush" and Settings.key("auto") == "auto")
+	local old = Settings.sanitize({ music = false, sfx = true })
+	check("settings old save gets new defaults", old.music == false and old.rush == true and old.auto == false)
+	local mixed = Settings.sanitize({ rush = false, auto = true, extra = 1 })
+	check("settings sanitize rush/auto", mixed.rush == false and mixed.auto == true and mixed.music == true)
+	local bad = Settings.sanitize({ rush = "off", auto = 1 })
+	check("settings sanitize bad rush/auto", bad.rush == true and bad.auto == false)
+	local flags = Settings.default()
+	check("settings apply auto", Settings.apply(flags, "auto", true) and flags.auto == true and Settings.get(flags, "auto"))
+	check("settings apply rush", Settings.apply(flags, "rush", false) and not Settings.get(flags, "rush"))
+	check("settings apply auto non-boolean", not Settings.apply(flags, "auto", "yes") and flags.auto == true)
+	check("settings get", Settings.get(flags, "music") and Settings.get(flags, "sfx") and flags.music and flags.sfx)
 end
 
 -- ---------------------------------------------------------------- Yönetici yetkisi (Admin)
@@ -2614,6 +2630,293 @@ do
 		end
 	end
 	check("fleet random states safe and idempotent", broken == nil, broken)
+end
+
+-- ---------------------------------------------------------------- "Hepsini ayarla" ve "Otomatik" (FleetPlanner)
+do
+	-- Elle hesaplanır kurallar (yukarıdakiyle aynı): 50 birimlik hatta küçük otobüs dakikada 60, büyük 180 yolcu
+	-- taşır. h1 (A=3, B=1) 180, h2 (C=1, D=1) 60 yolcu ister.
+	local R: FleetPlanner.Rules = {
+		PASSENGER_RATE = 1,
+		DWELL_SECONDS = 0,
+		AUTO_FLEET_MAX_PER_LINE = 4,
+		AUTO_FLEET_SLACK = 0,
+		GARAGE_LEVELS = { { slots = 3, cost = 0 }, { slots = 5, cost = 4000 } },
+		BUSES = {
+			{ id = "small", price = 1000, capacity = 10, speed = 10 },
+			{ id = "big", price = 3000, capacity = 30, speed = 10 },
+		},
+	}
+	local WEIGHTS: { [string]: number } = { A = 3, B = 1, C = 1, D = 1 }
+	local function weightOf(stopId: string): number
+		return WEIGHTS[stopId] or 0
+	end
+	local function snap(money: number, slots: number, buses: { FleetPlanner.BusEntry }): FleetPlanner.Snapshot
+		return {
+			money = money,
+			slots = slots,
+			garageLevel = 1,
+			passes = {},
+			buses = buses,
+			lines = {
+				{ id = "h1", a = "A", b = "B", length = 50 },
+				{ id = "h2", a = "C", b = "D", length = 50 },
+			},
+		}
+	end
+	local function lineOf(snapshot: FleetPlanner.Snapshot, busId: string): string?
+		for _, bus in snapshot.buses do
+			if bus.id == busId then
+				return bus.line
+			end
+		end
+		return nil
+	end
+
+	-- hepsini ayarla: 1. tur parasız ve yalnız tam karşılanan hatlar (garajdaki g1 tek başına h2'ye yeter; h1'e
+	-- yetmez), sonra parayla (h1'e yeni otobüs); özet ve bütçe
+	local start = snap(10000, 6, { { id = "g1", model = "small" } })
+	local steps, summary = FleetPlanner.planAll(R, start, weightOf)
+	local spent = 0
+	for _, plan in steps do
+		spent += plan.cost
+	end
+	check(
+		"all plan covers both lines",
+		summary.lines == 2
+			and summary.fromGarage == 1
+			and summary.bought >= 1
+			and summary.released == 0
+			and summary.added == 1 + summary.bought,
+		`hat {summary.lines} garaj {summary.fromGarage} yeni {summary.bought} dönen {summary.released}`
+	)
+	check(
+		"all plan first step is free",
+		#steps == 2 and steps[1].cost == 0 and steps[1].line == "h2" and steps[1].assign[1] == "g1",
+		`{#steps}`
+	)
+	check("all plan cost within money", summary.cost == spent and summary.cost > 0 and summary.cost <= 10000)
+	check("all plan leaves input untouched", start.money == 10000 and #start.buses == 1 and start.buses[1].line == nil)
+	-- planı uygula: ikinci basış hiçbir şey değiştirmez
+	local work = snap(start.money, start.slots, { { id = "g1", model = "small" } })
+	local counter = 0
+	for _, plan in steps do
+		FleetPlanner.applyTo(work, plan, function(_model: string): string
+			counter += 1
+			return `n{counter}`
+		end)
+	end
+	check("all plan applyTo spends", work.money == 10000 - summary.cost and lineOf(work, "g1") == "h2")
+	local again = FleetPlanner.planAll(R, work, weightOf)
+	check("all plan second press empty", #again == 0, tostring(#again))
+	-- bütçe: runAll toplamı bütçeyi aşmaz; 0 bütçede yalnız parasız işler
+	local function run(budget: number): ({ FleetPlanner.Plan }, number)
+		local live = snap(10000, 6, { { id = "g1", model = "small" } })
+		local done = FleetPlanner.runAll(R, { "h1", "h2" }, function(): FleetPlanner.Snapshot
+			return table.clone(live)
+		end, weightOf, nil, budget, function(plan: FleetPlanner.Plan): boolean
+			FleetPlanner.applyTo(live, plan, function(model: string): string
+				return `x{model}{#live.buses}`
+			end)
+			return true
+		end)
+		local total = 0
+		for _, plan in done do
+			total += plan.cost
+		end
+		return done, total
+	end
+	local free, freeCost = run(0)
+	check("all budget 0: only garage moves", #free == 1 and freeCost == 0 and free[1].assign[1] == "g1", tostring(#free))
+	local _, small = run(1500)
+	check("all budget respected", small <= 1500, tostring(small))
+	local _, bad = run(0 / 0)
+	check("all budget NaN spends nothing", bad == 0)
+	local empty = FleetPlanner.summarize({})
+	check("all summarize empty", empty.steps == 0 and empty.lines == 0 and empty.cost == 0)
+
+	-- otomatik dağıtım: garajdaki boş otobüs önce, sonra açıkça fazla taşıyan hattan; para harcamaz, satın almaz
+	local function fleet(): FleetPlanner.Snapshot
+		return snap(5000, 6, {
+			{ id = "s1", model = "small", line = "h2" },
+			{ id = "s2", model = "small", line = "h2" },
+			{ id = "s3", model = "small", line = "h2" },
+			{ id = "g1", model = "small" },
+		})
+	end
+	local live = fleet()
+	local moves = FleetPlanner.dispatch(R, live, weightOf, nil, {}, 1.25, 3)
+	check(
+		"dispatch idle first, then excess donor",
+		#moves == 2
+			and moves[1].bus == "g1"
+			and moves[1].from == nil
+			and moves[1].to == "h1"
+			and moves[2].from == "h2"
+			and moves[2].to == "h1",
+		`{#moves}`
+	)
+	check(
+		"dispatch keeps donor above margin",
+		lineOf(live, "g1") == "h1" and (lineOf(live, "s2") == "h2" or lineOf(live, "s3") == "h2")
+	)
+	check("dispatch never spends or buys", live.money == 5000 and #live.buses == 4)
+	live = fleet()
+	moves = FleetPlanner.dispatch(R, live, weightOf, nil, { g1 = true }, 1.25, 3)
+	check(
+		"dispatch skips held bus",
+		#moves == 1 and moves[1].bus ~= "g1" and lineOf(live, "g1") == nil,
+		`{#moves} {moves[1] and moves[1].bus}`
+	)
+	live = fleet()
+	moves = FleetPlanner.dispatch(R, live, weightOf, nil, {}, 1.25, 1)
+	check("dispatch max moves", #moves == 1 and moves[1].bus == "g1")
+	live = fleet()
+	moves = FleetPlanner.dispatch(R, live, weightOf, nil, {}, 10, 3)
+	check("dispatch large margin: no donors", #moves == 1 and moves[1].bus == "g1")
+	local balanced = snap(5000, 6, {
+		{ id = "b1", model = "big", line = "h1" },
+		{ id = "s1", model = "small", line = "h2" },
+		{ id = "g1", model = "small" },
+	})
+	moves = FleetPlanner.dispatch(R, balanced, weightOf, nil, {}, 1.25, 3)
+	check("dispatch balanced: nothing moves", #moves == 0 and lineOf(balanced, "g1") == nil)
+	check("dispatch zero moves", #FleetPlanner.dispatch(R, fleet(), weightOf, nil, {}, 1.25, 0) == 0)
+	check("dispatch NaN moves", #FleetPlanner.dispatch(R, fleet(), weightOf, nil, {}, 0 / 0, 0 / 0) == 0)
+	-- gerçek ayarlarla: otomatik dağıtım ayarları akla yatkın
+	check(
+		"dispatch config",
+		Config.AUTO_DISPATCH.INTERVAL >= 60
+			and Config.AUTO_DISPATCH.HOLD_SECONDS >= 30
+			and Config.AUTO_DISPATCH.EXCESS > 1
+			and Config.AUTO_DISPATCH.MAX_MOVES >= 1
+	)
+end
+
+-- ---------------------------------------------------------------- Yoğun saat (Rush)
+do
+	local R: Rush.Rules = { INTERVAL = 720, JITTER = 120, DURATION = 180, FACTOR = 2, RETRY = 60 }
+	check("rush delay range", Rush.delay(R, 0) == 600 and Rush.delay(R, 1) == 840 and Rush.delay(R, 0.5) == 720)
+	local inRange = true
+	for i = 0, 20 do
+		local d = Rush.delay(R, i / 20)
+		inRange = inRange and d >= 600 and d <= 840
+	end
+	check("rush delay jittered within ±2 min", inRange)
+	check("rush delay NaN roll", Rush.delay(R, 0 / 0) == 720)
+	check(
+		"rush delay floor",
+		Rush.delay({ INTERVAL = 5, JITTER = 100, DURATION = 1, FACTOR = 1, RETRY = 1 }, 0) == Rush.MIN_DELAY
+	)
+	check("rush duration/factor", Rush.duration(R) == 180 and Rush.factor(R) == 2)
+	check(
+		"rush factor floor",
+		Rush.factor({ INTERVAL = 1, JITTER = 0, DURATION = 0 / 0, FACTOR = 0.2, RETRY = 1 }) == 1
+			and Rush.duration({ INTERVAL = 1, JITTER = 0, DURATION = 0 / 0, FACTOR = 0.2, RETRY = 1 }) == 180
+	)
+	check("rush config", Config.RUSH.INTERVAL == 720 and Config.RUSH.DURATION == 180 and Config.RUSH.FACTOR == 2)
+	check(
+		"rush score",
+		Rush.score({ id = "a", weight = 2, lines = 1 }) == 4
+			and Rush.score({ id = "a", weight = 2, lines = 9 }) == 2 * (1 + Rush.MAX_LINES)
+			and Rush.score({ id = "a", weight = 2, lines = 0 }) == 0
+			and Rush.score({ id = "a", weight = -1, lines = 2 }) == 0
+	)
+	local list: { Rush.Candidate } = {
+		{ id = "b", weight = 3, lines = 1 }, -- puan 6
+		{ id = "a", weight = 1, lines = 1 }, -- puan 2
+		{ id = "z", weight = 5, lines = 0 }, -- hattı yok: seçilmez
+	}
+	-- sıra kimliğe göre: a [0, 2), b [2, 8)
+	check("rush pick weighted", Rush.pick(list, nil, 0) == "a" and Rush.pick(list, nil, 0.3) == "b")
+	check("rush pick top end", Rush.pick(list, nil, 0.999) == "b" and Rush.pick(list, nil, 1) == "b")
+	check("rush pick excludes last", Rush.pick(list, "a", 0) == "b" and Rush.pick(list, "b", 0.9) == "a")
+	check("rush pick single keeps last", Rush.pick({ list[1] }, "b", 0.5) == "b")
+	check("rush pick none", Rush.pick({ list[3] }, nil, 0.5) == nil and Rush.pick({}, nil, 0.5) == nil)
+	local counts: { [string]: number } = { a = 0, b = 0 }
+	for i = 0, 99 do
+		local id = Rush.pick(list, nil, i / 100)
+		if id then
+			counts[id] += 1
+		end
+	end
+	check("rush pick share 1:3", counts.a == 25 and counts.b == 75, `{counts.a}/{counts.b}`)
+end
+
+-- ---------------------------------------------------------------- Deneyim bildirimleri (Reminder)
+do
+	local opts: Reminder.Options = {
+		templateId = "",
+		secretName = "notify_api_key",
+		mapName = "m",
+		pollSeconds = 60,
+		batch = 20,
+		retries = 3,
+		retrySeconds = 600,
+		claimSeconds = 120,
+		category = "offline_full",
+	}
+	check("notify off when template empty", not Reminder.enabled(opts) and not Reminder.enabled(Config.NOTIFY))
+	local blank = table.clone(opts)
+	blank.templateId = "   "
+	check("notify off when template blank", not Reminder.enabled(blank))
+	local on = table.clone(opts)
+	on.templateId = "abc-123"
+	check("notify on with template", Reminder.enabled(on))
+	check("notify config gated off", Config.NOTIFY.templateId == "" and Config.NOTIFY.secretName ~= "")
+	check("notify due at cap", Reminder.dueAt(1000, 8 * 3600) == 1000 + 8 * 3600 and Reminder.dueAt(5, -1) == 5)
+	check(
+		"notify keep seconds",
+		Reminder.keepSeconds(0, 100) == 100 + Reminder.KEEP_AFTER
+			and Reminder.keepSeconds(100, 0) == Reminder.KEEP_AFTER
+			and Reminder.keepSeconds(0, 1e12) == Reminder.MAX_EXPIRY
+	)
+	check("notify day", Reminder.dayOf(86399) == 0 and Reminder.dayOf(86400) == 1)
+	check("notify mark until day end", Reminder.markSeconds(86400 - 30) == 60 and Reminder.markSeconds(86400) == 86400)
+	check("notify keys", Reminder.pendingKey(42) == "u42" and Reminder.sentKey(42) == "s42")
+	check(
+		"notify userOf",
+		Reminder.userOf("u42") == 42
+			and Reminder.userOf("s42") == nil
+			and Reminder.userOf("u0") == nil
+			and Reminder.userOf("u4x") == nil
+			and Reminder.userOf(42) == nil
+	)
+	local entry = Reminder.entry({ due = 10, tries = 2 })
+	check("notify entry", entry ~= nil and entry.due == 10 and entry.tries == 2)
+	local loose = Reminder.entry({ due = 10, tries = -1 })
+	check("notify entry bad tries", loose ~= nil and loose.tries == 0)
+	check(
+		"notify entry broken",
+		Reminder.entry(nil) == nil and Reminder.entry({ due = "x" }) == nil and Reminder.entry({ due = 0 / 0 }) == nil
+	)
+	check(
+		"notify should queue",
+		Reminder.shouldQueue(true, 5, 1)
+			and not Reminder.shouldQueue(false, 5, 1)
+			and not Reminder.shouldQueue(true, 0, 1)
+			and not Reminder.shouldQueue(true, 5, 0)
+			and not Reminder.shouldQueue(true, 0 / 0, 1)
+	)
+	check(
+		"notify outcome",
+		Reminder.outcome(200) == "ok"
+			and Reminder.outcome(204) == "ok"
+			and Reminder.outcome(429) == "retry"
+			and Reminder.outcome(503) == "retry"
+			and Reminder.outcome(400) == "drop"
+			and Reminder.outcome(403) == "drop"
+			and Reminder.outcome(0) == "drop"
+	)
+	check("notify url", Reminder.url(42) == "https://apis.roblox.com/cloud/v2/users/42/notifications")
+	local body = Reminder.body(on, 10783787394)
+	check(
+		"notify body",
+		body.source.universe == "universes/10783787394"
+			and body.payload.message_id == "abc-123"
+			and body.payload.type == "MOMENT"
+			and body.payload.analytics_data.category == "offline_full"
+	)
 end
 
 -- ---------------------------------------------------------------- StopUpgrade (durak yükseltmeleri)

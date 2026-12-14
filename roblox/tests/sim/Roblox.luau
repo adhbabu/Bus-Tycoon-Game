@@ -36,6 +36,13 @@ Sim.invitePrompts = {} :: { any } -- SocialService:PromptGameInvite çağrılar�
 Sim.teleports = {} :: { any } -- TeleportAsync çağrıları: { placeId, players, code, data }
 Sim.reservations = {} :: { any } -- ReserveServer çağrıları: { placeId, code, privateId }
 Sim.teleportError = nil :: string? -- doluysa TeleportAsync bu iletiyle hata verir (başarısız ışınlanma denemesi)
+Sim.secrets = {} :: { [string]: string } -- HttpService:GetSecret: ad → değer (yoksa hata)
+Sim.httpRequests = {} :: { any } -- HttpService:RequestAsync çağrıları: { Url, Method, Headers, Body, secret }
+Sim.httpStatus = 200 -- RequestAsync yanıt kodu
+Sim.httpError = nil :: string? -- doluysa RequestAsync bu iletiyle hata verir (HTTP istekleri kapalı gibi)
+Sim.canOptIn = true -- ExperienceNotificationService:CanPromptOptInAsync yanıtı
+Sim.optInChecks = 0 -- CanPromptOptInAsync çağrı sayısı
+Sim.optInPrompts = 0 -- PromptOptIn çağrı sayısı
 Sim.localPlayer = nil :: any
 Sim.game = nil :: any
 
@@ -2324,8 +2331,81 @@ Methods.HttpService = {
 		local text = string.format("00000000-0000-4000-8000-%012d", guid)
 		return if wrap == false then text else "{" .. text .. "}"
 	end,
-	JSONEncode = function()
-		error("HttpService:JSONEncode sahte Roblox'ta yok", 2)
+	-- en küçük JSON yazıcısı (bildirim isteği gövdesi): tablo (dizi ya da nesne), yazı, sayı, boolean
+	JSONEncode = function(_, value)
+		local function encode(item)
+			local kind = type(item)
+			if kind == "string" then
+				return '"' .. item:gsub('[%c"\\]', function(ch)
+					return string.format("\\u%04x", string.byte(ch))
+				end) .. '"'
+			elseif kind == "number" then
+				if item ~= item or item == math.huge or item == -math.huge then
+					error("JSONEncode: sonlu olmayan sayı", 3)
+				end
+				return if item == math.floor(item) then string.format("%d", item) else tostring(item)
+			elseif kind == "boolean" then
+				return tostring(item)
+			elseif kind == "table" then
+				if #item > 0 then
+					local parts = {}
+					for _, child in ipairs(item) do
+						table.insert(parts, encode(child))
+					end
+					return "[" .. table.concat(parts, ",") .. "]"
+				end
+				local keys = {}
+				for key in item do
+					table.insert(keys, tostring(key))
+				end
+				table.sort(keys)
+				local parts = {}
+				for _, key in keys do
+					table.insert(parts, encode(key) .. ":" .. encode(item[key]))
+				end
+				return "{" .. table.concat(parts, ",") .. "}"
+			end
+			error("JSONEncode: desteklenmeyen tür " .. kind, 3)
+		end
+		return encode(value)
+	end,
+	-- gizli değer: gerçekte Secret nesnesi; burada yalnız adını taşıyan tablo (değer RequestAsync kaydına geçer)
+	GetSecret = function(_, name)
+		local value = Sim.secrets[name]
+		if value == nil then
+			error("Can't find secret with given key", 2)
+		end
+		return { __secret = name }
+	end,
+	RequestAsync = function(_, options)
+		if Sim.httpError then
+			error(Sim.httpError, 2)
+		end
+		local headers = {}
+		local secret = nil
+		for key, value in options.Headers or {} do
+			if type(value) == "table" and value.__secret then
+				secret = Sim.secrets[value.__secret]
+				headers[key] = "<secret>"
+			else
+				headers[key] = value
+			end
+		end
+		table.insert(Sim.httpRequests, {
+			Url = options.Url,
+			Method = options.Method,
+			Headers = headers,
+			Body = options.Body,
+			secret = secret,
+		})
+		local status = Sim.httpStatus
+		return {
+			Success = status >= 200 and status < 300,
+			StatusCode = status,
+			StatusMessage = "",
+			Headers = {},
+			Body = "{}",
+		}
 	end,
 	JSONDecode = function()
 		error("HttpService:JSONDecode sahte Roblox'ta yok", 2)
@@ -2635,39 +2715,71 @@ Methods.MemoryStoreSortedMap = {
 		local entry = liveEntries(self)[key]
 		return if entry then deepCopy(entry.value) else nil
 	end,
-	SetAsync = function(self, key, value, seconds)
-		liveEntries(self)[key] = { value = deepCopy(value), expires = expiry(seconds) }
+	SetAsync = function(self, key, value, seconds, sortKey)
+		liveEntries(self)[key] = { value = deepCopy(value), expires = expiry(seconds), sortKey = sortKey }
 		return true
 	end,
+	-- dönüşüm (değer, sıralama anahtarı) döndürür; nil değer yazmaz
 	UpdateAsync = function(self, key, transform, seconds)
 		local data = liveEntries(self)
 		local entry = data[key]
-		local result = transform(if entry then deepCopy(entry.value) else nil)
+		local result, sortKey = transform(if entry then deepCopy(entry.value) else nil, if entry then entry.sortKey else nil)
 		if result ~= nil then
-			data[key] = { value = deepCopy(result), expires = expiry(seconds) }
+			data[key] = { value = deepCopy(result), expires = expiry(seconds), sortKey = sortKey }
 		end
 		return deepCopy(result)
 	end,
 	RemoveAsync = function(self, key)
 		liveEntries(self)[key] = nil
 	end,
-	GetRangeAsync = function(self, direction, count)
+	-- sıra: sıralama anahtarı olanlar önce (anahtara göre artan), sonra anahtar. Sınırlar dışlayıcı:
+	-- { sortKey = s } ve/veya { key = k } (yalnız sıralama anahtarı sayısal kayıtlar için)
+	GetRangeAsync = function(self, direction, count, lower, upper)
+		local data = liveEntries(self)
 		local keys = {}
-		for key in liveEntries(self) do
+		for key in data do
 			table.insert(keys, key)
+		end
+		local function before(a, b)
+			local sa, sb = data[a].sortKey, data[b].sortKey
+			if sa ~= nil and sb ~= nil and sa ~= sb then
+				return sa < sb
+			elseif (sa == nil) ~= (sb == nil) then
+				return sa ~= nil
+			end
+			return a < b
+		end
+		local function inside(key)
+			local sortKey = data[key].sortKey
+			if lower and lower.sortKey ~= nil and (sortKey == nil or sortKey <= lower.sortKey) then
+				return false
+			end
+			if upper and upper.sortKey ~= nil and (sortKey == nil or sortKey >= upper.sortKey) then
+				return false
+			end
+			if lower and lower.key ~= nil and lower.sortKey == nil and key <= lower.key then
+				return false
+			end
+			if upper and upper.key ~= nil and upper.sortKey == nil and key >= upper.key then
+				return false
+			end
+			return true
 		end
 		local descending = string.find(tostring(direction), "Descending", 1, true) ~= nil
 		table.sort(keys, function(a, b)
 			if descending then
-				return a > b
+				return before(b, a)
 			end
-			return a < b
+			return before(a, b)
 		end)
-		local data = liveEntries(self)
 		local list = {}
-		for index = 1, math.min(count or 1, #keys, 200) do
-			local key = keys[index]
-			list[index] = { key = key, value = deepCopy(data[key].value) }
+		for _, key in keys do
+			if #list >= math.min(count or 1, 200) then
+				break
+			end
+			if inside(key) then
+				table.insert(list, { key = key, value = deepCopy(data[key].value), sortKey = data[key].sortKey })
+			end
 		end
 		return list
 	end,
@@ -2684,6 +2796,15 @@ Methods.GroupService = {
 	PromptJoinAsync = function(_, groupId)
 		table.insert(Sim.groupPrompts, groupId)
 		return nil
+	end,
+}
+Methods.ExperienceNotificationService = {
+	CanPromptOptInAsync = function()
+		Sim.optInChecks += 1
+		return Sim.canOptIn == true
+	end,
+	PromptOptIn = function()
+		Sim.optInPrompts += 1
 	end,
 }
 Methods.SocialService = {

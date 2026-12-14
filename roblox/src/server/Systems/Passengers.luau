@@ -6,6 +6,8 @@
 -- oyuncunun araçları alır. Araç önce ortak havuzdan yükseltme yokmuş gibi alır, boş kalan yeri kendi havuzundan
 -- doldurur: ortak havuz hiç etkilenmez (başka oyuncunun yükseltmesi senin yolcunu ne alır ne de sana yolcu verir).
 -- Oyuncu başına durak sayaçları (binen, bunun yükseltmeden gelen kısmı) kart ve denemeler içindir.
+-- Yoğun saat (Systems/RushHour): o sırada tek bir durağın ortak yolcu gelişi bir çarpanla artar (setRush); durağın
+-- bekleyen sınırı (PASSENGER_CAP) yine geçerli. Yükseltmenin oyuncuya ait havuzu etkilenmez.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +32,8 @@ local waiting: { [string]: number } = {}
 local shown: { [string]: number } = {}
 local extra: { [Player]: { [string]: number } } = {} -- oyuncunun yükselttiği duraklardaki kendi havuzu
 local counts: { [Player]: { [string]: Count } } = {}
+local rushStop: string? = nil -- yoğun saatteki durak
+local rushFactor = 1
 
 local function publish(stopId: string)
 	local value = math.floor(waiting[stopId] or 0)
@@ -133,6 +137,23 @@ function Passengers.board(stopId: string, capacity: number, owner: Player?): num
 	return boarded + more
 end
 
+--- Yoğun saat: o durağın ortak yolcu gelişi `factor` katı (nil: yoğun saat bitti).
+function Passengers.setRush(stopId: string?, factor: number?)
+	rushStop = stopId
+	local value = factor or 1
+	rushFactor = if stopId and value == value and value < math.huge then math.max(value, 1) else 1
+end
+
+--- Durağa saniyede gelen ortak yolcu (yoğun saat dahil).
+function Passengers.arrivalRate(stopId: string): number
+	local stop = City.stopById(stopId)
+	if not stop then
+		return 0
+	end
+	local factor = if stopId == rushStop then rushFactor else 1
+	return Rules.PASSENGER_RATE * math.max(stop.weight, 0) * factor
+end
+
 --- Oyuncunun durak havuzlarını siler (yükseltmeler sıfırlandı: rebirth, QA). Sayaçlar kalır.
 function Passengers.resetPlayer(player: Player)
 	extra[player] = nil
@@ -161,6 +182,9 @@ function Passengers.start()
 		for _, stop in City.STOPS do
 			local id = stop.id
 			local arrivals = Rules.PASSENGER_RATE * math.max(stop.weight, 0) * dt
+			if id == rushStop then
+				arrivals *= rushFactor
+			end
 			waiting[id] = math.min((waiting[id] or 0) + arrivals, Rules.PASSENGER_CAP)
 			publish(id)
 		end

@@ -10,10 +10,17 @@
 -- Satırın sağ üstünde hat seviyesi düğmesi ("Normal ↑"; Util/LineLevel): ilk dokunuş bedeli gösterir ("$11.400 ↑") ve
 -- satırın gelir yazısının yerine ne kazandıracağını yazar, ikinci dokunuş (birkaç saniye içinde) yükseltir
 -- (UpgradeLine). En üst seviyede "Süper Ekspres ✓". Bedeli ve kararı sunucu verir (LineInfo.upgradeCost).
+-- Panelin üstünde (hat varsa) "Hepsini ayarla" düğmesi ve "Otomatik" anahtarı: geniş listede başlık satırında
+-- ("+ Yeni hat"ın solunda), dar ekranda başlığın altında ayrı bir satırda (liste aşağı kayar). "Hepsini ayarla"
+-- bütün hatların planını birden uygular: ilk dokunuş planı bildirimle yazar ve düğme "Onayla · $18.000" olur, ikinci
+-- dokunuş (birkaç saniye içinde) onaylar (AutoFleetAll; bedeli sunucu yeniden hesaplar, gösterilenden fazla
+-- harcamaz). "Otomatik" ses menüsündeki satırlarla aynı anahtar: açıkken sunucu birkaç dakikada bir boştaki
+-- otobüsleri kalabalık hatlara taşır (Systems/Dispatch; para harcamaz). Seçim kayda yazılır (settings.auto).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Settings = require(Shared:WaitForChild("Util"):WaitForChild("Settings"))
 local City = require(Shared:WaitForChild("City"))
 local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
@@ -25,12 +32,14 @@ local Types = require(Shared:WaitForChild("Types"))
 
 local Components = require(script.Parent.Components)
 local Router = require(script.Parent.Router)
+local Sfx = require(script.Parent.Sfx)
 local Text = require(script.Parent.Text)
 local Theme = require(script.Parent.Theme)
 
 local AutoFleet = require(script.Parent.Parent.Controllers.AutoFleet)
 local Camera = require(script.Parent.Parent.Controllers.Camera)
 local Notifications = require(script.Parent.Parent.Controllers.Notifications)
+local SoundController = require(script.Parent.Parent.Controllers.SoundController)
 local Store = require(script.Parent.Parent.Controllers.Store)
 
 type LineRow = {
@@ -47,6 +56,13 @@ type LineRow = {
 	autoBar: Frame,
 	autoLabel: TextLabel,
 	auto: Components.Button,
+}
+
+type Switch = {
+	button: TextButton,
+	state: TextLabel,
+	track: Frame,
+	knob: Frame,
 }
 
 type CachedPlan = {
@@ -73,6 +89,17 @@ local WIDE_WIDTH = 600 -- liste bundan genişse düğmeler bilginin sağında, d
 local LEVEL_WIDTH = 104 -- hat seviyesi düğmesi (sağ üst; 44 piksel yüksek)
 local LEVEL_CONFIRM_SECONDS = 4
 local LEVELS: LineLevel.Rules = Config :: any
+local LIST_TOP = 54 -- başlık satırının altı (liste burada başlar)
+local NEW_WIDTH = 164 -- "+ Yeni hat"
+local TOOLBAR_HEIGHT = 44
+local TOOLBAR_GAP = 6 -- dar ekranda toplu satır ile liste arası
+local ALL_WIDTH = 160 -- "Hepsini ayarla" (başlık satırında)
+local SWITCH_WIDTH = 190 -- "Otomatik" anahtarı (ses menüsü satırıyla aynı yapı)
+local SWITCH_STATE = 56
+local SWITCH_TRACK = 40
+local SWITCH_TRACK_HEIGHT = 24
+local SWITCH_KNOB = 18
+local HEADER_TOOLBAR = 700 -- liste bundan genişse toplu düğmeler başlık satırında, darsa altında
 local FOCUS_MIN = 140 -- "Göster" kamera uzaklığı sınırları (stud)
 local FOCUS_MAX = 1600
 
@@ -88,6 +115,13 @@ local listScroll: ScrollingFrame? = nil
 local countLabel: TextLabel? = nil
 local emptyView: Frame? = nil
 local newButton: Components.Button? = nil
+local toolbar: Frame? = nil
+local allButton: Components.Button? = nil
+local autoSwitch: Switch? = nil
+local allUntil = 0 -- "Hepsini ayarla" onay bekliyor (os.clock)
+local allCost = 0 -- onaylanacak planın gösterilen bedeli
+local hasLines = false
+local switchShown: boolean? = nil -- anahtarın son boyandığı değer
 
 local render: (state: Types.PlayerState?) -> ()
 
@@ -201,6 +235,169 @@ local function onAuto(lineId: string)
 	rerender()
 end
 
+-- "Hepsini ayarla": ilk dokunuş bütün hatların planını hesaplar ve bildirimle yazar (düğme bedeli gösterir), ikinci
+-- dokunuş onaylar. Yapılacak bir şey yoksa yalnız kısa bir bildirim.
+local function onAll()
+	local state = Store.get()
+	if not state or #state.lines == 0 then
+		return
+	end
+	local now = os.clock()
+	if now <= allUntil then
+		allUntil = 0
+		AutoFleet.confirmAll(allCost)
+	else
+		local steps, summary = AutoFleet.planAll(state)
+		if #steps == 0 then
+			Notifications.show(Text.Lines.allNothing, "info")
+			return
+		end
+		allUntil = now + AUTO_CONFIRM_SECONDS
+		allCost = summary.cost
+		local lines = Text.fill(
+			if summary.lines == 1 then Text.Lines.allLineOne else Text.Lines.allLineMany,
+			{ n = summary.lines }
+		)
+		Notifications.show(Text.fill(Text.Lines.allPlan, { lines = lines, change = AutoFleet.allChange(summary) }), "info")
+		task.delay(AUTO_CONFIRM_SECONDS + 0.05, rerender)
+	end
+	rerender()
+end
+
+local function autoOn(): boolean
+	return Settings.get(SoundController.settings(), "auto")
+end
+
+local function paintSwitch()
+	local switch = autoSwitch
+	local on = autoOn()
+	if not switch or switchShown == on then
+		return
+	end
+	switchShown = on
+	switch.state.Text = if on then Text.Sound.on else Text.Sound.off
+	switch.state.TextColor3 = if on then Theme.Colors.money else Theme.Colors.textSoft
+	switch.track.BackgroundColor3 = if on then Theme.Colors.money else Theme.Colors.disabled
+	local x = if on then SWITCH_TRACK - SWITCH_KNOB - 3 else 3
+	Components.tween(switch.knob, Theme.Tween.fast, { Position = UDim2.new(0, x, 0.5, 0) })
+end
+
+local function onSwitch()
+	Sfx.play("tap")
+	local value = not autoOn()
+	SoundController.set("auto", value)
+	if value then
+		Notifications.show(Text.Lines.autoOnHint, "info")
+	end
+	paintSwitch()
+end
+
+-- "Otomatik" anahtarı: ses menüsündeki satırla aynı yapı (açık/kapalı yazısı, yeşil/gri anahtar)
+local function makeSwitch(parent: Frame): Switch
+	local button = Instance.new("TextButton")
+	button.Name = "Otomatik"
+	button.AutoButtonColor = false
+	button.Text = ""
+	button.BackgroundColor3 = Theme.Colors.creamDark
+	button.BorderSizePixel = 0
+	button.AnchorPoint = Vector2.new(1, 0)
+	button.Position = UDim2.fromScale(1, 0)
+	button.Size = UDim2.new(0, SWITCH_WIDTH, 1, 0)
+	Components.corner(button, Theme.RADIUS_SMALL)
+
+	local name = Components.label(Text.Lines.autoSwitch, Theme.Fonts.bold, 15, Theme.Colors.text)
+	name.Name = "Ad"
+	name.Position = UDim2.fromOffset(12, 0)
+	name.Size = UDim2.new(1, -(12 + SWITCH_STATE + SWITCH_TRACK + 18), 1, 0)
+	name.Parent = button
+
+	local state = Components.label("", Theme.Fonts.bold, 13, Theme.Colors.textSoft)
+	state.Name = "Durum"
+	state.TextXAlignment = Enum.TextXAlignment.Right
+	state.AnchorPoint = Vector2.new(1, 0)
+	state.Position = UDim2.new(1, -(SWITCH_TRACK + 18), 0, 0)
+	state.Size = UDim2.new(0, SWITCH_STATE, 1, 0)
+	state.Parent = button
+
+	local track = Instance.new("Frame")
+	track.Name = "Anahtar"
+	track.AnchorPoint = Vector2.new(1, 0.5)
+	track.Position = UDim2.new(1, -10, 0.5, 0)
+	track.Size = UDim2.fromOffset(SWITCH_TRACK, SWITCH_TRACK_HEIGHT)
+	track.BackgroundColor3 = Theme.Colors.disabled
+	track.BorderSizePixel = 0
+	Components.corner(track, UDim.new(1, 0))
+	track.Parent = button
+
+	local knob = Components.dot(Theme.Colors.white, SWITCH_KNOB)
+	knob.Name = "Topuz"
+	knob.AnchorPoint = Vector2.new(0, 0.5)
+	knob.Position = UDim2.new(0, 3, 0.5, 0)
+	knob.Parent = track
+
+	button.MouseEnter:Connect(function()
+		button.BackgroundColor3 = Components.shade(Theme.Colors.creamDark, 0.04)
+	end)
+	button.MouseLeave:Connect(function()
+		button.BackgroundColor3 = Theme.Colors.creamDark
+	end)
+	button.Activated:Connect(onSwitch)
+	button.Parent = parent
+	return { button = button, state = state, track = track, knob = knob }
+end
+
+-- Toplu satırın yeri: geniş listede başlık satırında ("+ Yeni hat"ın solunda), dar ekranda başlığın altında (liste
+-- aşağı kayar). Hat yoksa gizli.
+local function placeToolbar()
+	local bar, scroll, count, all, switch = toolbar, listScroll, countLabel, allButton, autoSwitch
+	if not bar or not scroll or not count or not all or not switch then
+		return
+	end
+	bar.Visible = hasLines
+	local inHeader = scroll.AbsoluteSize.X >= HEADER_TOOLBAR
+	local top = LIST_TOP
+	if inHeader then
+		bar.AnchorPoint = Vector2.new(1, 0.5)
+		bar.Position = UDim2.new(1, -(4 + NEW_WIDTH + 8), 0, 24)
+		bar.Size = UDim2.fromOffset(ALL_WIDTH + 8 + SWITCH_WIDTH, TOOLBAR_HEIGHT)
+		all.instance.Size = UDim2.fromOffset(ALL_WIDTH, TOOLBAR_HEIGHT)
+		local reserve = if hasLines then ALL_WIDTH + 8 + SWITCH_WIDTH + 8 else 0
+		count.Size = UDim2.new(1, -(180 + reserve), 1, 0)
+	else
+		bar.AnchorPoint = Vector2.new(0, 0)
+		bar.Position = UDim2.fromOffset(0, LIST_TOP)
+		bar.Size = UDim2.new(1, 0, 0, TOOLBAR_HEIGHT)
+		all.instance.Size = UDim2.new(1, -(SWITCH_WIDTH + 8), 1, 0)
+		count.Size = UDim2.new(1, -180, 1, 0)
+		if hasLines then
+			top = LIST_TOP + TOOLBAR_HEIGHT + TOOLBAR_GAP
+		end
+	end
+	switch.button.Size = UDim2.new(0, SWITCH_WIDTH, 1, 0)
+	if scroll.Position.Y.Offset ~= top then
+		scroll.Position = UDim2.fromOffset(0, top)
+		scroll.Size = UDim2.new(1, 0, 1, -top)
+	end
+end
+
+local function updateToolbar()
+	local all = allButton
+	if all then
+		if os.clock() <= allUntil then
+			all.setText(
+				if allCost > 0
+					then Text.fill(Text.Lines.allConfirm, { cost = Format.money(allCost) })
+					else Text.Lines.allConfirmFree
+			)
+			all.setStyle("primary")
+		else
+			all.setText(Text.Lines.allButton)
+			all.setStyle("secondary")
+		end
+	end
+	paintSwitch()
+end
+
 -- Geniş listede düğmeler bilginin sağında; dar ekranda (telefon) altında, tam genişlikte. "Otobüsleri ayarla"
 -- şeridi ikisinde de en altta.
 local function layoutRow(row: LineRow)
@@ -234,6 +431,11 @@ local function relayout()
 	for _, row in rows do
 		layoutRow(row)
 	end
+end
+
+local function onResize()
+	relayout()
+	placeToolbar()
 end
 
 local function infoLabel(font: Enum.Font, minSize: number, maxSize: number, color: Color3, order: number): TextLabel
@@ -504,6 +706,11 @@ render = function(state: Types.PlayerState?)
 	end
 	count.Text = Text.fill(Text.Lines.count, { n = #state.lines, max = Config.MAX_LINES })
 	empty.Visible = #state.lines == 0
+	if hasLines ~= (#state.lines > 0) then
+		hasLines = #state.lines > 0
+		placeToolbar()
+	end
+	updateToolbar()
 	-- hat sınırı dolduysa "Yeni hat" kapanır ve nedenini yazar
 	local full = #state.lines >= Config.MAX_LINES
 	create.setText(if full then Text.fill(Text.Lines.tooMany, { max = Config.MAX_LINES }) else Text.Lines.newLine)
@@ -568,12 +775,23 @@ local function build(content: Frame)
 	create.instance.Name = "YeniHat"
 	create.instance.AnchorPoint = Vector2.new(1, 0.5)
 	create.instance.Position = UDim2.new(1, -4, 0.5, 0)
-	create.instance.Size = UDim2.fromOffset(164, 44)
+	create.instance.Size = UDim2.fromOffset(NEW_WIDTH, 44)
 	create.instance.Parent = header
 
+	-- toplu satır: "Hepsini ayarla" ve "Otomatik" (yeri placeToolbar)
+	local bar = Instance.new("Frame")
+	bar.Name = "Toplu"
+	bar.BackgroundTransparency = 1
+	bar.Visible = false
+	bar.Parent = content
+	local all = Components.button(Text.Lines.allButton, "secondary", onAll)
+	all.instance.Name = "HepsiniAyarla"
+	all.instance.Parent = bar
+	local switch = makeSwitch(bar)
+
 	local scroll = Components.scroll(8)
-	scroll.Position = UDim2.fromOffset(0, 54)
-	scroll.Size = UDim2.new(1, 0, 1, -54)
+	scroll.Position = UDim2.fromOffset(0, LIST_TOP)
+	scroll.Size = UDim2.new(1, 0, 1, -LIST_TOP)
 	scroll.Parent = content
 
 	local empty = Components.emptyState(Text.Lines.empty, Text.Lines.newLine, startNew)
@@ -586,9 +804,15 @@ local function build(content: Frame)
 	countLabel = count
 	emptyView = empty
 	newButton = create
+	toolbar = bar
+	allButton = all
+	autoSwitch = switch
+	switchShown = nil
 
-	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
-	relayout()
+	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(onResize)
+	onResize()
+	paintSwitch()
+	SoundController.changed.connect(paintSwitch)
 	AutoFleet.planned.connect(function(_lineId: string)
 		rerender() -- sunucunun planı geldi: onay bekleyen satır onu yazsın
 	end)
@@ -603,6 +827,7 @@ local function onClose()
 	table.clear(autoUntil)
 	table.clear(levelUntil)
 	table.clear(plans)
+	allUntil = 0
 end
 
 local panel: Router.Panel = {

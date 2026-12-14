@@ -27,8 +27,12 @@
 -- Ek alanlar, ikinci tur (yine sürüm artmadan): quests (günlük görevler), weekly (haftalık sıralama sayacı), codes
 -- (kullanılmış kodlar; en çok CODES_KEPT). Geri dönülürse bunlar da düşer: o günün görevleri sıfırdan kurulur, haftalık
 -- sayaç sıfırlanır (depodaki değer büyük olanı tutar: Systems/Weekly), kullanılmış kodlar unutulur.
+-- Ek alanlar, üçüncü tur (yine sürüm artmadan): notifyAsked (Roblox bildirim izni bir kez soruldu) ve ayarlarda
+-- "rush" (yoğun saat bildirimi) ile "auto" (otomatik dağıtım). Canlı sürümün sanitize'ı bunları da düşürür (ayarlarda
+-- yalnız music/sfx'i kopyalar): geri dönülürse yoğun saat bildirimi açık, otomatik kapalı başlar, izin bir kez daha
+-- sorulabilir. Kayıt reddedilmez.
 -- Ömür boyu alanlar (tutorial, daily, stats, goals, settings, totalEarned, rebirths, regions, offline, boostLeft,
--- receipts, quests, weekly, codes) rebirth'te korunur;
+-- receipts, quests, weekly, codes, notifyAsked) rebirth'te korunur;
 -- tur başına alanlar (money, buses, lines, garageLevel, income, runEarned, stopLevels) sıfırlanır (Systems/Progress).
 -- Hatlar oyuncunun KENDİ şehrinin duraklarına göre doğrulanır (Lib/CityCatalog): başka şehrin sunucusunda yüklenen
 -- kayıt düşmez. Oyuncu "yerleşik" (settled) olunca, yani şehri bu sunucunun şehriyse ve seçim beklemiyorsa, garaj
@@ -148,6 +152,7 @@ local function defaultProfile(): Types.Profile
 		quests = Quests.default(), -- günlük görevler: ilk girişte kurulur
 		weekly = Weekly.default(),
 		codes = {},
+		notifyAsked = false, -- Roblox bildirim izni hiç sorulmadı (Systems/Reminders)
 	}
 end
 
@@ -187,6 +192,7 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 		quests = Quests.sanitize(profile.quests), -- derin kopya
 		weekly = table.clone(profile.weekly),
 		codes = table.clone(profile.codes),
+		notifyAsked = profile.notifyAsked,
 	}
 end
 
@@ -375,6 +381,7 @@ local function sanitize(raw: any): (Types.Profile, number)
 	profile.quests = Quests.sanitize(data.quests)
 	profile.weekly = Weekly.sanitize(data.weekly)
 	profile.codes = Codes.sanitize(data.codes, Config.CODES_KEPT)
+	profile.notifyAsked = data.notifyAsked == true
 	return profile, dropped
 end
 
