@@ -164,7 +164,10 @@ Style.CAMERA_DISTANCE_HOME = 650 -- oyuncunun garajına bakarken
 -- Kilitli bölgeler yalnız o oyuncunun ekranında soluk (Controllers/RegionShade: Style.dimRegion).
 Style.world = table.freeze({
 	sea = hex("#6F9CC8"),
-	shallow = hex("#93BEE2"), -- kıyı boyunca sığlık bandı, göller
+	-- kıyı boyunca sığlık bandı, göller: denizden bir adım açık. Bandın dış kenarı hücre hücre basamaklı (kara kenarı
+	-- üçgenlerle düzlenmiş), bu yüzden fark küçük tutuldu: kıyıyı kara kenarı çizer, bant yalnız hafif bir hale. L 2,5'te
+	-- de açık ülke tonlarından ayrı kalır (ekranda L 1,3: #AED1E3, L 2,5: #D3E9F2; deniz #96C6DE / #C2E2F0).
+	shallow = hex("#82ADD5"),
 	-- ülke tonları (sırası Util/WorldPaint.tints'in verdiği numara): kum, şeftali, adaçayı, lavanta, gül, zeytin
 	tints = table.freeze({
 		hex("#E3C796"),
