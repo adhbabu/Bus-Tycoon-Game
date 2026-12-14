@@ -165,11 +165,17 @@ jobs:
           printf 'commit=%s\nstatus=%s\nsim=%s\n' "$HEAD_SHA" "$JOB_STATUS" "${SIM_STATUS:-skipped}" > "$out/STATUS"
           cd "$out"
           git init -q
-          git checkout -q --orphan roblox-build
+          git checkout -q --orphan sonuc
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Roblox derlemesi: ${HEAD_SHA} (${JOB_STATUS})"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/roblox-build
+          # claude/roblox-cities (canlı kod) → roblox-build; başka dallar kendi sonuç dalına (roblox-build-<dal>, "/" → "-"):
+          # birkaç dal aynı anda denenince sonuçlar birbirinin üstüne yazılmaz
+          target=roblox-build
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${GITHUB_REF_NAME}" != "claude/roblox-cities" ]; then
+            target="roblox-build-${GITHUB_REF_NAME//\//-}"
+          fi
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${target}"
 
   publish:
     name: Roblox'a yayınla (Open Cloud)
