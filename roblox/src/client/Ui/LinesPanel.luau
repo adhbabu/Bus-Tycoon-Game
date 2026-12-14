@@ -258,7 +258,10 @@ local function onAll()
 			if summary.lines == 1 then Text.Lines.allLineOne else Text.Lines.allLineMany,
 			{ n = summary.lines }
 		)
-		Notifications.show(Text.fill(Text.Lines.allPlan, { lines = lines, change = AutoFleet.allChange(summary) }), "info")
+		Notifications.show(
+			Text.fill(Text.Lines.allPlan, { lines = lines, change = AutoFleet.allChange(summary) }),
+			"info"
+		)
 		task.delay(AUTO_CONFIRM_SECONDS + 0.05, rerender)
 	end
 	rerender()

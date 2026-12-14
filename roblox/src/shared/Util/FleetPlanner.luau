@@ -641,12 +641,20 @@ function FleetPlanner.planAll(
 		counter += 1
 		return `~{counter}` -- önizlemenin geçici kimliği (sunucu gerçek kimlik verir)
 	end
-	local steps = FleetPlanner.runAll(rules, lineIds, function(): Snapshot
-		return table.clone(work)
-	end, weightOf, sharedOf, work.money, function(plan: Plan): boolean
-		FleetPlanner.applyTo(work, plan, newId)
-		return true
-	end)
+	local steps = FleetPlanner.runAll(
+		rules,
+		lineIds,
+		function(): Snapshot
+			return table.clone(work)
+		end,
+		weightOf,
+		sharedOf,
+		work.money,
+		function(plan: Plan): boolean
+			FleetPlanner.applyTo(work, plan, newId)
+			return true
+		end
+	)
 	return steps, FleetPlanner.summarize(steps)
 end
 

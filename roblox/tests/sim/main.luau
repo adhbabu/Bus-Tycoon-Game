@@ -4692,6 +4692,11 @@ end
 
 -- ---------------------------------------------------------------- yoğun saat, hepsini ayarla, otomatik, bildirimler
 section("Yoğun saat, hepsini ayarla ve bildirimler")
+-- Bu bölüm sonunda sanal zaman 120 sn'nin katına tamamlanır ve duvar saati kayması geri alınır: sonraki bölümler
+-- (davet sırası bakışı INVITE_POLL_SECONDS, gün yoklamaları…) bu bölüm yokmuş gibi aynı evrede ve aynı takvim gününde
+-- çalışır.
+local b3VirtualStart = Sim.now()
+local b3ClockOffset = Sim.osTime() - math.floor(Sim.now())
 if remotes and Systems and Shared and Lib then
 	local errorsBefore = #Sim.errors
 	local RushHour, Passengers, Dispatch, Reminders, AutoFleetSys, Fleet, BusSim, Offline, PlayerData, BusTouch
@@ -4859,7 +4864,10 @@ if remotes and Systems and Shared and Lib then
 			`{rateA} / {baseA}`
 		)
 		local toast = toastNamed(rushText(stopA))
-		check("yoğun saat bildirimi: 'Yoğun saat: <durak>!' ve Göster", toast ~= nil and toast:FindFirstChild("Eylem") ~= nil)
+		check(
+			"yoğun saat bildirimi: 'Yoğun saat: <durak>!' ve Göster",
+			toast ~= nil and toast:FindFirstChild("Eylem") ~= nil
+		)
 		local folder = workspace:FindFirstChild("ClientRush")
 		local anchor = folder and folder:FindFirstChild("YogunSaat")
 		local pulse = anchor and anchor:FindFirstChild("Nabiz", true)
@@ -4871,7 +4879,11 @@ if remotes and Systems and Shared and Lib then
 		if pulse then
 			local sizeBefore = pulse.Size.X.Offset
 			Sim.advance(0.5)
-			check("halka büyüyüp küçülüyor", pulse.Size.X.Offset ~= sizeBefore, `{sizeBefore} → {pulse.Size.X.Offset}`)
+			check(
+				"halka büyüyüp küçülüyor",
+				pulse.Size.X.Offset ~= sizeBefore,
+				`{sizeBefore} → {pulse.Size.X.Offset}`
+			)
 		end
 		if toast then
 			dumpNode("rush-toast", toast)
@@ -5165,7 +5177,11 @@ if remotes and Systems and Shared and Lib then
 					onLines += 1
 				end
 			end
-			check("elle bırakılan otobüslere dokunulmadı (60 sn)", movedNow == 0 and onLines == 0, `{movedNow} taşındı`)
+			check(
+				"elle bırakılan otobüslere dokunulmadı (60 sn)",
+				movedNow == 0 and onLines == 0,
+				`{movedNow} taşındı`
+			)
 			Sim.advance(Config.AUTO_DISPATCH.HOLD_SECONDS + 1)
 			before = wallet(player)
 			serverDo("dağıtım (süre doldu)", function()
@@ -5251,7 +5267,7 @@ if remotes and Systems and Shared and Lib then
 		local requestsBefore = #Sim.httpRequests
 
 		-- çıkışta kuyruğa: izni sorulmuş, geliri ve otobüsü olan oyuncu
-		local who = Sim.addPlayer("Bildirim", 1003, "tr-tr")
+		local who = Sim.addPlayer("Bildirim", 4031, "tr-tr")
 		Sim.advance(3)
 		local whoProfile = serverProfile(who)
 		check("ikinci oyuncu yüklendi", whoProfile ~= nil)
@@ -5265,7 +5281,7 @@ if remotes and Systems and Shared and Lib then
 			local leftAt = Sim.osTime()
 			Sim.removePlayer(who)
 			Sim.advance(2)
-			local entry = Sim.memory[mapName] and Sim.memory[mapName][Reminder.pendingKey(1003)]
+			local entry = Sim.memory[mapName] and Sim.memory[mapName][Reminder.pendingKey(4031)]
 			check(
 				"çıkışta kuyruğa yazıldı: vade 8 sa sonra (sen yokken sınırı)",
 				entry ~= nil
@@ -5289,52 +5305,52 @@ if remotes and Systems and Shared and Lib then
 				"vadede gönderildi: Open Cloud isteği, anahtar gizli değerden",
 				sent == 1
 					and #Sim.httpRequests == requestsBefore + 1
-					and request.Url == "https://apis.roblox.com/cloud/v2/users/1003/notifications"
+					and request.Url == "https://apis.roblox.com/cloud/v2/users/4031/notifications"
 					and request.Method == "POST"
 					and request.Headers["x-api-key"] == "<secret>"
 					and request.secret == "sim-key"
 					and string.find(request.Body, '"message_id":"sim-template"', 1, true) ~= nil
 					and string.find(request.Body, '"universe":"universes/10783787394"', 1, true) ~= nil
-					and Sim.memory[mapName][Reminder.pendingKey(1003)] == nil
+					and Sim.memory[mapName][Reminder.pendingKey(4031)] == nil
 					and sentMap ~= nil
-					and sentMap[Reminder.sentKey(1003)] ~= nil,
+					and sentMap[Reminder.sentKey(4031)] ~= nil,
 				request and request.Body
 			)
 			print(`B3|notify-body|{request and request.Body}`)
 			-- günde en çok bir
 			serverDo("aynı gün yeniden kuyrukta", function()
-				Reminders.queue(1003, Sim.osTime() - Config.OFFLINE.MAX_SECONDS - 5)
+				Reminders.queue(4031, Sim.osTime() - Config.OFFLINE.MAX_SECONDS - 5)
 				sent = Reminders.poll()
 			end)
 			check(
 				"aynı gün ikinci bildirim gitmedi, kayıt silindi",
 				sent == 0
 					and #Sim.httpRequests == requestsBefore + 1
-					and Sim.memory[mapName][Reminder.pendingKey(1003)] == nil
+					and Sim.memory[mapName][Reminder.pendingKey(4031)] == nil
 			)
 			-- geri gelince silinir
 			serverDo("ileri vadeli kayıt", function()
-				Reminders.queue(1003, Sim.osTime())
+				Reminders.queue(4031, Sim.osTime())
 			end)
-			check("kayıt kuyrukta", Sim.memory[mapName][Reminder.pendingKey(1003)] ~= nil)
-			local back = Sim.addPlayer("Bildirim", 1003, "tr-tr")
+			check("kayıt kuyrukta", Sim.memory[mapName][Reminder.pendingKey(4031)] ~= nil)
+			local back = Sim.addPlayer("Bildirim", 4031, "tr-tr")
 			Sim.advance(3)
-			check("oyuncu dönünce bekleyen bildirimi silindi", Sim.memory[mapName][Reminder.pendingKey(1003)] == nil)
+			check("oyuncu dönünce bekleyen bildirimi silindi", Sim.memory[mapName][Reminder.pendingKey(4031)] == nil)
 			-- oyundayken vadesi gelen kayıt gönderilmez
 			serverDo("oyundayken vadesi gelmiş kayıt", function()
-				Reminders.queue(1003, Sim.osTime() - Config.OFFLINE.MAX_SECONDS - 5)
+				Reminders.queue(4031, Sim.osTime() - Config.OFFLINE.MAX_SECONDS - 5)
 				sent = Reminders.poll()
 			end)
 			check(
 				"oyundaki oyuncuya gönderilmedi",
 				sent == 0
 					and #Sim.httpRequests == requestsBefore + 1
-					and Sim.memory[mapName][Reminder.pendingKey(1003)] == nil
+					and Sim.memory[mapName][Reminder.pendingKey(4031)] == nil
 			)
 			Sim.removePlayer(back)
 			Sim.advance(2)
 			if Sim.memory[mapName] then
-				Sim.memory[mapName][Reminder.pendingKey(1003)] = nil
+				Sim.memory[mapName][Reminder.pendingKey(4031)] = nil
 			end
 		end
 		-- geçici hata: en çok 3 deneme; kalıcı hata: bırakılır
@@ -5393,7 +5409,19 @@ if remotes and Systems and Shared and Lib then
 		Sim.memory[mapName .. "_sent"] = nil
 		Sim.canOptIn = true
 	end
-	check("yoğun saat, hepsini ayarla ve bildirimlerde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+	check(
+		"yoğun saat, hepsini ayarla ve bildirimlerde hata yok",
+		#Sim.errors == errorsBefore,
+		Sim.errors[errorsBefore + 1]
+	)
+end
+do
+	local spent = Sim.now() - b3VirtualStart
+	local pad = (120 - spent % 120) % 120
+	if pad > 0.5 then
+		Sim.advance(pad)
+	end
+	Sim.shiftClock(b3ClockOffset - (Sim.osTime() - math.floor(Sim.now())))
 end
 
 -- ---------------------------------------------------------------- kalabalık sunucu

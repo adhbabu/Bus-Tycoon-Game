@@ -935,7 +935,10 @@ do
 	local bad = Settings.sanitize({ rush = "off", auto = 1 })
 	check("settings sanitize bad rush/auto", bad.rush == true and bad.auto == false)
 	local flags = Settings.default()
-	check("settings apply auto", Settings.apply(flags, "auto", true) and flags.auto == true and Settings.get(flags, "auto"))
+	check(
+		"settings apply auto",
+		Settings.apply(flags, "auto", true) and flags.auto == true and Settings.get(flags, "auto")
+	)
 	check("settings apply rush", Settings.apply(flags, "rush", false) and not Settings.get(flags, "rush"))
 	check("settings apply auto non-boolean", not Settings.apply(flags, "auto", "yes") and flags.auto == true)
 	check("settings get", Settings.get(flags, "music") and Settings.get(flags, "sfx") and flags.music and flags.sfx)
@@ -2712,14 +2715,22 @@ do
 	-- bütçe: runAll toplamı bütçeyi aşmaz; 0 bütçede yalnız parasız işler
 	local function run(budget: number): ({ FleetPlanner.Plan }, number)
 		local live = snap(10000, 6, { { id = "g1", model = "small" } })
-		local done = FleetPlanner.runAll(R, { "h1", "h2" }, function(): FleetPlanner.Snapshot
-			return table.clone(live)
-		end, weightOf, nil, budget, function(plan: FleetPlanner.Plan): boolean
-			FleetPlanner.applyTo(live, plan, function(model: string): string
-				return `x{model}{#live.buses}`
-			end)
-			return true
-		end)
+		local done = FleetPlanner.runAll(
+			R,
+			{ "h1", "h2" },
+			function(): FleetPlanner.Snapshot
+				return table.clone(live)
+			end,
+			weightOf,
+			nil,
+			budget,
+			function(plan: FleetPlanner.Plan): boolean
+				FleetPlanner.applyTo(live, plan, function(model: string): string
+					return `x{model}{#live.buses}`
+				end)
+				return true
+			end
+		)
 		local total = 0
 		for _, plan in done do
 			total += plan.cost
@@ -2727,7 +2738,11 @@ do
 		return done, total
 	end
 	local free, freeCost = run(0)
-	check("all budget 0: only garage moves", #free == 1 and freeCost == 0 and free[1].assign[1] == "g1", tostring(#free))
+	check(
+		"all budget 0: only garage moves",
+		#free == 1 and freeCost == 0 and free[1].assign[1] == "g1",
+		tostring(#free)
+	)
 	local _, small = run(1500)
 	check("all budget respected", small <= 1500, tostring(small))
 	local _, bad = run(0 / 0)

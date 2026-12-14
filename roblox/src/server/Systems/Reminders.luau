@@ -82,7 +82,7 @@ function Reminders.queue(userId: number, leftAt: number): boolean
 end
 
 -- Open Cloud isteği. Döner: "ok" | "retry" | "drop" ve yanıt kodu (istek gitmediyse 0)
-local function send(userId: number): (Reminder.Outcome, number)
+local function send(userId: number): (string, number) -- Reminder.Outcome
 	local opts = options()
 	local universe = game.GameId
 	if universe <= 0 then
@@ -199,7 +199,12 @@ function Reminders.poll(): number
 	local now = os.time()
 	local opts = options()
 	local ok, items = pcall(function(): any
-		return map:GetRangeAsync(Enum.SortDirection.Ascending, math.clamp(opts.batch, 1, 200), nil, { sortKey = now + 1 })
+		return map:GetRangeAsync(
+			Enum.SortDirection.Ascending,
+			math.clamp(opts.batch, 1, 200),
+			nil,
+			{ sortKey = now + 1 }
+		)
 	end)
 	if not ok or typeof(items) ~= "table" then
 		return 0

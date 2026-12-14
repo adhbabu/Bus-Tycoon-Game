@@ -328,12 +328,20 @@ function AutoFleet.applyAll(player: Player, budget: number): { FleetPlanner.Plan
 		table.insert(lineIds, line.id)
 	end
 	local limit = math.min(math.max(budget, 0), home.money)
-	return FleetPlanner.runAll(RULES, lineIds, function(): FleetPlanner.Snapshot
-		return AutoFleet.snapshot(player, home)
-	end, weightsFor(home), sharedWeight, limit, function(plan: FleetPlanner.Plan): boolean
-		local line = findLine(home, plan.line)
-		return line ~= nil and apply(player, home, line, plan, true)
-	end)
+	return FleetPlanner.runAll(
+		RULES,
+		lineIds,
+		function(): FleetPlanner.Snapshot
+			return AutoFleet.snapshot(player, home)
+		end,
+		weightsFor(home),
+		sharedWeight,
+		limit,
+		function(plan: FleetPlanner.Plan): boolean
+			local line = findLine(home, plan.line)
+			return line ~= nil and apply(player, home, line, plan, true)
+		end
+	)
 end
 
 -- "Hepsini ayarla"nın özeti: "Bütün hatlar ayarlandı (3 hat): 2 garajdan · 2 yeni: $18.000 · 1 garaja döndü."
@@ -354,7 +362,8 @@ local function allSummary(player: Player, steps: { FleetPlanner.Plan }): string
 	if total.released > 0 then
 		table.insert(parts, Strings.fill(texts.AutoFleetToGarage, { n = total.released }))
 	end
-	local lines = Strings.fill(if total.lines == 1 then texts.LineCountOne else texts.LineCountMany, { n = total.lines })
+	local lines =
+		Strings.fill(if total.lines == 1 then texts.LineCountOne else texts.LineCountMany, { n = total.lines })
 	return Strings.fill(texts.AutoAllDone, { lines = lines, details = table.concat(parts, " · ") })
 end
 

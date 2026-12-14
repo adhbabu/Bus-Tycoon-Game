@@ -105,10 +105,7 @@ end
 local function refresh()
 	local now = SoundController.settings()
 	for key, row in rows do
-		local known = Settings.key(key)
-		if known then
-			paintRow(row, Settings.get(now, known))
-		end
+		paintRow(row, Settings.get(now, key))
 	end
 	paintSpeaker()
 end
@@ -422,7 +419,8 @@ function SoundMenu.mount(screen: ScreenGui, rightInset: number)
 	local frame = Components.card("SesMenusu")
 	frame.AnchorPoint = Vector2.new(1, 0.5)
 	frame.Position = UDim2.new(1, -(rightInset + GAP_FROM_BUTTONS), 0.5, 0)
-	frame.Size = UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + ROW_HEIGHT * ROW_COUNT + ROW_GAP * (ROW_COUNT - 1))
+	frame.Size =
+		UDim2.fromOffset(CARD_WIDTH, PAD * 2 + TITLE_HEIGHT + 8 + ROW_HEIGHT * ROW_COUNT + ROW_GAP * (ROW_COUNT - 1))
 	frame.ZIndex = 10
 	frame.Active = true -- karta dokunmak arkadaki örtüye geçmesin
 	frame.Visible = false

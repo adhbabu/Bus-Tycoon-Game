@@ -19,7 +19,8 @@ export type Settings = {
 
 local Settings = {}
 
-Settings.KEYS = table.freeze({ "music", "sfx", "rush", "auto" } :: { Key })
+local KEYS: { Key } = { "music", "sfx", "rush", "auto" }
+Settings.KEYS = table.freeze(KEYS)
 
 --- Yeni oyuncunun (ve eski kaydın) ayarları: sesler ve yoğun saat bildirimi açık, otomatik dağıtım kapalı.
 function Settings.default(): Settings
@@ -40,26 +41,29 @@ function Settings.key(value: unknown): Key?
 	return nil
 end
 
---- Anahtarın değeri.
-function Settings.get(settings: Settings, key: Key): boolean
+--- Anahtarın değeri (bilinmeyen anahtar → false). Anahtar string alınır: Key de geçer, döngülerde daraltma gerekmez.
+function Settings.get(settings: Settings, key: string): boolean
 	if key == "music" then
 		return settings.music
 	elseif key == "sfx" then
 		return settings.sfx
 	elseif key == "rush" then
 		return settings.rush
+	elseif key == "auto" then
+		return settings.auto
 	end
-	return settings.auto
+	return false
 end
 
-local function set(settings: Settings, key: Key, value: boolean)
+-- Bilinmeyen anahtar hiçbir şey değiştirmez.
+local function set(settings: Settings, key: string, value: boolean)
 	if key == "music" then
 		settings.music = value
 	elseif key == "sfx" then
 		settings.sfx = value
 	elseif key == "rush" then
 		settings.rush = value
-	else
+	elseif key == "auto" then
 		settings.auto = value
 	end
 end

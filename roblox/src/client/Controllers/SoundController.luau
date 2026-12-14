@@ -84,7 +84,7 @@ local lastApplied: Types.Settings? = nil
 
 -- ---------------------------------------------------------------- ayarlar
 
-local function current(key: Settings.Key): boolean
+local function current(key: string): boolean
 	local choice = pending[key]
 	if choice and os.clock() - choice.at < PENDING_TIME then
 		return choice.value

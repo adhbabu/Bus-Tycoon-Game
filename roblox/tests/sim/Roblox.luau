@@ -2336,9 +2336,11 @@ Methods.HttpService = {
 		local function encode(item)
 			local kind = type(item)
 			if kind == "string" then
-				return '"' .. item:gsub('[%c"\\]', function(ch)
-					return string.format("\\u%04x", string.byte(ch))
-				end) .. '"'
+				return '"'
+					.. item:gsub('[%c"\\]', function(ch)
+						return string.format("\\u%04x", string.byte(ch))
+					end)
+					.. '"'
 			elseif kind == "number" then
 				if item ~= item or item == math.huge or item == -math.huge then
 					error("JSONEncode: sonlu olmayan sayı", 3)
@@ -2723,7 +2725,8 @@ Methods.MemoryStoreSortedMap = {
 	UpdateAsync = function(self, key, transform, seconds)
 		local data = liveEntries(self)
 		local entry = data[key]
-		local result, sortKey = transform(if entry then deepCopy(entry.value) else nil, if entry then entry.sortKey else nil)
+		local result, sortKey =
+			transform(if entry then deepCopy(entry.value) else nil, if entry then entry.sortKey else nil)
 		if result ~= nil then
 			data[key] = { value = deepCopy(result), expires = expiry(seconds), sortKey = sortKey }
 		end
