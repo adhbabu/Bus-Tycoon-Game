@@ -5,6 +5,8 @@
 -- LineRoute ile gider: hat açılınca, RequestSync'te bütün hatlar için, hat kapanınca nil. Güzergâh hep o hattı
 -- içeren State'ten SONRA yollanır: istemci güzergâhı aldığında hat durumunda zaten vardır.
 -- Dünya haritasında hat yalnız oyuncunun açtığı bölgelerin şehirleri arasında açılır (LineLocked).
+-- Hat seviyesi (UpgradeLine; Util/LineLevel): Normal → Hızlı → Ekspres → Süper Ekspres, bileti çarpar. Bedel hattın
+-- biletiyle ölçeklenir; seviye hatla kaydedilir, hat kapanınca ve rebirth'te gider.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +19,7 @@ local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
+local LineLevel = require(ReplicatedStorage.Shared.Util.LineLevel)
 local RoadGraph = require(ReplicatedStorage.Shared.Util.RoadGraph)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local Network = require(script.Parent.Parent.Lib.Network)
@@ -26,6 +29,7 @@ local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
 
 local RULES: Economy.Rules = Rules
+local LEVELS: LineLevel.Rules = Config :: any
 
 local Lines = {}
 
@@ -237,6 +241,65 @@ local function onDeleteLine(player: Player, rawLine: unknown)
 	State.markDirty(player)
 end
 
+--- Hattın bir sonraki seviyesinin bedeli (en üstteyse ya da hat yoksa nil).
+function Lines.upgradeCost(line: Types.SavedLine): number?
+	local length = Network.lineLength(line.a, line.b)
+	if length <= 0 then
+		return nil
+	end
+	return LineLevel.nextCost(LEVELS, LineLevel.clamp(LEVELS, line.level), Economy.fare(RULES, length))
+end
+
+-- Hat seviyesi: istemci istenen seviyeyi yollar (şimdiki + 1); çift dokunuş iki kez yükseltmesin diye eşleşmeli
+local function onUpgradeLine(player: Player, rawLine: unknown, rawLevel: unknown)
+	local lineId, level = Guard.id(rawLine), Guard.integer(rawLevel, 1, LineLevel.max(LEVELS))
+	local profile = PlayerData.home(player)
+	if not lineId or not level or not profile then
+		return
+	end
+	local index = lineIndex(profile, lineId)
+	if not index then
+		return
+	end
+	local line = profile.lines[index]
+	local current = LineLevel.clamp(LEVELS, line.level)
+	if current >= LineLevel.max(LEVELS) then
+		State.notify(player, Strings.of(player).LineLevelMax, "info")
+		return
+	end
+	if level ~= current + 1 then
+		return -- eski durumdan gelen istek (zaten yükseltildi)
+	end
+	local cost = Lines.upgradeCost(line)
+	if not cost then
+		return
+	end
+	if not PlayerData.spend(player, cost) then
+		State.notify(
+			player,
+			Strings.fill(Strings.of(player).NotEnoughMoney, { cost = Format.money(cost, Strings.lang(player)) }),
+			"error"
+		)
+		return
+	end
+	line.level = level
+	local lang: Strings.Lang = Strings.lang(player)
+	local stopA, stopB = City.stopById(line.a), City.stopById(line.b)
+	local name = if stopA and stopB
+		then `{City.stopName(stopA, lang)} – {City.stopName(stopB, lang)}`
+		else line.id
+	State.notify(
+		player,
+		Strings.fill(Strings.of(player).LineUpgraded, {
+			line = name,
+			level = LineLevel.name(LEVELS, level, lang),
+			p = math.floor(LineLevel.bonus(LEVELS, level) * 100 + 0.5),
+		}),
+		"success"
+	)
+	State.markDirty(player)
+end
+
 function Lines.init()
 	previewEvent = Net.event("LinePreview")
 	routeEvent = Net.event("LineRoute")
@@ -244,6 +307,7 @@ function Lines.init()
 	Guard.listen("CreateLine", 1, 3, onCreateLine)
 	Guard.listen("DeleteLine", 2, 4, onDeleteLine)
 	Guard.listen("PreviewLine", 4, 8, onPreviewLine)
+	Guard.listen("UpgradeLine", 2, 4, onUpgradeLine)
 
 	-- RequestSync'i State dinler; durum ve araç ayakları gittikten sonra buraya haber verir
 	State.syncRequested.connect(onSyncRequested)

@@ -74,6 +74,14 @@ local TR = table.freeze({
 	GroupBonusOn = "Grup bonusu açık: sefer gelirin +%{p}!",
 	GroupNotMember = "Henüz grupta görünmüyorsun. Katıldıysan birazdan yeniden dene.",
 	GroupCheckFailed = "Grup üyeliğine şu an bakılamadı. Birazdan yeniden dene.",
+	FriendHere = "Arkadaşın {name} burada: sefer gelirin +%{p}!",
+
+	-- sen yokken kazanç, 2x bileti, hat seviyesi
+	OfflineClaimed = "Sen yokken kazancın kasana eklendi: +{amount}",
+	BoostAdded = "2x gelir bileti etkin: +{minutes} dk (kalan {left})",
+	BoostEnded = "2x gelir biletinin süresi doldu.",
+	LineUpgraded = "{line} hattı artık {level}: bilet +%{p}",
+	LineLevelMax = "Bu hat en üst seviyede.",
 
 	Company = "{name} Turizm",
 	GarageLabel = "No. {index} ({side})",
@@ -152,6 +160,13 @@ local EN: Table = table.freeze({
 	GroupBonusOn = "Group bonus on: +{p}% trip income!",
 	GroupNotMember = "You're not in the group yet. If you just joined, try again in a moment.",
 	GroupCheckFailed = "Couldn't check your group membership right now. Try again soon.",
+	FriendHere = "Your friend {name} is here: +{p}% trip income!",
+
+	OfflineClaimed = "Your offline earnings were added: +{amount}",
+	BoostAdded = "2x income ticket active: +{minutes} min ({left} left)",
+	BoostEnded = "Your 2x income ticket has run out.",
+	LineUpgraded = "{line} is now {level}: fares +{p}%",
+	LineLevelMax = "This line is already at the top level.",
 
 	Company = "{name} Tours",
 	GarageLabel = "No. {index} ({side})",

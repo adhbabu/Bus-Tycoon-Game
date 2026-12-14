@@ -24,6 +24,8 @@
 --                                                       yolculuk olmadıysa yeniden dene (aynı hedef) ya da burada kal
 --   Rebirth()                                        -- eşik aşıldıysa rebirth (argümansız; sunucu denetler)
 --   CheckGroup()                                     -- grup üyeliğini yeniden sor ("Katıl"dan sonra; sunucu bekletir)
+--   ClaimOffline()                                   -- "sen yokken" kazancını kasaya al (argümansız; bekleyen yoksa yok sayılır)
+--   UpgradeLine(lineId: string, level: number)       -- hattı `level` seviyesine yükselt (şimdiki + 1 olmalı; Util/LineLevel)
 --   Cheat(command: string, value: number?)          -- yalnız Studio / oyunun sahibi (Util/Admin; yönetici paneli)
 --
 -- Sunucu → istemci:
@@ -62,6 +64,8 @@ export type Name =
 	| "ChooseRegion"
 	| "Rebirth"
 	| "CheckGroup"
+	| "ClaimOffline"
+	| "UpgradeLine"
 	| "Cheat"
 	| "State"
 	| "BusLeg"
@@ -94,6 +98,8 @@ local NAMES: { Name } = {
 	"ChooseRegion",
 	"Rebirth",
 	"CheckGroup",
+	"ClaimOffline",
+	"UpgradeLine",
 	"Cheat",
 	"State",
 	"BusLeg",

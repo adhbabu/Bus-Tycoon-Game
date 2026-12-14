@@ -15,6 +15,10 @@
 --   unlock          : bütün bölgeleri aç (bölge seçimi bekliyorsa nerede oynayacağını seçmeye geçer)
 --   world           : dünya haritası sunucusuna git (hiç bölge yoksa Avrupa açılır)
 --   city <kimlik>   : o şehrin sunucusuna git (Cities kimliği: başlangıç şehri ya da "world")
+--   away [saniye]   : o kadar süre yokmuş gibi "sen yokken" kazancı ekle (varsayılan 2 saat; kart açılır)
+--   boost [dakika]  : süreli 2x gelir bileti ekle (varsayılan 15; ücretsiz, en çok Config.BOOST_CAP_MINUTES)
+--   boostoff        : 2x gelir biletini bitir
+--   friends [sayı]  : arkadaş bonusu için sunucudaki arkadaş sayısını zorla (sayısız: 0 → 1 → 2 → gerçek sayı)
 -- Başka yere giderken araçlar garaja çekilir; eski haritanın hatları varılan sunucuda kapanır (ruhsat iade edilir),
 -- o haritada çalışmayan araçlar (şehir ↔ dünya) satılır (PlayerData.sanitize).
 
@@ -27,8 +31,11 @@ local Admin = require(ReplicatedStorage.Shared.Util.Admin)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
 local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
 local Guard = require(script.Parent.Parent.Lib.Guard)
+local Boost = require(script.Parent.Boost)
 local BusSim = require(script.Parent.BusSim)
+local Friends = require(script.Parent.Friends)
 local GamePasses = require(script.Parent.GamePasses)
+local Offline = require(script.Parent.Offline)
 local PlayerData = require(script.Parent.PlayerData)
 local Progress = require(script.Parent.Progress)
 local State = require(script.Parent.State)
@@ -37,8 +44,12 @@ local Travel = require(script.Parent.Travel)
 
 local DEFAULT_MONEY = 100000
 local MAX_MONEY_STEP = 1e9
+local DEFAULT_AWAY = 2 * 3600
+local DEFAULT_BOOST = 15
 
 local Cheats = {}
+
+local friendCycle: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any -- "friends" sayısız: 0 → 1 → 2 → gerçek
 
 local function isAuthorized(player: Player): boolean
 	return Admin.allowed(player.UserId, Admin.place())
@@ -182,6 +193,35 @@ local function onCheat(player: Player, rawCommand: unknown, rawValue: unknown)
 		State.notify(player, "Yönetici: bütün bölgeler açık", "info")
 		State.markDirty(player)
 		log(player, "bütün bölgeler açıldı")
+	elseif command == "away" then
+		local seconds = math.clamp(math.floor(value or DEFAULT_AWAY), 0, 7 * 24 * 3600)
+		local amount = Offline.simulateAway(player, seconds)
+		State.notify(player, `Yönetici: {Format.duration(seconds)} yokmuş gibi → {Format.money(amount)}`, "info")
+		log(player, `yokluk {seconds} sn → {amount}`)
+	elseif command == "boost" then
+		local minutes = math.clamp(math.floor(value or DEFAULT_BOOST), 1, Config.BOOST_CAP_MINUTES)
+		local added = Boost.add(player, minutes, false)
+		if added <= 0 then
+			State.notify(player, "Yönetici: 2x bileti zaten dolu", "info")
+		end
+		log(player, `2x bileti +{added} sn`)
+	elseif command == "boostoff" then
+		Boost.clear(player)
+		State.notify(player, "Yönetici: 2x bileti bitti", "info")
+		log(player, "2x bileti bitirildi")
+	elseif command == "friends" then
+		local count: number?
+		if value then
+			count = math.clamp(math.floor(value), 0, Config.FRIEND_MAX)
+		else
+			local step = ((friendCycle[player] or -1) + 1) % (Config.FRIEND_MAX + 2)
+			friendCycle[player] = step
+			count = if step <= Config.FRIEND_MAX then step else nil
+		end
+		local now = Friends.setOverride(player, count)
+		local word = if count then `{now}` else `gerçek ({now})`
+		State.notify(player, `Yönetici: arkadaş sayısı {word}`, "info")
+		log(player, `arkadaş sayısı {word}`)
 	elseif command == "reset" then
 		BusSim.clearPlayer(player)
 		if PlayerData.reset(player) then

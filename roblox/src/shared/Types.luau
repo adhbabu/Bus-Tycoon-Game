@@ -16,6 +16,7 @@ export type SavedLine = {
 	id: string, -- oyuncu içinde benzersiz ("h3")
 	a: string, -- durak kimliği (City.STOPS[].id)
 	b: string,
+	level: number?, -- hat seviyesi (Util/LineLevel: 1 Hızlı, 2 Ekspres, 3 Süper Ekspres); nil/0 = Normal. v6'ya ek alan
 }
 
 -- Hedefin durumu (Util/Goals): kayıtta yalnız "done" (tamamlandı, ödül bekliyor) ve "claimed" (ödül alındı) yazılır
@@ -46,6 +47,14 @@ export type Settings = {
 	sfx: boolean, -- ses efektleri açık mı
 }
 
+-- "Sen yokken kazanç" durumu (Util/Offline ile aynı biçim). Ömür boyu: rebirth'te korunur.
+export type OfflineState = {
+	rate: number, -- son oynanan yerdeki dakikalık sefer geliri ($/dk; 2x bileti ve arkadaş bonusu hariç)
+	seen: number, -- en son oyunda görüldüğü an (os.time); 0 = hiç
+	pending: number, -- kasaya henüz girmemiş kazanç ($)
+	claims: number, -- alınan "sen yokken" kazancı sayısı
+}
+
 -- Şehir seçimi (Util/Rebirth.Pick ile aynı): "none" şehrinde oynuyor
 export type CityPick = "none" | "start" | "region" | "travel"
 
@@ -72,6 +81,11 @@ export type Profile = {
 	regions: { string }, -- ömür boyu: rebirth'lerle açılan bölgeler (Cities.REGIONS kimlikleri)
 	runEarned: number, -- tur başına: bu turda seferlerden kazanılan (rebirth eşiği buna bakar)
 	pick: CityPick, -- "start" yeni oyuncu başlangıç şehrini, "travel" rebirth sonrası sıradaki şehrini seçecek
+	-- v6'ya EK alanlar (sürüm artmadı: canlı sürüm bilmediği alanları okumaz ve yüklemeyi reddetmez; geri dönülürse
+	-- bu alanlar sonraki kayıtta düşer, oyuncu kilitlenmez; PlayerData başlığı)
+	offline: OfflineState, -- sen yokken kazanç (Util/Offline); ömür boyu
+	boostLeft: number, -- 2x gelir biletinin kalan süresi (sn; Util/Boost); ömür boyu
+	receipts: { string }, -- işlenmiş satın alma numaraları (Util/Receipts; en çok RECEIPTS_KEPT); ömür boyu
 }
 
 -- ---------------------------------------------------------------- istemciye giden durum (State)
@@ -95,6 +109,8 @@ export type LineInfo = {
 	earned: number, -- bu oturumda kazandırdığı ($)
 	othersA: number?, -- başka oyuncuların a durağından geçen hat sayısı ("Otobüsleri ayarla" ortak yolcuyu böler)
 	othersB: number?, -- başka oyuncuların b durağından geçen hat sayısı
+	level: number?, -- hat seviyesi (Util/LineLevel; 0 = Normal)
+	upgradeCost: number?, -- bir sonraki seviyenin bedeli ($; en üstteyse nil)
 }
 
 -- Günlük ödül kartı (Util/DailyReward)
@@ -146,6 +162,12 @@ export type GroupInfo = {
 	bonus: number, -- üyelerin ek sefer geliri payı (0,05 = +%5)
 }
 
+-- "Sen yokken kazanç" kartı (Systems/Offline): pending > 0 iken kart açık
+export type OfflineInfo = {
+	pending: number, -- alınacak kazanç ($)
+	away: number, -- kazancın sayıldığı ayrılık süresi (sn; en çok Config.OFFLINE.MAX_SECONDS)
+}
+
 export type PlayerState = {
 	money: number,
 	totalEarned: number,
@@ -153,7 +175,7 @@ export type PlayerState = {
 	garageLevel: number,
 	slots: number, -- park yeri (geçiş dahil)
 	nextUpgradeCost: number?, -- nil: en üst seviye
-	multiplier: number, -- sefer gelirinin toplam çarpanı (2x geçişi × rebirth çarpanı × grup bonusu)
+	multiplier: number, -- sefer gelirinin toplam çarpanı (2x geçişi × rebirth × grup × arkadaş × 2x bileti)
 	passes: { [string]: boolean }, -- Config.GAME_PASSES[].key → sahip mi
 	buses: { BusInfo },
 	lines: { LineInfo },
@@ -166,6 +188,10 @@ export type PlayerState = {
 	rebirth: RebirthInfo, -- rebirth paneli
 	stopLevels: { [string]: number }, -- kendi durak yükseltmelerin: durak kimliği → seviye (1..3)
 	group: GroupInfo, -- grup bonusu (Mağaza'daki grup kartı)
+	boostLeft: number, -- 2x gelir biletinin kalan süresi (sn; yalnız oyuncu kendi şehrinde oynarken azalır)
+	friends: number, -- bu sunucuda sayılan Roblox arkadaşı (0..Config.FRIEND_MAX)
+	friendBonus: number, -- arkadaş başına ek sefer geliri payı (0,1 = +%10)
+	offline: OfflineInfo, -- sen yokken kazanç kartı
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)

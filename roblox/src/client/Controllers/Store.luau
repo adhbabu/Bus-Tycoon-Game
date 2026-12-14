@@ -13,6 +13,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Rules = require(Shared:WaitForChild("Rules"))
 local DailyReward = require(Shared:WaitForChild("Util"):WaitForChild("DailyReward"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
+local LineLevel = require(Shared:WaitForChild("Util"):WaitForChild("LineLevel"))
 local Net = require(Shared:WaitForChild("Net"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Settings = require(Shared:WaitForChild("Util"):WaitForChild("Settings"))
@@ -39,10 +40,24 @@ Store.linePreview = linePreview
 Store.stops = City.STOPS
 
 local current: Types.PlayerState? = nil
+local receivedAt = 0 -- son durumun geldiği an (os.clock): 2x biletinin kalanı buradan sayılır
 
 --- Son durum (henüz gelmediyse nil).
 function Store.get(): Types.PlayerState?
 	return current
+end
+
+--- Süreli 2x gelir biletinin şimdi kalan süresi (sn): son durumdaki değer, geldiğinden beri geçen süre kadar azalır.
+--- Sunucu yalnız yerleşikken sayar; yolculukta ya da seçim kartında sayı durur.
+function Store.boostRemaining(): number
+	local state = current
+	if not state or state.boostLeft <= 0 then
+		return 0
+	end
+	if not state.city.settled then
+		return state.boostLeft
+	end
+	return math.max(state.boostLeft - (os.clock() - receivedAt), 0)
 end
 
 --- Sunucuya istek gönderir.
@@ -262,7 +277,11 @@ local function normalize(raw: any): Types.PlayerState?
 		for _, line in raw.lines do
 			local valid = typeof(line) == "table" and typeof(line.id) == "string"
 			if valid and typeof(line.a) == "string" and typeof(line.b) == "string" then
-				table.insert(lines, line :: Types.LineInfo)
+				local info = table.clone(line) :: Types.LineInfo
+				info.level = LineLevel.clamp(Config :: any, line.level)
+				local cost = line.upgradeCost
+				info.upgradeCost = if typeof(cost) == "number" and cost > 0 and cost < math.huge then cost else nil
+				table.insert(lines, info)
 			end
 		end
 	end
@@ -275,6 +294,7 @@ local function normalize(raw: any): Types.PlayerState?
 		end
 	end
 	local upgrade = raw.nextUpgradeCost
+	local offline = if typeof(raw.offline) == "table" then raw.offline else {}
 	-- ilk dakika rehberi: bozuk durum "bitti" sayılır (kart görünmez), adım 1..STEPS aralığında
 	local tutorial: Types.TutorialStatus = "done"
 	if raw.tutorial == "active" then
@@ -306,6 +326,13 @@ local function normalize(raw: any): Types.PlayerState?
 		rebirth = normalizeRebirth(raw.rebirth),
 		stopLevels = StopUpgrade.sanitize(Config :: any, raw.stopLevels), -- kendi durak yükseltmelerin
 		group = normalizeGroup(raw.group),
+		boostLeft = math.clamp(num(raw.boostLeft, 0), 0, 7 * 24 * 3600),
+		friends = math.clamp(math.floor(num(raw.friends, 0)), 0, Config.FRIEND_MAX),
+		friendBonus = math.clamp(num(raw.friendBonus, 0), 0, 1),
+		offline = {
+			pending = math.clamp(num(offline.pending, 0), 0, 1e15),
+			away = math.clamp(num(offline.away, 0), 0, 7 * 24 * 3600),
+		},
 	}
 end
 
@@ -350,6 +377,7 @@ function Store.start()
 			return
 		end
 		current = state
+		receivedAt = os.clock()
 		Store.changed.fire(state)
 	end)
 	Net.event("LinePreview").OnClientEvent:Connect(function(raw: any)

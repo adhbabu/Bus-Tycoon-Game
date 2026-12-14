@@ -22,14 +22,13 @@ local Rules = require(ReplicatedStorage.Shared.Rules)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
-local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
+local LineLevel = require(ReplicatedStorage.Shared.Util.LineLevel)
 local RoadGraph = require(ReplicatedStorage.Shared.Util.RoadGraph)
 local Network = require(script.Parent.Parent.Lib.Network)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 local WorldApi = require(script.Parent.Parent.Lib.WorldApi)
-local GamePasses = require(script.Parent.GamePasses)
-local Group = require(script.Parent.Group)
 local Garages = require(script.Parent.Garages)
+local Income = require(script.Parent.Income)
 local Passengers = require(script.Parent.Passengers)
 local PlayerData = require(script.Parent.PlayerData)
 
@@ -78,7 +77,7 @@ type Yard = {
 }
 
 local RULES: Economy.Rules = Rules
-local REBIRTH: Rebirth.Rules = Config :: any
+local LEVELS: LineLevel.Rules = Config :: any
 local TICK = 0.1
 local SMOOTH_RADIUS = 2.5 -- köşe yuvarlama yarıçapı (harita ölçeği: 1 stud = 8 m)
 local SMOOTH_STEPS = 2
@@ -409,11 +408,13 @@ local function beginDwell(bus: Bus, start: number)
 	local owner = bus.owner
 	local stopA, stopB = bus.stopA, bus.stopB
 	if bus.passengers > 0 and stopA and stopB then
-		-- 2x geçişi × kalıcı rebirth çarpanı × grup bonusu: yalnız sefer gelirine (günlük ödül ve hedef ödülüne değil)
-		local profile = PlayerData.get(owner)
-		local rebirths = if profile then profile.rebirths else 0
-		local multiplier = Rebirth.incomeMultiplier(REBIRTH, GamePasses.has(owner, "doubleIncome"), rebirths)
-			* Group.multiplier(owner)
+		-- Income: 2x geçişi × rebirth × grup × arkadaş × süreli 2x bileti; × hat seviyesi. Yalnız sefer gelirine
+		-- (günlük ödül ve hedef ödülüne değil). Seviye, otobüsün bu ayağı taşıdığı hattınki (aynı iki durak).
+		local multiplier = Income.multiplier(owner)
+		local line = findLine(owner, bus.line)
+		if line and ((line.a == stopA and line.b == stopB) or (line.a == stopB and line.b == stopA)) then
+			multiplier *= LineLevel.factor(LEVELS, line.level or 0)
+		end
 		local income = Economy.tripIncome(RULES, Network.lineLength(stopA, stopB), bus.passengers, multiplier)
 		if income > 0 and PlayerData.addMoney(owner, income, true) then
 			PlayerData.addPassengers(owner, bus.passengers) -- ömür boyu yolcu sayacı (hedefler)

@@ -340,6 +340,54 @@ Config.BADGES = table.freeze({
 } :: { [string]: number })
 Config.MILLIONAIRE = 1000000 -- "Milyoner" rozetinin toplam kazanç eşiği ($)
 
+-- "Arkadaşla oyna" (Util/Growth, Systems/Friends): aynı sunucudaki her Roblox arkadaşı sefer gelirine +FRIEND_BONUS
+-- katar, en çok FRIEND_MAX arkadaş sayılır (+%20). Öteki çarpanlarla (2x geçişi, rebirth, grup, 2x bilet) çarpılır.
+Config.FRIEND_BONUS = 0.1
+Config.FRIEND_MAX = 2
+
+-- "Sen yokken kazanç" (Util/Offline, Systems/Offline): oyuncu yokken otobüsleri, oyundayken ölçülen sefer gelirinin
+-- SHARE kadarını kazanır. Ölçü: dakikalık sefer geliri (2x bileti ve arkadaş bonusu hariç: oyuncu yokken ikisi de
+-- yok) üstel ortalamayla (her dakika SMOOTHING ağırlık; ~6 dakikalık hafıza) ve sahip olunan otobüslerin kuramsal
+-- en çok kazancıyla sınırlı (kısa sıçrama ortalamayı şişirmez). Yerleşince ilk WARMUP_SECONDS ölçülmez (otobüsler
+-- garajdan çıkıyor). MIN_SECONDS'tan kısa ayrılık bir şey getirmez; en çok MAX_SECONDS sayılır. Para kasaya "Al" ile
+-- ya da AUTO_CLAIM_SECONDS sonra (ya da çıkışta) kendiliğinden girer, hiç kaybolmaz. Bu tur kazancına (rebirth eşiği)
+-- ve toplam kazanca yazılmaz.
+Config.OFFLINE = table.freeze({
+	SHARE = 1 / 3,
+	MIN_SECONDS = 5 * 60,
+	MAX_SECONDS = 8 * 3600,
+	SAMPLE_SECONDS = 60,
+	SMOOTHING = 0.15,
+	WARMUP_SECONDS = 120,
+	AUTO_CLAIM_SECONDS = 90,
+})
+
+-- "Süreli 2x Gelir Bileti" (Util/Boost, Systems/Boost, Systems/Products): üç geliştirici ürünü. Numara 0 = ürün henüz
+-- oluşturulmadı (Mağaza'da "Yakında", satın alınamaz). Creator Hub'da oluşturulunca numaraları buraya yazılır.
+-- Süre yalnız oyuncu kendi şehrinde oynarken azalır, eklenerek birikir (BOOST_CAP_MINUTES'e dek satın alınabilir),
+-- girişte ve yolculukta korunur. Sefer gelirini BOOST_MULTIPLIER katına çıkarır (öteki çarpanlarla çarpılır).
+Config.DEV_PRODUCTS = table.freeze({ boost15 = 0, boost60 = 0, boost240 = 0 } :: { [string]: number })
+Config.BOOSTS = table.freeze({
+	{ key = "boost15", minutes = 15 },
+	{ key = "boost60", minutes = 60 },
+	{ key = "boost240", minutes = 240 },
+} :: { { key: string, minutes: number } })
+Config.BOOST_MULTIPLIER = 2
+Config.BOOST_CAP_MINUTES = 24 * 60
+Config.RECEIPTS_KEPT = 50 -- kayıtta tutulan son satın alma numarası (ProcessReceipt bir alımı iki kez vermesin)
+
+-- Hat seviyesi (Util/LineLevel): her hat Normal → Hızlı → Ekspres → Süper Ekspres. Bonus o hattın biletine eklenir
+-- (+%25 / +%60 / +%100, toplam). Seviyeye çıkma bedeli = cost × hattın bileti (uzun hat pahalı), LINE_LEVEL_ROUND'a
+-- yukarı yuvarlı: 500 stud'luk hatta (bilet $19) $11.400 / $28.500 / $66.500. İlk rebirth süresi seviyelerle de
+-- 45–75 dakika kalır (tests/run.luau ekonomi modeli). Seviye hatla birlikte kaydedilir; hat kapanınca ve rebirth'te
+-- (hatlar sıfırlanır) gider.
+Config.LINE_LEVELS = table.freeze({
+	{ name = "Hızlı", nameEn = "Fast", bonus = 0.25, cost = 600 },
+	{ name = "Ekspres", nameEn = "Express", bonus = 0.6, cost = 1500 },
+	{ name = "Süper Ekspres", nameEn = "Super Express", bonus = 1.0, cost = 3500 },
+} :: { { name: string, nameEn: string, bonus: number, cost: number } })
+Config.LINE_LEVEL_ROUND = 50
+
 function Config.busModel(id: string): BusModel?
 	for _, model in Config.BUSES do
 		if model.id == id then

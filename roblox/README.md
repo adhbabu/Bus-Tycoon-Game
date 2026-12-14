@@ -198,6 +198,48 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
     haritasının oyuncusunun `cityId`'si `"world"`, hatları bölge şehirlerinin kimlikleriyle. Eski oyuncular İstanbul'daki ilerlemesiyle sürer, durak
     yükseltmeleri (v5) korunur.
 
+* **Sen yokken kazanç** (`Systems/Offline.luau`, kurallar `Util/Offline.luau`, ayarlar `Config.OFFLINE`): oyuncu
+  dönünce son ölçülen sefer gelirinin **üçte biri** kadar kazanç, en çok **8 saat**; 5 dakikadan kısa ayrılık
+  kazandırmaz.
+  * Hız sunucuda ölçülür: yerleşik oyuncunun sefer geliri dakikada bir (`SAMPLE_SECONDS` 60) örneklenir, üstel
+    ortalamaya (`SMOOTHING` 0,15) katılır. Yerleştikten sonraki ilk 2 dakika (`WARMUP_SECONDS`) sayılmaz. 2x bileti ve
+    arkadaş bonusu ölçüden ayrılır. Hız, sahip olunan otobüslerin kuramsal en çoğunu (her ayak tam dolu; hat seviyesi
+    ve kalıcı çarpanlar dahil) aşamaz. Otobüsü kalmayan oyuncunun (rebirth) hızı sıfırlanır.
+  * Saat hep sunucunun `os.time()`'ı: her örnekte ve çıkışta `offline.seen` yazılır. Hız kayıttadır, şehirler ve dünya
+    haritası arasında sürer.
+  * Dönüşte ortada küçük kart: "Sen yokken otobüslerin $X kazandı" ve tek düğme **Al** (`ClaimOffline`). Alınmazsa
+    90 sn sonra (`AUTO_CLAIM_SECONDS`) ya da çıkışta kendiliğinden kasaya geçer; kaybolmaz. Bu para bu turun
+    kazancına (rebirth eşiği), toplam kazanca ve sıralamaya yazılmaz. Kart açıkken günlük ödül kartı ve ipucu bekler.
+  * Sonraki işler için `Offline.claimed` sinyali (oyuncu, tutar, kendiliğinden mi); `offline.claims` alım sayısıdır.
+* **Süreli 2x Gelir Bileti** (`Systems/Boost.luau`, `Systems/Products.luau`, kurallar `Util/Boost.luau`): Robux ile
+  15 dk / 1 sa / 4 sa (`Config.BOOSTS`). Sefer gelirini ×2 yapar; 2x Gelir geçişi, rebirth, grup ve arkadaş
+  bonusuyla çarpılır.
+  * Süre yalnız oyuncu kendi şehrinde oyundayken azalır; süreler birikir; kayda yazılır (yeniden giriş ve yolculuk
+    sonrası sürer). Satın alma 24 saati (`BOOST_CAP_MINUTES`) aşacaksa düğme "Dolu".
+  * Para hapında gelirin yanında "2x 14:32". Mağaza'da geçişlerin altında bilet kartı: üç düğme, fiyat
+    `GetProductInfo`'dan.
+  * `ProcessReceipt`'in tek sahibi `Systems/Products.luau`; yeni ürünler `Products.register` ile eklenir. Oyuncu
+    sunucuda değilse ya da kaydı yüklenmediyse `NotProcessedYet`. Alım numarası kayıttaki listeye (`receipts`, en çok
+    50) yazılır, ürün bir kez verilir. `PurchaseGranted` yalnız kayıt yazıldıktan sonra döner.
+* **Arkadaşla oyna** (`Systems/Friends.luau`): aynı sunucudaki her Roblox arkadaşı sefer gelirine **+%10**, en çok
+  2 arkadaş (+%20; `Config.FRIEND_BONUS`, `FRIEND_MAX`). Arkadaşlık `IsFriendsWith` ile (pcall) bir kez sorulur ve
+  önbelleğe alınır; giriş ve çıkışta yenilenir. Şirket hapı " · arkadaş +%10" yazar, arkadaş gelince bildirim çıkar.
+* **Hat seviyesi** (`Util/LineLevel.luau`, `UpgradeLine`): Normal → Hızlı (+%25 bilet) → Ekspres (+%60) → Süper
+  Ekspres (+%100) (`Config.LINE_LEVELS`). Bedel hattın biletiyle ölçeklenir: bilet × 600 / 1.500 / 3.500, $50'ye
+  yukarı yuvarlı (500 stud'luk hat, bilet $19: $11.400 / $28.500 / $66.500). Hatlar panelinde her satırın sağ
+  üstünde seviye düğmesi (ilk dokunuş bedeli gösterir, ikincisi yükseltir). Seviye hatla kaydedilir. Hat kapanınca
+  ve rebirth'te gider. Ekonomi modeli seviyeli oyunda da ilk rebirth'ü 45–75 dakikada tutar (`tests/run.luau`).
+* **Gelir çarpanları** tek yerde (`Systems/Income.luau`): kalıcı (2x geçişi × rebirth × grup) × anlık (arkadaş × 2x
+  bileti); hat seviyesi hattın kendi çarpanıdır (BusSim ayrıca çarpar).
+* **Kayıt:** yeni alanlar (`offline`, `boostLeft`, `receipts`, hatlarda `level`) sürüm 6'ya eklenen isteğe bağlı
+  alanlardır. Sürüm artmadı: eski sunucu (geri alınan yayın) bilmediği alanları okumaz, kayıtta da tutmaz. Böylece
+  oyuncu kilitlenmez; yalnız bu alanlar sıfırlanır. Sürüm 7'ye geçseydik eski sunucu kaydı "yeni sürüm" diye
+  reddederdi.
+* **Yönetici paneli:** `away [sn]` (varsayılan 2 saat yokmuş gibi kazanç; hız ölçülmediyse kuramsal en çoğun yarısı),
+  `boost [dk]` (ücretsiz bilet, varsayılan 15), `boostoff`, `friends [n]` (arkadaş sayısını zorla; sayısız:
+  0 → 1 → 2 → gerçek). Panelde düğmeleri: "2 sa yokmuş gibi", "+15 dk 2x bilet", "2x bileti bitir",
+  "Arkadaş bonusu: sıradaki".
+
 Kod bir [Rojo](https://rojo.space) projesidir. Harita, yollar, binalar, duraklar, garajlar ve otobüsler açılışta
 koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.
 
@@ -356,3 +398,8 @@ komutlarıyla yüklenir. Açıklama metinleri `store/description-en.txt` ve `sto
 
 Oyun geçişlerinin numaraları `src/shared/Config.luau` ▸ `GAME_PASSES` listesindedir. Numarası 0 olan geçiş oyunda
 "Yakında" görünür ve satın alınamaz.
+
+**2x Gelir Bileti ürünleri (sahibin yapacağı):** Creator Hub ▸ deneyim ▸ **Monetization ▸ Developer Products**
+sayfasında üç ürün açın: "2x Gelir · 15 dk" (önerilen 25 Robux), "2x Gelir · 1 saat" (75 Robux), "2x Gelir ·
+4 saat" (199 Robux). Numaralarını `src/shared/Config.luau` ▸ `DEV_PRODUCTS` (`boost15`, `boost60`, `boost240`)
+alanlarına yazın. Numarası 0 olan bilet "Yakında" görünür ve satın alınamaz.

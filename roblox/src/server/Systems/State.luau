@@ -19,20 +19,26 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
 local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
+local LineLevel = require(ReplicatedStorage.Shared.Util.LineLevel)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
 local Guard = require(script.Parent.Parent.Lib.Guard)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 local TravelState = require(script.Parent.Parent.Lib.TravelState)
+local Boost = require(script.Parent.Boost)
 local BusSim = require(script.Parent.BusSim)
+local Friends = require(script.Parent.Friends)
 local GamePasses = require(script.Parent.GamePasses)
 local Group = require(script.Parent.Group)
 local Garages = require(script.Parent.Garages)
+local Income = require(script.Parent.Income)
+local Offline = require(script.Parent.Offline)
 local PlayerData = require(script.Parent.PlayerData)
 local Rewards = require(script.Parent.Rewards)
 
 local RULES: Economy.Rules = Rules
 local REBIRTH: Rebirth.Rules = Config :: any
+local LEVELS: LineLevel.Rules = Config :: any
 local FLUSH_INTERVAL = 0.2
 
 local State = {}
@@ -152,6 +158,12 @@ function State.build(player: Player): Types.PlayerState?
 			earned = BusSim.lineEarned(player, line.id),
 			othersA = others[line.a] or 0,
 			othersB = others[line.b] or 0,
+			level = LineLevel.clamp(LEVELS, line.level),
+			upgradeCost = LineLevel.nextCost(
+				LEVELS,
+				LineLevel.clamp(LEVELS, line.level),
+				Economy.fare(RULES, BusSim.lineLength(line.a, line.b))
+			),
 		})
 	end
 
@@ -162,8 +174,7 @@ function State.build(player: Player): Types.PlayerState?
 		garageLevel = profile.garageLevel,
 		slots = Economy.slots(RULES, profile.garageLevel, GamePasses.has(player, "bigGarage")),
 		nextUpgradeCost = Economy.upgradeCost(RULES, profile.garageLevel),
-		multiplier = Rebirth.incomeMultiplier(REBIRTH, GamePasses.has(player, "doubleIncome"), profile.rebirths)
-			* Group.multiplier(player),
+		multiplier = Income.multiplier(player), -- geçiş × rebirth × grup × arkadaş × 2x bileti (hat seviyesi hariç)
 		passes = GamePasses.all(player),
 		buses = buses,
 		lines = lines,
@@ -177,6 +188,10 @@ function State.build(player: Player): Types.PlayerState?
 		-- durak yükseltmeleri (Systems/StopUpgrades); yolculukta ya da seçim beklerken boş
 		stopLevels = if settled then table.clone(profile.stopLevels) else {},
 		group = Group.info(player), -- grup bonusu (id 0: grup yok, kart gizli)
+		boostLeft = Boost.left(player), -- süreli 2x bileti (sn); istemci saniye saniye kendisi sayar
+		friends = Friends.count(player), -- sunucudaki arkadaş (bonusa sayılan, en çok Config.FRIEND_MAX)
+		friendBonus = Config.FRIEND_BONUS,
+		offline = Offline.info(player), -- "sen yokken" kartı (pending 0: gizli)
 	}
 	return state
 end
@@ -235,6 +250,9 @@ function State.init()
 	PlayerData.changed.connect(State.markDirty)
 	GamePasses.changed.connect(State.markDirty)
 	Group.changed.connect(State.markDirty)
+	Friends.changed.connect(State.markDirty)
+	Boost.changed.connect(State.markDirty)
+	Offline.changed.connect(State.markDirty)
 	BusSim.changed.connect(State.markDirty)
 	Garages.assigned.connect(function(player: Player, _index: number)
 		State.markDirty(player)

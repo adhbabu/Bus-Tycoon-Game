@@ -3338,6 +3338,536 @@ if remotes then
 	check("seslerde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end
 
+-- ---------------------------------------------------------------- sen yokken, 2x bileti, arkadaş, hat seviyesi
+-- Hat seviyesi (UpgradeLine ve satırdaki düğme), arkadaş bonusu (IsFriendsWith, şirket hapı), süreli 2x bileti
+-- (ProcessReceipt: oyuncu yokken bekler, bir alım bir kez, kayıt yazılamazsa onaylanmaz; Mağaza kartı, para hapı) ve
+-- "sen yokken" kazancı (kart, "Al", kendiliğinden alım, yeniden girişte süre/sınır). Bölüm sonunda her şey eski hâline.
+section("Sen yokken, 2x bileti, arkadaş ve hat seviyesi")
+if remotes and Systems and Shared then
+	local errorsBefore = #Sim.errors
+	local Offline, Boost, Products, Friends, Income, LineLevel, ServerStrings, PlayerData, clientConfig
+	runIn("server", "yeni gelir modülleri", function()
+		Offline = Sim.require("server", Systems.Offline)
+		Boost = Sim.require("server", Systems.Boost)
+		Products = Sim.require("server", Systems.Products)
+		Friends = Sim.require("server", Systems.Friends)
+		Income = Sim.require("server", Systems.Income)
+		PlayerData = Sim.require("server", Systems.PlayerData)
+		LineLevel = Sim.require("server", Shared.Util.LineLevel)
+		ServerStrings = Sim.require("server", Shared.Strings)
+	end)
+	runIn("client", "istemci ayarları", function()
+		clientConfig = Sim.require("client", Shared.Config)
+	end)
+	-- arayüz ağacını "B1|" satırlarıyla yazar (mock resimler için: ad yolu, görünürlük, boyut, yazı)
+	local function dumpNode(tag, root)
+		if not root then
+			return
+		end
+		local nodes = { root }
+		for _, node in root:GetDescendants() do
+			table.insert(nodes, node)
+		end
+		for _, node in nodes do
+			local class = node.ClassName
+			if class == "Frame" or class == "TextLabel" or class == "TextButton" then
+				local path = {}
+				local walk = node
+				while walk and walk ~= root do
+					table.insert(path, 1, walk.Name)
+					walk = walk.Parent
+				end
+				local size, position = node.Size, node.Position
+				local text = if class ~= "Frame" then string.gsub(node.Text, "[|\n]", " ") else ""
+				print(table.concat({
+					"B1",
+					tag,
+					if #path > 0 then table.concat(path, "/") else ".",
+					class,
+					tostring(node.Visible ~= false),
+					`{size.X.Scale},{size.X.Offset},{size.Y.Scale},{size.Y.Offset}`,
+					`{position.X.Scale},{position.X.Offset},{position.Y.Scale},{position.Y.Offset}`,
+					text,
+				}, "|"))
+			end
+		end
+	end
+	local function serverDo(title, fn)
+		runIn("server", title, fn)
+		Sim.advance(0.5)
+	end
+	local function refresh()
+		serverDo("durum yenilendi", function()
+			PlayerData.changed.fire(player)
+		end)
+		return lastState()
+	end
+	if not (Offline and Boost and Products and Friends and Income and PlayerData and LineLevel and clientText) then
+		check("yeni gelir modülleri yüklendi", false)
+	else
+		local profile = serverProfile(player)
+		local state = refresh()
+		local baseMultiplier = if state then state.multiplier else 0
+		check(
+			"durumda yeni alanlar: 2x bileti yok, arkadaş yok, bekleyen kazanç yok",
+			state ~= nil and state.boostLeft == 0 and state.friends == 0 and state.offline.pending == 0,
+			state and `bilet {state.boostLeft}, arkadaş {state.friends}, bekleyen {state.offline.pending}`
+		)
+
+		-- 1) hat seviyesi
+		local line = state and state.lines[1]
+		check("hat seviyesi: ilk hat Normal, bedeli durumda", line ~= nil and line.level == 0 and (line.upgradeCost or 0) > 0)
+		if line and profile then
+			serverDo("para eklendi", function()
+				PlayerData.addMoney(player, 5e6)
+			end)
+			local cost1 = line.upgradeCost
+			local moneyBefore = profile.money
+			send("UpgradeLine", line.id, 2) -- seviye atlanamaz
+			send("UpgradeLine", line.id, "1") -- bozuk sayı
+			send("UpgradeLine", "h999", 1)
+			check("hat seviyesi: geçersiz istekler bir şey değiştirmedi", profile.money == moneyBefore and (profile.lines[1].level or 0) == 0)
+			send("UpgradeLine", line.id, 1)
+			state = lastState()
+			local upgraded = nil
+			for _, info in (if state then state.lines else {}) do
+				if info.id == line.id then
+					upgraded = info
+				end
+			end
+			check(
+				"hat seviyesi: Hızlı oldu, bedel düştü, sıradaki bedel daha yüksek",
+				upgraded ~= nil
+					and upgraded.level == 1
+					and math.abs(moneyBefore - cost1 - profile.money) < 1
+					and (upgraded.upgradeCost or 0) > cost1,
+				upgraded and `seviye {upgraded.level}, para {moneyBefore} → {profile.money}, bedel {cost1}`
+			)
+			local tr = ServerStrings.tr
+			local upgradedText = false
+			for index = math.max(#inbox.Notify - 3, 1), #inbox.Notify do
+				local text = inbox.Notify[index][1]
+				upgradedText = upgradedText or (typeof(text) == "string" and string.find(text, "Hızlı", 1, true) ~= nil)
+			end
+			check("hat seviyesi: bildirim geldi", upgradedText and tr.LineUpgraded ~= nil)
+			local afterOne = profile.money
+			send("UpgradeLine", line.id, 1) -- eski durumdan gelen ikinci dokunuş
+			check("hat seviyesi: aynı istek iki kez yükseltmedi", profile.money == afterOne and profile.lines[1].level == 1)
+			-- seviyenin çarpanı gelire girer (BusSim, Income × LineLevel)
+			check("hat seviyesi: çarpan +%25", math.abs(LineLevel.factor(Config, profile.lines[1].level) - 1.25) < 1e-9)
+
+			-- arayüz: satırdaki düğme (ilk dokunuş bedel, ikincisi yükseltir)
+			click(barButton("lines"))
+			local row = nil
+			for _, item in (if playerGui then playerGui:GetDescendants() else {}) do
+				if item.Name == "Hat" and item:GetAttribute("LineId") == line.id then
+					row = item
+				end
+			end
+			local chip = row and row:FindFirstChild("HatSeviyesi")
+			local fill, lines = clientText.fill, clientText.Lines
+			check(
+				"hatlar paneli: seviye düğmesi “Hızlı ↑”, 44 px yüksek",
+				chip ~= nil and chip.Text == fill(lines.levelChip, { level = "Hızlı" }) and chip.Size.Y.Offset >= 44,
+				chip and chip.Text
+			)
+			click(chip)
+			state = lastState()
+			local nextCost = upgraded and upgraded.upgradeCost or 0
+			check(
+				"hatlar paneli: ilk dokunuş bedeli gösterir, yükseltmez",
+				chip ~= nil
+					and chip.Text == fill(lines.levelConfirm, { cost = clientFormat.compact(nextCost) })
+					and profile.lines[1].level == 1,
+				chip and chip.Text
+			)
+			dumpNode("lines-confirm", row)
+			click(chip)
+			Sim.advance(0.5)
+			check(
+				"hatlar paneli: ikinci dokunuş Ekspres yaptı",
+				profile.lines[1].level == 2 and chip ~= nil and chip.Text == fill(lines.levelChip, { level = "Ekspres" }),
+				chip and `{profile.lines[1].level} {chip.Text}`
+			)
+			-- en üst seviye
+			serverDo("en üst seviye", function()
+				profile.lines[1].level = 3
+				PlayerData.changed.fire(player)
+			end)
+			state = lastState()
+			check(
+				"hat seviyesi: en üstte bedel yok, düğme “Süper Ekspres ✓”",
+				state ~= nil
+					and state.lines[1].upgradeCost == nil
+					and chip ~= nil
+					and chip.Text == fill(lines.levelMax, { level = "Süper Ekspres" }),
+				chip and chip.Text
+			)
+			dumpNode("lines-max", row)
+			local atMax = profile.money
+			send("UpgradeLine", line.id, 4)
+			send("UpgradeLine", line.id, 3)
+			check("hat seviyesi: en üstte yükseltme yok", profile.money == atMax and profile.lines[1].level == 3)
+			serverDo("seviye geri", function()
+				profile.lines[1].level = 1
+				PlayerData.changed.fire(player)
+			end)
+			dumpNode("lines-normal", row)
+			click(guiNamed("Kapat"))
+		end
+
+		-- 2) arkadaş bonusu
+		local queries = Sim.friendQueries
+		Sim.friends["1001:3001"] = true
+		Sim.friends["1001:3002"] = true
+		Sim.friends["1001:3003"] = true
+		local friendA = Sim.addPlayer("ArkadasA", 3001, "tr-tr")
+		Sim.advance(3)
+		state = refresh()
+		local company = guiNamed("Sirket")
+		local companyLabel = company and company:FindFirstChild("Sirket")
+		local friendText = clientText.fill(clientText.FriendBonus, { p = 10 })
+		check(
+			"arkadaş bonusu: bir arkadaş +%10 (çarpan, şirket hapı, bildirim)",
+			state ~= nil
+				and state.friends == 1
+				and math.abs(state.multiplier - baseMultiplier * 1.1) < 1e-6
+				and companyLabel ~= nil
+				and string.find(companyLabel.Text, friendText, 1, true) ~= nil
+				and toastShown(ServerStrings.fill(ServerStrings.tr.FriendHere, { name = "ArkadasA", p = 10 })),
+			state and `{state.friends} arkadaş, çarpan {state.multiplier} (taban {baseMultiplier}), hap "{companyLabel and companyLabel.Text}"`
+		)
+		local friendB = Sim.addPlayer("ArkadasB", 3002, "en-us")
+		local friendC = Sim.addPlayer("ArkadasC", 3003, "tr-tr")
+		Sim.advance(3)
+		state = refresh()
+		check(
+			"arkadaş bonusu: en çok iki arkadaş (+%20)",
+			state ~= nil and state.friends == 2 and math.abs(state.multiplier - baseMultiplier * 1.2) < 1e-6,
+			state and `{state.friends} arkadaş, çarpan {state.multiplier}`
+		)
+		check("arkadaş bonusu: sunucu çarpanı da +%20", math.abs(Income.timed(player) - 1.2) < 1e-6, tostring(Income.timed(player)))
+		print(`  B1|company|{companyLabel and companyLabel.Text}`)
+		local asked = Sim.friendQueries
+		Sim.advance(5)
+		refresh()
+		check("arkadaşlık bir kez sorulur (önbellek)", Sim.friendQueries == asked and asked > queries, `{asked - queries} sorgu`)
+		Sim.removePlayer(friendC)
+		Sim.removePlayer(friendB)
+		Sim.advance(1)
+		state = refresh()
+		check("arkadaş çıkınca bonus düşer", state ~= nil and state.friends == 1, state and tostring(state.friends))
+		Sim.removePlayer(friendA)
+		Sim.advance(1)
+		state = refresh()
+		check(
+			"arkadaşlar gidince bonus yok, hap eski hâlinde",
+			state ~= nil
+				and state.friends == 0
+				and math.abs(state.multiplier - baseMultiplier) < 1e-6
+				and companyLabel ~= nil
+				and string.find(companyLabel.Text, friendText, 1, true) == nil,
+			state and `{state.friends} arkadaş, çarpan {state.multiplier}`
+		)
+		table.clear(Sim.friends)
+
+		-- 3) süreli 2x bileti (ProcessReceipt)
+		local IDS = { boost15 = 9015, boost60 = 9060, boost240 = 9240 }
+		local realProducts = Config.DEV_PRODUCTS
+		Config.DEV_PRODUCTS = table.freeze(table.clone(IDS))
+		if clientConfig then
+			clientConfig.DEV_PRODUCTS = table.freeze(table.clone(IDS))
+		end
+		local Granted = Types.Enum.ProductPurchaseDecision.PurchaseGranted
+		local NotYet = Types.Enum.ProductPurchaseDecision.NotProcessedYet
+		local MarketplaceService = game:GetService("MarketplaceService")
+		check("ProcessReceipt'in sahibi Products", MarketplaceService.ProcessReceipt == Products.process)
+		local function receipt(id, userId, product)
+			local decision = nil
+			runIn("server", "ProcessReceipt", function()
+				decision = Products.process({
+					PurchaseId = id,
+					PlayerId = userId,
+					ProductId = product,
+					CurrencySpent = 49,
+					PlaceIdWherePurchased = 0,
+				})
+			end, 6000)
+			return decision
+		end
+		check("oyuncu sunucuda değilse alım bekler", receipt("alim-0", 31337, IDS.boost15) == NotYet)
+		check("bilinmeyen ürün onaylanmaz", receipt("alim-x", 1001, 123456) == NotYet and profile and profile.boostLeft == 0)
+		check("bozuk alım onaylanmaz", receipt(nil, 1001, IDS.boost15) == NotYet and receipt("", 1001, IDS.boost15) == NotYet)
+		local saves = Sim.stores["DataStore:OtobusImparatoru_v1:global"]
+		local decision = receipt("alim-1", 1001, IDS.boost15)
+		local savedRecord = saves and saves["u_1001"]
+		local savedData = savedRecord and savedRecord.data
+		check(
+			"alım: 15 dk eklendi, kayda yazıldı, sonra onaylandı",
+			decision == Granted
+				and profile ~= nil
+				and profile.boostLeft > 880
+				and profile.boostLeft <= 900
+				and savedData ~= nil
+				and savedData.receipts ~= nil
+				and table.find(savedData.receipts, "alim-1") ~= nil
+				and (savedData.boostLeft or 0) > 880,
+			`{decision}, kalan {profile and profile.boostLeft}`
+		)
+		local leftAfter = profile and profile.boostLeft or 0
+		check("aynı alım ikinci kez verilmez (onaylanır)", receipt("alim-1", 1001, IDS.boost15) == Granted and profile ~= nil and profile.boostLeft <= leftAfter)
+		-- kayıt yazılamazsa onay yok; yeniden sorulunca ürün ikinci kez verilmez, yalnız kayıt yeniden denenir
+		Sim.updateFaults["u_1001"] = { "before", "before", "before", "before", "before", "before", "before", "before" }
+		local beforeFault = profile and profile.boostLeft or 0
+		local failed = receipt("alim-2", 1001, IDS.boost60)
+		Sim.updateFaults["u_1001"] = nil
+		local afterFault = profile and profile.boostLeft or 0
+		check("kayıt yazılamadı: alım onaylanmadı", failed == NotYet and afterFault > beforeFault + 3000, `{failed}, {beforeFault} → {afterFault}`)
+		local retried = receipt("alim-2", 1001, IDS.boost60)
+		check(
+			"yeniden sorulunca onaylandı, süre ikinci kez eklenmedi",
+			retried == Granted and profile ~= nil and profile.boostLeft <= afterFault,
+			`{retried}, {afterFault} → {profile and profile.boostLeft}`
+		)
+		state = refresh()
+		check(
+			"2x bileti: durumda süre, çarpan iki katı",
+			state ~= nil and state.boostLeft > 4000 and math.abs(state.multiplier - baseMultiplier * 2) < 1e-6,
+			state and `{state.boostLeft} sn, çarpan {state.multiplier}`
+		)
+		check("2x bileti: sunucu çarpanı", Boost.multiplier(player) == 2 and math.abs(Income.timed(player) - 2) < 1e-9)
+		local pill = guiNamed("Bilet")
+		check(
+			"para hapında “2x …” görünüyor",
+			pill ~= nil and pill.Visible == true and string.sub(pill.Text, 1, 3) == "2x ",
+			pill and `{pill.Visible} "{pill.Text}"`
+		)
+		local countdownFrom = profile and profile.boostLeft or 0
+		Sim.advance(6)
+		check(
+			"2x bileti oyunda geçen sürede azalır",
+			profile ~= nil and profile.boostLeft < countdownFrom - 4 and profile.boostLeft > countdownFrom - 8,
+			`{countdownFrom} → {profile and profile.boostLeft}`
+		)
+		print(`  B1|pill|{pill and pill.Text}`)
+		-- Mağaza kartı: üç bilet, fiyat GetProductInfo'dan; düğme satın alma penceresi açar
+		click(barButton("passes"))
+		Sim.advance(1)
+		local card = guiNamed("Bilet2x")
+		local b15 = card and card:FindFirstChild("Bilet15", true)
+		local b240 = card and card:FindFirstChild("Bilet240", true)
+		local status = card and card:FindFirstChild("Kalan", true)
+		local prompts = #Sim.prompts
+		check(
+			"Mağaza: 2x bileti kartı, fiyatlı düğmeler, kalan süre",
+			card ~= nil
+				and card.Visible == true
+				and b15 ~= nil
+				and b15.Text == clientText.fill(clientText.Passes.boostOption, {
+					duration = clientText.fill(clientText.Passes.boostMinutes, { minutes = 15 }),
+					price = clientText.fill(clientText.Passes.price, { price = "99" }),
+				})
+				and b15.Size.Y.Scale == 1
+				and status ~= nil
+				and string.find(status.Text, "1:", 1, true) ~= nil,
+			b15 and `"{b15.Text}" / "{status and status.Text}"`
+		)
+		dumpNode("store-active", card)
+		click(b15)
+		local prompt = Sim.prompts[#Sim.prompts]
+		check(
+			"Mağaza: bilet düğmesi ürün satın alma penceresini açar",
+			#Sim.prompts == prompts + 1 and prompt.kind == "Product" and prompt.id == IDS.boost15,
+			prompt and `{prompt.kind} {prompt.id}`
+		)
+		-- sınıra yakınken alınamaz ("Dolu")
+		serverDo("sınıra yakın", function()
+			profile.boostLeft = Config.BOOST_CAP_MINUTES * 60 - 600
+			PlayerData.changed.fire(player)
+		end)
+		Sim.advance(1)
+		check(
+			"Mağaza: sınırı aşacak bilet “Dolu”",
+			b15 ~= nil and string.find(b15.Text, clientText.Passes.boostFull, 1, true) ~= nil,
+			b15 and b15.Text
+		)
+		prompts = #Sim.prompts
+		click(b240)
+		check("Mağaza: dolu bilet pencere açmaz", #Sim.prompts == prompts)
+		serverDo("bilet bitti", function()
+			Boost.clear(player)
+		end)
+		state = refresh()
+		Sim.advance(1)
+		check(
+			"bilet bitince çarpan ve hap eski hâlinde",
+			state ~= nil
+				and state.boostLeft == 0
+				and math.abs(state.multiplier - baseMultiplier) < 1e-6
+				and pill ~= nil
+				and pill.Visible == false,
+			state and `{state.boostLeft}, çarpan {state.multiplier}`
+		)
+		-- ürün numaraları 0: kart "Yakında", düğmeler kapalı
+		Config.DEV_PRODUCTS = realProducts
+		if clientConfig then
+			clientConfig.DEV_PRODUCTS = realProducts
+		end
+		click(guiNamed("Kapat"))
+		click(barButton("passes"))
+		Sim.advance(1)
+		prompts = #Sim.prompts
+		click(b15)
+		check(
+			"ürün numarası 0: “Yakında”, pencere açılmaz",
+			status ~= nil and status.Text == clientText.Passes.soon and #Sim.prompts == prompts,
+			status and status.Text
+		)
+		dumpNode("store-soon", card)
+		click(guiNamed("Kapat"))
+
+		-- 4) sen yokken kazanç
+		if profile then
+			-- ölçülen hız: anlık çarpanlar hariç, kuramsal en çoğu aşmaz
+			Sim.advance(65, 0.1)
+			local measured = profile.offline.rate
+			local cap = Offline.maxRate(player)
+			check(
+				"sen yokken: dakikalık hız ölçüldü, kuramsal en çoğu aşmıyor",
+				measured > 0 and measured <= cap + 1e-6 and profile.offline.seen > 0,
+				`{measured} ≤ {cap}`
+			)
+			print(`  sen yokken: ölçülen {math.floor(measured)} $/dk, en çok {math.floor(cap)} $/dk`)
+			local claimedLog = {}
+			local connection = Offline.claimed.connect(function(who, amount, auto)
+				table.insert(claimedLog, { who = who, amount = amount, auto = auto })
+			end)
+			serverDo("hız ayarlandı", function()
+				profile.offline.rate = 600
+			end)
+			local amount = 0
+			serverDo("2 saat yokmuş gibi", function()
+				amount = Offline.simulateAway(player, 7200)
+			end)
+			state = refresh()
+			local offlineCard = guiNamed("SenYokken")
+			local title = offlineCard and offlineCard:FindFirstChild("Baslik")
+			local claimButton = offlineCard and offlineCard:FindFirstChild("KazancAl")
+			check(
+				"sen yokken: 2 saat × 600 $/dk × 1/3 = $24.000; kart açıldı",
+				amount == 24000
+					and state ~= nil
+					and state.offline.pending == 24000
+					and state.offline.away == 7200
+					and offlineCard ~= nil
+					and offlineCard.Visible == true
+					and title ~= nil
+					and title.Text == clientText.fill(clientText.Offline.title, { amount = clientFormat.money(24000) })
+					and claimButton ~= nil
+					and claimButton.Size.Y.Offset >= 44,
+				`{amount}, kart {offlineCard and offlineCard.Visible}, "{title and title.Text}"`
+			)
+			dumpNode("offline-card", offlineCard)
+			local hint = guiNamed("Ipucu")
+			check("sen yokken kartı açıkken ipucu balonu gizli", hint == nil or hint.Visible == false)
+			local money, total, run = profile.money, profile.totalEarned, profile.runEarned
+			local claimsBefore = profile.offline.claims
+			click(claimButton)
+			Sim.advance(0.5)
+			local gained = (profile.money - money) - (profile.totalEarned - total)
+			check(
+				"“Al”: kasaya geçti; toplam kazanç ve tur kazancına yazılmadı",
+				gained == 24000
+					and profile.runEarned - run == profile.totalEarned - total
+					and profile.offline.pending == 0
+					and profile.offline.claims == claimsBefore + 1
+					and offlineCard ~= nil
+					and offlineCard.Visible == false,
+				`+{gained}, kart {offlineCard and offlineCard.Visible}`
+			)
+			check(
+				"Offline.claimed ateşlendi (oyuncu, tutar, elle)",
+				#claimedLog == 1 and claimedLog[1].who == player and claimedLog[1].amount == 24000 and claimedLog[1].auto == false
+			)
+			send("ClaimOffline") -- bekleyen yokken bir şey olmaz
+			check("bekleyen yokken “Al” bir şey yapmaz", #claimedLog == 1)
+			-- kısa ayrılık kazandırmaz; alınmayan kazanç kendiliğinden kasaya geçer
+			local short = 0
+			serverDo("kısa ayrılık", function()
+				short = Offline.simulateAway(player, 299)
+			end)
+			check("5 dakikadan kısa ayrılık kazandırmaz", short == 0 and profile.offline.pending == 0)
+			serverDo("yarım saat yokmuş gibi", function()
+				Offline.simulateAway(player, 1800)
+			end)
+			check("yarım saat: $6.000 bekliyor", profile.offline.pending == 6000, tostring(profile.offline.pending))
+			Sim.advance(Config.OFFLINE.AUTO_CLAIM_SECONDS + 2, 0.1)
+			check(
+				"alınmayan kazanç kendiliğinden kasaya geçti, kart kapandı",
+				profile.offline.pending == 0
+					and #claimedLog == 2
+					and claimedLog[2].amount == 6000
+					and claimedLog[2].auto == true
+					and offlineCard ~= nil
+					and offlineCard.Visible == false,
+				`bekleyen {profile.offline.pending}, {#claimedLog} alım`
+			)
+			connection.disconnect()
+
+			-- yeniden giriş: kayıttaki son görülme anından süre; 8 saat sınırı; çıkışta bekleyen kasaya
+			local AWAY = 3101
+			local away = Sim.addPlayer("Yokcu", AWAY, "tr-tr")
+			Sim.advance(3)
+			Sim.removePlayer(away)
+			Sim.advance(2)
+			local function setAway(seconds, rate)
+				local record = saves and saves["u_" .. AWAY]
+				local data = record and record.data
+				if data and data.offline then
+					data.offline.seen -= seconds
+					data.offline.rate = rate
+				end
+				return data ~= nil and data.offline ~= nil
+			end
+			local function pendingOf(who)
+				local live = serverProfile(who)
+				return if live then live.offline.pending else -1
+			end
+			check("çıkan oyuncunun görülme anı kayıtta", setAway(7200, 300))
+			away = Sim.addPlayer("Yokcu", AWAY, "tr-tr")
+			Sim.advance(3)
+			local twoHours = pendingOf(away)
+			check("2 saat sonra dönüş: 300 $/dk × 2 sa × 1/3 ≈ $12.000 bekliyor", twoHours >= 12000 and twoHours < 12100, tostring(twoHours))
+			local awayProfile = serverProfile(away)
+			local moneyAtLeave = awayProfile and awayProfile.money or 0
+			Sim.removePlayer(away)
+			Sim.advance(2)
+			local record = saves and saves["u_" .. AWAY]
+			check(
+				"alınmadan çıkınca bekleyen kasaya yazıldı (kaybolmaz)",
+				record ~= nil
+					and record.data.money == moneyAtLeave + twoHours
+					and record.data.offline.pending == 0
+					and record.data.runEarned == 0,
+				record and `{record.data.money} / {moneyAtLeave} + {twoHours}`
+			)
+			setAway(30 * 3600, 300)
+			away = Sim.addPlayer("Yokcu", AWAY, "tr-tr")
+			Sim.advance(3)
+			check("30 saat sonra dönüş: en çok 8 saat sayılır ($48.000)", pendingOf(away) == 48000, tostring(pendingOf(away)))
+			Sim.removePlayer(away)
+			Sim.advance(2)
+			setAway(0, 300) -- hız var ama ayrılık birkaç saniye
+			away = Sim.addPlayer("Yokcu", AWAY, "tr-tr")
+			Sim.advance(3)
+			check("hemen dönüş (5 dk'dan kısa): kazanç yok", pendingOf(away) == 0, tostring(pendingOf(away)))
+			Sim.removePlayer(away)
+			Sim.advance(2)
+		end
+	end
+	check("yeni gelir kaynaklarında hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+end
+
 -- ---------------------------------------------------------------- kalabalık sunucu
 section("Kalabalık sunucu")
 do

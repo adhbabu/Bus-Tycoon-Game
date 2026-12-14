@@ -7,6 +7,9 @@
 -- Satırın altında "Otobüsleri ayarla" şeridi: solda hattın yolcu talebine göre önerilen otobüs sayısı ve değişim
 -- ("Önerilen: 4 otobüs (+2, $18.000)"; plan Controllers/AutoFleet), sağda düğme. İlk dokunuş sunucudan planı ister ve
 -- ayrıntısını yazar, ikinci dokunuş (birkaç saniye içinde) onaylar; yapılacak bir şey yoksa kısa bir bildirim çıkar.
+-- Satırın sağ üstünde hat seviyesi düğmesi ("Normal ↑"; Util/LineLevel): ilk dokunuş bedeli gösterir ("$11.400 ↑") ve
+-- satırın gelir yazısının yerine ne kazandıracağını yazar, ikinci dokunuş (birkaç saniye içinde) yükseltir
+-- (UpgradeLine). En üst seviyede "Süper Ekspres ✓". Bedeli ve kararı sunucu verir (LineInfo.upgradeCost).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -16,6 +19,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Util"):WaitForChild("Economy"))
 local FleetPlanner = require(Shared:WaitForChild("Util"):WaitForChild("FleetPlanner"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
+local LineLevel = require(Shared:WaitForChild("Util"):WaitForChild("LineLevel"))
 local Style = require(Shared:WaitForChild("Style"))
 local Types = require(Shared:WaitForChild("Types"))
 
@@ -39,6 +43,7 @@ type LineRow = {
 	stats: TextLabel,
 	add: Components.Button,
 	close: Components.Button,
+	level: Components.Button,
 	autoBar: Frame,
 	autoLabel: TextLabel,
 	auto: Components.Button,
@@ -65,12 +70,16 @@ local RIBBON_WIDTH = 6 -- satırın solundaki hat şeridi (piksel)
 local RIBBON_STOP = 14 -- şeridin uçlarındaki durak simgesinin çapı
 local INFO_LEFT = 40 -- bilgi yazılarının soldan başladığı yer (şeride yer)
 local WIDE_WIDTH = 600 -- liste bundan genişse düğmeler bilginin sağında, darsa altında durur
+local LEVEL_WIDTH = 104 -- hat seviyesi düğmesi (sağ üst; 44 piksel yüksek)
+local LEVEL_CONFIRM_SECONDS = 4
+local LEVELS: LineLevel.Rules = Config :: any
 local FOCUS_MIN = 140 -- "Göster" kamera uzaklığı sınırları (stud)
 local FOCUS_MAX = 1600
 
 local rows: { [string]: LineRow } = {}
 local confirmUntil: { [string]: number } = {}
 local autoUntil: { [string]: number } = {} -- "Otobüsleri ayarla" onay bekliyor
+local levelUntil: { [string]: number } = {} -- hat seviyesi onay bekliyor
 local plans: { [string]: CachedPlan } = {} -- hat → son hesaplanan plan
 local planRefreshQueued = false
 local wide = false
@@ -137,6 +146,29 @@ local function onDelete(lineId: string)
 	rerender()
 end
 
+-- Hat seviyesi: ilk dokunuş bedeli gösterir (para yetmiyorsa yalnız bildirim), ikinci dokunuş yükseltir
+local function onLevel(lineId: string)
+	local state = Store.get()
+	local line = if state then Store.findLine(state, lineId) else nil
+	local cost = if line then line.upgradeCost else nil
+	if not state or not line or not cost then
+		return
+	end
+	local now = os.clock()
+	local deadline = levelUntil[lineId]
+	if deadline and now <= deadline then
+		levelUntil[lineId] = nil
+		Store.send("UpgradeLine", lineId, LineLevel.clamp(LEVELS, line.level) + 1)
+	elseif state.money < cost then
+		Notifications.show(Text.Lines.noMoney, "error")
+		return
+	else
+		levelUntil[lineId] = now + LEVEL_CONFIRM_SECONDS
+		task.delay(LEVEL_CONFIRM_SECONDS + 0.05, rerender)
+	end
+	rerender()
+end
+
 -- "Otobüsleri ayarla": ilk dokunuş planı sunucudan ister ve onay bekler, ikinci dokunuş onaylar. Yapılacak bir şey
 -- yoksa (yeterli ya da para/park yeri yetmiyor) yalnız kısa bir bildirim.
 local function onAuto(lineId: string)
@@ -174,13 +206,15 @@ end
 local function layoutRow(row: LineRow)
 	if wide then
 		row.frame.Size = UDim2.new(1, -8, 0, ROW_WIDE)
-		row.info.Size = UDim2.new(0.5, -INFO_LEFT, 0, 66)
+		row.info.Size = UDim2.new(0.5, -(INFO_LEFT + LEVEL_WIDTH + 12), 0, 66)
+		row.level.instance.Position = UDim2.new(0.5, -6, 0, 8)
 		row.actions.AnchorPoint = Vector2.new(1, 0.5)
 		row.actions.Position = UDim2.new(1, -10, 0, (ROW_WIDE - AUTO_BAR) / 2)
 		row.actions.Size = UDim2.new(0.5, -14, 0, 46)
 	else
 		row.frame.Size = UDim2.new(1, -8, 0, ROW_NARROW)
-		row.info.Size = UDim2.new(1, -(INFO_LEFT + 12), 0, 66)
+		row.info.Size = UDim2.new(1, -(INFO_LEFT + LEVEL_WIDTH + 22), 0, 66)
+		row.level.instance.Position = UDim2.new(1, -10, 0, 8)
 		row.actions.AnchorPoint = Vector2.new(0.5, 1)
 		row.actions.Position = UDim2.new(0.5, 0, 1, -8 - AUTO_BAR)
 		row.actions.Size = UDim2.new(1, -20, 0, 46)
@@ -310,6 +344,14 @@ local function makeRow(lineId: string, parent: ScrollingFrame): LineRow
 	close.instance.LayoutOrder = 3
 	close.instance.Parent = actions
 
+	local level = Components.button("", "secondary", function()
+		onLevel(lineId)
+	end)
+	level.instance.Name = "HatSeviyesi"
+	level.instance.AnchorPoint = Vector2.new(1, 0)
+	level.instance.Size = UDim2.fromOffset(LEVEL_WIDTH, 44)
+	level.instance.Parent = frame
+
 	local autoBar, autoLabel, auto = makeAutoBar(lineId, frame)
 
 	local row: LineRow = {
@@ -322,6 +364,7 @@ local function makeRow(lineId: string, parent: ScrollingFrame): LineRow
 		stats = stats,
 		add = add,
 		close = close,
+		level = level,
 		autoBar = autoBar,
 		autoLabel = autoLabel,
 		auto = auto,
@@ -363,13 +406,40 @@ end
 
 local function updateRow(row: LineRow, line: Types.LineInfo, order: number, hasIdle: boolean, plan: FleetPlanner.Plan?)
 	local length = line.length or 0
-	local fare = Economy.fare(Store.RULES, length)
+	local level = LineLevel.clamp(LEVELS, line.level)
+	local fare = Economy.fare(Store.RULES, length) * LineLevel.factor(LEVELS, level)
 	local km = Text.decimal(length * City.METERS_PER_STUD / 1000)
 	row.frame.LayoutOrder = order
 	row.ribbon.BackgroundColor3 = Style.lineColorFor(line.id)
 	row.title.Text = Text.fill(Text.Lines.route, { a = Store.stopName(line.a), b = Store.stopName(line.b) })
-	row.details.Text = Text.fill(Text.Lines.details, { km = km, fare = Format.money(fare) })
+	if level > 0 then
+		local name = LineLevel.name(LEVELS, level, Text.lang)
+		row.details.Text = Text.fill(Text.Lines.levelDetails, { km = km, fare = Format.money(fare), level = name })
+	else
+		row.details.Text = Text.fill(Text.Lines.details, { km = km, fare = Format.money(fare) })
+	end
 	row.stats.Text = Text.fill(Text.Lines.stats, { buses = line.buses or 0, earned = Format.money(line.earned or 0) })
+	row.stats.TextColor3 = Theme.Colors.money
+	local cost = line.upgradeCost
+	local levelDeadline = levelUntil[line.id]
+	if not cost then
+		levelUntil[line.id] = nil
+		row.level.setText(Text.fill(Text.Lines.levelMax, { level = LineLevel.name(LEVELS, level, Text.lang) }))
+		row.level.setStyle("success")
+	elseif levelDeadline and os.clock() <= levelDeadline then
+		row.level.setText(Text.fill(Text.Lines.levelConfirm, { cost = Format.compact(cost) }))
+		row.level.setStyle("primary")
+		local upcoming = level + 1
+		row.stats.Text = Text.fill(Text.Lines.levelHint, {
+			next = LineLevel.name(LEVELS, upcoming, Text.lang),
+			p = math.floor(LineLevel.bonus(LEVELS, upcoming) * 100 + 0.5),
+			cost = Format.money(cost),
+		})
+		row.stats.TextColor3 = Theme.Colors.text
+	else
+		row.level.setText(Text.fill(Text.Lines.levelChip, { level = LineLevel.short(LEVELS, level, Text.lang) }))
+		row.level.setStyle("secondary")
+	end
 	if hasIdle then
 		row.add.setText(Text.Lines.addBus)
 		row.add.setStyle("primary")
@@ -532,6 +602,7 @@ end
 local function onClose()
 	table.clear(confirmUntil)
 	table.clear(autoUntil)
+	table.clear(levelUntil)
 	table.clear(plans)
 end
 

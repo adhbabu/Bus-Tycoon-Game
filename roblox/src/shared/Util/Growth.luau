@@ -1,5 +1,6 @@
 --!strict
--- Oyuncu getiren oyuncu: davet ödülleri, grup bonusu ve rozetlerin saf kuralları (Roblox'suz; CI testleri de okur).
+-- Oyuncu getiren oyuncu: davet ödülleri, grup bonusu, arkadaş bonusu ve rozetlerin saf kuralları (Roblox'suz; CI
+-- testleri de okur).
 -- Kurallar (Config) parametreyle verilir: modül hiçbir şey require etmez. Sunucu tek yetkilidir (Systems/Referrals,
 -- Systems/Group, Systems/Badges); istemci yalnız gösterir.
 --
@@ -21,6 +22,8 @@ export type Rules = {
 	GROUP_BONUS: number,
 	BADGES: { [string]: number },
 	MILLIONAIRE: number,
+	FRIEND_BONUS: number,
+	FRIEND_MAX: number,
 }
 
 -- Sırada bekleyen arkadaş: kullanıcı numarası ve (bildirim için) adı
@@ -170,6 +173,20 @@ function Growth.groupMultiplier(rules: Rules, member: boolean): number
 		return 1
 	end
 	return 1 + math.clamp(rules.GROUP_BONUS, 0, 1)
+end
+
+--- Sayılan arkadaş: aynı sunucudaki arkadaş sayısı, en çok FRIEND_MAX.
+function Growth.friendCount(rules: Rules, friends: number): number
+	if friends ~= friends or friends <= 0 then
+		return 0
+	end
+	return math.min(math.floor(friends), math.max(math.floor(rules.FRIEND_MAX), 0))
+end
+
+--- "Arkadaşla oyna" çarpanı: 1 + FRIEND_BONUS × sayılan arkadaş (en çok FRIEND_MAX). Sefer gelirinin öteki
+--- çarpanlarıyla çarpılır.
+function Growth.friendMultiplier(rules: Rules, friends: number): number
+	return 1 + math.clamp(rules.FRIEND_BONUS, 0, 1) * Growth.friendCount(rules, friends)
 end
 
 --- Rozetin numarası; kapalı (0 ya da bozuk) ise nil.

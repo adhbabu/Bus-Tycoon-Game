@@ -18,7 +18,14 @@
 -- Sürüm 6: çok şehir ve rebirth (Cities, Util/Rebirth). Eski oyuncu İstanbul'daki ilerlemesiyle sürer: cityId
 -- "istanbul", rebirth 0, açılmış bölge yok, bu turun kazancı (runEarned) şimdiye dek kazandığı, seçim yok; durak
 -- yükseltmeleri (v5) korunur.
--- Ömür boyu alanlar (tutorial, daily, stats, goals, settings, totalEarned, rebirths, regions) rebirth'te korunur;
+-- v6'ya EK alanlar (sürüm artmadan): offline (sen yokken kazanç), boostLeft (2x bileti), receipts (işlenmiş satın
+-- almalar) ve hattın level'i (hat seviyesi). Sürüm bilerek artmadı: canlı sürüm (v6) bilmediği alanları okumaz
+-- (sanitize yalnız bildiği alanları varsayılan profile kopyalar) ve yüklemeyi reddetmez; geri dönülürse oyuncular
+-- girebilir, yalnız bu alanlar eski sürümün ilk kaydında düşer (kalan bilet süresi, hat seviyeleri, bekleyen kazanç).
+-- Sürüm artsaydı eski sürüm v7 kaydını reddeder, geri dönüşte bu oyuncular hiç giremezdi. Bekleyen kazanç girişten
+-- en geç AUTO_CLAIM_SECONDS sonra kasaya geçer; satın alma onayı kayıt yazıldıktan sonra verilir (Systems/Products).
+-- Ömür boyu alanlar (tutorial, daily, stats, goals, settings, totalEarned, rebirths, regions, offline, boostLeft,
+-- receipts) rebirth'te korunur;
 -- tur başına alanlar (money, buses, lines, garageLevel, income, runEarned, stopLevels) sıfırlanır (Systems/Progress).
 -- Hatlar oyuncunun KENDİ şehrinin duraklarına göre doğrulanır (Lib/CityCatalog): başka şehrin sunucusunda yüklenen
 -- kayıt düşmez. Oyuncu "yerleşik" (settled) olunca, yani şehri bu sunucunun şehriyse ve seçim beklemiyorsa, garaj
@@ -34,11 +41,15 @@ local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Strings = require(ReplicatedStorage.Shared.Strings)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Boost = require(ReplicatedStorage.Shared.Util.Boost)
 local DailyReward = require(ReplicatedStorage.Shared.Util.DailyReward)
 local Economy = require(ReplicatedStorage.Shared.Util.Economy)
 local Format = require(ReplicatedStorage.Shared.Util.Format)
 local Goals = require(ReplicatedStorage.Shared.Util.Goals)
+local LineLevel = require(ReplicatedStorage.Shared.Util.LineLevel)
+local Offline = require(ReplicatedStorage.Shared.Util.Offline)
 local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
+local Receipts = require(ReplicatedStorage.Shared.Util.Receipts)
 local Settings = require(ReplicatedStorage.Shared.Util.Settings)
 local StopUpgrade = require(ReplicatedStorage.Shared.Util.StopUpgrade)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
@@ -58,6 +69,9 @@ local MAX_MONEY = 1e15
 local MAX_BUSES = 64
 local MAX_LINES_STORED = 64
 local MAX_PASSENGERS = 1e12
+local LEVELS: LineLevel.Rules = Config :: any
+local BOOST: Boost.Rules = Config :: any
+local RECEIPTS: Receipts.Rules = Config :: any
 
 type Session = {
 	profile: Types.Profile,
@@ -121,6 +135,9 @@ local function defaultProfile(): Types.Profile
 		regions = {},
 		runEarned = 0,
 		pick = (if #Cities.START == 1 then "none" else "start") :: Types.CityPick,
+		offline = Offline.default(), -- sen yokken kazanç: hiç görülmedi
+		boostLeft = 0,
+		receipts = {},
 	}
 end
 
@@ -131,7 +148,8 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 	end
 	local lines: { Types.SavedLine } = table.create(#profile.lines)
 	for _, line in profile.lines do
-		table.insert(lines, { id = line.id, a = line.a, b = line.b })
+		local level = LineLevel.clamp(LEVELS, line.level)
+		table.insert(lines, { id = line.id, a = line.a, b = line.b, level = if level > 0 then level else nil })
 	end
 	return {
 		version = profile.version,
@@ -153,6 +171,9 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 		regions = table.clone(profile.regions),
 		runEarned = profile.runEarned,
 		pick = profile.pick,
+		offline = table.clone(profile.offline),
+		boostLeft = profile.boostLeft,
+		receipts = table.clone(profile.receipts),
 	}
 end
 
@@ -273,7 +294,13 @@ local function sanitize(raw: any): (Types.Profile, number)
 					end
 					if known then
 						lineIds[line.id] = true
-						table.insert(profile.lines, { id = line.id :: string, a = a :: string, b = b :: string })
+						local level = LineLevel.clamp(LEVELS, line.level)
+						table.insert(profile.lines, {
+							id = line.id :: string,
+							a = a :: string,
+							b = b :: string,
+							level = if level > 0 then level else nil,
+						})
 					else
 						dropped += 1 -- durak artık yok (şehir değişti)
 					end
@@ -328,6 +355,10 @@ local function sanitize(raw: any): (Types.Profile, number)
 		end
 	end
 	profile.stopLevels = stopLevels
+	-- v6'ya ek alanlar: yoksa ya da bozuksa varsayılan (eski kayıt, geri dönüşten sonraki kayıt)
+	profile.offline = Offline.sanitize(data.offline)
+	profile.boostLeft = Boost.sanitize(BOOST, data.boostLeft)
+	profile.receipts = Receipts.sanitize(RECEIPTS, data.receipts)
 	return profile, dropped
 end
 
@@ -761,6 +792,9 @@ function PlayerData.reset(player: Player): boolean
 	profile.runEarned = fresh.runEarned
 	profile.pick = "none"
 	StopUpgrade.reset(profile) -- durak yükseltmeleri tur başına (rebirth de sıfırlar)
+	-- QA: sen yokken kazanç ve 2x bileti de baştan; işlenmiş satın almalar korunur (bir alım iki kez verilmesin)
+	profile.offline = fresh.offline
+	profile.boostLeft = fresh.boostLeft
 	-- ayarlar (sesler) ve açılmış bölgeler QA sıfırlamasında da korunur: oyuncunun tercihi, ilerleme değil
 	PlayerData.changed.fire(player)
 	return true

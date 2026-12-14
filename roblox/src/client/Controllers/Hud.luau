@@ -30,6 +30,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cities = require(Shared:WaitForChild("Cities"))
 local City = require(Shared:WaitForChild("City"))
 local Admin = require(Shared:WaitForChild("Util"):WaitForChild("Admin"))
+local Boost = require(Shared:WaitForChild("Util"):WaitForChild("Boost"))
 local Format = require(Shared:WaitForChild("Util"):WaitForChild("Format"))
 local TutorialFlow = require(Shared:WaitForChild("Util"):WaitForChild("TutorialFlow"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -43,6 +44,7 @@ local FleetPanel = require(Ui.FleetPanel)
 local GalleryPanel = require(Ui.GalleryPanel)
 local GaragePanel = require(Ui.GaragePanel)
 local GoalsPanel = require(Ui.GoalsPanel)
+local OfflineCard = require(Ui.OfflineCard)
 local InviteButton = require(Ui.InviteButton)
 local LinePicker = require(Ui.LinePicker)
 local LinesPanel = require(Ui.LinesPanel)
@@ -124,6 +126,7 @@ local storeConnection: { disconnect: () -> () }? = nil
 local pickerConnection: { disconnect: () -> () }? = nil
 local tutorialConnection: { disconnect: () -> () }? = nil
 local rewardsConnection: { disconnect: () -> () }? = nil
+local offlineConnection: { disconnect: () -> () }? = nil
 local entries: { [string]: Entry } = {}
 local barButtons: { [string]: BarButton } = {}
 local earnings: { Earning } = {} -- kendi araçlarının son kazançları (en eski başta)
@@ -132,6 +135,8 @@ local screen: ScreenGui? = nil
 local moneyScale: UIScale? = nil
 local moneyLabel: TextLabel? = nil
 local incomeLabel: TextLabel? = nil
+local boostLabel: TextLabel? = nil -- süreli 2x bileti: "2x 14:32" (yalnız süre varken)
+local boostDivider: Frame? = nil
 local companyLabel: TextLabel? = nil
 local cityLabel: TextLabel? = nil
 local lastRebirths = -1 -- rebirth sayısı arttı mı (kutlama sesi)
@@ -182,6 +187,10 @@ local function companyText(state: Types.PlayerState?): string
 			local percent = math.floor(state.group.bonus * 100 + 0.5)
 			text = `{text} · {Text.fill(Text.GroupBonus, { p = percent })}`
 		end
+		if state.friends > 0 then
+			local percent = math.floor(state.friends * state.friendBonus * 100 + 0.5)
+			text = `{text} · {Text.fill(Text.FriendBonus, { p = percent })}`
+		end
 		return text
 	end
 	return Text.fill(Text.Company, { name = name })
@@ -227,7 +236,22 @@ local function renderMoney(state: Types.PlayerState?)
 end
 
 -- Son bir dakikada kendi araçlarının getirdiği toplam (Earned olaylarından; yalnız gösterim)
+-- Süreli 2x bileti: gelir yazısının yanında "2x 14:32" (saniyede bir; süre yoksa gizli)
+local function renderBoost()
+	local label, divider = boostLabel, boostDivider
+	if not label or not divider then
+		return
+	end
+	local left = Store.boostRemaining()
+	label.Visible = left > 0
+	divider.Visible = left > 0
+	if left > 0 then
+		label.Text = Text.fill(Text.BoostPill, { time = Boost.clock(left) })
+	end
+end
+
 local function renderIncome()
+	renderBoost()
 	local label = incomeLabel
 	if not label then
 		return
@@ -293,6 +317,21 @@ local function buildInfo(parent: ScreenGui): Frame
 	income.Name = "Gelir"
 	income.LayoutOrder = 4
 	income.Parent = main
+
+	local boostDot = Instance.new("Frame")
+	boostDot.Name = "BiletAyrac"
+	boostDot.BackgroundColor3 = Theme.Colors.stroke
+	boostDot.BorderSizePixel = 0
+	boostDot.Size = UDim2.fromOffset(1, 18)
+	boostDot.LayoutOrder = 5
+	boostDot.Visible = false
+	boostDot.Parent = main
+
+	local boost = Components.inlineLabel("", Theme.Fonts.title, 14, Theme.Colors.accent)
+	boost.Name = "Bilet"
+	boost.LayoutOrder = 6
+	boost.Visible = false
+	boost.Parent = main
 
 	local sub = Components.pill("Sirket", 26, 0)
 	sub.Active = true
@@ -367,6 +406,8 @@ local function buildInfo(parent: ScreenGui): Frame
 	moneyScale = scale
 	moneyLabel = money
 	incomeLabel = income
+	boostLabel = boost
+	boostDivider = boostDot
 	companyLabel = company
 	moneyValue = value
 	return holder
@@ -417,8 +458,9 @@ local function renderHint(state: Types.PlayerState?)
 	-- kartı (seçim ya da yolculuk) açıkken hepsi gizli
 	local cityShown = CityScreen.update(state)
 	local free = openId == nil and not LinePicker.isActive() and not cityShown
+	local offlineShown = OfflineCard.update(state, free) -- "sen yokken" kartı: açıkken günlük kart ve balon bekler
 	local step = TutorialCard.update(state, free)
-	local rewardShown = Rewards.update(state, free) -- günlük ödül kartı (rehber sürerken açılmaz)
+	local rewardShown = Rewards.update(state, free and not offlineShown) -- günlük ödül kartı (rehber sürerken açılmaz)
 	local text: string?, target: string?, arg: string? = nil, nil, nil
 	if step > 0 then
 		target, arg = TutorialFlow.target(step)
@@ -427,7 +469,7 @@ local function renderHint(state: Types.PlayerState?)
 	end
 	hintTarget, hintArg = target, arg
 	pulseTarget = if step > 0 and free then target else nil
-	hint.Visible = text ~= nil and free and not rewardShown
+	hint.Visible = text ~= nil and free and not rewardShown and not offlineShown
 	if text then
 		hint.Text = text
 		Components.fitText(hint, hintWidth, HINT_PAD_X, HINT_PAD_Y, HINT_MIN_HEIGHT)
@@ -975,6 +1017,7 @@ local function onState(state: Types.PlayerState)
 		end
 	end
 	renderMoney(state)
+	renderBoost()
 	renderHint(state)
 	local id = openId
 	if id then
@@ -1030,6 +1073,7 @@ function Hud.init()
 		TutorialCard.mount(barFrame, gui) -- ilk dakika rehberi: ipucu balonunun yerinde
 	end
 	Rewards.mount(gui) -- günlük ödül kartı: ekranın ortasında
+	OfflineCard.mount(gui) -- "sen yokken" kartı: aynı yerde, günlük karttan önce
 	CityScreen.mount(gui) -- şehir seçimi ve yolculuk: her şeyin üstünde
 	StopCard.mount(playerGui, { info, mapButtons }) -- durak bilgi kartı: kendi ekranında, Hud'un altında; para hapı
 	-- ve harita düğmelerinin altına girmez
@@ -1039,6 +1083,9 @@ function Hud.init()
 	end)
 	rewardsConnection = Rewards.closed.connect(function()
 		renderHint(Store.get()) -- günlük ödül kartı kapandı: gizlenen ipucu balonu yeni durumu beklemeden geri gelir
+	end)
+	offlineConnection = OfflineCard.closed.connect(function()
+		renderHint(Store.get()) -- "sen yokken" kartı kapandı: günlük kart ya da balon sırası gelir
 	end)
 
 	register(GalleryPanel)
@@ -1176,9 +1223,15 @@ function Hud.destroy()
 		rewardsSubscription.disconnect()
 	end
 	rewardsConnection = nil
+	local offlineSubscription = offlineConnection
+	if offlineSubscription then
+		offlineSubscription.disconnect()
+	end
+	offlineConnection = nil
 	LinePicker.destroy()
 	TutorialCard.destroy()
 	Rewards.destroy()
+	OfflineCard.destroy()
 	CityScreen.destroy()
 	SoundMenu.destroy()
 	StopCard.destroy()

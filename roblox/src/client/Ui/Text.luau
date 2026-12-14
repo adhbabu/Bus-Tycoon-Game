@@ -67,6 +67,8 @@ local TR = {
 	CompanyGarage = "{name} Turizm · Garaj {garage}",
 	DoubleIncome = "2x gelir",
 	GroupBonus = "grup +%{p}", -- şirket hapında: grup üyesinin bonusu
+	FriendBonus = "arkadaş +%{p}", -- şirket hapında: sunucudaki arkadaş bonusu
+	BoostPill = "2x {time}", -- para hapında: süreli 2x gelir biletinin kalanı
 	PerMinute = "+{amount}/dk", -- son bir dakikanın geliri
 	Unknown = "Bilinmiyor",
 	GoToGarage = "Garaja git",
@@ -113,6 +115,15 @@ local TR = {
 	}),
 
 	-- Hedefler paneli (Ui/GoalsPanel); adlar Config.GOALS kimliklerine göre
+	-- "Sen yokken kazanç" kartı (Ui/OfflineCard)
+	Offline = table.freeze({
+		title = "Sen yokken otobüslerin {amount} kazandı",
+		subtitle = "{away} boyunca, normal kazancının üçte biri. Almazsan birazdan kendiliğinden kasana geçer.",
+		claim = "Al",
+		hours = "{h} sa {m} dk",
+		minutes = "{m} dk",
+	}),
+
 	Goals = table.freeze({
 		title = "Hedefler",
 		section = "Tamamlanan: {done}/{total}",
@@ -192,6 +203,12 @@ local TR = {
 		autoPlanCost = "toplam {cost}",
 		autoPrompt = "Yeni hattın için önerilen: {buses} ({change})",
 		autoPromptButton = "Ayarla",
+		-- hat seviyesi (Util/LineLevel): satırdaki küçük düğme; ilk dokunuş bedeli gösterir, ikincisi yükseltir
+		levelChip = "{level} ↑",
+		levelConfirm = "{cost} ↑",
+		levelMax = "{level} ✓",
+		levelHint = "{next}: bilet +%{p} · {cost} (tekrar dokun)",
+		levelDetails = "{km} km · Bilet ≈ {fare} · {level}",
 	}),
 
 	-- Haritada yeni hat seçimi (Ui/LinePicker)
@@ -254,6 +271,13 @@ local TR = {
 		soon = "Yakında",
 		buy = "Satın al",
 		price = "{price} Robux",
+		boostTitle = "Süreli 2x Gelir Bileti",
+		boostBody = "Oyunda geçen sürede sefer gelirin 2 katı. Süreler birikir.",
+		boostLeft = "Kalan: {time}",
+		boostOption = "{duration} · {price}",
+		boostMinutes = "{minutes} dk",
+		boostHours = "{hours} sa",
+		boostFull = "Dolu",
 	}),
 
 	-- "Arkadaşını davet et" hapı (sol üst) ve Mağaza'daki grup kartı
@@ -387,6 +411,10 @@ local TR = {
 		goCityItem = "→ {city}",
 		reset = "Kaydı sıfırla",
 		resetConfirm = "Sıfırla? Tekrar dokun",
+		away = "2 sa yokmuş gibi",
+		boost = "+15 dk 2x bilet",
+		boostOff = "2x bileti bitir",
+		friends = "Arkadaş bonusu: sıradaki",
 		note = "Yalnız oyunun sahibi (ve Studio) kullanabilir; her komutu sunucu denetler.",
 	}),
 }
@@ -409,6 +437,8 @@ local EN: Texts = {
 	CompanyGarage = "{name} Tours · Garage {garage}",
 	DoubleIncome = "2x income",
 	GroupBonus = "group +{p}%",
+	FriendBonus = "friends +{p}%",
+	BoostPill = "2x {time}",
 	PerMinute = "+{amount}/min",
 	Unknown = "Unknown",
 	GoToGarage = "Go to garage",
@@ -450,6 +480,14 @@ local EN: Texts = {
 		day = "Day {n}",
 		claim = "Claim · +{amount}",
 		claimed = "Claimed ✓ · Tomorrow: day {n}",
+	}),
+
+	Offline = table.freeze({
+		title = "Your buses earned {amount} while you were away",
+		subtitle = "Over {away}, a third of your usual income. If you don't collect it, it goes to your cash soon anyway.",
+		claim = "Collect",
+		hours = "{h} h {m} min",
+		minutes = "{m} min",
 	}),
 
 	Goals = table.freeze({
@@ -530,6 +568,11 @@ local EN: Texts = {
 		autoPlanCost = "total {cost}",
 		autoPrompt = "Suggested for your new line: {buses} ({change})",
 		autoPromptButton = "Set up",
+		levelChip = "{level} ↑",
+		levelConfirm = "{cost} ↑",
+		levelMax = "{level} ✓",
+		levelHint = "{next}: fares +{p}% · {cost} (tap again)",
+		levelDetails = "{km} km · Fare ≈ {fare} · {level}",
 	}),
 
 	Picker = table.freeze({
@@ -590,6 +633,13 @@ local EN: Texts = {
 		soon = "Coming soon",
 		buy = "Buy",
 		price = "{price} Robux",
+		boostTitle = "Timed 2x Income Ticket",
+		boostBody = "2x trip income while you play. Times add up.",
+		boostLeft = "Left: {time}",
+		boostOption = "{duration} · {price}",
+		boostMinutes = "{minutes} min",
+		boostHours = "{hours} h",
+		boostFull = "Full",
 	}),
 
 	Invite = table.freeze({
@@ -719,6 +769,10 @@ local EN: Texts = {
 		goCityItem = "→ {city}",
 		reset = "Reset save",
 		resetConfirm = "Reset? Tap again",
+		away = "Pretend 2 h away",
+		boost = "+15 min 2x ticket",
+		boostOff = "End 2x ticket",
+		friends = "Friend bonus: next",
 		note = "Only the game owner (and Studio) can use these; the server checks every command.",
 	}),
 }

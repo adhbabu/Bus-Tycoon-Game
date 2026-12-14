@@ -26,6 +26,10 @@ local RegionLoader = require("../src/shared/Util/RegionLoader")
 local Traffic = require("../src/shared/Util/Traffic")
 local Confetti = require("../src/shared/Util/Confetti")
 local Growth = require("../src/shared/Util/Growth")
+local LineLevel = require("../src/shared/Util/LineLevel")
+local OfflineRules = require("../src/shared/Util/Offline")
+local BoostRules = require("../src/shared/Util/Boost")
+local Receipts = require("../src/shared/Util/Receipts")
 
 -- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
 -- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
@@ -1523,7 +1527,16 @@ do
 	type Bus = { model: number, line: number, leg: number, load: number, side: number }
 	-- goals: hedef ödülleri ve rehber ödülü (yeni oyuncu); target: bu kazançta dur (dakika döner); marks: bu
 	-- dakikalardaki toplam kazanç
-	type Options = { goals: boolean, target: number?, marks: { [number]: number }?, seconds: number }
+	-- levels: hat seviyesi de alınır (Util/LineLevel; en çok otobüslü hattın sıradaki seviyesi, para yetince); alınan
+	-- seviye sayısı buraya yazılır
+	type Options = {
+		goals: boolean,
+		target: number?,
+		marks: { [number]: number }?,
+		seconds: number,
+		levels: { count: number }?,
+	}
+	local LEVELS: LineLevel.Rules = Config :: any
 
 	local function simulate(R: any, stopWeight: number, length: number, think: number, options: Options): number
 		local models: { Config.BusModel } = {}
@@ -1537,6 +1550,7 @@ do
 		local money = Config.START_MONEY + Config.DAILY_REWARDS[1]
 		local earned, passengers, level = 0, 0, 1
 		local lines: { { number } } = {}
+		local lineLevels: { number } = {}
 		local buses: { Bus } = {}
 		local claimed: { [number]: boolean } = {}
 		local tutorial = not options.goals
@@ -1562,7 +1576,7 @@ do
 					local model = models[bus.model]
 					local line = lines[bus.line]
 					if bus.load > 0 then
-						local income = math.floor(bus.load * fare)
+						local income = math.floor(bus.load * fare * LineLevel.factor(LEVELS, lineLevels[bus.line] or 0))
 						money += income
 						earned += income
 						passengers += bus.load
@@ -1621,6 +1635,7 @@ do
 						if money >= fee and (#lines == 0 or money >= fee + models[1].price) then
 							money -= fee
 							table.insert(lines, { opening, opening })
+							table.insert(lineLevels, 0)
 							acted = true
 							continue
 						end
@@ -1652,6 +1667,33 @@ do
 							level += 1
 							slots = Config.GARAGE_LEVELS[level].slots
 							acted = true
+							continue
+						end
+					end
+					local levels = options.levels
+					if levels then
+						-- en çok otobüslü (en az 2) hattan başlayarak parası yeten ilk sıradaki seviye
+						local order: { number } = {}
+						for i in lines do
+							table.insert(order, i)
+						end
+						table.sort(order, function(a: number, b: number): boolean
+							if per[a] ~= per[b] then
+								return per[a] > per[b]
+							end
+							return a < b
+						end)
+						for _, i in order do
+							local cost = LineLevel.nextCost(LEVELS, lineLevels[i], fare)
+							if per[i] >= 2 and cost and money >= cost then
+								money -= cost
+								lineLevels[i] += 1
+								levels.count += 1
+								acted = true
+								break
+							end
+						end
+						if acted then
 							continue
 						end
 					end
@@ -1693,6 +1735,20 @@ do
 				`first rebirth in 45–75 min (line {length}, think {think} s)`,
 				minutes >= 45 and minutes <= 75,
 				`{math.floor(minutes)} dk`
+			)
+			-- hat seviyesi alan oyuncu da eşiği 45 dakikadan önce aşmamalı (seviye bedeli biletle ölçeklenir)
+			local bought = { count = 0 }
+			local leveled = simulate(Config, weight, length, think, {
+				goals = true,
+				target = target,
+				seconds = 3 * 3600,
+				levels = bought,
+			})
+			print(`  ekonomi: hat {length}, karar {think} sn → {math.floor(minutes * 10) / 10} dk; seviyeyle {math.floor(leveled * 10) / 10} dk ({bought.count} seviye)`)
+			check(
+				`first rebirth with line levels in 45–75 min (line {length}, think {think} s)`,
+				leveled >= 45 and leveled <= 75 and bought.count > 0,
+				`{math.floor(leveled)} dk, {bought.count} seviye`
 			)
 		end
 	end
@@ -3053,6 +3109,105 @@ do
 	end)())
 	-- metinler iki dilde
 	for _, key in { "InviteWelcome", "InviteFriendJoined", "InviteFriendsJoined", "GroupBonusOn", "GroupNotMember" } do
+		check(`strings TR/EN: {key}`, (Strings.tr :: any)[key] ~= nil and (Strings.en :: any)[key] ~= nil)
+	end
+end
+
+-- ---------------------------------------------------------------- Sen yokken kazanç, 2x bileti, arkadaş, hat seviyesi
+do
+	-- hat seviyesi (Util/LineLevel)
+	local levels: LineLevel.Rules = Config :: any
+	check("line level: three levels above Normal", LineLevel.max(levels) == 3)
+	check("line level: clamp", LineLevel.clamp(levels, nil) == 0 and LineLevel.clamp(levels, 2.7) == 2)
+	check("line level: clamp bounds", LineLevel.clamp(levels, -4) == 0 and LineLevel.clamp(levels, 99) == 3)
+	check("line level: clamp junk", LineLevel.clamp(levels, "x") == 0 and LineLevel.clamp(levels, 0 / 0) == 0)
+	check(
+		"line level: bonuses +25/+60/+100%",
+		near(LineLevel.factor(levels, 0), 1)
+			and near(LineLevel.factor(levels, 1), 1.25)
+			and near(LineLevel.factor(levels, 2), 1.6)
+			and near(LineLevel.factor(levels, 3), 2)
+	)
+	local fare = Economy.fare(Config :: any, 500)
+	local c1, c2, c3 = LineLevel.cost(levels, 1, fare), LineLevel.cost(levels, 2, fare), LineLevel.cost(levels, 3, fare)
+	check("line level: costs rise", c1 ~= nil and c2 ~= nil and c3 ~= nil and c1 < c2 and c2 < c3, `{c1} {c2} {c3}`)
+	check("line level: cost rounded to $50", c1 ~= nil and c1 % 50 == 0 and c1 >= 600 * fare)
+	check("line level: no cost past max", LineLevel.cost(levels, 4, fare) == nil and LineLevel.nextCost(levels, 3, fare) == nil)
+	check("line level: next cost", LineLevel.nextCost(levels, 0, fare) == c1)
+	local longFare = Economy.fare(Config :: any, 1500)
+	local long = LineLevel.cost(levels, 1, longFare)
+	check("line level: longer line costs more", long ~= nil and c1 ~= nil and long > c1)
+	check(
+		"line level: names TR/EN",
+		LineLevel.name(levels, 0, "tr") == "Normal"
+			and LineLevel.name(levels, 1, "tr") == "Hızlı"
+			and LineLevel.name(levels, 2, "en") == "Express"
+			and LineLevel.short(levels, 3, "tr") == "Süper"
+	)
+
+	-- sen yokken kazanç (Util/Offline)
+	local offline: OfflineRules.Rules = Config :: any
+	local O = Config.OFFLINE
+	check("offline: share is a third", near(O.SHARE, 1 / 3) and O.MAX_SECONDS == 8 * 3600 and O.MIN_SECONDS == 300)
+	check("offline: nothing under 5 min", OfflineRules.earnings(offline, 600, 299) == 0)
+	check("offline: 2 h at $600/min", OfflineRules.earnings(offline, 600, 7200) == 24000)
+	check("offline: capped at 8 h", OfflineRules.earnings(offline, 600, 30 * 3600) == OfflineRules.earnings(offline, 600, 8 * 3600))
+	check("offline: no rate, nothing", OfflineRules.earnings(offline, 0, 7200) == 0)
+	check("offline: NaN safe", OfflineRules.earnings(offline, 0 / 0, 7200) == 0 and OfflineRules.earnings(offline, 10, 0 / 0) == 0)
+	check("offline: away", OfflineRules.away(1000, 4600) == 3600 and OfflineRules.away(0, 4600) == 0)
+	check("offline: clock back", OfflineRules.away(5000, 4600) == 0)
+	check("offline: smoothing", near(OfflineRules.smooth(offline, 100, 200), 100 + 100 * O.SMOOTHING))
+	check("offline: smoothing ignores negative", OfflineRules.smooth(offline, 100, -50) < 100)
+	local rate = OfflineRules.busRate(20, 10, 500, 3, 19)
+	check("offline: bus rate", near(rate, 20 * 19 * 60 / 53), `{rate}`)
+	check("offline: bus rate zero speed safe", OfflineRules.busRate(20, 0, 500, 3, 19) >= 0)
+	local clean = OfflineRules.sanitize({ rate = -5, seen = "x", pending = 1e30, claims = 2.5 })
+	check("offline: sanitize", clean.rate == 0 and clean.seen == 0 and clean.pending == 1e15 and clean.claims == 2)
+	local fresh = OfflineRules.sanitize(nil)
+	check("offline: default", fresh.rate == 0 and fresh.seen == 0 and fresh.pending == 0 and fresh.claims == 0)
+	check("offline: full at", OfflineRules.fullAt(offline, 100) == 100 + 8 * 3600)
+
+	-- süreli 2x bileti (Util/Boost)
+	local boost: BoostRules.Rules = Config :: any
+	check("boost: options 15/60/240 min", #Config.BOOSTS == 3 and Config.BOOSTS[1].minutes == 15 and Config.BOOSTS[3].minutes == 240)
+	check("boost: products default 0 (hidden)", Config.DEV_PRODUCTS.boost15 == 0 and Config.DEV_PRODUCTS.boost60 == 0 and Config.DEV_PRODUCTS.boost240 == 0)
+	check("boost: id 0 never matches", BoostRules.option(boost, 0) == nil and BoostRules.option(boost, "x") == nil)
+	local left, added = BoostRules.add(boost, 0, 15, true)
+	check("boost: add 15 min", left == 900 and added == 900)
+	left, added = BoostRules.add(boost, 600, 60, false)
+	check("boost: stacks", left == 4200 and added == 3600)
+	local cap = Config.BOOST_CAP_MINUTES * 60
+	left, added = BoostRules.add(boost, cap - 60, 15, false)
+	check("boost: free time capped", left == cap and added == 60)
+	left, added = BoostRules.add(boost, cap - 60, 15, true)
+	check("boost: paid time never cut", left == cap - 60 + 900 and added == 900)
+	left, added = BoostRules.add(boost, BoostRules.hardCap(boost) - 60, 240, true)
+	check("boost: paid over hard cap refused whole", added == 0 and left == BoostRules.hardCap(boost) - 60)
+	check("boost: can buy", BoostRules.canBuy(boost, 0, 240) and not BoostRules.canBuy(boost, cap - 60, 15))
+	check("boost: multiplier", BoostRules.multiplier(boost, 1) == 2 and BoostRules.multiplier(boost, 0) == 1)
+	check("boost: clock", BoostRules.clock(872) == "14:32" and BoostRules.clock(3725) == "1:02:05" and BoostRules.clock(0) == "0:00")
+	check("boost: sanitize", BoostRules.sanitize(boost, -3) == 0 and BoostRules.sanitize(boost, 1e12) == BoostRules.hardCap(boost) and BoostRules.sanitize(boost, "9") == 0)
+	local withIds = table.clone(Config) :: any
+	withIds.DEV_PRODUCTS = { boost15 = 111, boost60 = 222, boost240 = 0 }
+	local option = BoostRules.option(withIds, 222)
+	check("boost: product id → option", option ~= nil and option.minutes == 60 and BoostRules.option(withIds, 333) == nil)
+
+	-- işlenmiş satın almalar (Util/Receipts)
+	local receipts: Receipts.Rules = { RECEIPTS_KEPT = 3 }
+	local list = Receipts.sanitize(receipts, { "a", "a", "b", 5, "", "c", "d" })
+	check("receipts: sanitize dedupes and bounds", #list == 3 and list[1] == "b" and list[3] == "d")
+	check("receipts: add new", Receipts.add(receipts, list, "e") and #list == 3 and list[3] == "e" and not Receipts.has(list, "b"))
+	check("receipts: duplicate refused", not Receipts.add(receipts, list, "e") and Receipts.has(list, "e"))
+	check("receipts: long id key", #Receipts.key(string.rep("x", 200)) == 64 and Receipts.key("abc") == "abc")
+	check("receipts: kept bound in config", Config.RECEIPTS_KEPT >= 10 and Config.RECEIPTS_KEPT <= 200)
+
+	-- arkadaş bonusu (Util/Growth)
+	local growth: Growth.Rules = Config :: any
+	check("friends: +10% each, max 2", near(Growth.friendMultiplier(growth, 1), 1.1) and near(Growth.friendMultiplier(growth, 2), 1.2) and near(Growth.friendMultiplier(growth, 5), 1.2))
+	check("friends: none", Growth.friendMultiplier(growth, 0) == 1 and Growth.friendCount(growth, 0 / 0) == 0)
+
+	-- metinler iki dilde
+	for _, key in { "FriendHere", "OfflineClaimed", "BoostAdded", "BoostEnded", "LineUpgraded", "LineLevelMax" } do
 		check(`strings TR/EN: {key}`, (Strings.tr :: any)[key] ~= nil and (Strings.en :: any)[key] ~= nil)
 	end
 end
