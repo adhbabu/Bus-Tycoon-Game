@@ -1,9 +1,12 @@
 --!strict
 -- Dünya haritasında kilitli bölgeler (yalnız bu istemcide; şehir sunucularında hiçbir şey yapmaz). Oyuncunun henüz
 -- açmadığı bölgenin parçaları soluklaşır: "RegionTint" etiketli her parça ("Region" niteliği: bölge, "BaseColor": asıl
--- renk; WorldMap'in karası, kıyı üçgenleri ve şehir lekeleri, başka kurucuların parçaları da) kilitliyken
--- Style.dimRegion(BaseColor) (doygunluğu gider, biraz kararır), açılınca asıl rengine döner. Sonradan gelen parçalar
--- (akışla yüklenen, geç kurulan) gelince boyanır. Bölgenin şehirlerinin ortasında ekranda hep aynı boyda duran bir kilit
+-- renk; WorldMap'in karası, kıyı üçgenleri, sınırları, yolları, feribotları ve şehir lekeleri, yolların koyu kenarı,
+-- başka kurucuların parçaları da) kilitliyken Style.dimRegion(BaseColor) (doygunluğu gider, biraz kararır), açılınca
+-- asıl rengine döner. "Dim" niteliği (0–1) olan parça (yollar: Style.ROAD_DIM) o renge yalnız o kadar gider. Sonradan
+-- gelen parçalar (akışla yüklenen, geç kurulan) gelince boyanır. Genel bakışta (kamera Style.WORLD_ROAD_FAR'dan uzak)
+-- otoyollar açık ana yol rengine doğru yumuşar (Style.WORLD_ROAD_FAR_SOFTEN); eşik geçilince yalnız otoyollar, kare
+-- başına SOFT_BATCH parça olarak yeniden boyanır. Bölgenin şehirlerinin ortasında ekranda hep aynı boyda bir kilit
 -- tabelası: "🔒 Çin · Rebirth ile açılır". Tabela yakın görünümde (bir bölgenin içine bakarken) şehir yazılarını
 -- örtmesin diye ~1 400 stud'dan yakında gizlenir. Yalnız açık bölgeler değişince boyar (her kare iş yok).
 -- Durak simgelerinin soluk hâlini StopVisuals çizer, hattın kilitli bölgeye açılamadığını LinePicker yazar.
@@ -36,6 +39,8 @@ local SIGN_SIZE = UDim2.fromOffset(200, 48)
 local SIGN_HEIGHT = 6 -- tabelanın tutturma parçası yerden bu kadar yukarıda
 local SIGN_NEAR = 1400 -- kamera bundan yakınsa tabelalar gizli
 local CHECK_INTERVAL = 0.25
+local SOFT_BATCH = 1500 -- genel bakış eşiğinde kare başına yeniden boyanan otoyol
+local SOFT_NAMES: { [string]: boolean } = { Motorway = true } -- genel bakışta yumuşayan parçaların adı
 
 local signs: { [string]: Sign } = {}
 local locked: { [string]: boolean } = {} -- bölge → kilitli mi (son boyanan)
@@ -46,6 +51,10 @@ local folder: Folder? = nil
 local signsShown = true
 local elapsed = 0
 local ready = false -- oyuncunun durumu geldi mi (gelmeden parçalar asıl renginde kalır)
+local far = false -- genel bakış (otoyollar yumuşak)
+local softParts: { BasePart } = {} -- boyanmış otoyollar (genel bakış eşiğinde yeniden boyanır)
+local softKnown: { [BasePart]: boolean } = {}
+local softAt: number? = nil -- yeniden boyamanın sıradaki parçası
 
 -- Etiketli parçayı bölgesinin durumuna göre boyar (asıl rengi BaseColor'da; niteliği eksikse dokunmaz)
 local function paint(instance: Instance)
@@ -60,7 +69,38 @@ local function paint(instance: Instance)
 	if typeof(region) ~= "string" or region == "" or typeof(base) ~= "Color3" then
 		return
 	end
-	instance.Color = if locked[region] then Style.dimRegion(base) else base
+	local color = base
+	if SOFT_NAMES[instance.Name] then
+		if not softKnown[instance] then
+			softKnown[instance] = true
+			table.insert(softParts, instance)
+		end
+		if far then
+			color = color:Lerp(Style.world.major, Style.WORLD_ROAD_FAR_SOFTEN)
+		end
+	end
+	if locked[region] then
+		local dim = instance:GetAttribute("Dim")
+		local amount = if typeof(dim) == "number" then math.clamp(dim, 0, 1) else 1
+		color = if amount >= 1 then Style.dimRegion(color) else color:Lerp(Style.dimRegion(color), amount)
+	end
+	instance.Color = color
+end
+
+-- Genel bakış eşiği geçilince otoyolları kare kare yeniden boyar (bir karede hepsi değil)
+local function stepSoft()
+	local at = softAt
+	if not at then
+		return
+	end
+	local last = math.min(#softParts, at + SOFT_BATCH - 1)
+	for index = at, last do
+		local part = softParts[index]
+		if part.Parent then
+			paint(part)
+		end
+	end
+	softAt = if last >= #softParts then nil else last + 1
 end
 
 local function paintAll()
@@ -169,6 +209,11 @@ local function apply(state: Types.PlayerState)
 	refreshSigns()
 end
 
+--- Genel bakışta mı (otoyollar yumuşak; denemeler okur).
+function RegionShade.isFar(): boolean
+	return far
+end
+
 --- Bölge kilitli mi (bu oyuncu için; denemeler ve kartlar okur). Şehir sunucusunda hep false.
 function RegionShade.isLocked(regionId: string): boolean
 	return City.IS_WORLD and locked[regionId] == true
@@ -210,15 +255,22 @@ function RegionShade.start()
 	table.insert(
 		connections,
 		RunService.Heartbeat:Connect(function(dt: number)
+			stepSoft()
 			elapsed += dt
 			if elapsed < CHECK_INTERVAL then
 				return
 			end
 			elapsed = 0
-			local shown = Camera.distance() >= SIGN_NEAR
+			local distance = Camera.distance()
+			local shown = distance >= SIGN_NEAR
 			if shown ~= signsShown then
 				signsShown = shown
 				refreshSigns()
+			end
+			local wantFar = if far then distance > Style.WORLD_ROAD_NEAR else distance >= Style.WORLD_ROAD_FAR
+			if wantFar ~= far then
+				far = wantFar
+				softAt = 1
 			end
 		end)
 	)
@@ -243,6 +295,10 @@ function RegionShade.destroy()
 	table.clear(locked)
 	painted = ""
 	ready = false
+	far = false
+	table.clear(softParts)
+	table.clear(softKnown)
+	softAt = nil
 end
 
 return RegionShade

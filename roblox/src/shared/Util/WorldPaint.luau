@@ -7,8 +7,11 @@
 --                   kutusu ve komşuları; bölgelere ait her ülkeye bir ton: komşu iki ülke hiç aynı tonda değil (büyükten
 --                   küçüğe açgözlü boyama; başlangıç tonu ISO koduna göre, harita her açılışta aynı)
 --   landKeys      : kara dikdörtgenlerinin anahtarı (bölge + ton): bir dikdörtgen bölge ya da ton sınırını aşmaz
---   shallow       : kıyı boyunca bir hücrelik sığlık bandı ve göller (kara da içinde: altında kalır, dikdörtgen az olur)
---   notches       : kıyı basamaklarını düzleyen dik üçgenler (köşegen boyunca birleşmiş "çentik" koşuları; wedgeFrame)
+--   shallow       : kıyı boyunca bir hücrelik, köşeleri yumuşatılmış sığlık bandı ve göller (kara da içinde: altında
+--                   kalır, dikdörtgen az olur)
+--   coastHull     : kıyı basamaklarını dışbükey köşelerinden geçen düz çizgiye tamamlayan dik üçgenler ve köşegen
+--                   boğazların köprüsü (kara ve sığlık bandı; komşu renkler üst üste binmez; triangleFrame, pinchFrame)
+--   notches       : eski, daha basit düzleme: yalnız bir hücrelik köşegen çentikler (wedgeFrame; testler karşılaştırır)
 --   chains        : yol ağının kenarlarını aynı sınıfta, iki kollu düğümlerden geçerek uzun çizgilere bağlar (az parça)
 --   dashes        : kesik çizgi (feribot)
 --   countryLabels : ülke adlarının yeri, boyu, açısı (ülkenin içinde, şehir simgelerinin uzağında)
@@ -37,6 +40,12 @@ export type Paint = {
 }
 
 export type Notch = { dv: number, dh: number, row: number, column: number, length: number, value: number }
+
+-- Kıyı düzleme üçgeni (köşe koordinatı: sütun, satır): dik köşe (rx, rz), dik kenarların ucu (ax, az), (bx, bz)
+export type Tri = { value: number, rx: number, rz: number, ax: number, az: number, bx: number, bz: number }
+
+-- Köşegen boğaz: aynı anahtarlı iki hücre yalnız (x, z) köşesinde değiyor; orada 45° dönük kare köprü
+export type Pinch = { value: number, x: number, z: number }
 
 export type Chain = { class: number, trunk: boolean, xs: { number }, zs: { number } }
 
@@ -347,7 +356,48 @@ function WorldPaint.keyInfo(key: number): (boolean, number, number)
 	return false, rest // WorldPaint.MAX_TINTS + 1, rest % WorldPaint.MAX_TINTS + 1
 end
 
---- Sığlık: karanın 8 komşulu bir hücre genişletilmiş hâli ve göller (1; öteki 0).
+local SHALLOW_FILL = 4 -- sığlık bandının çoğunluk dolgusu (kaç kez)
+
+-- Çoğunluk dolgusu: boş hücre, 3 × 3 komşuluğunun (kendisi dahil) en az 5'i doluysa dolar (eş zamanlı; ızgara dışı boş)
+local function majorityFill(mask: buffer, cols: number, rows: number): buffer
+	local out = buffer.create(cols * rows)
+	buffer.copy(out, 0, mask, 0, cols * rows)
+	local sums = buffer.create(cols) -- satırın her sütununda üç satırın toplamı
+	for row = 0, rows - 1 do
+		local above, below = row > 0, row < rows - 1
+		for column = 0, cols - 1 do
+			local at = row * cols + column
+			local sum = buffer.readu8(mask, at)
+			if above then
+				sum += buffer.readu8(mask, at - cols)
+			end
+			if below then
+				sum += buffer.readu8(mask, at + cols)
+			end
+			buffer.writeu8(sums, column, sum)
+		end
+		for column = 0, cols - 1 do
+			local at = row * cols + column
+			if buffer.readu8(mask, at) == 0 then
+				local total = buffer.readu8(sums, column)
+				if column > 0 then
+					total += buffer.readu8(sums, column - 1)
+				end
+				if column < cols - 1 then
+					total += buffer.readu8(sums, column + 1)
+				end
+				if total >= 5 then
+					buffer.writeu8(out, at, 1)
+				end
+			end
+		end
+	end
+	return out
+end
+
+--- Sığlık: karanın 4 komşulu bir hücre genişletilmiş hâli ve göller (1; öteki 0), sonra dört kez çoğunluk dolgusu
+--- (3 × 3'ün en az 5'i doluysa boş hücre dolar; hiçbir hücre boşalmaz). Çapraz genişletme bandın dış köşelerini
+--- yuvarlar, dolgu tek hücrelik girintileri kapatır: bandın dış kenarı düz basamaklara iner (coastHull düzler).
 function WorldPaint.shallow(grid: Grid, coarse: buffer, lake: buffer): buffer
 	local cols, rows = grid.cols, grid.rows
 	local out = buffer.create(cols * rows)
@@ -359,19 +409,24 @@ function WorldPaint.shallow(grid: Grid, coarse: buffer, lake: buffer): buffer
 				buffer.writeu8(out, at, 1)
 			end
 			if buffer.readu8(coarse, at) ~= WorldPaint.SEA then
-				for dr = -1, 1 do
-					local r = row + dr
-					if r >= 0 and r < rows then
-						for dc = -1, 1 do
-							local c = column + dc
-							if c >= 0 and c < cols then
-								buffer.writeu8(out, r * cols + c, 1)
-							end
-						end
-					end
+				buffer.writeu8(out, at, 1)
+				if row > 0 then
+					buffer.writeu8(out, at - cols, 1)
+				end
+				if row < rows - 1 then
+					buffer.writeu8(out, at + cols, 1)
+				end
+				if column > 0 then
+					buffer.writeu8(out, at - 1, 1)
+				end
+				if column < cols - 1 then
+					buffer.writeu8(out, at + 1, 1)
 				end
 			end
 		end
+	end
+	for _ = 1, SHALLOW_FILL do
+		out = majorityFill(out, cols, rows)
 	end
 	return out
 end
@@ -450,6 +505,352 @@ function WorldPaint.wedgeFrame(grid: Grid, item: Notch): (number, number, number
 	local px = grid.minX + last * cell + (if item.dh > 0 then cell else 0)
 	local pz = grid.minZ + item.row * cell + (if item.dv < 0 then 0 else cell)
 	return px, pz, -item.dh, 0, 0, -item.dv, cell * item.length
+end
+
+-- Hücre kenarı s (0 kuzey, 1 batı, 2 güney, 3 doğu) boyunca yürüyüşün yönü: dolu hücre hep yürüyüşün aynı yanında
+-- (yön d ise dolu yan (d.z, −d.x)); dışarı bakan komşu; kenarın sonu (hücrenin sol üst köşesine göre)
+local SIDE_DC = { -1, 0, 1, 0 }
+local SIDE_DR = { 0, 1, 0, -1 }
+local OUT_DC = { 0, -1, 0, 1 }
+local OUT_DR = { -1, 0, 1, 0 }
+local END_DC = { 0, 0, 1, 1 }
+local END_DR = { 0, 1, 1, 0 }
+
+-- Kıyı çizgisi: dolu (aynı anahtar) ile boş hücreler arasındaki kenarlar, köşe köşe (x sütun, z satır; köşe koordinatı)
+type Contour = {
+	value: number,
+	xs: { number },
+	zs: { number },
+	convex: { boolean }, -- dışbükey köşe (karanın burnu) mı, içbükey (girinti) mi
+	sides: { number }, -- köşeye gelen kenarın s'i (0–3)
+}
+
+-- Anahtarı `value` olan bölgenin boş hücrelere bakan kenarları zincir zincir (başka anahtar ya da ızgaranın dışı
+-- keser). Aynı köşede iki çapraz dolu hücre ayrı sayılır.
+local function contours(keys: buffer, cols: number, rows: number): { Contour }
+	local function key(c: number, r: number): number
+		if c < 0 or r < 0 or c >= cols or r >= rows then
+			return -1
+		end
+		return buffer.readu8(keys, r * cols + c)
+	end
+	local visited = buffer.create(cols * rows) -- hücre başına kenar bitleri
+	local traces: { Contour } = {}
+	local starts: { [number]: number } = {} -- izin başladığı kenar (hücre × 4 + s) → iz
+	local stops: { number } = {} -- izin durduğu, önceden gezilmiş kenar (yoksa −1)
+	for row = 0, rows - 1 do
+		for column = 0, cols - 1 do
+			local value = buffer.readu8(keys, row * cols + column)
+			if value == 0 then
+				continue
+			end
+			for side = 0, 3 do
+				local bit = bit32.lshift(1, side)
+				if bit32.band(buffer.readu8(visited, row * cols + column), bit) ~= 0 then
+					continue
+				end
+				if key(column + OUT_DC[side + 1], row + OUT_DR[side + 1]) ~= 0 then
+					continue
+				end
+				local contour: Contour = { value = value, xs = {}, zs = {}, convex = {}, sides = {} }
+				local c, r, s = column, row, side
+				local stop = -1
+				while true do
+					local at = r * cols + c
+					buffer.writeu8(visited, at, bit32.bor(buffer.readu8(visited, at), bit32.lshift(1, s)))
+					local wc, wr = c + SIDE_DC[s + 1], r + SIDE_DR[s + 1]
+					local dc, dr = wc + OUT_DC[s + 1], wr + OUT_DR[s + 1]
+					local kw, kd = key(wc, wr), key(dc, dr)
+					local vx, vz = c + END_DC[s + 1], r + END_DR[s + 1]
+					local nc: number, nr: number, ns: number = c, r, s
+					if kw == value and kd == value then
+						nc, nr, ns = dc, dr, (s + 3) % 4 -- içbükey dönüş
+						table.insert(contour.xs, vx)
+						table.insert(contour.zs, vz)
+						table.insert(contour.convex, false)
+						table.insert(contour.sides, s)
+					elseif kw == value and kd == 0 then
+						nc, nr, ns = wc, wr, s -- düz
+					elseif kw == 0 then
+						nc, nr, ns = c, r, (s + 1) % 4 -- dışbükey dönüş
+						table.insert(contour.xs, vx)
+						table.insert(contour.zs, vz)
+						table.insert(contour.convex, true)
+						table.insert(contour.sides, s)
+					else
+						break -- başka anahtar ya da ızgaranın dışı
+					end
+					if bit32.band(buffer.readu8(visited, nr * cols + nc), bit32.lshift(1, ns)) ~= 0 then
+						stop = (nr * cols + nc) * 4 + ns
+						break
+					end
+					c, r, s = nc, nr, ns
+				end
+				table.insert(traces, contour)
+				starts[(row * cols + column) * 4 + side] = #traces
+				table.insert(stops, stop)
+			end
+		end
+	end
+	-- Satır sırasıyla başlayan izler açık kıyıyı (başka anahtarda biten) parçalara böler: gezilmiş kenarda duran iz o
+	-- kenardan başlamış izle sürer (her kenarın öncülü tek), zincirler uç uca eklenir. Kapalı kıyı tek izdir.
+	local after: { [number]: number } = {}
+	local joined: { [number]: boolean } = {}
+	for index, stop in stops do
+		local other = starts[stop]
+		if other and other ~= index then
+			after[index] = other
+			joined[other] = true
+		end
+	end
+	local list: { Contour } = {}
+	for index, contour in traces do
+		if joined[index] then
+			continue
+		end
+		local follow = after[index]
+		while follow do
+			local more = traces[follow]
+			local n = #contour.xs
+			table.move(more.xs, 1, #more.xs, n + 1, contour.xs)
+			table.move(more.zs, 1, #more.zs, n + 1, contour.zs)
+			table.move(more.convex, 1, #more.convex, n + 1, contour.convex)
+			table.move(more.sides, 1, #more.sides, n + 1, contour.sides)
+			follow = after[follow]
+		end
+		if #contour.xs > 0 then
+			table.insert(list, contour)
+		end
+	end
+	return list
+end
+
+-- Üçgenin (k[i] → k[j] hipotenüsü, dik köşe dolu yanda) hücreleri uygun mu: dolu yandaki hücreler hep `value`, deniz
+-- yanında kalan (hipotenüsle basamak arası) hücreler boş ve başka anahtarın üçgenine verilmemiş. `mark` ise deniz yanı
+-- hücreler bu anahtara ayrılır.
+local function hullCells(
+	keys: buffer,
+	claims: buffer,
+	cols: number,
+	rows: number,
+	contour: Contour,
+	i: number,
+	j: number,
+	rz: number,
+	mark: boolean
+): boolean
+	local xs, zs, value = contour.xs, contour.zs, contour.value
+	local x0, z0, x1, z1 = xs[i], zs[i], xs[j], zs[j]
+	local slope = (z1 - z0) / (x1 - x0)
+	for m = i, j - 1 do
+		local az, bx, ax = zs[m], xs[m + 1], xs[m]
+		if az ~= zs[m + 1] then
+			continue
+		end
+		local inward = if bx > ax then -1 else 1 -- dolu yan: +z (1) ya da −z (−1)
+		for c = math.min(ax, bx), math.max(ax, bx) - 1 do
+			local from, to = if inward > 0 then az else rz, if inward > 0 then rz - 1 else az - 1
+			for r = from, to do
+				if r < 0 or r >= rows or buffer.readu8(keys, r * cols + c) ~= value then
+					return false
+				end
+			end
+			local h0, h1 = z0 + slope * (c - x0), z0 + slope * (c + 1 - x0)
+			local seaFrom: number, seaTo: number = az, az - 1
+			if inward > 0 then
+				seaFrom, seaTo = math.floor(math.min(h0, h1) + 1e-9), az - 1
+			else
+				seaFrom, seaTo = az, math.ceil(math.max(h0, h1) - 1e-9) - 1
+			end
+			for r = seaFrom, seaTo do
+				if r < 0 or r >= rows then
+					return false
+				end
+				local at = r * cols + c
+				local claim = buffer.readu8(claims, at)
+				if buffer.readu8(keys, at) ~= 0 or (claim ~= 0 and claim ~= value) then
+					return false
+				end
+				if mark then
+					buffer.writeu8(claims, at, value)
+				end
+			end
+		end
+	end
+	return true
+end
+
+--- Kıyı düzleme üçgenleri (anahtar ızgarası; 0 boş, öteki her değer ayrı renk): kıyı çizgisinin basamakları dışbükey
+--- köşelerinden geçen düz çizgiye tamamlanır. Tek yönde ilerleyen basamak dizisi (dışbükey ve içbükey köşeler sırayla)
+--- bir dik üçgenle kapanır: hipotenüs ilk ve son dışbükey köşeyi bağlar, aradaki dışbükey köşeler doğrunun dolu yanında,
+--- içbükey köşeler ona en çok `deviation` hücre uzakta; dik köşe dolu yanda, oradaki hücrelerin hepsi aynı anahtarla
+--- dolu (ince karada üçgen öbür yandaki denize taşmaz); dik kenarlar en çok `maxRun` hücre. Hipotenüsle basamak arası
+--- deniz hücreleri o anahtara ayrılır: karşı kıyının üçgeni oraya giremez (farklı renkler üst üste binmez). Böyle
+--- kapanmayan içbükey köşeye bir hücrelik yarım üçgen (eski çentik). Üçgenler köşe koordinatıyla (sütun, satır):
+--- dik köşe (rx, rz), dik kenarların ucu (ax, az) ve (bx, bz); dünya çerçevesi triangleFrame. İkinci liste köşegen
+--- boğazlar: aynı anahtarlı iki hücre yalnız köşeden değiyorsa iki boş hücrenin o köşeye bakan yarısı (köşede 45° dönük
+--- kare; eski çentiklerin köprüsü); dünya çerçevesi pinchFrame.
+function WorldPaint.coastHull(
+	keys: buffer,
+	cols: number,
+	rows: number,
+	maxRun: number,
+	deviation: number
+): ({ Tri }, { Pinch })
+	local claims = buffer.create(cols * rows)
+	local list: { Tri } = {}
+	local all = contours(keys, cols, rows)
+	local covered: { { boolean } } = {}
+	for index, contour in all do
+		local xs, zs, convex = contour.xs, contour.zs, contour.convex
+		local n = #xs
+		local done: { boolean } = {}
+		covered[index] = done
+		local i = 1
+		while i <= n do
+			if not convex[i] then
+				i += 1
+				continue
+			end
+			local best: number? = nil
+			local bestRz = 0
+			local j = i + 2
+			while j <= n and not convex[j - 1] and convex[j] do
+				local x0, z0 = xs[i], zs[i]
+				local lx, lz = xs[j] - x0, zs[j] - z0
+				if math.abs(lx) > maxRun or math.abs(lz) > maxRun then
+					break
+				end
+				local nx, nz = lz, -lx -- dolu yanın normali
+				local length = math.sqrt(lx * lx + lz * lz)
+				local straight = true
+				for m = i + 1, j - 1 do
+					local d = (xs[m] - x0) * nx + (zs[m] - z0) * nz
+					if convex[m] then
+						if d < -1e-9 then
+							straight = false
+							break
+						end
+					elseif d / length > deviation then
+						straight = false
+						break
+					end
+				end
+				if not straight then
+					break
+				end
+				-- dik köşe: kutunun dolu yandaki köşesi
+				local rz = zs[j]
+				if (xs[i] - x0) * nx + (zs[j] - z0) * nz <= 0 then
+					rz = z0
+				end
+				if not hullCells(keys, claims, cols, rows, contour, i, j, rz, false) then
+					break
+				end
+				best, bestRz = j, rz
+				j += 2
+			end
+			local last = best
+			if last then
+				hullCells(keys, claims, cols, rows, contour, i, last, bestRz, true)
+				for m = i + 1, last - 1 do
+					done[m] = true
+				end
+				local rx = if bestRz == zs[last] then xs[i] else xs[last]
+				table.insert(list, {
+					value = contour.value,
+					rx = rx,
+					rz = bestRz,
+					ax = xs[i],
+					az = zs[i],
+					bx = xs[last],
+					bz = zs[last],
+				})
+				i = last
+			else
+				i += 1
+			end
+		end
+	end
+	-- kalan içbükey köşeler: köşedeki boş hücrenin yarısı
+	for index, contour in all do
+		local done = covered[index]
+		for m = 1, #contour.xs do
+			if contour.convex[m] or done[m] then
+				continue
+			end
+			local s = contour.sides[m]
+			local out = (s + 3) % 4
+			local ax, az = -SIDE_DC[s + 1], -SIDE_DR[s + 1] -- gelen kenar boyunca geri
+			local bx, bz = SIDE_DC[out + 1], SIDE_DR[out + 1] -- giden kenar boyunca ileri
+			local x, z = contour.xs[m], contour.zs[m]
+			local c = x + (if ax + bx > 0 then 0 else -1)
+			local r = z + (if az + bz > 0 then 0 else -1)
+			if c < 0 or r < 0 or c >= cols or r >= rows then
+				continue
+			end
+			local at = r * cols + c
+			local claim = buffer.readu8(claims, at)
+			if buffer.readu8(keys, at) ~= 0 or (claim ~= 0 and claim ~= contour.value) then
+				continue
+			end
+			buffer.writeu8(claims, at, contour.value)
+			table.insert(list, {
+				value = contour.value,
+				rx = x,
+				rz = z,
+				ax = x + ax,
+				az = z + az,
+				bx = x + bx,
+				bz = z + bz,
+			})
+		end
+	end
+	-- köşegen boğazlar: 2 × 2'de aynı anahtarlı iki hücre çaprazda, öbür ikisi boş (ve başka anahtara verilmemiş)
+	local pinches: { Pinch } = {}
+	for row = 0, rows - 2 do
+		for column = 0, cols - 2 do
+			local at = row * cols + column
+			local nw, ne = buffer.readu8(keys, at), buffer.readu8(keys, at + 1)
+			local sw, se = buffer.readu8(keys, at + cols), buffer.readu8(keys, at + cols + 1)
+			local value, first, second = 0, 0, 0
+			if nw ~= 0 and nw == se and ne == 0 and sw == 0 then
+				value, first, second = nw, at + 1, at + cols
+			elseif ne ~= 0 and ne == sw and nw == 0 and se == 0 then
+				value, first, second = ne, at, at + cols + 1
+			else
+				continue
+			end
+			local one, two = buffer.readu8(claims, first), buffer.readu8(claims, second)
+			if (one ~= 0 and one ~= value) or (two ~= 0 and two ~= value) then
+				continue
+			end
+			buffer.writeu8(claims, first, value)
+			buffer.writeu8(claims, second, value)
+			table.insert(pinches, { value = value, x = column + 1, z = row + 1 })
+		end
+	end
+	return list, pinches
+end
+
+--- Köşegen köprünün dünya yeri (x, z) ve karenin kenarı: kare 45° dönük, köşeleri dört komşu ızgara köşesinde (kenarı
+--- hücre × √2); iki dolu hücrenin yarısı ve iki boş hücrenin köşeye bakan yarısı.
+function WorldPaint.pinchFrame(grid: Grid, pinch: Pinch): (number, number, number)
+	return grid.minX + pinch.x * grid.cell, grid.minZ + pinch.z * grid.cell, grid.cell * math.sqrt(2)
+end
+
+--- Kıyı üçgeninin dünya çerçevesi: dik açılı köşe (px, pz), dik kenarların birim yönü (u, v) ve boyları (a, b).
+function WorldPaint.triangleFrame(
+	grid: Grid,
+	tri: Tri
+): (number, number, number, number, number, number, number, number)
+	local cell = grid.cell
+	local px, pz = grid.minX + tri.rx * cell, grid.minZ + tri.rz * cell
+	local ux, uz = (tri.ax - tri.rx) * cell, (tri.az - tri.rz) * cell
+	local vx, vz = (tri.bx - tri.rx) * cell, (tri.bz - tri.rz) * cell
+	local a = math.sqrt(ux * ux + uz * uz)
+	local b = math.sqrt(vx * vx + vz * vz)
+	return px, pz, ux / a, uz / a, vx / b, vz / b, a, b
 end
 
 -- ---------------------------------------------------------------- yollar

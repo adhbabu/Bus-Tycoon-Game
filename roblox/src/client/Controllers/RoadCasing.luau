@@ -5,7 +5,10 @@
 -- gri kahve (majorCase). Uzaktan kenar bir pikselden incedir: parça harcanmasın diye yalnız kamera NEAR'dan yakınken
 -- odağın çevresindeki (RADIUS) şeritlere kurulur, kamera uzaklaşınca ya da odak kayınca gereksizler kaldırılır.
 -- Kenarın üst yüzü yolun altında (otoyol kenarı 0,24, ana yol kenarı 0,26; yollar 0,3 ve 0,28), ülke yazılarının üstünde.
+-- Kenar yolunun bölgesini taşır ("RegionTint" etiketi, Region, BaseColor, Dim): kilitli bölgede yolla birlikte
+-- soluklaşır (Controllers/RegionShade boyar).
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -24,6 +27,7 @@ local MOVE = 300 -- odak bu kadar kayınca yeniden seçilir
 local LIMIT = 3000 -- en çok kenar parçası
 local THICK = 0.04
 local INTERVAL = 0.5
+local TINT_TAG = "RegionTint" -- Controllers/RegionShade.TAG
 
 type Kind = { case: number, top: number, color: Color3 }
 
@@ -60,6 +64,16 @@ local function makeCasing(road: BasePart, kind: Kind, parent: Folder): Part
 	part.Size = Vector3.new(size.X + kind.case * 2, THICK, size.Z + kind.case * 2)
 	local position = road.Position
 	part.CFrame = CFrame.new(position.X, kind.top - THICK / 2, position.Z) * road.CFrame.Rotation
+	local region = road:GetAttribute("Region")
+	if typeof(region) == "string" and region ~= "" then
+		part:SetAttribute("Region", region)
+		part:SetAttribute("BaseColor", kind.color)
+		local dim = road:GetAttribute("Dim")
+		if typeof(dim) == "number" then
+			part:SetAttribute("Dim", dim)
+		end
+		CollectionService:AddTag(part, TINT_TAG)
+	end
 	part.Parent = parent
 	return part
 end

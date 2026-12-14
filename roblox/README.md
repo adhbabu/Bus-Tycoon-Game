@@ -147,12 +147,16 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   kurulur (`Util/RegionLoader.luau`: çözme, komşu bölgelerin ortak geçit düğümlerini birleştirme, ±25 000 stud):
   ~37 bin düğümlük tek yol ağı, bölgelerin şehirleri durak (ad TR/EN, nüfus ağırlığı), büyük şehirlerin yanında 16
   sade garaj. İstemciye yalnız bölge özetleri (`RegionMeta`, ~51 KB) gider; duraklar ondan hesaplanır.
-  * Çizim (`World/WorldMap.luau`, ~28 bin parça): sakin pastel bir siyasi atlas. Orta mavi deniz, kıyıda bir hücrelik
-    açık mavi sığlık bandı ve göller; 16 stud'luk kaba araziden dikdörtgenler: bölgelere ait kara ülke ülke altı pastel
-    tondan biriyle (komşu iki ülke hiç aynı tonda değil; `Util/WorldPaint.luau`), öteki kara gri bej; kıyının
-    basamakları köşegen üçgenlerle düzlenir. Ülke sınırları ince koyu, bölge kenarları kalın daha koyu çizgi; otoyollar
-    sıcak sarı-turuncu (ana hat geniş), ana yollar açık ve ince (ikisinin de koyu kenarını kamera yakınken istemci
-    çizer: `Controllers/RoadCasing.luau`), feribotlar kesik koyu mavi; şehirler nüfusla büyüyen lekeler. Ülke adları
+  * Çizim (`World/WorldMap.luau`, ~28 bin parça): sakin pastel bir siyasi atlas. Orta mavi deniz, kıyıda bir hücrelik,
+    köşeleri yumuşatılmış açık mavi sığlık bandı ve göller; 16 stud'luk kaba araziden dikdörtgenler: bölgelere ait kara
+    ülke ülke altı pastel tondan biriyle (komşu iki ülke hiç aynı tonda değil; `Util/WorldPaint.luau`), öteki kara gri
+    bej. Karanın ve sığlık bandının kıyısındaki 16 stud'luk basamaklar dik üçgenlerle dışbükey köşelerinden geçen düz
+    çizgiye tamamlanır (`WorldPaint.coastHull`: komşu ülkelerin üçgenleri üst üste binmez, ince kara öbür yandaki
+    denize taşmaz; yalnız köşeden değen iki hücre 45° dönük küçük bir kareyle bağlanır). Ülke sınırları ince koyu,
+    bölge kenarları kalın daha koyu çizgi; otoyollar sıcak sarı-turuncu (ana hat geniş), ana yollar açık ve ince
+    (ikisinin de koyu kenarını kamera yakınken istemci çizer: `Controllers/RoadCasing.luau`), feribotlar kesik koyu
+    mavi; şehirler nüfusla büyüyen lekeler. Genel bakışta (kamera ~4 400 stud'dan uzak) otoyollar istemcide açık ana
+    yol rengine doğru yumuşar (`Style.WORLD_ROAD_FAR_SOFTEN`; sık ağ haritayı boğmasın, parça eklenmez). Ülke adları
     (bölgelerin ülkeleri; soluk, harfleri aralıklı büyük harf, alanla büyür, şehir simgelerinin uzağında) ve deniz
     adları (italik mavi) yere yatık, oyuncunun dilinde (`World/WorldLabels.luau` yerlerini hesaplar,
     `Controllers/MapLabels.luau` çizer; kamera çok yakınken gizli). Kamera 320–11 000 stud.
@@ -175,8 +179,10 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
     yolculuğunda (şehir ↔ dünya) o haritada çalışmayan araçlar yüklemede satılır (satış bedeli iade).
   * İstemci: şehir simgeleri kıta ölçeğinde büyür (`Style.stopSize`, 6–110 stud); şehir yazıları bölgesindeki
     sırasına göre bantlanır (~1 700 stud'dan yakında hepsi, ~3 800'e dek her bölgenin ilk 12'si, ~7 000'e dek ilk 6'sı,
-    uzakta ilk 3'ü). Kilitli bölgenin karası, şehir lekeleri ve durak simgeleri yalnız o oyuncunun ekranında soluk
-    serin gri ("RegionTint" etiketli parçalar, `Style.dimRegion`), şehirlerinin ortasında "🔒 Çin · Rebirth ile açılır" tabelası (yakın görünümde gizli;
+    uzakta ilk 3'ü). Kilitli bölgenin karası, kıyısı, sınırları, şehir lekeleri ve durak simgeleri yalnız o oyuncunun
+    ekranında soluk serin gri ("RegionTint" etiketli parçalar, `Style.dimRegion`); yolları, feribotları ve yolların
+    koyu kenarı daha az soluklaşır ("Dim" niteliği, `Style.ROAD_DIM`: ağ kilitli bölgede de okunur). Şehirlerinin
+    ortasında "🔒 Çin · Rebirth ile açılır" tabelası (yakın görünümde gizli;
     `Controllers/RegionShade.luau`). Şehir kartı nüfusu ve bölgeyi yazar ("9,9 Mn nüfus · Avrupa"), kilitli şehirde
     yükseltme yerine kilit, bekleyen yolcu ve yoğunluk yazmaz; hat seçici kilitli şehre "rebirth ile açılır" der. Sol üstte şehir hapı
     "Dünya Haritası · ×2,0" (çarpan hep bir ondalıklı) ve altında yol lejantı (otoyol, ana yol, feribot, kilitli;

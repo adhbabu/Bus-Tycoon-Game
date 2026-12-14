@@ -227,6 +227,16 @@ function Style.dimRegion(color: Color3): Color3
 	)
 end
 
+-- Kilitli bölgede yollar, feribotlar (ve yakındaki koyu kenarları) karadan az soluklaşır: renk asıl renginden
+-- Style.dimRegion'a yalnız bu kadar gider ("Dim" niteliği; Controllers/RegionShade). Ağ kilitli bölgede de okunur.
+Style.ROAD_DIM = 0.55
+
+-- Genel bakışta (kamera WORLD_ROAD_FAR'dan uzakta; geri dönüş WORLD_ROAD_NEAR'da) otoyollar açık ana yol rengine doğru
+-- yumuşar: uzaktan sık otoyol ağı haritayı boğmasın (yalnız istemcide renk; parça eklenmez, en yakın görünüm aynı).
+Style.WORLD_ROAD_FAR = 4400
+Style.WORLD_ROAD_NEAR = 4000
+Style.WORLD_ROAD_FAR_SOFTEN = 0.35
+
 -- Dünya haritasında kamera: bir bölge (4 000–8 300 stud) en uzakta ekrana sığar
 Style.WORLD_CAMERA_DISTANCE_MIN = 320
 Style.WORLD_CAMERA_DISTANCE_MAX = 11000

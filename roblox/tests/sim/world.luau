@@ -230,6 +230,83 @@ return function()
 			tintCount == #ServerStyle.world.tints and foreign > 100 and wedges > 1000
 		)
 		check("bölgeye ait parçalar RegionTint (Region, BaseColor)", tagged > 3000 and badTag == 0, `{badTag} bozuk`)
+		-- kıyı: sığlık bandının dış kenarı ve karanın kıyısı dik üçgenlerle düz çizgiye tamamlanır, köşegen boğazda 45°
+		-- dönük kare; hepsi kendi katmanının yüksekliğinde, yatay
+		local function flatTop(part)
+			local wedge = part.ClassName == "WedgePart"
+			local thick = if wedge then part.Size.X else part.Size.Y
+			local axis = if wedge then part.CFrame.RightVector else part.CFrame.UpVector
+			return part.CFrame.Y + thick / 2, thick, math.abs(math.abs(axis.Y) - 1) < 1e-6
+		end
+		local coast = map:FindFirstChild("Coast")
+		local edgeWedges, edgeSquares, edgeBad = 0, 0, 0
+		for _, part in (coast and coast:GetChildren() or {}) do
+			if part.Name == "ShallowEdge" then
+				local top, thick, flat = flatTop(part)
+				if part.ClassName == "WedgePart" then
+					edgeWedges += 1
+				else
+					edgeSquares += 1
+				end
+				local color = part.Color == ServerStyle.world.shallow
+				if math.abs(top + 0.3) > 1e-3 or thick > 0.2 + 1e-6 or not flat or not color then
+					edgeBad += 1
+				end
+			end
+		end
+		print(`  sığlık kenarı: {edgeWedges} üçgen, {edgeSquares} köşegen kare`)
+		check(
+			"sığlık bandının kenarı düz (dik üçgenler, bandın yüksekliğinde)",
+			edgeWedges > 500 and edgeBad == 0,
+			`{edgeBad}`
+		)
+		local coastWedges, coastSquares, coastBad = 0, 0, 0
+		for _, part in (land and land:GetChildren() or {}) do
+			if part.Name == "Coast" then
+				local top, thick, flat = flatTop(part)
+				if part.ClassName == "WedgePart" then
+					coastWedges += 1
+				else
+					coastSquares += 1
+				end
+				if math.abs(top) > 1e-3 or math.abs(thick - 1) > 1e-6 or not flat then
+					coastBad += 1
+				end
+			end
+		end
+		print(`  kara kıyısı: {coastWedges} üçgen, {coastSquares} köşegen kare`)
+		check(
+			"kara kıyısı dik üçgenlerle düz, köşegen boğazlar köprülü (karanın yüksekliğinde)",
+			coastWedges > 1000 and coastSquares > 100 and coastBad == 0,
+			`{coastBad}`
+		)
+		-- kilitli bölgede bütün harita soluklaşsın: yollar, feribotlar (Dim = Style.ROAD_DIM, karadan az), sınırlar ve
+		-- bölge kenarları (tam) da bölgesiyle etiketli
+		local lineCount, lineBad = 0, 0
+		local DIMMED = { Motorway = true, Major = true, Ferry = true }
+		for _, layer in { "Roads", "Borders" } do
+			local folder = map:FindFirstChild(layer)
+			for _, part in (folder and folder:GetChildren() or {}) do
+				lineCount += 1
+				local region = part:GetAttribute("Region")
+				local dim = part:GetAttribute("Dim")
+				local wanted = if DIMMED[part.Name] then ServerStyle.ROAD_DIM else nil
+				if
+					not part:HasTag("RegionTint")
+					or type(region) ~= "string"
+					or region == ""
+					or part:GetAttribute("BaseColor") ~= part.Color
+					or dim ~= wanted
+				then
+					lineBad += 1
+				end
+			end
+		end
+		check(
+			"yollar, feribotlar ve sınırlar bölgesiyle etiketli (yollar az soluklaşır)",
+			lineCount > 1000 and lineBad == 0,
+			`{lineBad} / {lineCount}`
+		)
 		local function topOf(part)
 			return part.CFrame.Y + part.Size.Y / 2
 		end
@@ -543,6 +620,51 @@ return function()
 			chinaDim > 0 and chinaNormal == 0 and europeDim == 0 and europeNormal > 0,
 			`Çin {chinaDim}/{chinaNormal}, Avrupa {europeDim}/{europeNormal}`
 		)
+		-- bütün bölge birlikte soluklaşır: yollar ("Dim" = Style.ROAD_DIM, karadan az; ağ okunur), sınırlar ve bölge
+		-- kenarları kara gibi; açık bölgede asıl renk
+		local function lineColors(region, names)
+			local dimmed, normal, total = 0, 0, 0
+			for _, part in game:GetService("CollectionService"):GetTagged("RegionTint") do
+				local base = part:GetAttribute("BaseColor")
+				if names[part.Name] and part:GetAttribute("Region") == region and base then
+					total += 1
+					local amount = part:GetAttribute("Dim")
+					local want = if amount then base:Lerp(Style.dimRegion(base), amount) else Style.dimRegion(base)
+					if part.Color == want then
+						dimmed += 1
+					elseif part.Color == base then
+						normal += 1
+					end
+				end
+			end
+			return dimmed, normal, total
+		end
+		local ROADS = { Motorway = true, Major = true }
+		local LINES = { Border = true, RegionEdge = true }
+		local chinaRoads, _, chinaRoadTotal = lineColors("china", ROADS)
+		local chinaLines, _, chinaLineTotal = lineColors("china", LINES)
+		local _, europeRoads, europeRoadTotal = lineColors("europe", ROADS)
+		local chinaSample = nil
+		for _, part in game:GetService("CollectionService"):GetTagged("RegionTint") do
+			if part.Name == "Motorway" and part:GetAttribute("Region") == "china" then
+				chinaSample = part
+				break
+			end
+		end
+		check(
+			"kilitli bölgenin yolları ve sınırları da soluk (yollar karadan az), açık bölgeninki olağan",
+			chinaRoadTotal > 100
+				and chinaRoads == chinaRoadTotal
+				and chinaLineTotal > 10
+				and chinaLines == chinaLineTotal
+				and europeRoadTotal > 100
+				and europeRoads == europeRoadTotal
+				and chinaSample ~= nil
+				and chinaSample.Color ~= chinaSample:GetAttribute("BaseColor")
+				and chinaSample.Color ~= Style.dimRegion(chinaSample:GetAttribute("BaseColor")),
+			`Çin yol {chinaRoads}/{chinaRoadTotal}, sınır {chinaLines}/{chinaLineTotal}, `
+				.. `Avrupa yol {europeRoads}/{europeRoadTotal}`
+		)
 		local locks = workspace:FindFirstChild("ClientRegionLocks")
 		local function sign(region)
 			local anchor = locks and locks:FindFirstChild("Kilit_" .. region)
@@ -640,6 +762,24 @@ return function()
 		local far = labelCount()
 		local countryNames, seaNames, farShown, flatLabels = mapLabels()
 		local farCasing = casingCount()
+		-- genel bakışta otoyollar açık ana yol rengine doğru yumuşar (yalnız renk; yakında asıl renk)
+		local RegionShade = clientModule("RegionShade")
+		local function motorways(soft)
+			local good, total = 0, 0
+			for _, part in game:GetService("CollectionService"):GetTagged("RegionTint") do
+				local base = part:GetAttribute("BaseColor")
+				if part.Name == "Motorway" and part:GetAttribute("Region") == "europe" and base then
+					total += 1
+					local want = if soft then base:Lerp(Style.world.major, Style.WORLD_ROAD_FAR_SOFTEN) else base
+					if part.Color == want then
+						good += 1
+					end
+				end
+			end
+			return good, total
+		end
+		local softGood, softTotal = motorways(true)
+		local farFlag = RegionShade ~= nil and RegionShade.isFar()
 		runIn("client", "kamera yakın", function()
 			Camera.focusOn(paris.x, paris.z, 900)
 		end)
@@ -647,6 +787,40 @@ return function()
 		local near = labelCount()
 		local _, _, nearShown = mapLabels()
 		local nearCasing = casingCount()
+		local plainGood, plainTotal = motorways(false)
+		check(
+			"genel bakışta otoyollar yumuşak, yakında asıl renginde",
+			farFlag
+				and softTotal > 500
+				and softGood == softTotal
+				and plainGood == plainTotal
+				and plainTotal == softTotal
+				and RegionShade ~= nil
+				and not RegionShade.isFar(),
+			`uzak {softGood}/{softTotal}, yakın {plainGood}/{plainTotal}`
+		)
+		-- yol kenarı da yolunun bölgesini taşır (kilitli bölgede yolla birlikte soluklaşır)
+		local casingFolder = workspace:FindFirstChild("ClientRoadCasing")
+		local casingTagged, casingBad = 0, 0
+		for _, part in (casingFolder and casingFolder:GetChildren() or {}) do
+			if part:HasTag("RegionTint") then
+				casingTagged += 1
+			end
+			local base = part:GetAttribute("BaseColor")
+			if
+				part:GetAttribute("Region") ~= "europe"
+				or (base ~= Style.world.motorwayCase and base ~= Style.world.majorCase)
+				or part.Color ~= base
+				or part:GetAttribute("Dim") ~= Style.ROAD_DIM
+			then
+				casingBad += 1
+			end
+		end
+		check(
+			"yol kenarı bölgesiyle etiketli (RegionTint, Region, BaseColor, Dim)",
+			casingTagged > 50 and casingTagged == nearCasing and casingBad == 0,
+			`{casingTagged} / {nearCasing}, {casingBad} bozuk`
+		)
 		print(`  şehir yazıları: uzakta {far}, yakında {near} / {#City.STOPS}`)
 		check(
 			"uzakta yalnız büyük şehirlerin yazısı, yakında hepsi",

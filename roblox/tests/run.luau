@@ -2083,6 +2083,21 @@ do
 		landInside and shallowCells > landCells and shallowCells < world.cols * world.rows / 2,
 		`{shallowCells} / {landCells}`
 	)
+	-- bandın içinde karanın dört komşusu hep var (kıyıda boşluk yok)
+	local ringOk = true
+	for row = 1, world.rows - 2 do
+		for column = 1, world.cols - 2 do
+			local at = row * world.cols + column
+			if buffer.readu8(grid, at) ~= RegionLoader.SEA then
+				ringOk = ringOk
+					and buffer.readu8(shallow, at - 1) == 1
+					and buffer.readu8(shallow, at + 1) == 1
+					and buffer.readu8(shallow, at - world.cols) == 1
+					and buffer.readu8(shallow, at + world.cols) == 1
+			end
+		end
+	end
+	check("shallow band surrounds the land", ringOk)
 	-- Kıyı çentikleri: boş hücrede, iki dik komşusu aynı anahtarla dolu
 	local notches = WorldPaint.notches(keys, world.cols, world.rows, 0, 40)
 	local notchOk = #notches > 1000
@@ -2109,6 +2124,251 @@ do
 			and vx == 0
 			and vz == 1
 			and length == 3 * world.cell
+	)
+	-- Kıyı düzleme (coastHull): üçgenler dik (dik kenarlar eksen boyunca); bir üçgenin ya da köşegen karenin alanca
+	-- değdiği her hücre ya onun anahtarında ya boş (renk başka anahtara sızmaz); boş bir hücreye iki ayrı anahtar
+	-- değmez (komşu renkler üst üste binmez); üçgenin değdiği boş hücre o anahtarın karasına en çok iki hücre uzak
+	local function hullCheck(
+		hullKeys: buffer,
+		cols: number,
+		rows: number,
+		tris: { WorldPaint.Tri },
+		pinches: { WorldPaint.Pinch }
+	): (boolean, string)
+		local owner: { [number]: number } = {}
+		local function nearValue(c: number, r: number, value: number): boolean
+			for dr = -2, 2 do
+				for dc = -2, 2 do
+					local cc, rr = c + dc, r + dr
+					if cc >= 0 and rr >= 0 and cc < cols and rr < rows then
+						if buffer.readu8(hullKeys, rr * cols + cc) == value then
+							return true
+						end
+					end
+				end
+			end
+			return false
+		end
+		local function touch(c: number, r: number, value: number): string?
+			if c < 0 or r < 0 or c >= cols or r >= rows then
+				return `({c}, {r}) ızgaranın dışı`
+			end
+			local at = r * cols + c
+			local key = buffer.readu8(hullKeys, at)
+			if key == 0 then
+				local other = owner[at]
+				if other and other ~= value then
+					return `({c}, {r}) iki anahtar: {other}, {value}`
+				end
+				owner[at] = value
+				if not nearValue(c, r, value) then
+					return `({c}, {r}) kıyıdan uzak`
+				end
+			elseif key ~= value then
+				return `({c}, {r}) başka anahtar {key} ≠ {value}`
+			end
+			return nil
+		end
+		for index, tri in tris do
+			local legA = (tri.rx == tri.ax) ~= (tri.rz == tri.az)
+			local legB = (tri.rx == tri.bx) ~= (tri.rz == tri.bz)
+			local crossed = (tri.ax - tri.rx) * (tri.bx - tri.rx) + (tri.az - tri.rz) * (tri.bz - tri.rz) == 0
+			if not (legA and legB and crossed) then
+				return false, `üçgen {index} dik değil`
+			end
+			-- hücre üçgene alanca değer: köşelerinden biri hipotenüsün dik köşe yanında
+			local function side(x: number, z: number): number
+				return (tri.bx - tri.ax) * (z - tri.az) - (tri.bz - tri.az) * (x - tri.ax)
+			end
+			local inner = side(tri.rx, tri.rz)
+			for r = math.min(tri.rz, tri.az, tri.bz), math.max(tri.rz, tri.az, tri.bz) - 1 do
+				for c = math.min(tri.rx, tri.ax, tri.bx), math.max(tri.rx, tri.ax, tri.bx) - 1 do
+					local touched = side(c, r) * inner > 1e-9
+						or side(c + 1, r) * inner > 1e-9
+						or side(c, r + 1) * inner > 1e-9
+						or side(c + 1, r + 1) * inner > 1e-9
+					if touched then
+						local problem = touch(c, r, tri.value)
+						if problem then
+							return false, `üçgen {index}: {problem}`
+						end
+					end
+				end
+			end
+		end
+		for index, pinch in pinches do
+			local nw = buffer.readu8(hullKeys, (pinch.z - 1) * cols + pinch.x - 1)
+			local se = buffer.readu8(hullKeys, pinch.z * cols + pinch.x)
+			local ne = buffer.readu8(hullKeys, (pinch.z - 1) * cols + pinch.x)
+			local sw = buffer.readu8(hullKeys, pinch.z * cols + pinch.x - 1)
+			local diagonal = (nw == pinch.value and se == pinch.value and ne == 0 and sw == 0)
+				or (ne == pinch.value and sw == pinch.value and nw == 0 and se == 0)
+			if not diagonal then
+				return false, `kare {index} köşegen boğazda değil`
+			end
+			for _, cell in { { -1, -1 }, { 0, -1 }, { -1, 0 }, { 0, 0 } } do
+				local problem = touch(pinch.x + cell[1], pinch.z + cell[2], pinch.value)
+				if problem then
+					return false, `kare {index}: {problem}`
+				end
+			end
+		end
+		return true, `{#tris} üçgen, {#pinches} kare`
+	end
+	local function bigTris(tris: { WorldPaint.Tri }): { WorldPaint.Tri }
+		local list: { WorldPaint.Tri } = {}
+		for _, tri in tris do
+			local a = math.abs(tri.ax - tri.rx) + math.abs(tri.az - tri.rz)
+			local b = math.abs(tri.bx - tri.rx) + math.abs(tri.bz - tri.rz)
+			if a > 1 or b > 1 then
+				table.insert(list, tri)
+			end
+		end
+		return list
+	end
+	do
+		-- yapay basamak: 1/3 eğimli kıyı (kara güneyde) tek büyük üçgenle düz çizgiye iner; hipotenüs ilk ve son
+		-- dışbükey köşeden geçer
+		local cols, rows = 16, 12
+		local stair = buffer.create(cols * rows)
+		for c = 0, cols - 1 do
+			for r = 2 + c // 3, rows - 1 do
+				buffer.writeu8(stair, r * cols + c, 3)
+			end
+		end
+		local tris, pinches = WorldPaint.coastHull(stair, cols, rows, 40, 1.45)
+		local big = bigTris(tris)
+		local ok, detail = hullCheck(stair, cols, rows, tris, pinches)
+		local only = big[1]
+		local ends = only ~= nil
+			and #big == 1
+			and math.min(only.ax, only.bx) == 3
+			and math.max(only.ax, only.bx) == 15
+			and (if only.ax < only.bx then only.az else only.bz) == 2
+			and (if only.ax < only.bx then only.bz else only.az) == 6
+		check("coast hull straightens a staircase", ok and ends and #pinches == 0, `{detail}, {#big} büyük`)
+		-- bir hücre kalın basamaklı kara (4) ve bir hücrelik boğazla ayrılan öteki kara (5): üçgen öbür yandaki denize
+		-- taşmaz, iki anahtar boğazda üst üste binmez
+		local strait = buffer.create(cols * rows)
+		for c = 0, cols - 1 do
+			local r = 1 + c // 3
+			buffer.writeu8(strait, r * cols + c, 4)
+			if c % 3 == 2 then
+				buffer.writeu8(strait, (r + 1) * cols + c, 4)
+			end
+			for below = r + 3, rows - 1 do
+				buffer.writeu8(strait, below * cols + c, 5)
+			end
+		end
+		local straitTris, straitPinches = WorldPaint.coastHull(strait, cols, rows, 40, 1.45)
+		local straitOk, straitDetail = hullCheck(strait, cols, rows, straitTris, straitPinches)
+		local values: { [number]: boolean } = {}
+		for _, tri in bigTris(straitTris) do
+			values[tri.value] = true
+		end
+		check(
+			"coast hull: thin land and a narrow strait",
+			straitOk and values[4] == true and values[5] == true,
+			straitDetail
+		)
+		-- yalnız köşeden değen hücreler (köşegen çizgi) köprülenir
+		local diagonal = buffer.create(36)
+		for i = 1, 4 do
+			buffer.writeu8(diagonal, i * 6 + i, 6)
+		end
+		local diagonalTris, diagonalPinches = WorldPaint.coastHull(diagonal, 6, 6, 40, 1.45)
+		local diagonalOk, diagonalDetail = hullCheck(diagonal, 6, 6, diagonalTris, diagonalPinches)
+		check("coast hull bridges diagonal pinches", diagonalOk and #diagonalPinches == 3, diagonalDetail)
+	end
+	local landTris, landPinches = WorldPaint.coastHull(keys, world.cols, world.rows, 40, 1.45)
+	local landOk, landDetail = hullCheck(keys, world.cols, world.rows, landTris, landPinches)
+	check(
+		"coast hull on land keys",
+		landOk and #landTris > 1000 and #landPinches > 100 and #landTris + #landPinches < #notches * 1.2,
+		landDetail
+	)
+	-- eski çentiklerin (bir hücrelik köşegen) neredeyse hepsi yeni üçgenlerle ya da köşegen karelerle de örtülür
+	local byCell: { [number]: { number } } = {}
+	for index, tri in landTris do
+		for r = math.min(tri.rz, tri.az, tri.bz), math.max(tri.rz, tri.az, tri.bz) - 1 do
+			for c = math.min(tri.rx, tri.ax, tri.bx), math.max(tri.rx, tri.ax, tri.bx) - 1 do
+				local at = r * world.cols + c
+				local list = byCell[at]
+				if not list then
+					list = {}
+					byCell[at] = list
+				end
+				table.insert(list, index)
+			end
+		end
+	end
+	local pinchAt: { [number]: number } = {}
+	for _, pinch in landPinches do
+		pinchAt[pinch.z * (world.cols + 1) + pinch.x] = pinch.value
+	end
+	local notchCells, notchCovered = 0, 0
+	for _, item in notches do
+		local sr, sc = -item.dv, item.dh
+		for i = 0, item.length - 1 do
+			local r, c = item.row + sr * i, item.column + sc * i
+			-- çentiğin dolu köşesine yakın nokta ve o köşe
+			local x = c + (if item.dh > 0 then 0.75 else 0.25)
+			local z = r + (if item.dv > 0 then 0.75 else 0.25)
+			local cornerX, cornerZ = c + (if item.dh > 0 then 1 else 0), r + (if item.dv > 0 then 1 else 0)
+			notchCells += 1
+			local covered = pinchAt[cornerZ * (world.cols + 1) + cornerX] == item.value
+			local candidates = byCell[r * world.cols + c]
+			if not covered and candidates then
+				for _, index in candidates do
+					local tri = landTris[index]
+					local function side(x1: number, z1: number, x2: number, z2: number): number
+						return (x2 - x1) * (z - z1) - (z2 - z1) * (x - x1)
+					end
+					local d1 = side(tri.rx, tri.rz, tri.ax, tri.az)
+					local d2 = side(tri.ax, tri.az, tri.bx, tri.bz)
+					local d3 = side(tri.bx, tri.bz, tri.rx, tri.rz)
+					local inside = (d1 > 0 and d2 > 0 and d3 > 0) or (d1 < 0 and d2 < 0 and d3 < 0)
+					if tri.value == item.value and inside then
+						covered = true
+						break
+					end
+				end
+			end
+			if covered then
+				notchCovered += 1
+			end
+		end
+	end
+	check(
+		"coast hull covers the old notches",
+		notchCells > 1000 and notchCovered >= notchCells * 0.99,
+		`{notchCovered} / {notchCells}`
+	)
+	local bandTris, bandPinches = WorldPaint.coastHull(shallow, world.cols, world.rows, 40, 1.45)
+	local bandOk, bandDetail = hullCheck(shallow, world.cols, world.rows, bandTris, bandPinches)
+	check("coast hull on the shallow band", bandOk and #bandTris > 500, bandDetail)
+	print(`  kıyı: {#landTris} kara üçgeni + {#landPinches} kare (eski çentik {#notches}), {#bandTris} sığlık üçgeni`)
+	local tx, tz, tux, tuz, tvx, tvz, ta, tb = WorldPaint.triangleFrame(
+		paintGrid,
+		{ value = 1, rx = 2, rz = 3, ax = 2, az = 1, bx = 5, bz = 3 }
+	)
+	check(
+		"coast triangle frame",
+		near(tx, world.minX + 2 * world.cell)
+			and near(tz, world.minZ + 3 * world.cell)
+			and near(tux, 0)
+			and near(tuz, -1)
+			and near(tvx, 1)
+			and near(tvz, 0)
+			and near(ta, 2 * world.cell)
+			and near(tb, 3 * world.cell)
+	)
+	local px2, pz2, side2 = WorldPaint.pinchFrame(paintGrid, { value = 1, x = 4, z = 7 })
+	check(
+		"coast pinch frame",
+		near(px2, world.minX + 4 * world.cell)
+			and near(pz2, world.minZ + 7 * world.cell)
+			and near(side2, world.cell * math.sqrt(2))
 	)
 	-- Yol zincirleri: bütün kenarlar bir kez, toplam boy aynı, parça sayısı az
 	local europe = regions[1].graph
