@@ -1,0 +1,23 @@
+  ekonomi: hat 400, karar 15 sn → 56.4 dk; seviyeyle 48.9 dk (12 seviye)
+  ekonomi: görevlerle 50.1 dk; görev ve kodlarla 45.7 dk
+  ekonomi: hat 400, karar 30 sn → 56.7 dk; seviyeyle 48.9 dk (13 seviye)
+  ekonomi: görevlerle 48.4 dk; görev ve kodlarla 48.9 dk
+  ekonomi: hat 400, karar 60 sn → 57.9 dk; seviyeyle 54.3 dk (14 seviye)
+  ekonomi: görevlerle 49.5 dk; görev ve kodlarla 46.6 dk
+  ekonomi: hat 700, karar 15 sn → 62.5 dk; seviyeyle 54.7 dk (8 seviye)
+  ekonomi: görevlerle 53.5 dk; görev ve kodlarla 52 dk
+  ekonomi: hat 700, karar 30 sn → 59 dk; seviyeyle 57.5 dk (11 seviye)
+  ekonomi: görevlerle 56 dk; görev ve kodlarla 53.5 dk
+  ekonomi: hat 700, karar 60 sn → 60 dk; seviyeyle 54.5 dk (11 seviye)
+  ekonomi: görevlerle 57.5 dk; görev ve kodlarla 54 dk
+  ekonomi: hat 1000, karar 15 sn → 60.9 dk; seviyeyle 52.2 dk (6 seviye)
+  ekonomi: görevlerle 52.2 dk; görev ve kodlarla 56.9 dk
+  ekonomi: hat 1000, karar 30 sn → 61.2 dk; seviyeyle 54 dk (8 seviye)
+  ekonomi: görevlerle 53.1 dk; görev ve kodlarla 57 dk
+  ekonomi: hat 1000, karar 60 sn → 61.7 dk; seviyeyle 58.1 dk (9 seviye)
+  ekonomi: görevlerle 54.1 dk; görev ve kodlarla 55.8 dk
+  kıyı: 4881 kara üçgeni + 265 kare (eski çentik 4979), 2249 sığlık üçgeni
+  harita boyası: 69 ülke, 4979 kıyı üçgeni, 39 ülke adı, 17 deniz adı
+durak yükseltmesi (ağırlık 0.88): bedel $2200 / $3500 / $8800, geri ödeme 5.8 / 9.3 / 11.7 dk (hepsi 9.6 dk, bilet $19.00)
+kenar halkası: 2000 bayt profil, 77 yol; 335 zemin + 304 yol + 646 blok = 1285 parça
+14230/14230 test geçti
