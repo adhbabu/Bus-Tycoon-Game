@@ -3,6 +3,7 @@
 -- binanın adı ve park yeri, büyütme düğmesi (UpgradeGarage), "Garaja git" (kamerayı garaja götürür) ve filo/galeri
 -- kısayolları. Büyütme düğmeyle olunca (sunucu onaylayıp seviye artınca) panel kapanır ve kamera garaja yakından
 -- süzülür: oyuncu yeni binayı ve kutlamayı (Controllers/Effects) görür.
+-- "Terminalim" düğmesi paneli kapatıp kendi terminaline yakından bakar (Controllers/TerminalView: renk, stil, süsler).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -19,6 +20,7 @@ local Theme = require(script.Parent.Theme)
 
 local Camera = require(script.Parent.Parent.Controllers.Camera)
 local Store = require(script.Parent.Parent.Controllers.Store)
+local TerminalView = require(script.Parent.Parent.Controllers.TerminalView)
 
 type Widgets = {
 	header: TextLabel,
@@ -89,12 +91,22 @@ local function build(content: Frame)
 	home.instance.LayoutOrder = 2
 	home.instance.Parent = scroll
 
+	-- Terminalim: panel kapanır, kamera kendi terminaline iner ve Terminalim paneli açılır
+	local terminal = Components.button(Text.Terminal.open, "secondary", function()
+		Router.close()
+		TerminalView.enterOwn()
+	end)
+	terminal.instance.Name = "Terminalim"
+	terminal.instance.Size = UDim2.new(1, -8, 0, 46)
+	terminal.instance.LayoutOrder = 3
+	terminal.instance.Parent = scroll
+
 	-- kısayollar
 	local shortcuts = Instance.new("Frame")
 	shortcuts.Name = "Kisayollar"
 	shortcuts.BackgroundTransparency = 1
 	shortcuts.Size = UDim2.new(1, -8, 0, 46)
-	shortcuts.LayoutOrder = 3
+	shortcuts.LayoutOrder = 4
 	local layout = Components.listLayout(shortcuts, Enum.FillDirection.Horizontal, 10)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	shortcuts.Parent = scroll
@@ -116,7 +128,7 @@ local function build(content: Frame)
 	-- Büyük Garaj geçişi önerisi (sahip değilse)
 	local passHint = Components.card("GecisOnerisi", Theme.Colors.creamDark)
 	passHint.Size = UDim2.new(1, -8, 0, 62)
-	passHint.LayoutOrder = 4
+	passHint.LayoutOrder = 5
 	passHint.Visible = false
 	local accent = Components.dot(Theme.Colors.accent, 8)
 	accent.AnchorPoint = Vector2.new(0, 0.5)

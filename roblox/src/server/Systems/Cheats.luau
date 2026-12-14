@@ -28,6 +28,7 @@
 --   dispatch        : "Otomatik" dağıtımı bir kez hemen çalıştır (anahtar kapalı olsa da; para harcamaz)
 --   notify          : bildirimler açıksa izin penceresini yeniden aç ve kendine hemen bir deneme bildirimi gönder
 --                     (Config.NOTIFY.templateId boşsa yalnız "kapalı" der)
+--   terminal        : Terminalim'i varsayılana döndür (otomatik renk, Klasik stil, süsler silinir; para geri verilmez)
 -- Başka yere giderken araçlar garaja çekilir; eski haritanın hatları varılan sunucuda kapanır (ruhsat iade edilir),
 -- o haritada çalışmayan araçlar (şehir ↔ dünya) satılır (PlayerData.sanitize).
 
@@ -54,6 +55,7 @@ local Reminders = require(script.Parent.Reminders)
 local RushHour = require(script.Parent.RushHour)
 local State = require(script.Parent.State)
 local StopUpgrades = require(script.Parent.StopUpgrades)
+local Terminal = require(script.Parent.Terminal)
 local Travel = require(script.Parent.Travel)
 local Weekly = require(script.Parent.Weekly)
 
@@ -282,6 +284,10 @@ local function onCheat(player: Player, rawCommand: unknown, rawValue: unknown)
 			State.notify(player, `Yönetici: bildirim denemesi → {outcome} ({status})`, "info")
 		end
 		log(player, `bildirim denemesi → {outcome} {status}`)
+	elseif command == "terminal" then
+		if Terminal.reset(player) then
+			log(player, "Terminalim sıfırlandı")
+		end
 	elseif command == "reset" then
 		BusSim.clearPlayer(player)
 		if PlayerData.reset(player) then

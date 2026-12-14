@@ -31,6 +31,11 @@
 --   UpgradeLine(lineId: string, level: number)       -- hattı `level` seviyesine yükselt (şimdiki + 1 olmalı; Util/LineLevel)
 --   ClaimQuest(questId: string)                      -- tamamlanmış günlük görevin (ya da "bonus"un) ödülünü al (bir kez)
 --   RedeemCode(code: string)                         -- kod kutusu (Util/Codes): sonuç CodeResult ile döner
+--   TerminalSetColor(color: number)                  -- Terminalim rengi: 0 = otomatik, 1..#COLORS (ücretsiz;
+--                                                       Shared/TerminalCatalog)
+--   TerminalSetStyle(style: number)                  -- Terminalim cephe stili: 1..#STYLES (ücretsiz)
+--   TerminalBuyDecor(key: string)                    -- Terminalim süsü satın al (DECOR anahtarı; bir kez, para önce
+--                                                       harcanır; alınmışsa para alınmaz)
 --   Cheat(command: string, value: number?)          -- yalnız Studio / oyunun sahibi (Util/Admin; yönetici paneli)
 --
 -- Sunucu → istemci:
@@ -78,6 +83,9 @@ export type Name =
 	| "UpgradeLine"
 	| "ClaimQuest"
 	| "RedeemCode"
+	| "TerminalSetColor"
+	| "TerminalSetStyle"
+	| "TerminalBuyDecor"
 	| "Cheat"
 	| "State"
 	| "BusLeg"
@@ -117,6 +125,9 @@ local NAMES: { Name } = {
 	"UpgradeLine",
 	"ClaimQuest",
 	"RedeemCode",
+	"TerminalSetColor",
+	"TerminalSetStyle",
+	"TerminalBuyDecor",
 	"Cheat",
 	"State",
 	"BusLeg",

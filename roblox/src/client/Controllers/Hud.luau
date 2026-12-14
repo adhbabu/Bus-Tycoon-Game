@@ -19,6 +19,8 @@
 -- Haritada bir durağa dokununca (hat seçimi sürmüyorken) durağın yanında bilgi kartı açılır (Ui/StopCard: bekleyenler,
 -- yoğunluk, kendi hatların, durak yükseltmesi); bir panel açılınca ya da Esc ile kapanır.
 -- Esc / gamepad B / örtüye dokunmak paneli kapatır; hat seçimi sürüyorsa onu bırakır.
+-- Terminalim yakın bakışında (Controllers/TerminalView) bilgi hapı, alt çubuk, harita düğmeleri ve yönetici düğmesi
+-- gizlenir (terminalin paneli kendi ekranında); panel açılırsa ya da Esc'e basılırsa yakın bakış biter.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -62,6 +64,7 @@ local WorldLegend = require(Ui.WorldLegend)
 
 local Camera = require(script.Parent.Camera)
 local Store = require(script.Parent.Store)
+local TerminalView = require(script.Parent.TerminalView)
 
 local Hud = {}
 
@@ -127,6 +130,8 @@ local pickerConnection: { disconnect: () -> () }? = nil
 local tutorialConnection: { disconnect: () -> () }? = nil
 local rewardsConnection: { disconnect: () -> () }? = nil
 local offlineConnection: { disconnect: () -> () }? = nil
+local terminalConnection: { disconnect: () -> () }? = nil
+local chrome: { GuiObject } = {} -- yakın bakışta gizlenen parçalar (bilgi hapı, harita düğmeleri, yönetici)
 local entries: { [string]: Entry } = {}
 local barButtons: { [string]: BarButton } = {}
 local earnings: { Earning } = {} -- kendi araçlarının son kazançları (en eski başta)
@@ -457,7 +462,7 @@ local function renderHint(state: Types.PlayerState?)
 	-- ilk dakika rehberi sürüyorsa balon yerine rehber kartı: panel ya da hat seçimi açıkken o da gizlenir; şehir
 	-- kartı (seçim ya da yolculuk) açıkken hepsi gizli
 	local cityShown = CityScreen.update(state)
-	local free = openId == nil and not LinePicker.isActive() and not cityShown
+	local free = openId == nil and not LinePicker.isActive() and not cityShown and not TerminalView.isActive()
 	local offlineShown = OfflineCard.update(state, free) -- "sen yokken" kartı: açıkken günlük kart ve balon bekler
 	local step = TutorialCard.update(state, free)
 	local rewardShown = Rewards.update(state, free and not offlineShown) -- günlük ödül kartı (rehber sürerken açılmaz)
@@ -930,6 +935,9 @@ local function openPanel(id: string, arg: string?)
 	if CityScreen.isShown() then
 		return -- şehir kartı (seçim ya da yolculuk) açıkken panel açılmaz
 	end
+	if TerminalView.isActive() then
+		TerminalView.leave() -- Terminalim yakın bakışı biter, panel haritanın üstünde açılır
+	end
 	SoundMenu.close(true) -- ses menüsü panelin altında kalmasın (panelin açılış sesi yeter)
 	StopCard.close(true) -- durak kartı da
 	if id == "lines" and arg == "new" then
@@ -1035,6 +1043,22 @@ local function onPickerChanged(_picking: boolean)
 	renderHint(Store.get())
 end
 
+-- Terminalim yakın bakışı açıldı/kapandı: harita arayüzü gizlenir ya da geri gelir
+local function onTerminalView(active: boolean)
+	if active then
+		if openId then
+			closePanel(true)
+		end
+		SoundMenu.close(true)
+		StopCard.close(true)
+	end
+	for _, object in chrome do
+		object.Visible = not active
+	end
+	slideBar(not active and openId == nil)
+	renderHint(Store.get())
+end
+
 -- ---------------------------------------------------------------- yaşam döngüsü
 
 function Hud.isOpen(): boolean
@@ -1075,6 +1099,7 @@ function Hud.init()
 	Rewards.mount(gui) -- günlük ödül kartı: ekranın ortasında
 	OfflineCard.mount(gui) -- "sen yokken" kartı: aynı yerde, günlük karttan önce
 	CityScreen.mount(gui) -- şehir seçimi ve yolculuk: her şeyin üstünde
+	chrome = { info, mapButtons }
 	StopCard.mount(playerGui, { info, mapButtons }) -- durak bilgi kartı: kendi ekranında, Hud'un altında; para hapı
 	-- ve harita düğmelerinin altına girmez
 	pickerConnection = LinePicker.changed.connect(onPickerChanged)
@@ -1087,6 +1112,7 @@ function Hud.init()
 	offlineConnection = OfflineCard.closed.connect(function()
 		renderHint(Store.get()) -- "sen yokken" kartı kapandı: günlük kart ya da balon sırası gelir
 	end)
+	terminalConnection = TerminalView.changed.connect(onTerminalView)
 
 	register(GalleryPanel)
 	register(LinesPanel)
@@ -1107,6 +1133,7 @@ function Hud.init()
 		admin.instance.Position = UDim2.new(1, -12, 0, 12)
 		admin.instance.Size = UDim2.fromOffset(84, 44) -- telefonda 44 px dokunma hedefi
 		admin.instance.Parent = gui
+		table.insert(chrome, admin.instance)
 	end
 
 	Router.bind(openPanel, function()
@@ -1148,6 +1175,8 @@ function Hud.start()
 					SoundMenu.close()
 				elseif StopCard.isOpen() then
 					StopCard.close()
+				elseif TerminalView.isActive() then
+					TerminalView.leave()
 				elseif Rewards.isShown() then
 					Rewards.dismiss()
 				elseif LinePicker.isActive() then
@@ -1228,6 +1257,12 @@ function Hud.destroy()
 		offlineSubscription.disconnect()
 	end
 	offlineConnection = nil
+	local terminalSubscription = terminalConnection
+	if terminalSubscription then
+		terminalSubscription.disconnect()
+	end
+	terminalConnection = nil
+	table.clear(chrome)
 	LinePicker.destroy()
 	TutorialCard.destroy()
 	Rewards.destroy()

@@ -4,13 +4,20 @@
 -- sonra atılır. Garaj numarası = City.DEPOTS'taki sıra (State.garageIndex, BusSim, WorldApi aynı numarayı kullanır).
 -- Garaj binası sahibin garaj seviyesiyle büyür (World/Depots): Garages.showLevel binayı o seviyeye getirir (garaj
 -- verilince, büyütmede ve her durum yollanışında; değişmediyse bir şey yapmaz). Boşalan garaj 1. seviyeye döner.
+-- Terminalim (Systems/Terminal): tabelanın vurgu rengi oyuncunun seçtiği renktir (Profile.terminal.color; 0 =
+-- otomatik: garaj numarasına göre COLORS). Garaj modeline (workspace.City.Depots.Depot<n>) sahip nitelikleri yazılır;
+-- istemcideki Terminalim işaretleri bunları okur (Controllers/TerminalMarkers):
+--   OwnerUserId (sayı; 0 = boş), OwnerName (tabeladaki ad; "" = boş), OwnerColor (görünen renk; boşalınca kalır)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local City = require(ReplicatedStorage.Shared.City)
 local Strings = require(ReplicatedStorage.Shared.Strings)
+local TerminalCatalog = require(ReplicatedStorage.Shared.TerminalCatalog)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Terminal = require(ReplicatedStorage.Shared.Util.Terminal)
 local Notify = require(script.Parent.Parent.Lib.Notify)
 local Signal = require(script.Parent.Parent.Lib.Signal)
 local WorldApi = require(script.Parent.Parent.Lib.WorldApi)
@@ -60,6 +67,58 @@ function Garages.showLevel(player: Player, level: number)
 	WorldApi.setGarageLevel(index, level)
 end
 
+--- Garajın otomatik rengi (garaj numarasına göre; Terminalim'de renk 0 iken bu renk görünür).
+function Garages.autoColor(index: number): Color3
+	return COLORS[(math.max(1, math.floor(index)) - 1) % #COLORS + 1]
+end
+
+--- Oyuncunun terminalinin görünen rengi: seçtiği renk ya da (otomatikse) garajının rengi. Garajı yoksa nil.
+function Garages.colorOf(player: Player): Color3?
+	local index = indexByPlayer[player]
+	local profile = PlayerData.get(player)
+	if not index or not profile then
+		return nil
+	end
+	return Terminal.colorOf(profile.terminal, TerminalCatalog.COLORS, Garages.autoColor(index))
+end
+
+-- Garaj modeli (dünya kurulamadıysa nil)
+local function depotModel(index: number): Instance?
+	local city = Workspace:FindFirstChild("City")
+	local folder = city and city:FindFirstChild("Depots")
+	return folder and folder:FindFirstChild(`Depot{index}`)
+end
+
+-- Sahip nitelikleri (istemcideki Terminalim işaretleri; başlıktaki liste). Renk nil ise dokunulmaz.
+local function markOwner(index: number, userId: number, name: string, color: Color3?)
+	local model = depotModel(index)
+	if not model then
+		return
+	end
+	model:SetAttribute("OwnerUserId", userId)
+	model:SetAttribute("OwnerName", name)
+	if color then
+		model:SetAttribute("OwnerColor", color)
+	end
+end
+
+-- Tabelanın adı: "<Ad> Turizm" (sahibin dilinde)
+local function ownerName(player: Player): string
+	return Strings.fill(Strings.of(player).Company, { name = player.DisplayName })
+end
+
+--- Oyuncunun garaj tabelasını ve sahip niteliklerini yeniler (Terminalim rengi değişince). Garajı yoksa bir şey yapmaz.
+function Garages.refreshOwner(player: Player)
+	local index = indexByPlayer[player]
+	if not index or owners[index] ~= player then
+		return
+	end
+	local color = Garages.colorOf(player)
+	local name = ownerName(player)
+	WorldApi.setGarageOwner(index, name, color)
+	markOwner(index, player.UserId, name, color)
+end
+
 local function release(player: Player)
 	local index = indexByPlayer[player]
 	if not index then
@@ -69,6 +128,7 @@ local function release(player: Player)
 	if owners[index] == player then
 		owners[index] = nil
 		WorldApi.setGarageOwner(index, nil, nil)
+		markOwner(index, 0, "", nil)
 		if (shownLevels[index] or 1) ~= 1 then
 			WorldApi.setGarageLevel(index, 1) -- boş garaj kulübeye döner
 		end
@@ -109,8 +169,11 @@ local function onLoaded(player: Player, profile: Types.Profile)
 	local index = free.index
 	owners[index] = player
 	indexByPlayer[player] = index
-	local color = COLORS[(index - 1) % #COLORS + 1]
-	WorldApi.setGarageOwner(index, Strings.fill(Strings.of(player).Company, { name = player.DisplayName }), color)
+	-- vurgu rengi: Terminalim'de seçilen renk, otomatikse garajın sırasındaki renk
+	local color = Terminal.colorOf(profile.terminal, TerminalCatalog.COLORS, Garages.autoColor(index))
+	local name = ownerName(player)
+	WorldApi.setGarageOwner(index, name, color)
+	markOwner(index, player.UserId, name, color)
 	Garages.showLevel(player, profile.garageLevel)
 
 	local fresh = #profile.buses == 0 and profile.runEarned == 0 -- yeni oyuncu ya da rebirth sonrası yeni tur

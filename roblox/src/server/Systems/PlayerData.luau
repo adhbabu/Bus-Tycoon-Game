@@ -31,8 +31,12 @@
 -- "rush" (yoğun saat bildirimi) ile "auto" (otomatik dağıtım). Canlı sürümün sanitize'ı bunları da düşürür (ayarlarda
 -- yalnız music/sfx'i kopyalar): geri dönülürse yoğun saat bildirimi açık, otomatik kapalı başlar, izin bir kez daha
 -- sorulabilir. Kayıt reddedilmez.
+-- Ek alan, dördüncü tur (yine sürüm artmadan): terminal (Terminalim: renk, cephe stili, alınmış süsler; Util/Terminal).
+-- Eski kayıtta otomatik renk, Klasik stil, süs yok başlar; bozuk değerler varsayılana döner, bilinmeyen süs düşer.
+-- Geri dönülürse canlı sürümün sanitize'ı bu alanı düşürür: terminal varsayılan görünüme döner ve alınmış süsler
+-- unutulur (parası geri gelmez), kayıt reddedilmez.
 -- Ömür boyu alanlar (tutorial, daily, stats, goals, settings, totalEarned, rebirths, regions, offline, boostLeft,
--- receipts, quests, weekly, codes, notifyAsked) rebirth'te korunur;
+-- receipts, quests, weekly, codes, notifyAsked, terminal) rebirth'te korunur;
 -- tur başına alanlar (money, buses, lines, garageLevel, income, runEarned, stopLevels) sıfırlanır (Systems/Progress).
 -- Hatlar oyuncunun KENDİ şehrinin duraklarına göre doğrulanır (Lib/CityCatalog): başka şehrin sunucusunda yüklenen
 -- kayıt düşmez. Oyuncu "yerleşik" (settled) olunca, yani şehri bu sunucunun şehriyse ve seçim beklemiyorsa, garaj
@@ -47,6 +51,7 @@ local Cities = require(ReplicatedStorage.Shared.Cities)
 local City = require(ReplicatedStorage.Shared.City)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Strings = require(ReplicatedStorage.Shared.Strings)
+local TerminalCatalog = require(ReplicatedStorage.Shared.TerminalCatalog)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Boost = require(ReplicatedStorage.Shared.Util.Boost)
 local Codes = require(ReplicatedStorage.Shared.Util.Codes)
@@ -61,6 +66,7 @@ local Rebirth = require(ReplicatedStorage.Shared.Util.Rebirth)
 local Receipts = require(ReplicatedStorage.Shared.Util.Receipts)
 local Settings = require(ReplicatedStorage.Shared.Util.Settings)
 local StopUpgrade = require(ReplicatedStorage.Shared.Util.StopUpgrade)
+local Terminal = require(ReplicatedStorage.Shared.Util.Terminal)
 local TutorialFlow = require(ReplicatedStorage.Shared.Util.TutorialFlow)
 local Weekly = require(ReplicatedStorage.Shared.Util.Weekly)
 local Activity = require(script.Parent.Parent.Lib.Activity)
@@ -83,6 +89,7 @@ local MAX_PASSENGERS = 1e12
 local LEVELS: LineLevel.Rules = Config :: any
 local BOOST: Boost.Rules = Config :: any
 local RECEIPTS: Receipts.Rules = Config :: any
+local TERMINAL = Terminal.catalog(#TerminalCatalog.COLORS, #TerminalCatalog.STYLES, TerminalCatalog.DECOR)
 
 type Session = {
 	profile: Types.Profile,
@@ -153,6 +160,7 @@ local function defaultProfile(): Types.Profile
 		weekly = Weekly.default(),
 		codes = {},
 		notifyAsked = false, -- Roblox bildirim izni hiç sorulmadı (Systems/Reminders)
+		terminal = Terminal.default(), -- Terminalim: otomatik renk, Klasik stil, süs yok
 	}
 end
 
@@ -193,6 +201,7 @@ local function copyProfile(profile: Types.Profile): Types.Profile
 		weekly = table.clone(profile.weekly),
 		codes = table.clone(profile.codes),
 		notifyAsked = profile.notifyAsked,
+		terminal = Terminal.copy(profile.terminal),
 	}
 end
 
@@ -382,6 +391,7 @@ local function sanitize(raw: any): (Types.Profile, number)
 	profile.weekly = Weekly.sanitize(data.weekly)
 	profile.codes = Codes.sanitize(data.codes, Config.CODES_KEPT)
 	profile.notifyAsked = data.notifyAsked == true
+	profile.terminal = Terminal.sanitize(TERMINAL, data.terminal)
 	return profile, dropped
 end
 
@@ -822,7 +832,8 @@ function PlayerData.reset(player: Player): boolean
 	-- QA: günlük görevler de baştan (bugünün görevleri yeniden kurulur); haftalık sayaç (herkese açık sıralama) ve
 	-- kullanılmış kodlar korunur (kodları "codes" yönetici komutu unutturur)
 	profile.quests = fresh.quests
-	-- ayarlar (sesler) ve açılmış bölgeler QA sıfırlamasında da korunur: oyuncunun tercihi, ilerleme değil
+	-- ayarlar (sesler), açılmış bölgeler ve Terminalim (renk, stil, süsler) QA sıfırlamasında da korunur: oyuncunun
+	-- tercihi, ilerleme değil (Terminalim'i "terminal" yönetici komutu sıfırlar)
 	PlayerData.changed.fire(player)
 	return true
 end

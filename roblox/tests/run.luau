@@ -35,6 +35,7 @@ local WeeklyRules = require("../src/shared/Util/Weekly")
 local CodeRules = require("../src/shared/Util/Codes")
 local Rush = require("../src/shared/Util/Rush")
 local Reminder = require("../src/shared/Util/Reminder")
+local TerminalRules = require("../src/shared/Util/Terminal")
 
 -- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
 -- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
@@ -4005,6 +4006,143 @@ do
 
 	-- metinler iki dilde
 	for _, key in { "QuestClaimed", "QuestBonusClaimed", "QuestOwedClaimed", "WeeklyReward" } do
+		check(`strings TR/EN: {key}`, (Strings.tr :: any)[key] ~= nil and (Strings.en :: any)[key] ~= nil)
+	end
+end
+
+-- ---------------------------------------------------------------- Terminalim (Util/Terminal)
+do
+	-- Kataloğun düz kopyası (Shared/TerminalCatalog Color3 kullandığı için burada okunamaz; simülasyon gerçeğiyle
+	-- karşılaştırır): 12 renk, 3 stil, 6 süs
+	local DECOR = {
+		{ key = "agaclar", cost = 2000 },
+		{ key = "cicekler", cost = 3500 },
+		{ key = "bayraklar", cost = 6000 },
+		{ key = "cesme", cost = 12000 },
+		{ key = "sacak", cost = 25000 },
+		{ key = "saatkulesi", cost = 50000 },
+	}
+	local catalog = TerminalRules.catalog(12, 3, DECOR)
+	check("terminal: catalog", catalog.colors == 12 and catalog.styles == 3 and #catalog.decor == 6)
+	local junkDecor: { any } = { { key = "a", cost = 1 }, { key = "a", cost = 2 }, 5, { key = "b", cost = 0 / 0 } }
+	check("terminal: catalog skips junk and duplicates", #TerminalRules.catalog(2, 0, junkDecor).decor == 1)
+	check("terminal: catalog at least one style", TerminalRules.catalog(2, 0, {}).styles == 1)
+	check("terminal: decor cost", TerminalRules.decorCost(catalog, "cesme") == 12000)
+	check("terminal: decor unknown", TerminalRules.decorCost(catalog, "havuz") == nil)
+	check("terminal: decor index", TerminalRules.decorIndex(catalog, "saatkulesi") == 6)
+
+	local fresh = TerminalRules.default()
+	check("terminal: default", fresh.color == 0 and fresh.style == 1 and #fresh.decor == 0)
+
+	-- kayıt doğrulama: bozuk her şey varsayılana döner, hata vermez
+	local junkSaves: { any } = { 5, "x", true, {}, { color = "3" }, { color = 0 / 0, style = math.huge, decor = "x" } }
+	for _, raw in junkSaves do
+		local saved = TerminalRules.sanitize(catalog, raw)
+		check("terminal: sanitize junk", saved.color == 0 and saved.style == 1 and #saved.decor == 0)
+	end
+	check("terminal: sanitize nil", TerminalRules.sanitize(catalog, nil).style == 1)
+	local clean = TerminalRules.sanitize(catalog, { color = 12, style = 3, decor = { "cesme", "agaclar" } })
+	check(
+		"terminal: sanitize keeps valid, catalog order",
+		clean.color == 12 and clean.style == 3 and clean.decor[1] == "agaclar" and clean.decor[2] == "cesme"
+	)
+	local bounds = TerminalRules.sanitize(catalog, { color = 13, style = 4, decor = {} })
+	check("terminal: sanitize out of range", bounds.color == 0 and bounds.style == 1)
+	check("terminal: sanitize negative", TerminalRules.sanitize(catalog, { color = -1, style = 0 }).color == 0)
+	check("terminal: sanitize fraction", TerminalRules.sanitize(catalog, { color = 2.5, style = 1.5 }).style == 1)
+	local dup = TerminalRules.sanitize(catalog, { decor = { "agaclar", "agaclar", "havuz", 7, "cicekler", "agaclar" } })
+	check("terminal: sanitize duplicates/unknown dropped", #dup.decor == 2 and dup.decor[2] == "cicekler")
+	local huge: { string } = {}
+	for i = 1, 500 do
+		huge[i] = if i % 2 == 0 then "agaclar" else "havuz"
+	end
+	check("terminal: sanitize bounded read", #TerminalRules.sanitize(catalog, { decor = huge }).decor == 1)
+	local late: { string } = {}
+	for i = 1, TerminalRules.READ_LIMIT do
+		late[i] = "havuz"
+	end
+	late[TerminalRules.READ_LIMIT + 1] = "cesme"
+	check("terminal: sanitize stops at read limit", #TerminalRules.sanitize(catalog, { decor = late }).decor == 0)
+	local copied = TerminalRules.copy(clean)
+	table.insert(copied.decor, "sacak")
+	check("terminal: copy is deep", #clean.decor == 2 and #copied.decor == 3)
+
+	-- renk ve stil (ücretsiz)
+	local saved = TerminalRules.default()
+	check("terminal: color ok", TerminalRules.applyColor(catalog, saved, 4) == "ok" and saved.color == 4)
+	check("terminal: color same", TerminalRules.applyColor(catalog, saved, 4) == "same")
+	check("terminal: color auto", TerminalRules.applyColor(catalog, saved, 0) == "ok" and saved.color == 0)
+	local badColors: { any } = { -1, 13, 2.5, 0 / 0, math.huge, "3", false, {} }
+	for _, bad in badColors do
+		check("terminal: color invalid", TerminalRules.applyColor(catalog, saved, bad) == "invalid")
+	end
+	check("terminal: color nil", TerminalRules.applyColor(catalog, saved, nil) == "invalid" and saved.color == 0)
+	check("terminal: style ok", TerminalRules.applyStyle(catalog, saved, 2) == "ok" and saved.style == 2)
+	check("terminal: style same", TerminalRules.applyStyle(catalog, saved, 2) == "same")
+	local badStyles: { any } = { 0, 4, 1.5, 0 / 0, -math.huge, "1", false }
+	for _, bad in badStyles do
+		check("terminal: style invalid", TerminalRules.applyStyle(catalog, saved, bad) == "invalid")
+	end
+	check("terminal: style invalid keeps", saved.style == 2)
+
+	-- süs: para önce harcanır, tam bir kez; alınmışsa ya da yoksa hiç harcanmaz
+	local ok, status, cost = TerminalRules.canBuyDecor(catalog, saved, "cesme", 12000)
+	check("terminal: can buy exact money", ok and status == "ok" and cost == 12000)
+	ok, status = TerminalRules.canBuyDecor(catalog, saved, "cesme", 11999)
+	check("terminal: can buy short", not ok and status == "money")
+	ok, status = TerminalRules.canBuyDecor(catalog, saved, "cesme", 0 / 0)
+	check("terminal: can buy NaN money", not ok and status == "money")
+	ok, status = TerminalRules.canBuyDecor(catalog, saved, 5, 1e9)
+	check("terminal: can buy bad key", not ok and status == "unknown")
+	local money = 20000
+	local calls = 0
+	local function spend(amount: number): boolean
+		calls += 1
+		if money < amount then
+			return false
+		end
+		money -= amount
+		return true
+	end
+	local bought, paid = TerminalRules.buyDecor(catalog, saved, "cesme", spend)
+	check("terminal: buy ok", bought == "ok" and paid == 12000 and money == 8000 and calls == 1)
+	check("terminal: buy granted", TerminalRules.owns(saved, "cesme"))
+	bought = TerminalRules.buyDecor(catalog, saved, "cesme", spend)
+	check("terminal: buy owned no charge", bought == "owned" and money == 8000 and calls == 1)
+	bought = TerminalRules.buyDecor(catalog, saved, "havuz", spend)
+	check("terminal: buy unknown no charge", bought == "unknown" and money == 8000 and calls == 1)
+	bought = TerminalRules.buyDecor(catalog, saved, "sacak", spend)
+	check("terminal: buy no money", bought == "money" and money == 8000 and calls == 2)
+	check("terminal: buy no money not granted", not TerminalRules.owns(saved, "sacak") and #saved.decor == 1)
+	bought = TerminalRules.buyDecor(catalog, saved, "agaclar", spend)
+	check("terminal: buy keeps order", bought == "ok" and saved.decor[1] == "agaclar" and saved.decor[2] == "cesme")
+	ok, status = TerminalRules.canBuyDecor(catalog, saved, "agaclar", 1e9)
+	check("terminal: can buy owned", not ok and status == "owned")
+
+	-- görünüm (WorldApi.GarageLook) ve görünen renk
+	local colors = { 11, 22, 33 }
+	local autoLook = TerminalRules.look(TerminalRules.default(), colors)
+	check("terminal: look auto has no colour", autoLook.color == nil and autoLook.style == 1 and #autoLook.decor == 0)
+	local picked = TerminalRules.sanitize(catalog, { color = 2, style = 3, decor = { "cesme" } })
+	local look = TerminalRules.look(picked, colors)
+	check("terminal: look", look.color == 22 and look.style == 3 and look.decor[1] == "cesme")
+	table.insert(look.decor, "sacak")
+	check("terminal: look decor is a copy", #picked.decor == 1)
+	check("terminal: colour of chosen", TerminalRules.colorOf(picked, colors, 99) == 22)
+	check("terminal: colour of auto", TerminalRules.colorOf(TerminalRules.default(), colors, 99) == 99)
+	local missing: TerminalRules.Saved = { color = 9, style = 1, decor = {} }
+	check("terminal: colour missing falls back", TerminalRules.colorOf(missing, colors, 99) == 99)
+
+	-- metinler iki dilde
+	local keys = {
+		"TerminalColorSet",
+		"TerminalColorAuto",
+		"TerminalStyleSet",
+		"TerminalDecorBought",
+		"TerminalDecorOwned",
+		"TerminalReset",
+	}
+	for _, key in keys do
 		check(`strings TR/EN: {key}`, (Strings.tr :: any)[key] ~= nil and (Strings.en :: any)[key] ~= nil)
 	end
 end

@@ -574,6 +574,63 @@ return function()
 		end)
 		Sim.advance(0.5)
 
+		-- Terminalim dünya haritasında: kendi garajında işaret, yakın bakış (dünya ölçüsünde uzaklık), yönetici komutu
+		-- "terminal" sahipte Terminalim'i sıfırlar
+		local Markers = clientModule("TerminalMarkers")
+		local View = clientModule("TerminalView")
+		if check("Terminalim modülleri (dünya)", Markers ~= nil and View ~= nil and garageIndex ~= nil) then
+			runIn("client", "dünya kamerası uzakta", function()
+				Camera.focusOn(garage.plotX, garage.plotZ, 2400)
+			end)
+			Sim.advance(3)
+			local marker = Markers.marker(garageIndex)
+			local others, empties = 0, 0
+			for index = 1, #City.DEPOTS do
+				local kind = Markers.kind(index)
+				if kind == "other" then
+					others += 1
+				elseif kind == "empty" then
+					empties += 1
+				end
+			end
+			check(
+				"dünya haritasında kendi garajında Terminalim işareti, öbürleri boş",
+				marker ~= nil
+					and marker.Enabled == true
+					and Markers.kind(garageIndex) == "own"
+					and others == 0
+					and empties == #City.DEPOTS - 1,
+				`{tostring(Markers.kind(garageIndex))}, {others} başka, {empties} boş`
+			)
+			click(marker and marker:FindFirstChild("Rozet"))
+			Sim.advance(1.5)
+			local distance = Camera.distance()
+			check(
+				"dünyada yakın bakış: kamera garaja indi (120–700 stud), Terminalim paneli açık",
+				View.isActive()
+					and Camera.isOrbiting()
+					and distance >= 120
+					and distance <= 700
+					and guiNamed("TerminalPaneli").Visible == true,
+				string.format("%.0f stud", distance)
+			)
+			runIn("client", "dünyada yakın bakış kapandı", function()
+				View.leave()
+			end)
+			Sim.advance(1.5)
+			check("dünyada yakın bakış kapandı", not View.isActive() and not Camera.isOrbiting())
+			local colorRemote = remotes:FindFirstChild("TerminalSetColor")
+			Sim.fireServerAs(visitor, colorRemote, 3)
+			Sim.advance(1)
+			check("dünyada renk seçildi", home.terminal.color == 3, tostring(home.terminal.color))
+			Sim.fireServerAs(visitor, remotes:FindFirstChild("Cheat"), "terminal")
+			Sim.advance(1)
+			check(
+				"yönetici komutu 'terminal' Terminalim'i sıfırladı",
+				home.terminal.color == 0 and home.terminal.style == 1 and #home.terminal.decor == 0
+			)
+		end
+
 		-- yönetici paneli (yalnız sahip): rebirth, bölgeler, dünya, şehir listesi
 		local admin = guiNamed("Yonetici")
 		check("sahibe yönetici düğmesi kuruldu (44 px)", admin ~= nil and admin.Size.Y.Offset >= 44)
@@ -591,6 +648,7 @@ return function()
 		)
 		click(cityToggle)
 		check("şehir listesi açıldı", istanbulButton ~= nil and istanbulButton.Visible == true)
+		check("yönetici panelinde 'Terminalim'i sıfırla'", guiNamed("Admin_Terminal") ~= nil)
 		runIn("client", "panel kapandı", function()
 			Router.close()
 		end)

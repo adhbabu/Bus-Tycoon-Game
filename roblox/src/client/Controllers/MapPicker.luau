@@ -10,6 +10,8 @@
 -- Kapalıyken (hat seçimi sürmüyorken) aynı tıklama inspected(stopId) yayar: durak bilgi kartı (Ui/StopCard) açılır;
 -- durak dışında boş haritaya tıklama inspected(nil) yayar (kart kapanır). Hat seçimi sürerken dokunuşlar yalnız
 -- picked'e gider. setFocus(stopId): kartı açık durağın çevresinde ince koyu halka.
+-- Kapalıyken durak dışına dokunuş ayrıca emptyTapped(x, y) yayar (Terminalim: binaya dokunmak terminale götürür).
+-- setSuspended(true): bütün dokunuşlar yok sayılır (Terminalim yakın bakışında harita yalnız döner).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -66,7 +68,12 @@ local inspected: Signal.Signal<string?> = Signal.new()
 --- Kapalıyken haritaya tıklanınca/dokunulunca: durağın kimliği, durak dışındaysa nil (durak kartı).
 MapPicker.inspected = inspected
 
+local emptyTapped: Signal.Signal<number, number> = Signal.new()
+--- Kapalıyken durak dışında haritaya dokunulunca: dokunuşun ekran konumu (InputObject.Position).
+MapPicker.emptyTapped = emptyTapped
+
 local active = false
+local suspended = false
 local root: Folder? = nil
 local connections: { RBXScriptConnection } = {}
 
@@ -313,6 +320,9 @@ local function onInputEnded(input: InputObject, _processed: boolean)
 	if dx * dx + dy * dy > CLICK_PIXELS * CLICK_PIXELS or os.clock() - current.at > CLICK_SECONDS then
 		return -- sürükleme ya da uzun basış
 	end
+	if suspended then
+		return -- Terminalim yakın bakışı: dokunuş durak kartı açmaz
+	end
 	local stopId = stopAt(x, y)
 	if active then
 		if stopId then
@@ -320,6 +330,9 @@ local function onInputEnded(input: InputObject, _processed: boolean)
 		end
 	else
 		inspected.fire(stopId) -- durak kartı (nil: boş haritaya dokunuldu, kart kapanır)
+		if not stopId then
+			emptyTapped.fire(x, y)
+		end
 	end
 end
 
@@ -354,6 +367,12 @@ function MapPicker.setEnabled(enabled: boolean)
 	if not enabled then
 		press = nil
 	end
+end
+
+--- Dokunuşları bekletir (true) ya da yeniden dinler (false): Terminalim yakın bakışında durak kartı açılmaz.
+function MapPicker.setSuspended(value: boolean)
+	suspended = value
+	press = nil
 end
 
 function MapPicker.isEnabled(): boolean

@@ -751,6 +751,9 @@ local function rewardSince(before, who)
 end
 
 local upgradedStop = nil -- durak yükseltmeleri bölümünün 3. seviyeye çıkardığı durak (kayıt denemesi okur)
+-- Terminalim bölümünün kurduğu görünüm izleyicisinin kaydı: World.setGarageLook çağrıları (garaj, renk, stil, süsler);
+-- rebirth denemesi yeni garaja uygulanan görünümü buradan okur
+local terminalLooks = {}
 
 if remotes then
 	section("Oyun akışı")
@@ -2202,7 +2205,9 @@ if remotes then
 	check("düğmeler bulundu", clicked > 5, `{clicked} düğme`)
 	check("düğme taramasında hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 	-- tarama ayar anahtarlarına da dokundu: "Otomatik" kapalı (otobüsler kendiliğinden yer değiştirmesin), yoğun saat
-	-- bildirimi açık kalsın; sonraki bölümler otobüslerin yerini kendileri kurar
+	-- bildirimi açık kalsın; sonraki bölümler otobüslerin yerini kendileri kurar. Terminal işaretlerine ve Terminalim
+	-- paneline de dokundu: yakın bakış kapanır, taramanın seçtiği renk / stil / süs varsayılana döner (Terminalim
+	-- bölümü kendi durumunu kurar)
 	runIn("server", "ayarlar taramadan sonra", function()
 		local module = Systems and Systems:FindFirstChild("PlayerData")
 		local data = module and Sim.require("server", module)
@@ -2210,9 +2215,24 @@ if remotes then
 		if live then
 			live.settings.auto = false
 			live.settings.rush = true
+			live.terminal = { color = 0, style = 1, decor = {} }
 			data.changed.fire(player)
+			local terminalModule = Systems:FindFirstChild("Terminal")
+			if terminalModule then
+				Sim.require("server", Systems.Garages).refreshOwner(player)
+				Sim.require("server", terminalModule).apply(player)
+			end
 		end
 	end)
+	do
+		local scripts = player:FindFirstChild("PlayerScripts")
+		local viewModule = scripts and scripts:FindFirstChild("TerminalView", true)
+		if viewModule then
+			runIn("client", "Terminalim yakın bakışı taramadan sonra kapandı", function()
+				Sim.require("client", viewModule).leave()
+			end)
+		end
+	end
 	Sim.advance(4)
 
 	-- ---------------------------------------------------------------- girdi (kamera, harita seçimi)
@@ -5467,6 +5487,1019 @@ do
 	Sim.shiftClock(b3ClockOffset - (Sim.osTime() - math.floor(Sim.now())))
 end
 
+-- ---------------------------------------------------------------- Terminalim
+-- Kendi terminalin (garaj binası): kayıt (Profile.terminal, v6'ya ek alan), istekler (renk, stil, süs: doğrulama, hız
+-- sınırı, para bir kez), binaya görünüm (WorldApi.setGarageLook; burada izlenir), garaj modelinin sahip nitelikleri,
+-- haritadaki işaretler (kendi / başka / boş), yakın bakış (kamera inişi, panel, Hud gizlenir, geri dönüş), binaya
+-- dokunmak, telefon yerleşimleri (844×390, 390×844; dokunma hedefleri ≥ 44 px) ve başka şirketin yalnız okunur kartı.
+-- Panelin, kartın ve işaretlerin ağacı ile kamera "TUI|" satırlarıyla, terminalin çevresindeki parçalar "TUP|" (P|
+-- biçiminde) satırlarıyla basılır: resimleri çizmek için (dünya dökümüne girmez).
+section("Terminalim")
+do
+	local errorsBefore = #Sim.errors
+	local scripts = player:FindFirstChild("PlayerScripts")
+	local function clientModule(name)
+		local module = scripts and scripts:FindFirstChild(name, true)
+		local result = nil
+		if module and module.ClassName == "ModuleScript" then
+			runIn("client", "istemci modülü " .. name, function()
+				result = Sim.require("client", module)
+			end)
+		end
+		return result
+	end
+	local View = clientModule("TerminalView")
+	local Markers = clientModule("TerminalMarkers")
+	local CameraApi = clientModule("Camera")
+	local Router = clientModule("Router")
+	local PlayerData, Garages, World, Catalog, Rules, Strings
+	runIn("server", "Terminalim sunucu modülleri", function()
+		PlayerData = Sim.require("server", Systems.PlayerData)
+		Garages = Sim.require("server", Systems.Garages)
+		World = Sim.require("server", Systems.World)
+		Catalog = Sim.require("server", Shared.TerminalCatalog)
+		Rules = Sim.require("server", Shared.Util.Terminal)
+		Strings = Sim.require("server", Shared.Strings)
+	end)
+	local profile = serverProfile(player)
+	local state = lastState()
+	local depots = city and city:FindFirstChild("Depots")
+	local ready = check(
+		"Terminalim denemesi kuruldu",
+		View ~= nil
+			and Markers ~= nil
+			and CameraApi ~= nil
+			and Router ~= nil
+			and Garages ~= nil
+			and World ~= nil
+			and Catalog ~= nil
+			and Rules ~= nil
+			and Strings ~= nil
+			and profile ~= nil
+			and state ~= nil
+			and state.garageIndex >= 1
+			and depots ~= nil
+			and clientText ~= nil
+			and clientFormat ~= nil
+	)
+	if ready then
+		local own = state.garageIndex
+		local ownModel = depots:FindFirstChild("Depot" .. own)
+		local depot = City.depot(own)
+		local tr = Strings.tr
+		local userInput = game:GetService("UserInputService")
+		local function byte(value)
+			return math.clamp(math.floor(value * 255 + 0.5), 0, 255)
+		end
+		local function hexOf(color)
+			if typeof(color) ~= "Color3" and type(color) ~= "table" then
+				return "-"
+			end
+			return string.format("%02x%02x%02x", byte(color.R), byte(color.G), byte(color.B))
+		end
+		local function sameColor(a, b)
+			return a ~= nil and b ~= nil and hexOf(a) == hexOf(b)
+		end
+		local function packed(color)
+			return byte(color.R) * 65536 + byte(color.G) * 256 + byte(color.B)
+		end
+		-- count'tan sonra gelen bildirimlerden metni text olanların sayısı
+		local function notedSince(count, text)
+			local seen = 0
+			for index = count + 1, #inbox.Notify do
+				if inbox.Notify[index][1] == text then
+					seen += 1
+				end
+			end
+			return seen
+		end
+		local function serverDo(title, fn)
+			runIn("server", title, fn)
+			Sim.advance(0.5)
+		end
+		local function clientDo(title, fn, wait)
+			runIn("client", title, fn)
+			Sim.advance(wait or 0.5)
+		end
+		-- kayıttaki Terminalim: "renk/stil/süsler"
+		local function saved()
+			local terminal = profile.terminal
+			return `{terminal.color}/{terminal.style}/{table.concat(terminal.decor, ",")}`
+		end
+		local function lastLook()
+			return terminalLooks[#terminalLooks] or {}
+		end
+		local function pointer(kind, inputState, position, key)
+			return {
+				UserInputType = Types.Enum.UserInputType[kind],
+				UserInputState = Types.Enum.UserInputState[inputState],
+				Position = position,
+				Delta = vec3(0, 0, 0),
+				KeyCode = if key then Types.Enum.KeyCode[key] else Types.Enum.KeyCode.Unknown,
+			}
+		end
+
+		-- görünüm izleyicisi: World.setGarageLook çağrıları kaydedilir, asıl işlev yine çağrılır (açık kalır: rebirth
+		-- denemesi yeni garaja uygulanan görünümü okur)
+		local realLook = World.setGarageLook
+		World.setGarageLook = function(index, look)
+			table.insert(terminalLooks, {
+				index = index,
+				color = look.color,
+				style = look.style,
+				decor = table.concat(look.decor, ","),
+			})
+			return realLook(index, look)
+		end
+
+		-- arayüz ağacının ekrandaki dikdörtgenleri (yerleşim motoru yok: Size/Position/AnchorPoint, UIPadding,
+		-- kare simgeler için UIAspectRatioConstraint, kaydırmalı gövdenin tuvali); çizim sırasıyla (ZIndex, sonra sıra)
+		local function rectsOf(root, width, height, originX, originY)
+			local list = {}
+			local function walk(node, px, py, pw, ph, clip, depth, prefix)
+				local padding = node:FindFirstChildOfClass("UIPadding")
+				if padding then
+					local left = padding.PaddingLeft.Scale * pw + padding.PaddingLeft.Offset
+					local right = padding.PaddingRight.Scale * pw + padding.PaddingRight.Offset
+					local top = padding.PaddingTop.Scale * ph + padding.PaddingTop.Offset
+					local bottom = padding.PaddingBottom.Scale * ph + padding.PaddingBottom.Offset
+					px, py, pw, ph = px + left, py + top, pw - left - right, ph - top - bottom
+				end
+				local children = {}
+				for order, child in node:GetChildren() do
+					if Sim.isA(child.ClassName, "GuiObject") and child.Visible ~= false then
+						table.insert(children, { child = child, order = order })
+					end
+				end
+				table.sort(children, function(a, b)
+					local za, zb = a.child.ZIndex or 1, b.child.ZIndex or 1
+					if za ~= zb then
+						return za < zb
+					end
+					return a.order < b.order
+				end)
+				for _, item in children do
+					local child = item.child
+					local size, position = child.Size, child.Position
+					local w = size.X.Scale * pw + size.X.Offset
+					local h = size.Y.Scale * ph + size.Y.Offset
+					local aspect = child:FindFirstChildOfClass("UIAspectRatioConstraint")
+					if aspect and w > 0 and h > 0 then
+						local ratio = aspect.AspectRatio or 1
+						if w / h > ratio then
+							w = h * ratio
+						else
+							h = w / ratio
+						end
+					end
+					local anchor = child.AnchorPoint
+					local ax, ay = if anchor then anchor.X else 0, if anchor then anchor.Y else 0
+					local x = px + position.X.Scale * pw + position.X.Offset - ax * w
+					local y = py + position.Y.Scale * ph + position.Y.Offset - ay * h
+					local path = if prefix == "" then child.Name else prefix .. "/" .. child.Name
+					local entry = { node = child, x = x, y = y, w = w, h = h, clip = clip, depth = depth, path = path }
+					table.insert(list, entry)
+					local inner = clip
+					local scrolling = child.ClassName == "ScrollingFrame"
+					if child.ClipsDescendants or scrolling then
+						inner = {
+							math.max(clip[1], x),
+							math.max(clip[2], y),
+							math.min(clip[3], x + w),
+							math.min(clip[4], y + h),
+						}
+					end
+					if scrolling then
+						local canvas, offset = child.CanvasSize, child.CanvasPosition
+						local cw = canvas.X.Scale * w + canvas.X.Offset
+						local ch = canvas.Y.Scale * h + canvas.Y.Offset
+						local ox, oy = if offset then offset.X else 0, if offset then offset.Y else 0
+						local canvasW, canvasH = if cw > 0 then cw else w, if ch > 0 then ch else h
+						walk(child, x - ox, y - oy, canvasW, canvasH, inner, depth + 1, path)
+					else
+						walk(child, x, y, w, h, inner, depth + 1, path)
+					end
+				end
+			end
+			local x0, y0 = originX or 0, originY or 0
+			walk(root, x0, y0, width, height, { x0, y0, x0 + width, y0 + height }, 0, "")
+			return list
+		end
+
+		-- arayüz ağacını "TUI|<etiket>|n|derinlik|yol|sınıf|x,y,w,h|kırpma|dönüş|zemin|saydamlık|köşe|çizgi|yazı rengi|
+		-- yazı boyu|ölçekli|sınır|yazı tipi|hizalar|yazı" satırlarıyla basar (resim çizimi için)
+		local function dumpGui(tag, root, width, height, originX, originY)
+			for _, item in rectsOf(root, width, height, originX, originY) do
+				local node = item.node
+				local class = node.ClassName
+				local isText = class == "TextLabel" or class == "TextButton"
+				local corner = node:FindFirstChildOfClass("UICorner")
+				local radius = 0
+				if corner then
+					local short = math.min(item.w, item.h)
+					radius = math.min(corner.CornerRadius.Scale * short + corner.CornerRadius.Offset, short / 2)
+				end
+				local stroke = node:FindFirstChildOfClass("UIStroke")
+				local strokeText = "-"
+				if stroke and stroke.Enabled ~= false then
+					strokeText = `{hexOf(stroke.Color)},{stroke.Thickness or 1},{stroke.Transparency or 0}`
+				end
+				local limit = node:FindFirstChildOfClass("UITextSizeConstraint")
+				local text = ""
+				if isText then
+					text = string.gsub(node.Text or "", "[|\n]", " ")
+				end
+				local clip = item.clip
+				local fields = {
+					"TUI",
+					tag,
+					"n",
+					tostring(item.depth),
+					item.path,
+					class,
+					string.format("%.1f,%.1f,%.1f,%.1f", item.x, item.y, item.w, item.h),
+					string.format("%.1f,%.1f,%.1f,%.1f", clip[1], clip[2], clip[3], clip[4]),
+					tostring(node.Rotation or 0),
+					hexOf(node.BackgroundColor3),
+					tostring(node.BackgroundTransparency or 0),
+					string.format("%.1f", radius),
+					strokeText,
+					if isText then hexOf(node.TextColor3) else "-",
+					if isText then tostring(node.TextSize) else "0",
+					if isText and node.TextScaled then "1" else "0",
+					if limit then `{limit.MinTextSize},{limit.MaxTextSize}` else "-",
+					if isText then tostring(node.Font) else "-",
+					if isText then `{tostring(node.TextXAlignment)},{tostring(node.TextYAlignment)}` else "-",
+					text,
+				}
+				print(table.concat(fields, "|"))
+			end
+		end
+
+		-- kamera (odak, uzaklık, eğim, dönüş; tools/render_sim.py ile aynı tanım) ve ekran boyu
+		local function dumpCamera(tag, width, height)
+			local fx, fz = CameraApi.focus()
+			local eye = camera.CFrame.Position
+			local dx, dy, dz = eye.X - fx, eye.Y - City.GROUND_Y, eye.Z - fz
+			local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+			print(
+				string.format(
+					"TUI|%s|cam|%.3f|%.3f|%.3f|%.4f|%.4f|%d|%d",
+					tag,
+					fx,
+					fz,
+					distance,
+					math.deg(math.asin(dy / distance)),
+					math.deg(math.atan2(dx, dz)),
+					width,
+					height
+				)
+			)
+		end
+
+		-- terminalin çevresindeki parçalar ("TUP|", P| biçimi): yakın bakış resminin zemini
+		local function dumpNearby(radius)
+			local centre = ownModel.PrimaryPart.Position
+			local count = 0
+			Dump.parts(Sim, workspace, function(line)
+				if string.sub(line, 1, 2) ~= "P|" then
+					return
+				end
+				local fields = string.split(line, "|")
+				local x, z = tonumber(fields[5]), tonumber(fields[7])
+				if x and z and (x - centre.X) ^ 2 + (z - centre.Z) ^ 2 <= radius * radius then
+					count += 1
+					print("TU" .. line)
+				end
+			end)
+			return count
+		end
+
+		-- 1) başlangıç: varsayılan Terminalim, yeterli para
+		local moneyBefore = profile.money
+		serverDo("Terminalim varsayılana döndü", function()
+			profile.terminal = Rules.default()
+			profile.money = math.max(profile.money, 200000)
+			PlayerData.changed.fire(player)
+			Garages.refreshOwner(player)
+		end)
+		state = lastState()
+		local auto = Garages.autoColor(own)
+		check(
+			"durumda Terminalim: otomatik renk, Klasik, süs yok, garajın otomatik rengi",
+			state.terminal ~= nil
+				and state.terminal.color == 0
+				and state.terminal.style == 1
+				and #state.terminal.decor == 0
+				and state.terminal.auto == packed(auto),
+			state.terminal and `{state.terminal.color}/{state.terminal.style} auto={state.terminal.auto}`
+		)
+		check(
+			"garaj modelinde sahip nitelikleri (OwnerUserId, OwnerName, OwnerColor)",
+			ownModel ~= nil
+				and ownModel:GetAttribute("OwnerUserId") == player.UserId
+				and ownModel:GetAttribute("OwnerName") == Strings.fill(tr.Company, { name = player.DisplayName })
+				and sameColor(ownModel:GetAttribute("OwnerColor"), auto),
+			ownModel and `{ownModel:GetAttribute("OwnerUserId")} "{ownModel:GetAttribute("OwnerName")}"`
+		)
+		check(
+			"katalog: 12 renk, 3 stil, 6 süs (birim testlerindeki kopyayla aynı)",
+			#Catalog.COLORS == 12
+				and #Catalog.STYLES == 3
+				and #Catalog.DECOR == 6
+				and Catalog.decor("agaclar").cost == 2000
+				and Catalog.decor("cesme").cost == 12000
+				and Catalog.decor("saatkulesi").cost == 50000
+		)
+
+		-- 2) renk: kayda yazılır, durum gelir, binaya ve tabelaya uygulanır, bildirim gelir
+		Sim.advance(3) -- hız sınırının birikimi dolsun
+		local looks = #terminalLooks
+		local notes = #inbox.Notify
+		send("TerminalSetColor", 5)
+		state = lastState()
+		local look = lastLook()
+		check("renk seçildi (kayıt ve durum)", profile.terminal.color == 5 and state.terminal.color == 5, saved())
+		check(
+			"görünüm binaya uygulandı (setGarageLook: seçilen renk, stil, süsler)",
+			#terminalLooks == looks + 1
+				and look.index == own
+				and sameColor(look.color, Catalog.COLORS[5])
+				and look.style == 1
+				and look.decor == "",
+			`{#terminalLooks - looks} çağrı`
+		)
+		check(
+			"tabelanın ve garaj modelinin rengi seçilen renk",
+			sameColor(ownModel:GetAttribute("OwnerColor"), Catalog.COLORS[5])
+		)
+		check("renk bildirimi", notedSince(notes, tr.TerminalColorSet) == 1)
+		send("TerminalSetColor", 5)
+		check("aynı renk yeniden: görünüm yeniden uygulanmadı", #terminalLooks == looks + 1)
+
+		-- 3) geçersiz istekler yok sayılır (tür, aralık, NaN, sonsuz, kesir, tablo, bilinmeyen süs)
+		local errorsMid = #Sim.errors
+		local money = profile.money
+		for _, value in { 13, -1, 2.5, 0 / 0, math.huge, "3", { 1 }, true } do
+			send("TerminalSetColor", value)
+			send("TerminalSetStyle", value)
+		end
+		send("TerminalSetColor")
+		send("TerminalSetStyle", 0)
+		send("TerminalSetStyle", 4)
+		for _, value in { "havuz", 12, string.rep("a", 500), { "agaclar" }, "AGACLAR", "" } do
+			send("TerminalBuyDecor", value)
+		end
+		check(
+			"geçersiz renk / stil / süs istekleri yok sayıldı (kayıt, para ve bina aynı, hata yok)",
+			saved() == "5/1/" and profile.money == money and #terminalLooks == looks + 1 and #Sim.errors == errorsMid,
+			`{saved()} {Sim.errors[errorsMid + 1] or ""}`
+		)
+
+		-- 4) stil
+		notes = #inbox.Notify
+		send("TerminalSetStyle", 3)
+		look = lastLook()
+		check(
+			"stil seçildi, binaya uygulandı, bildirim",
+			profile.terminal.style == 3
+				and lastState().terminal.style == 3
+				and look.style == 3
+				and sameColor(look.color, Catalog.COLORS[5])
+				and notedSince(notes, Strings.fill(tr.TerminalStyleSet, { name = Catalog.STYLES[3].nameTr })) == 1,
+			saved()
+		)
+
+		-- 5) hız sınırı: aynı anda 8 renk isteğinden yalnız birikim (4) kadarı işlenir; renk bildirimi en çok 3 sn'de
+		-- bir gider
+		send("TerminalSetColor", 0)
+		Sim.advance(3)
+		looks = #terminalLooks
+		notes = #inbox.Notify
+		local colorRemote = remotes:FindFirstChild("TerminalSetColor")
+		Sim.run("client", function()
+			for value = 1, 8 do
+				colorRemote:FireServer(value)
+			end
+		end)
+		Sim.advance(1)
+		check(
+			"hız sınırı: art arda 8 istekten 4'ü işlendi (son renk 4)",
+			profile.terminal.color == 4 and #terminalLooks == looks + 4,
+			`renk {profile.terminal.color}, {#terminalLooks - looks} görünüm`
+		)
+		check(
+			"art arda renk seçiminde tek bildirim",
+			notedSince(notes, tr.TerminalColorSet) == 1,
+			`{notedSince(notes, tr.TerminalColorSet)} bildirim`
+		)
+
+		-- 6) süs: para önce ve bir kez düşer; alınmışa para alınmaz; çift dokunuş bir kez; para yetmezse verilmez
+		local trees = Catalog.decor("agaclar")
+		Sim.advance(2)
+		money = profile.money
+		notes = #inbox.Notify
+		send("TerminalBuyDecor", "agaclar")
+		look = lastLook()
+		local treesCost = clientFormat.money(2000, "tr")
+		local bought = Strings.fill(tr.TerminalDecorBought, { name = trees.nameTr, cost = treesCost })
+		check(
+			"süs alındı: 2 000 bir kez düştü, kayıtta, binada, bildirim",
+			profile.money == money - 2000
+				and saved() == "4/3/agaclar"
+				and look.decor == "agaclar"
+				and notedSince(notes, bought) == 1,
+			`{money} → {profile.money}, {saved()}`
+		)
+		notes = #inbox.Notify
+		send("TerminalBuyDecor", "agaclar")
+		check(
+			"alınmış süse para alınmadı (bilgi bildirimi)",
+			profile.money == money - 2000
+				and saved() == "4/3/agaclar"
+				and notedSince(notes, Strings.fill(tr.TerminalDecorOwned, { name = trees.nameTr })) == 1,
+			`{profile.money} {saved()}`
+		)
+		Sim.advance(2)
+		money = profile.money
+		local buyRemote = remotes:FindFirstChild("TerminalBuyDecor")
+		Sim.run("client", function()
+			buyRemote:FireServer("cesme")
+			buyRemote:FireServer("cesme")
+		end)
+		Sim.advance(1)
+		check(
+			"aynı anda iki alım isteği: para bir kez düştü (12 000)",
+			profile.money == money - 12000 and saved() == "4/3/agaclar,cesme",
+			`{money} → {profile.money}, {saved()}`
+		)
+		serverDo("para azaldı", function()
+			profile.money = 100
+			PlayerData.changed.fire(player)
+		end)
+		notes = #inbox.Notify
+		send("TerminalBuyDecor", "saatkulesi")
+		check(
+			"para yetmeyince süs verilmedi, para değişmedi (hata bildirimi)",
+			profile.money == 100
+				and saved() == "4/3/agaclar,cesme"
+				and notedSince(notes, Strings.fill(tr.NotEnoughMoney, { cost = clientFormat.money(50000, "tr") })) == 1,
+			`{profile.money} {saved()}`
+		)
+		serverDo("para geri geldi", function()
+			profile.money = 200000
+			PlayerData.changed.fire(player)
+		end)
+		send("Cheat", "terminal")
+		check("yetkisiz 'terminal' komutu Terminalim'i sıfırlamadı", saved() == "4/3/agaclar,cesme", saved())
+
+		-- 7) haritadaki işaretler: kendi, başka şirketin (misafir), boş garaj
+		local guest = Sim.addPlayer("Komsu", 3001, "en-us")
+		Sim.advance(3)
+		local guestIndex = Garages.indexOf(guest)
+		local guestModel = guestIndex and depots:FindFirstChild("Depot" .. guestIndex)
+		check(
+			"misafirin garajında sahip nitelikleri",
+			guestModel ~= nil
+				and guestModel:GetAttribute("OwnerUserId") == 3001
+				and guestModel:GetAttribute("OwnerName") == Strings.fill(Strings.en.Company, { name = "Komsu" }),
+			guestModel and tostring(guestModel:GetAttribute("OwnerName"))
+		)
+		-- terminal binasını kuran dal (wm-term3d) gibi: etiket ve görünüm nitelikleri (bilinmeyen süs sayılmaz)
+		local guestLevel = 1
+		if guestModel then
+			guestModel:AddTag("Terminal")
+			guestModel:SetAttribute("Style", 2)
+			guestModel:SetAttribute("Decor", "agaclar,cicekler,bozuk")
+			local building = guestModel:FindFirstChild("Building")
+			guestLevel = (building and building:GetAttribute("Level")) or 1
+		end
+		local emptyIndex = nil
+		for index = 1, #City.DEPOTS do
+			local model = depots:FindFirstChild("Depot" .. index)
+			if model and index ~= own and index ~= guestIndex and (model:GetAttribute("OwnerUserId") or 0) == 0 then
+				emptyIndex = index
+				break
+			end
+		end
+		clientDo("kamera uzakta", function()
+			Router.close()
+			CameraApi.focusOn(depot.plotX, depot.plotZ, 700)
+		end, 3)
+		local markerCount = 0
+		for index = 1, #City.DEPOTS do
+			if Markers.marker(index) then
+				markerCount += 1
+			end
+		end
+		check(`her garaja bir işaret ({#City.DEPOTS})`, markerCount == #City.DEPOTS, `{markerCount} işaret`)
+		check(
+			"işaret türleri: kendi, başka şirketin, boş",
+			Markers.kind(own) == "own"
+				and guestIndex ~= nil
+				and Markers.kind(guestIndex) == "other"
+				and emptyIndex ~= nil
+				and Markers.kind(emptyIndex) == "empty",
+			`{Markers.kind(own)} {guestIndex and Markers.kind(guestIndex)} {emptyIndex and Markers.kind(emptyIndex)}`
+		)
+		local ownMarker = Markers.marker(own)
+		local badge = ownMarker and ownMarker:FindFirstChild("Rozet")
+		local caption = ownMarker and ownMarker:FindFirstChild("Yazi")
+		local function ringOf(marker)
+			local button = marker and marker:FindFirstChild("Rozet")
+			local circle = button and button:FindFirstChild("Daire")
+			return circle and circle:FindFirstChildOfClass("UIStroke")
+		end
+		check(
+			"kendi işareti: görünür, 'Terminalim' yazısı, halkası seçilen renkte, dokunma alanı ≥ 44 px",
+			ownMarker ~= nil
+				and ownMarker.Enabled == true
+				and caption ~= nil
+				and caption.Visible == true
+				and caption.Text == clientText.Terminal.marker
+				and ringOf(ownMarker) ~= nil
+				and sameColor(ringOf(ownMarker).Color, Catalog.COLORS[4])
+				and badge.Size.X.Offset >= 44
+				and badge.Size.Y.Offset >= 44,
+			ownMarker and `görünür={tostring(ownMarker.Enabled)}`
+		)
+		local guestMarker = guestIndex and Markers.marker(guestIndex)
+		local guestCaption = guestMarker and guestMarker:FindFirstChild("Yazi")
+		check(
+			"başka şirketin işaretinde yazı yok, halkası sahibin renginde",
+			guestMarker ~= nil
+				and guestCaption ~= nil
+				and guestCaption.Visible == false
+				and ringOf(guestMarker) ~= nil
+				and sameColor(ringOf(guestMarker).Color, guestModel:GetAttribute("OwnerColor"))
+		)
+		check(
+			"işaret terminalin ortasında (modelin PrimaryPart'ı)",
+			ownMarker ~= nil
+				and ownModel.PrimaryPart ~= nil
+				and (ownMarker.Adornee.Position - ownModel.PrimaryPart.Position).Magnitude < 1
+		)
+		-- işaretlerin ekrandaki yeri ve ağacı (resim: haritada rozetler)
+		local viewport = camera.ViewportSize
+		dumpCamera("harita", viewport.X, viewport.Y)
+		for index = 1, #City.DEPOTS do
+			local marker = Markers.marker(index)
+			local anchor = marker and marker.Adornee
+			if marker and anchor and marker.Enabled then
+				local point, onScreen = camera:WorldToViewportPoint(anchor.Position)
+				if onScreen then
+					local size, shift = marker.Size, marker.SizeOffset
+					local w, h = size.X.Offset, size.Y.Offset
+					local x = point.X - w / 2 + shift.X * w
+					local y = point.Y - h / 2 - shift.Y * h
+					dumpGui(`harita-{index}`, marker, w, h, x, y)
+				end
+			end
+		end
+		clientDo("kamera yakında", function()
+			CameraApi.focusOn(depot.plotX, depot.plotZ, 180)
+		end, 3)
+		check("kamera yakınken işaretler gizli (bina zaten görünür)", ownMarker ~= nil and ownMarker.Enabled == false)
+		clientDo("kamera yine uzakta", function()
+			CameraApi.focusOn(depot.plotX, depot.plotZ, 700)
+		end, 3)
+
+		-- 8) kendi işaretine dokun: yakın bakış, Terminalim paneli; Hud ve işaretler gizlenir
+		click(badge)
+		Sim.advance(1.5)
+		local screen = guiNamed("TerminalEkrani")
+		local panel = guiNamed("TerminalPaneli")
+		local card = guiNamed("TerminalKarti")
+		local index, isOwn = View.current()
+		check(
+			"kendi işaretine dokununca yakın bakış ve Terminalim paneli açıldı",
+			View.isActive()
+				and index == own
+				and isOwn == true
+				and screen ~= nil
+				and screen.Enabled == true
+				and panel ~= nil
+				and panel.Visible == true
+				and card ~= nil
+				and card.Visible == false,
+			`{tostring(index)} {tostring(isOwn)}`
+		)
+		local bar = guiNamed("AltCubuk")
+		check(
+			"yakın bakışta para hapı, harita düğmeleri, alt çubuk ve işaretler gizli",
+			guiNamed("ParaKarti").Visible == false
+				and guiNamed("HaritaDugmeleri").Visible == false
+				and bar ~= nil
+				and bar.Position.Y.Offset > 0
+				and ownMarker.Enabled == false,
+			bar and `alt çubuk {bar.Position.Y.Offset}`
+		)
+		check(
+			"kamera terminale indi (yakın bakış uzaklığı)",
+			CameraApi.isOrbiting() and CameraApi.distance() >= 70 and CameraApi.distance() <= 260,
+			string.format("%.0f stud", CameraApi.distance())
+		)
+		if screen and panel and card then
+			-- 9) panelin içeriği ve dokunuşlar (renk, stil, süs, Otomatik)
+			local function item(name)
+				return panel:FindFirstChild(name, true)
+			end
+			local function ringShown(colorIndex)
+				local swatch = item("Renk" .. colorIndex)
+				local ringFrame = swatch and swatch:FindFirstChild("Halka")
+				return ringFrame ~= nil and ringFrame.Visible == true
+			end
+			local function onlyRing(colorIndex)
+				for other = 1, #Catalog.COLORS do
+					if ringShown(other) ~= (other == colorIndex) then
+						return false
+					end
+				end
+				return true
+			end
+			local function decorRow(key)
+				local row = item("Sus_" .. key)
+				return row and row:FindFirstChild("SatinAl"), row and row:FindFirstChild("Alindi")
+			end
+			state = lastState()
+			local levelText = clientText.fill(
+				clientText.Garage.level,
+				{ level = state.garageLevel, name = Config.garageLevelName(state.garageLevel, "tr") }
+			)
+			check(
+				"panel: başlık, şirket adı, kasa, binanın seviyesi",
+				item("Baslik").Text == clientText.Terminal.title
+					and item("AltYazi").Text == clientText.fill(clientText.Company, { name = player.DisplayName })
+					and item("Para").Text == clientFormat.money(state.money)
+					and item("Seviye").Text == levelText,
+				`"{item("Baslik").Text}" "{item("AltYazi").Text}" "{item("Para").Text}" "{item("Seviye").Text}"`
+			)
+			local treesBuy, treesOwned = decorRow("agaclar")
+			local clockBuy, clockOwned = decorRow("saatkulesi")
+			check(
+				"panel: 12 renk + Otomatik, seçili (4) halkalı; 3 stil; alınan süs 'Alındı ✓', alınmayan 'Satın al'",
+				item("Renk12") ~= nil
+					and item("Renk13") == nil
+					and item("RenkOtomatik") ~= nil
+					and onlyRing(4)
+					and item("Stil3") ~= nil
+					and item("Stil4") == nil
+					and treesOwned ~= nil
+					and treesOwned.Visible == true
+					and treesBuy.Visible == false
+					and clockBuy ~= nil
+					and clockBuy.Visible == true
+					and clockOwned.Visible == false
+			)
+			click(item("Renk7"))
+			check(
+				"panelden renk: kayıtta, binada, panelde halka",
+				profile.terminal.color == 7 and sameColor(lastLook().color, Catalog.COLORS[7]) and onlyRing(7),
+				saved()
+			)
+			click(item("Stil2"))
+			check("panelden stil", profile.terminal.style == 2 and lastLook().style == 2, saved())
+			money = profile.money
+			local flagsBuy, flagsOwned = decorRow("bayraklar")
+			click(flagsBuy)
+			check(
+				"panelden süs: para düştü, 'Alındı ✓' göründü",
+				profile.money == money - 6000
+					and saved() == "7/2/agaclar,bayraklar,cesme"
+					and flagsOwned ~= nil
+					and flagsOwned.Visible == true
+					and flagsBuy.Visible == false,
+				`{money} → {profile.money}, {saved()}`
+			)
+			click(item("RenkOtomatik"))
+			local autoLabel = item("RenkOtomatik"):FindFirstChild("Yazi")
+			check(
+				"panelden Otomatik: renk 0, binada renk yok (otomatik), tabela garajın rengi, '✓'",
+				profile.terminal.color == 0
+					and lastLook().color == nil
+					and sameColor(ownModel:GetAttribute("OwnerColor"), auto)
+					and onlyRing(0)
+					and autoLabel ~= nil
+					and string.find(autoLabel.Text, "✓", 1, true) ~= nil,
+				saved()
+			)
+			click(item("Renk7"))
+
+			-- 10) telefon boyları: panel ekranda, düğmeler ≥ 44 px ve üst üste binmiyor; terminal görünen alanın
+			-- ortasında, avlusu o alana sığıyor
+			local function fits(frame, width, height, minButtons)
+				local problems = {}
+				local list = rectsOf(screen, width, height)
+				local frameRect = nil
+				for _, entry in list do
+					if entry.node == frame then
+						frameRect = entry
+					end
+				end
+				if not frameRect then
+					return false, "çerçeve yok"
+				end
+				local fx, fy, fw, fh = frameRect.x, frameRect.y, frameRect.w, frameRect.h
+				if fx < 0 or fy < 0 or fx + fw > width + 0.5 or fy + fh > height + 0.5 then
+					table.insert(problems, `çerçeve {fx},{fy} {fw}×{fh}`)
+				end
+				local docked = if width >= height
+					then math.abs(fx + fw - (width - 12)) < 0.5
+					else math.abs(fy + fh - (height - 8)) < 0.5
+				if not docked then
+					table.insert(problems, `yeri {fx},{fy} {fw}×{fh}`)
+				end
+				local body = frame:FindFirstChild("Govde")
+				local bodyRect = nil
+				for _, entry in list do
+					if body and entry.node == body then
+						bodyRect = entry
+					end
+				end
+				if body and (not bodyRect or bodyRect.h < 150) then
+					table.insert(problems, `gövde kısa ({bodyRect and bodyRect.h})`)
+				end
+				local prefix = frameRect.path .. "/"
+				local buttons = {}
+				for _, entry in list do
+					local inside = string.sub(entry.path, 1, #prefix) == prefix
+					if inside and Sim.isA(entry.node.ClassName, "GuiButton") then
+						entry.inBody = string.find(entry.path, "/Govde/", 1, true) ~= nil
+						table.insert(buttons, entry)
+						if entry.w < 44 - 0.01 or entry.h < 44 - 0.01 then
+							table.insert(problems, `{entry.node.Name} {entry.w}×{entry.h}`)
+						end
+						if entry.x < fx - 0.5 or entry.x + entry.w > fx + fw + 0.5 then
+							table.insert(problems, `{entry.node.Name} yatayda taşıyor`)
+						end
+						if entry.inBody and bodyRect then
+							local top = entry.y - bodyRect.y + body.CanvasPosition.Y
+							if top < 0 or top + entry.h > body.CanvasSize.Y.Offset + 0.5 then
+								table.insert(problems, `{entry.node.Name} tuvalden taşıyor`)
+							end
+						elseif entry.y < fy - 0.5 or entry.y + entry.h > fy + fh + 0.5 then
+							table.insert(problems, `{entry.node.Name} dikeyde taşıyor`)
+						end
+					end
+				end
+				for i = 1, #buttons do
+					for j = i + 1, #buttons do
+						local a, b = buttons[i], buttons[j]
+						local overlap = a.x < b.x + b.w - 0.5
+							and b.x < a.x + a.w - 0.5
+							and a.y < b.y + b.h - 0.5
+							and b.y < a.y + a.h - 0.5
+						if a.inBody == b.inBody and overlap then
+							table.insert(problems, `{a.node.Name} ∩ {b.node.Name}`)
+						end
+					end
+				end
+				if #buttons < minButtons then
+					table.insert(problems, `{#buttons} düğme`)
+				end
+				return #problems == 0, `{#buttons} düğme, {fw}×{fh}; ` .. table.concat(problems, "; ")
+			end
+			local function framing(frame, model, width, height)
+				local areaW, areaH = width, height
+				if width >= height then
+					areaW = frame.Position.X.Offset
+				else
+					areaH = frame.Position.Y.Offset
+				end
+				local primary = model.PrimaryPart
+				local point = camera:WorldToViewportPoint(primary.Position)
+				local cx, cy = areaW / 2, areaH / 2
+				local problems = {}
+				if math.abs(point.X - cx) > width * 0.05 or math.abs(point.Y - cy) > height * 0.05 then
+					table.insert(problems, `terminal {math.floor(point.X)},{math.floor(point.Y)} ≠ orta {cx},{cy}`)
+				end
+				local cf, size = primary.CFrame, primary.Size
+				for _, sx in { -1, 1 } do
+					for _, sz in { -1, 1 } do
+						local corner = cf.Position
+							+ cf.RightVector * (sx * size.X / 2)
+							+ cf.LookVector * (sz * size.Z / 2)
+						local p = camera:WorldToViewportPoint(corner)
+						if p.X < 0 or p.Y < 0 or p.X > areaW or p.Y > areaH then
+							table.insert(problems, `köşe {math.floor(p.X)},{math.floor(p.Y)}`)
+						end
+					end
+				end
+				local distance = string.format("%.0f stud", CameraApi.distance())
+				return #problems == 0, `{distance}; ` .. table.concat(problems, "; ")
+			end
+			local fullViewport = camera.ViewportSize
+			local fullScreen = screen.AbsoluteSize
+			local function resize(width, height)
+				camera.ViewportSize = Types.vec2(width, height)
+				screen.AbsoluteSize = Types.vec2(width, height)
+				Sim.advance(0.3)
+			end
+			local function restoreSize()
+				camera.ViewportSize = fullViewport
+				screen.AbsoluteSize = fullScreen
+				Sim.advance(0.3)
+			end
+			local function reenter(target)
+				clientDo("yakın bakış kapandı", function()
+					View.leave()
+				end, 1)
+				clientDo("yakın bakış yeniden", function()
+					View.enter(target)
+				end, 1.5)
+			end
+			print(`  terminalin çevresinde {dumpNearby(170)} parça (TUP)`)
+			local body = panel:FindFirstChild("Govde")
+			for _, size in { { 844, 390 }, { 390, 844 } } do
+				local width, height = size[1], size[2]
+				resize(width, height)
+				reenter(own)
+				local ok, detail = fits(panel, width, height, 20)
+				check(`Terminalim paneli {width}×{height}: yerinde, düğmeler ≥ 44 px ve ayrık`, ok, detail)
+				local placed, where = framing(panel, ownModel, width, height)
+				check(`{width}×{height}: terminal görünen alanın ortasında, avlusu sığıyor`, placed, where)
+				local tag = `own-{width}x{height}`
+				dumpCamera(tag, width, height)
+				dumpGui(tag, screen, width, height)
+				if body then
+					-- gövdenin sonu (süsler) da çizilsin
+					local visible = body.Size.Y.Offset
+					body.CanvasPosition = Types.vec2(0, math.max(0, body.CanvasSize.Y.Offset - visible))
+					dumpCamera(tag .. "-alt", width, height)
+					dumpGui(tag .. "-alt", screen, width, height)
+					body.CanvasPosition = Types.vec2(0, 0)
+				end
+			end
+			restoreSize()
+
+			-- 11) binaya (avluya) dokunmak da yakın bakışı açar; Esc kapatır, kamera önceki görünüme döner
+			clientDo("yakın bakış kapandı", function()
+				View.leave()
+			end, 1)
+			clientDo("kamera garaja", function()
+				CameraApi.focusOn(depot.plotX, depot.plotZ, 400)
+			end, 3)
+			local point = camera:WorldToViewportPoint(ownModel.PrimaryPart.Position)
+			local tap = vec3(point.X, point.Y - 36, 0)
+			Sim.fire(userInput, "InputBegan", pointer("MouseButton1", "Begin", tap), false)
+			Sim.fire(userInput, "InputEnded", pointer("MouseButton1", "End", tap), false)
+			Sim.advance(1.5)
+			index, isOwn = View.current()
+			check(
+				"terminalin avlusuna dokununca da yakın bakış açıldı",
+				View.isActive() and index == own and isOwn == true,
+				tostring(index)
+			)
+			local keyAt = vec3(0, 0, 0)
+			Sim.fire(userInput, "InputBegan", pointer("Keyboard", "Begin", keyAt, "Escape"), false)
+			Sim.fire(userInput, "InputEnded", pointer("Keyboard", "End", keyAt, "Escape"), false)
+			Sim.advance(1.5)
+			check(
+				"Esc yakın bakışı kapattı: kamera önceki uzaklığa döndü, Hud ve işaretler geri geldi",
+				not View.isActive()
+					and not CameraApi.isOrbiting()
+					and math.abs(CameraApi.distance() - 400) < 40
+					and screen.Enabled == false
+					and guiNamed("ParaKarti").Visible == true
+					and guiNamed("HaritaDugmeleri").Visible == true
+					and bar.Position.Y.Offset < 0
+					and ownMarker.Enabled == true,
+				string.format("%.0f stud, alt çubuk %d", CameraApi.distance(), bar.Position.Y.Offset)
+			)
+
+			-- 12) Garaj panelindeki "Terminalim" düğmesi; yakın bakışta panel açılınca yakın bakış biter
+			clientDo("garaj paneli", function()
+				Router.open("garage")
+			end, 1)
+			local garageButton = guiNamed("Terminalim")
+			check(
+				"Garaj panelinde 'Terminalim' düğmesi (≥ 44 px)",
+				garageButton ~= nil
+					and garageButton.Text == clientText.Terminal.open
+					and garageButton.Size.Y.Offset >= 44
+			)
+			click(garageButton)
+			Sim.advance(1.5)
+			index = View.current()
+			check(
+				"'Terminalim' düğmesi paneli kapatıp kendi terminaline yakın bakışı açtı",
+				View.isActive() and index == own and Router.current() == nil and panel.Visible == true,
+				tostring(Router.current())
+			)
+			clientDo("hatlar paneli", function()
+				Router.open("lines")
+			end, 1.5)
+			check(
+				"yakın bakışta bir panel açılınca yakın bakış biter",
+				not View.isActive() and not CameraApi.isOrbiting() and Router.current() == "lines",
+				tostring(Router.current())
+			)
+			clientDo("panel kapandı", function()
+				Router.close()
+			end, 1)
+
+			-- 13) başka şirketin terminali: yalnız okunur kart; sahibi çıkınca kapanır
+			clientDo("kamera uzakta (misafir)", function()
+				CameraApi.focusOn(depot.plotX, depot.plotZ, 700)
+			end, 3)
+			click(guestMarker and guestMarker:FindFirstChild("Rozet"))
+			Sim.advance(1.5)
+			index, isOwn = View.current()
+			local function cardItem(name)
+				return card:FindFirstChild(name, true)
+			end
+			check(
+				"başka şirketin işaretine dokununca yalnız okunur kart açıldı",
+				View.isActive()
+					and guestIndex ~= nil
+					and index == guestIndex
+					and isOwn == false
+					and card.Visible == true
+					and panel.Visible == false
+					and CameraApi.isOrbiting(),
+				`{tostring(index)} {tostring(isOwn)}`
+			)
+			if guestModel then
+				local guestLevelText = clientText.fill(
+					clientText.Garage.level,
+					{ level = guestLevel, name = Config.garageLevelName(guestLevel, "tr") }
+				)
+				check(
+					"kart: sahibin adı, binanın seviyesi, stil ve süs sayısı (modelin niteliklerinden)",
+					cardItem("Baslik").Text == guestModel:GetAttribute("OwnerName")
+						and cardItem("Seviye").Text == guestLevelText
+						and cardItem("Stil").Text
+							== clientText.fill(clientText.Terminal.styleLine, { name = Catalog.STYLES[2].nameTr })
+						and cardItem("Susler").Text
+							== clientText.fill(clientText.Terminal.decorLine, { n = 2, total = #Catalog.DECOR }),
+					`"{cardItem("Baslik").Text}" "{cardItem("Seviye").Text}" "{cardItem("Stil").Text}"`
+						.. ` "{cardItem("Susler").Text}"`
+				)
+			end
+			local cardButtons = {}
+			for _, node in card:GetDescendants() do
+				if Sim.isA(node.ClassName, "GuiButton") then
+					table.insert(cardButtons, node.Name)
+				end
+			end
+			table.sort(cardButtons)
+			check(
+				"kartta değiştiren düğme yok (yalnız ✕ ve 'Haritaya dön')",
+				table.concat(cardButtons, ",") == "HaritayaDon,Kapat",
+				table.concat(cardButtons, ",")
+			)
+			if guestModel then
+				for _, size in { { 844, 390 }, { 390, 844 } } do
+					local width, height = size[1], size[2]
+					resize(width, height)
+					reenter(guestIndex)
+					local ok, detail = fits(card, width, height, 2)
+					check(`başka şirketin kartı {width}×{height}: yerinde, düğmeler ≥ 44 px`, ok, detail)
+					local placed, where = framing(card, guestModel, width, height)
+					check(`{width}×{height}: başka şirketin terminali görünen alanın ortasında`, placed, where)
+					local tag = `visit-{width}x{height}`
+					dumpCamera(tag, width, height)
+					dumpGui(tag, screen, width, height)
+				end
+				restoreSize()
+				Sim.removePlayer(guest)
+				Sim.advance(2.5)
+				check(
+					"sahibi çıkınca kart kapandı, garaj boşaldı (OwnerUserId 0), işareti boş",
+					not View.isActive()
+						and guestModel:GetAttribute("OwnerUserId") == 0
+						and guestModel:GetAttribute("OwnerName") == ""
+						and Markers.kind(guestIndex) == "empty",
+					`{tostring(guestModel:GetAttribute("OwnerUserId"))} {tostring(Markers.kind(guestIndex))}`
+				)
+				guestModel:RemoveTag("Terminal")
+				guestModel:SetAttribute("Style", nil)
+				guestModel:SetAttribute("Decor", nil)
+			end
+		else
+			check("Terminalim ekranı kuruldu (TerminalEkrani, TerminalPaneli, TerminalKarti)", false)
+		end
+
+		-- 14) sonraki bölümler için: harita görünümü ve ilk para; Terminalim seçimleri kalır (rebirth ve kayıt
+		-- denemeleri ömür boyu kaldığını sınar)
+		Sim.removePlayer(guest)
+		clientDo("kamera eve", function()
+			View.leave()
+			CameraApi.home()
+		end, 2)
+		serverDo("para eski hâline", function()
+			profile.money = moneyBefore
+			PlayerData.changed.fire(player)
+		end)
+		check(
+			"Terminalim seçimleri sonraki bölümlere kalıyor (renk 7, Modern, üç süs)",
+			saved() == "7/2/agaclar,bayraklar,cesme",
+			saved()
+		)
+	end
+	check("Terminalim bölümünde hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
+end
+
 -- ---------------------------------------------------------------- kalabalık sunucu
 section("Kalabalık sunucu")
 do
@@ -5500,6 +6533,15 @@ do
 			end
 		end
 		check("her oyuncunun garajı var", owned == #City.DEPOTS, `{owned}/{#City.DEPOTS} garaj sahipli`)
+		-- Terminalim işaretleri sahibi garaj modelinin niteliğinden okur: her garajda sahibin numarası
+		local marked = 0
+		for index = 1, #City.DEPOTS do
+			local model = depotsFolder:FindFirstChild("Depot" .. index)
+			if model and (model:GetAttribute("OwnerUserId") or 0) ~= 0 then
+				marked += 1
+			end
+		end
+		check("her garaj modelinde sahibin numarası (OwnerUserId)", marked == #City.DEPOTS, `{marked}/{#City.DEPOTS}`)
 	end
 	local extra = Sim.addPlayer("Fazla", 2999, "tr-tr")
 	Sim.advance(3)
@@ -5513,6 +6555,17 @@ do
 	end
 	Sim.removePlayer(extra)
 	Sim.advance(3)
+	if depotsFolder then
+		local stale = {}
+		for index = 1, #City.DEPOTS do
+			local model = depotsFolder:FindFirstChild("Depot" .. index)
+			local userId = model and model:GetAttribute("OwnerUserId")
+			if userId and userId ~= 0 and userId ~= player.UserId then
+				table.insert(stale, `{index}:{userId}`)
+			end
+		end
+		check("çıkanların garajında sahip niteliği kalmadı", #stale == 0, table.concat(stale, ", "))
+	end
 	check("kalabalık sunucuda hata yok", #Sim.errors == errorsBefore, Sim.errors[errorsBefore + 1])
 end
 
@@ -5578,6 +6631,8 @@ if remotes and Systems then
 			tutorial = profile.tutorial,
 			music = profile.settings.music,
 			bus1 = profile.goals.bus1,
+			-- Terminalim (Terminalim bölümünden kaldı: renk 7, Modern, üç süs)
+			terminal = `{profile.terminal.color}/{profile.terminal.style}/{table.concat(profile.terminal.decor, ",")}`,
 		}
 		-- otobüsler rebirth'e dek sefer bitirebilir: anlık görüntüden sonra, rebirth'ten önce yazılan kazanç ve yolcu
 		-- ayrıca sayılır; denetim eşitliktir (rebirth ömür boyu alanları ne sıfırlar ne de fazladan ekler)
@@ -5736,6 +6791,24 @@ if remotes and Systems then
 				and profile.goals.bus1 == kept.bus1,
 			lifetimeNote
 		)
+		local decorNow = table.concat(profile.terminal.decor, ",")
+		local terminalNow = `{profile.terminal.color}/{profile.terminal.style}/{decorNow}`
+		check(
+			"Terminalim rebirth'te kaldı (renk, stil, süsler; ömür boyu)",
+			kept.terminal == terminalNow and kept.terminal ~= "0/1/",
+			`{kept.terminal} → {terminalNow}`
+		)
+		local released = city and city:FindFirstChild("Depots")
+		released = released and released:FindFirstChild("Depot" .. garageBefore)
+		check(
+			"bırakılan garajın sahip niteliği silindi; durumda otomatik renk yok (garaj yok)",
+			released ~= nil
+				and released:GetAttribute("OwnerUserId") == 0
+				and lastState() ~= nil
+				and lastState().terminal.auto == 0
+				and lastState().terminal.color == profile.terminal.color,
+			released and tostring(released:GetAttribute("OwnerUserId"))
+		)
 		state = lastState()
 		check(
 			"seçim kartı: başlangıç şehri + Dünya Haritası",
@@ -5880,6 +6953,25 @@ if remotes and Systems then
 			state and profile and `{profile.cityId} {state.city.travel}`
 		)
 		check("garaj yeniden verildi", state ~= nil and state.garageIndex >= 1, state and tostring(state.garageIndex))
+		-- Terminalim yeni garaja uygulandı (Garages.assigned → WorldApi.setGarageLook): kayıttaki renk, stil, süsler
+		local applied = terminalLooks[#terminalLooks]
+		local function depotOwner(index)
+			local folder = city and city:FindFirstChild("Depots")
+			local model = folder and folder:FindFirstChild("Depot" .. index)
+			return model and model:GetAttribute("OwnerUserId")
+		end
+		local wantColor = if profile then profile.terminal.color else 0
+		check(
+			"Terminalim yeni garaja uygulandı (görünüm ve sahip nitelikleri)",
+			state ~= nil
+				and applied ~= nil
+				and applied.index == state.garageIndex
+				and applied.style == profile.terminal.style
+				and applied.decor == table.concat(profile.terminal.decor, ",")
+				and (applied.color ~= nil) == (wantColor ~= 0)
+				and depotOwner(state.garageIndex) == player.UserId,
+			applied and `garaj {applied.index}, stil {applied.style}, süsler {applied.decor}`
+		)
 		check("şehir kartı kapandı", cardMode() == "hidden", cardMode())
 		check("hoş geldin bildirimi", notified(Strings.fill(Strings.tr.CityWelcome, { city = "İstanbul" })))
 		local cityLabel = guiNamed("SehirAdi")
@@ -6467,6 +7559,28 @@ do
 		end
 	end
 	check("çıkışta kayıt yazıldı", saved >= 1, `{saved} kayıt`)
+	-- Terminalim kayıtta düz tablo (renk ve stil sayı, süsler anahtar listesi); sürüm 6 kalır: eski sunucular kaydı
+	-- reddetmez, bilmedikleri alanı düşürür
+	local savedData = nil
+	for _, data in Sim.stores do
+		local record = data["u_1001"]
+		if record and type(record.data) == "table" then
+			savedData = record.data
+		end
+	end
+	local savedTerminal = savedData and savedData.terminal
+	check(
+		"kayıtta Terminalim: v6, düz tablo (renk, stil, süs anahtarları)",
+		savedData ~= nil
+			and savedData.version == 6
+			and type(savedTerminal) == "table"
+			and type(savedTerminal.color) == "number"
+			and type(savedTerminal.style) == "number"
+			and type(savedTerminal.decor) == "table"
+			and #savedTerminal.decor >= 1
+			and type(savedTerminal.decor[1]) == "string",
+		savedData and `v{savedData.version} {type(savedTerminal)}`
+	)
 	inbox.State = {}
 	local again = Sim.addPlayer("Deneme", 1001, "tr-tr")
 	Sim.localPlayer = again
@@ -6484,6 +7598,17 @@ do
 			`{state.tutorial} adım {state.tutorialStep}`
 		)
 		check("günlük ödül: yeniden girişte bugün alınmış", state.daily.claimable == false)
+		check(
+			"Terminalim korundu (renk, stil, süsler)",
+			state.terminal ~= nil
+				and before.terminal ~= nil
+				and state.terminal.color == before.terminal.color
+				and state.terminal.style == before.terminal.style
+				and table.concat(state.terminal.decor, ",") == table.concat(before.terminal.decor, ",")
+				and #state.terminal.decor > 0,
+			state.terminal
+				and `{state.terminal.color}/{state.terminal.style}/{table.concat(state.terminal.decor, ",")}`
+		)
 		check(
 			"ses ayarları korundu (müzik kapalı, efektler açık)",
 			state.settings ~= nil and state.settings.music == false and state.settings.sfx == true,
@@ -6803,6 +7928,64 @@ do
 				and liveLevels[City.STOPS[1].id] == 3
 				and liveLevels[City.STOPS[2].id] == 1,
 			record and `v{record.data.version} seviye {tostring(liveLevels[City.STOPS[1].id])}`
+		)
+		local liveTerminal = if record then record.data.terminal else nil
+		check(
+			"Terminalim'siz eski kayıt varsayılanla yüklendi ve yazıldı (otomatik renk, Klasik, süs yok)",
+			liveProfile ~= nil
+				and liveProfile.terminal.color == 0
+				and liveProfile.terminal.style == 1
+				and #liveProfile.terminal.decor == 0
+				and type(liveTerminal) == "table"
+				and liveTerminal.color == 0
+				and liveTerminal.style == 1,
+			type(liveTerminal)
+		)
+		-- v6 kaydında bozuk Terminalim (elle bozulmuş ya da yeni bir sürümün eklediği): kayıt reddedilmez, sürüm 6
+		-- kalır; geçersiz renk ve stil varsayılana döner, bilinmeyen ve tekrar eden süs düşer, bilinmeyen alan silinir
+		legacyStore["u_1011"] = {
+			data = {
+				version = 6,
+				money = 5000,
+				totalEarned = 100,
+				garageLevel = 1,
+				nextId = 1,
+				tutorial = "done",
+				buses = {},
+				lines = {},
+				cityId = "istanbul",
+				pick = "none",
+				rebirths = 0,
+				regions = {},
+				runEarned = 100,
+				terminal = { color = 99, style = "modern", decor = { "cesme", "havuz", "cesme", 7, "agaclar" }, x = 1 },
+			},
+		}
+		local odd = Sim.addPlayer("Eski1011", 1011, "tr-tr")
+		Sim.advance(2)
+		local oddProfile = serverProfile(odd)
+		check(
+			"bozuk Terminalim düzeltildi: otomatik renk, Klasik, bilinen süsler katalog sırasıyla",
+			oddProfile ~= nil
+				and oddProfile.money == 5000
+				and oddProfile.terminal.color == 0
+				and oddProfile.terminal.style == 1
+				and table.concat(oddProfile.terminal.decor, ",") == "agaclar,cesme",
+			oddProfile and table.concat(oddProfile.terminal.decor, ",")
+		)
+		Sim.removePlayer(odd)
+		Sim.advance(2)
+		record = legacyStore["u_1011"]
+		local oddSaved = if record then record.data.terminal else nil
+		check(
+			"düzeltilmiş Terminalim v6 olarak yazıldı",
+			record ~= nil
+				and record.data.version == 6
+				and type(oddSaved) == "table"
+				and oddSaved.color == 0
+				and oddSaved.x == nil
+				and table.concat(oddSaved.decor, ",") == "agaclar,cesme",
+			record and `v{record.data.version}`
 		)
 		-- daha yeni sürümün kaydı (ör. v7) bu sunucuda yüklenmez ve üzerine yazılmaz: eski sunucu bilmediği alanları
 		-- silemez (oyuncu atılır, kayıt olduğu gibi kalır)

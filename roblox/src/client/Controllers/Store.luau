@@ -19,6 +19,8 @@ local Quests = require(Shared:WaitForChild("Util"):WaitForChild("Quests"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Settings = require(Shared:WaitForChild("Util"):WaitForChild("Settings"))
 local StopUpgrade = require(Shared:WaitForChild("Util"):WaitForChild("StopUpgrade"))
+local TerminalCatalog = require(Shared:WaitForChild("TerminalCatalog"))
+local TerminalRules = require(Shared:WaitForChild("Util"):WaitForChild("Terminal"))
 local Types = require(Shared:WaitForChild("Types"))
 local TutorialFlow = require(Shared:WaitForChild("Util"):WaitForChild("TutorialFlow"))
 local Weekly = require(Shared:WaitForChild("Util"):WaitForChild("Weekly"))
@@ -261,6 +263,19 @@ local function normalizeGroup(raw: any): Types.GroupInfo
 	}
 end
 
+-- Terminalim: seçim kataloğa göre doğrulanır (bozuksa otomatik renk, Klasik, süs yok); otomatik renk 0xRRGGBB
+local TERMINAL = TerminalRules.catalog(#TerminalCatalog.COLORS, #TerminalCatalog.STYLES, TerminalCatalog.DECOR)
+local function normalizeTerminal(raw: any): Types.TerminalInfo
+	local saved = TerminalRules.sanitize(TERMINAL, raw)
+	local auto = if typeof(raw) == "table" then math.floor(num(raw.auto, 0)) else 0
+	return {
+		color = saved.color,
+		style = saved.style,
+		decor = saved.decor,
+		auto = math.clamp(auto, 0, 0xFFFFFF),
+	}
+end
+
 -- Gelen durumu sağlamlaştır: eksik alanlar boş/varsayılan olsun (arayüz hiç patlamasın)
 local function normalize(raw: any): Types.PlayerState?
 	if typeof(raw) ~= "table" then
@@ -337,6 +352,7 @@ local function normalize(raw: any): Types.PlayerState?
 		},
 		quests = Quests.normalize(raw.quests), -- günlük görevler: bozuksa boş
 		weekly = Weekly.normalize(raw.weekly), -- haftalık sıralama: bozuksa boş
+		terminal = normalizeTerminal(raw.terminal), -- Terminalim: bozuksa varsayılan görünüm
 	}
 end
 

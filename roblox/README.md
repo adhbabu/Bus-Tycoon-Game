@@ -319,6 +319,30 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   anahtar kapalı olsa da), `notify` (bildirimler açıksa izin penceresini yeniden aç ve kendine hemen bir deneme
   bildirimi gönder; kapalıysa yalnız "kapalı" der). Panelde düğmeleri: "Yoğun saati başlat", "Otomatik dağıtımı
   çalıştır", "Bildirim denemesi".
+* **Terminalim** (`Systems/Terminal.luau`, kurallar `Util/Terminal.luau`, katalog `TerminalCatalog.luau`): haritada
+  her terminalin (garaj binası) üstünde ekranda hep aynı boyda kalan küçük bir rozet durur
+  (`Controllers/TerminalMarkers.luau`).
+  * Rozet: beyaz yuvarlak içinde terminal simgesi, çevresinde sahibin renginde halka. Kendi terminalin 44 px (4 px
+    halka, altında "Terminalim" yazısı), başka şirketinki 38 px, boş terminal 34 px soluk gri. Dokunma alanı en az
+    48 px. Kamera yakınken (şehirde 260, dünyada 700 stud'dan yakın), hat seçimi sürerken ve yakın bakışta gizlidir;
+    yakındaki durak simgesini örtmesin diye ekranda en çok 90 px kenara kayar.
+  * Kendi rozetine, kendi terminal binana ya da garaj panelindeki **Terminalim** düğmesine dokununca kamera terminale
+    0,7 sn'de yumuşakça iner (`Camera.orbit`: 40° eğim; sürükleyerek çevresinde döndürülür, yakınlaştırılır; kaydırma
+    binanın yakınında kalır). Bina, panelin dışında kalan alanın ortasına sığar. Sağda (dikey telefonda altta)
+    **Terminalim** paneli açılır (`Ui/TerminalPanel.luau`): seviye ve "Büyüt", 12 renk
+    + Otomatik (ücretsiz), 3 cephe stili (Klasik, Modern, Tarihî; ücretsiz) ve 6 süs ($2.000–$50.000, bir kez
+    alınır). Yakın bakışta alt çubuk, harita düğmeleri ve para hapı gizlenir; "Haritaya dön", ✕ ya da Esc önceki
+    görünüme döndürür. Başka şirketin rozeti aynı yakın bakışı yalnız okunur küçük bir kartla açar (ad, seviye, stil,
+    süs sayısı).
+  * Sunucu (`TerminalSetColor`, `TerminalSetStyle`, `TerminalBuyDecor`; saniyede 2 istek, en çok 4 birikir) seçimi
+    doğrular, süs parasını önce harcar, sonra kayda yazar; alınmış süse para alınmaz. Görünüm binaya
+    `WorldApi.setGarageLook` ile her değişimde ve garaj verilince uygulanır. Garaj modelinde sahibin numarası, adı ve
+    rengi nitelik olarak durur (`OwnerUserId`, `OwnerName`, `OwnerColor`; boş garajda 0 ve "").
+  * Seçim ömür boyudur: rebirth'te ve QA sıfırlamasında kalır, yeni garaja yeniden uygulanır. Yönetici komutu
+    `terminal` (panelde "Terminalim'i sıfırla") Terminalim'i varsayılana döndürür.
+  * **Kayıt (ek 4):** `terminal = { color, style, decor }` sürüm 6'ya eklenen isteğe bağlı bir alandır (sürüm
+    artmaz). Okurken temizlenir: renk 0..12, stil 1..3 tam sayı, süsler yalnız katalogdaki anahtarlar, tekrarsız,
+    katalog sırasıyla (en çok 64 öğe okunur). Geri alınan yayında yalnız Terminalim varsayılana döner (aynı gerekçe).
 
 Kod bir [Rojo](https://rojo.space) projesidir. Harita, yollar, binalar, duraklar, garajlar ve otobüsler açılışta
 koddan kurulur. Dışarıdan model ya da görsel yüklemek gerekmez.

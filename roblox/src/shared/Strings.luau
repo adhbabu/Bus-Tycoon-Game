@@ -93,6 +93,14 @@ local TR = table.freeze({
 	LineUpgraded = "{line} hattı artık {level}: bilet +%{p}",
 	LineLevelMax = "Bu hat en üst seviyede.",
 
+	-- Terminalim (Systems/Terminal)
+	TerminalColorSet = "Terminalinin rengi değişti.",
+	TerminalColorAuto = "Terminalin otomatik renge döndü.",
+	TerminalStyleSet = "Terminalin artık {name} stilinde.",
+	TerminalDecorBought = "{name} terminaline eklendi: -{cost}",
+	TerminalDecorOwned = "{name} zaten terminalinde.",
+	TerminalReset = "Terminalim sıfırlandı: otomatik renk, Klasik stil, süs yok.",
+
 	Company = "{name} Turizm",
 	GarageLabel = "No. {index} ({side})",
 	North = "kuzey",
@@ -186,6 +194,13 @@ local EN: Table = table.freeze({
 	BoostEnded = "Your 2x income ticket has run out.",
 	LineUpgraded = "{line} is now {level}: fares +{p}%",
 	LineLevelMax = "This line is already at the top level.",
+
+	TerminalColorSet = "Your terminal has a new colour.",
+	TerminalColorAuto = "Your terminal is back to its automatic colour.",
+	TerminalStyleSet = "Your terminal is now in {name} style.",
+	TerminalDecorBought = "{name} added to your terminal: -{cost}",
+	TerminalDecorOwned = "{name} is already at your terminal.",
+	TerminalReset = "My terminal was reset: automatic colour, Classic style, no decorations.",
 
 	Company = "{name} Tours",
 	GarageLabel = "No. {index} ({side})",

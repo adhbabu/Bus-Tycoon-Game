@@ -88,6 +88,13 @@ export type WeeklyState = {
 
 export type CityPick = "none" | "start" | "region" | "travel"
 
+-- "Terminalim" (Util/Terminal, Shared/TerminalCatalog): oyuncunun terminalinin görünümü
+export type TerminalState = {
+	color: number, -- 0 = otomatik (garajın sırasına göre renk), 1..#TerminalCatalog.COLORS
+	style: number, -- cephe stili 1..#TerminalCatalog.STYLES
+	decor: { string }, -- alınmış süs anahtarları (tekrarsız, katalog sırasıyla, en çok #TerminalCatalog.DECOR)
+}
+
 export type Profile = {
 	version: number,
 	money: number,
@@ -120,6 +127,7 @@ export type Profile = {
 	weekly: WeeklyState, -- haftalık sıralama sayacı (Util/Weekly); ömür boyu
 	codes: { string }, -- kullanılmış kodlar (Util/Codes; en çok CODES_KEPT); ömür boyu
 	notifyAsked: boolean, -- Roblox deneyim bildirimleri izni bir kez soruldu mu (Systems/Reminders); ömür boyu
+	terminal: TerminalState, -- Terminalim: renk, stil ve alınmış süsler (Systems/Terminal); ömür boyu
 }
 
 -- ---------------------------------------------------------------- istemciye giden durum (State)
@@ -232,6 +240,14 @@ export type WeeklyInfo = {
 	rank: number, -- sırası; 0 = sırası yok (kazancı yok ya da ilk 100'ün dışında)
 }
 
+-- Terminalim paneli (Systems/Terminal): kayıttaki seçim ve garajın otomatik rengi
+export type TerminalInfo = {
+	color: number, -- 0 = otomatik
+	style: number,
+	decor: { string },
+	auto: number, -- garajın otomatik rengi 0xRRGGBB (renk 0 iken terminal bu renkte; garaj yoksa 0)
+}
+
 export type PlayerState = {
 	money: number,
 	totalEarned: number,
@@ -258,6 +274,7 @@ export type PlayerState = {
 	offline: OfflineInfo, -- sen yokken kazanç kartı
 	quests: QuestsInfo, -- günlük görevler (Hedefler panelinin üstü)
 	weekly: WeeklyInfo, -- haftalık sıralama ("Bu hafta" kartı)
+	terminal: TerminalInfo, -- Terminalim (renk, stil, süsler)
 }
 
 -- ---------------------------------------------------------------- herkese giden araç hareketi (BusLeg)

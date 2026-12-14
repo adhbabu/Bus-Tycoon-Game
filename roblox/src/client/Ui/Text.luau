@@ -314,6 +314,31 @@ local TR = {
 		noGarage = "Garaj bekleniyor…",
 	}),
 
+	-- Terminalim: haritadaki terminal işareti, yakın bakış paneli ve başka şirketin terminal kartı
+	-- (Controllers/TerminalMarkers, Controllers/TerminalView, Ui/TerminalPanel)
+	Terminal = table.freeze({
+		title = "Terminalim",
+		marker = "Terminalim",
+		open = "Terminalim",
+		levelTitle = "Seviye",
+		colorTitle = "Renk",
+		styleTitle = "Stil",
+		decorTitle = "Süsler",
+		free = "Ücretsiz",
+		auto = "Otomatik",
+		upgrade = "Büyüt · {cost}",
+		noMoney = "Yetersiz bakiye · {cost}",
+		buy = "Satın al",
+		owned = "Alındı ✓",
+		need = "{left} daha gerekli",
+		decorHint = "Bir kez alınır, rebirth'te kalır.",
+		back = "Haritaya dön",
+		visitTitle = "Terminal",
+		styleLine = "Stil: {name}",
+		decorLine = "Süsler: {n}/{total}",
+		visitHint = "Başka bir şirketin terminali",
+	}),
+
 	Passes = table.freeze({
 		title = "Mağaza",
 		owned = "Sahipsin ✓",
@@ -492,6 +517,7 @@ local TR = {
 		rushNow = "Yoğun saati başlat",
 		dispatchNow = "Otomatik dağıtımı çalıştır",
 		notifyTest = "Bildirim denemesi",
+		terminalReset = "Terminalim'i sıfırla",
 		note = "Yalnız oyunun sahibi (ve Studio) kullanabilir; her komutu sunucu denetler.",
 	}),
 }
@@ -750,6 +776,29 @@ local EN: Texts = {
 		noGarage = "Waiting for garage…",
 	}),
 
+	Terminal = table.freeze({
+		title = "My terminal",
+		marker = "My terminal",
+		open = "My terminal",
+		levelTitle = "Level",
+		colorTitle = "Colour",
+		styleTitle = "Style",
+		decorTitle = "Decorations",
+		free = "Free",
+		auto = "Auto",
+		upgrade = "Upgrade · {cost}",
+		noMoney = "Not enough money · {cost}",
+		buy = "Buy",
+		owned = "Owned ✓",
+		need = "{left} more needed",
+		decorHint = "Bought once, kept after rebirth.",
+		back = "Back to map",
+		visitTitle = "Terminal",
+		styleLine = "Style: {name}",
+		decorLine = "Decorations: {n}/{total}",
+		visitHint = "Another company's terminal",
+	}),
+
 	Passes = table.freeze({
 		title = "Store",
 		owned = "Owned ✓",
@@ -922,6 +971,7 @@ local EN: Texts = {
 		rushNow = "Start rush hour",
 		dispatchNow = "Run auto dispatch",
 		notifyTest = "Test notification",
+		terminalReset = "Reset my terminal",
 		note = "Only the game owner (and Studio) can use these; the server checks every command.",
 	}),
 }

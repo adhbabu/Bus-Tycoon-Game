@@ -1,8 +1,9 @@
 --!strict
 -- Yönetici paneli: yalnız Studio'da ya da oyunun sahibinde kurulur (Hud, Util/Admin kuralıyla); yetkiyi yine her
 -- istekte sunucu denetler (Systems/Cheats). Sunucu komutları: money, maxmoney, level, pass, passes, day, run,
--- rebirth, unlock, world, city <kimlik>, reset. "Şehre git…" düğmesi şehir listesini açıp kapar (her başlangıç şehri bir
--- düğme); dünya ve bölge komutları ayrı düğmelerdir (Hemen rebirth, Bütün bölgeleri aç, Dünya Haritası'na git).
+-- rebirth, unlock, world, city <kimlik>, terminal (Terminalim'i sıfırla), reset. "Şehre git…" düğmesi şehir listesini
+-- açıp kapar (her başlangıç şehri bir düğme); dünya ve bölge komutları ayrı düğmelerdir (Hemen rebirth, Bütün bölgeleri
+-- aç, Dünya Haritası'na git).
 -- Gece/gündüz düğmeleri yalnız bu istemcinin ışık görünümünü zorlar (DayNight.setOverride).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -118,6 +119,10 @@ local function build(content: Frame)
 	add(scroll, nextOrder(), Text.Qa.notifyTest, "secondary", function()
 		Store.send("Cheat", "notify")
 	end)
+	local terminalReset = add(scroll, nextOrder(), Text.Qa.terminalReset, "secondary", function()
+		Store.send("Cheat", "terminal")
+	end)
+	terminalReset.instance.Name = "Admin_Terminal"
 	add(scroll, nextOrder(), Text.Qa.rebirthReady, "primary", function()
 		Store.send("Cheat", "run")
 	end)

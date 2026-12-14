@@ -13,6 +13,12 @@
 -- EDGE_VIEW_SHARE katı kadar yaklaşabilir; uzaklaştıkça odak merkeze çekilir. Ekranın kenar dışına taşan küçük
 -- payı istemcinin kenar halkası (Controllers/Backdrop) doldurur: haritanın ham köşesi hiçbir görünümde çıkmaz.
 -- Alan derinliği (bulanıklık) yok: düz harita her yakınlıkta keskin kalır; eski sürümden kalan efekt silinir.
+-- Yakın bakış (Camera.orbit; Terminalim): kamera ORBIT_SECONDS içinde yumuşak (girişi ve çıkışı yavaş) bir geçişle
+-- bir yapının çevresine iner: eğim ORBIT_PITCH, uzaklık yapı görünen alana sığacak kadar (ORBIT_MIN..ORBIT_MAX).
+-- Görünen alan, paneli bırakan ekran parçasıdır: yapı o parçanın ortasında durur (dönüşte de). Yakın bakışta tek
+-- parmak / sol tuş sürüklemesi yapının çevresinde döndürür ve eğer, iki parmak ve tekerlek yakınlaştırır (yapının
+-- sığdığı uzaklığın 0,6–2 katı), kaydırma yapının ORBIT_SLACK yakınında kalır. Camera.leaveOrbit önceki görünüme aynı
+-- geçişle döner; yakın bakışta focusOn/home çağrılırsa yakın bakış biter (orbitEnded ateşlenir).
 
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
@@ -62,11 +68,41 @@ local DRAG_START = 6 -- sol tuş bu kadar piksel oynamadan harita çekilmez (tı
 local MAX_GRAB = 0.6 -- tek olayda en çok uzaklığın bu katı kadar çekilir (ufka yakın tutuş sıçratmasın)
 local PINCH_MIN = 8 -- iki parmak arası bundan kısaysa (piksel) açı ve oran güvenilmez
 local STICK_DEADZONE = 0.18
+local ORBIT_SECONDS = 0.7 -- yakın bakışa giriş ve çıkış geçişi
+local ORBIT_PITCH = math.rad(40)
+local ORBIT_MIN_PITCH = math.rad(25)
+local ORBIT_MAX_PITCH = math.rad(65)
+local ORBIT_MIN = if WORLD then 120 else 70 -- yakın bakış uzaklığının mutlak sınırları (stud)
+local ORBIT_MAX = if WORLD then 700 else 420
+local ORBIT_ZOOM_IN = 0.6 -- oyuncu yapının sığdığı uzaklığın bu katına dek yaklaşabilir…
+local ORBIT_ZOOM_OUT = 2 -- … ve bu katına dek uzaklaşabilir
+local ORBIT_SLACK = if WORLD then 60 else 25 -- kaydırma yapının en çok bu kadar yanına gider (stud)
 local OLD_BLUR = "MapTiltShift" -- eski sürümün alan derinliği efekti (varsa silinir)
 
 -- hedef (girdi bunu değiştirir) ve görünen (her kare hedefe yaklaşır) durum
 local goal: View = { x = 0, z = 0, yaw = 0, pitch = DEFAULT_PITCH, distance = DEFAULT_DISTANCE }
 local view: View = table.clone(goal)
+
+-- Yakın bakış (Camera.orbit): yapının yeri, görünen alanın ekran ortasına göre kayması (ekran oranı), oyuncunun
+-- kaydırması ve yakınlaşma sınırları
+type Orbit = {
+	x: number,
+	z: number,
+	offset: () -> (number, number), -- görünen alanın ortası − ekran ortası (genişlik ve yükseklik oranı; sağ/aşağı +)
+	panX: number,
+	panZ: number,
+	minDistance: number,
+	maxDistance: number,
+}
+-- Zamanlı geçiş: görünen durum `from`dan hedefe ORBIT_SECONDS içinde yumuşakça gider (sonra olağan yumuşatma)
+type Transition = { from: View, elapsed: number, duration: number }
+local orbit: Orbit? = nil
+local saved: View? = nil -- yakın bakıştan önceki hedef görünüm (dönüşte geri gelir)
+local transition: Transition? = nil
+
+--- Yakın bakış dışarıdan bitti (focusOn / home çağrıldı): Controllers/TerminalView paneli kapatır.
+local orbitEnded: Signal.Signal<()> = Signal.new()
+Camera.orbitEnded = orbitEnded
 
 local connections: { RBXScriptConnection } = {}
 local storeConnection: Signal.Connection? = nil
@@ -119,6 +155,9 @@ local function clampAxis(value: number, low: number, high: number, margin: numbe
 end
 
 local function clampFocus(x: number, z: number): (number, number)
+	if orbit then
+		return x, z -- yakın bakışta odak yapıya bağlı (orbitFocus); harita kenarı payı uygulanmaz
+	end
 	local marginX, marginZ = edgeMargins()
 	return clampAxis(x, City.MIN_X, City.MAX_X, marginX), clampAxis(z, City.MIN_Z, City.MAX_Z, marginZ)
 end
@@ -147,8 +186,23 @@ local function groundAtScreen(screenX: number, screenY: number): Vector3?
 	return groundAtViewport(screenX + inset.X, screenY + inset.Y)
 end
 
+-- Yakın bakışta kaydırma: yapının çevresinde ORBIT_SLACK yarıçaplı daire içinde kalır
+local function orbitPan(state: Orbit, dx: number, dz: number)
+	local x, z = state.panX + dx, state.panZ + dz
+	local length = math.sqrt(x * x + z * z)
+	if length > ORBIT_SLACK then
+		x, z = x / length * ORBIT_SLACK, z / length * ORBIT_SLACK
+	end
+	state.panX, state.panZ = x, z
+end
+
 -- Odağı (hedef ve görünen birlikte) kaydırır: sürükleme gecikmesiz olsun
 local function shift(dx: number, dz: number)
+	local state = orbit
+	if state then
+		orbitPan(state, dx, dz)
+		return
+	end
 	local x, z = clampFocus(goal.x + dx, goal.z + dz)
 	view.x += x - goal.x
 	view.z += z - goal.z
@@ -175,12 +229,15 @@ end
 -- Uzaklığı çarpar; anchor verilirse o yer noktası ekranda yerinde kalır (imlecin altına yakınlaşma)
 local function zoomAt(factor: number, anchor: Vector3?)
 	local before = goal.distance
-	local after = math.clamp(before * factor, MIN_DISTANCE, MAX_DISTANCE)
+	local state = orbit
+	local low = if state then state.minDistance else MIN_DISTANCE
+	local high = if state then state.maxDistance else MAX_DISTANCE
+	local after = math.clamp(before * factor, low, high)
 	if after == before then
 		return
 	end
 	goal.distance = after
-	if anchor then
+	if anchor and not state then -- yakın bakışta yapı ortada kalır
 		local ratio = after / before
 		local x = anchor.X + (goal.x - anchor.X) * ratio
 		local z = anchor.Z + (goal.z - anchor.Z) * ratio
@@ -265,6 +322,21 @@ local function otherTouch(input: InputObject): Touch?
 	return nil
 end
 
+-- Eğim sınırları (yakın bakışta daha dar)
+local function pitchLimits(): (number, number)
+	if orbit then
+		return ORBIT_MIN_PITCH, ORBIT_MAX_PITCH
+	end
+	return MIN_PITCH, MAX_PITCH
+end
+
+-- Sürükleme farkıyla döndürür ve eğer (piksel)
+local function dragTurn(dx: number, dy: number)
+	local low, high = pitchLimits()
+	goal.yaw -= dx * ROTATE_SENSITIVITY
+	goal.pitch = math.clamp(goal.pitch + dy * TILT_SENSITIVITY, low, high)
+end
+
 local function onMouseMoved(input: InputObject)
 	local x, y = input.Position.X, input.Position.Y
 	if rotating then
@@ -273,15 +345,18 @@ local function onMouseMoved(input: InputObject)
 		if dx == 0 and dy == 0 then
 			dx, dy = x - mouseX, y - mouseY
 		end
-		goal.yaw -= dx * ROTATE_SENSITIVITY
-		goal.pitch = math.clamp(goal.pitch + dy * TILT_SENSITIVITY, MIN_PITCH, MAX_PITCH)
+		dragTurn(dx, dy)
 	elseif panning then
 		if not panMoved then
 			local movedX, movedY = x - panStartX, y - panStartY
 			panMoved = movedX * movedX + movedY * movedY >= DRAG_START * DRAG_START
 		end
 		if panMoved then
-			grab(panLastX, panLastY, x, y)
+			if orbit then
+				dragTurn(x - panLastX, y - panLastY) -- yakın bakışta sürükleme yapının çevresinde döndürür
+			else
+				grab(panLastX, panLastY, x, y)
+			end
 			panLastX, panLastY = x, y
 		end
 	end
@@ -298,7 +373,11 @@ local function onTouchMoved(input: InputObject)
 	touch.x, touch.y = x, y
 	local other = if touchCount >= 2 then otherTouch(input) else nil
 	if not other then
-		grab(oldX, oldY, x, y)
+		if orbit then
+			dragTurn(x - oldX, y - oldY) -- yakın bakışta tek parmak yapının çevresinde döndürür
+		else
+			grab(oldX, oldY, x, y)
+		end
 		return
 	end
 	-- iki parmak: orta nokta haritayı çeker, açıklık yakınlaştırır, burulma döndürür
@@ -395,6 +474,35 @@ local function onInputEnded(input: InputObject, _processed: boolean)
 	end
 end
 
+-- Ekran oranı (genişlik / yükseklik)
+local function aspectRatio(): number
+	local camera = workspace.CurrentCamera
+	if camera then
+		local size = camera.ViewportSize
+		if size.X > 0 and size.Y > 0 then
+			return size.X / size.Y
+		end
+	end
+	return DEFAULT_ASPECT
+end
+
+-- Yakın bakışta odak: yapı (A) görünen alanın ortasına düşsün. Ekranda sağa sx, aşağı sy kayma (odak düzleminde
+-- stud) yerde sağ × sx ve geri (kameraya doğru) × sy / sin(eğim) demektir: F = A − sağ × sx + ileri × sy / sin(eğim).
+local function orbitFocus(state: Orbit): (number, number)
+	local fx, fy = 0, 0
+	local ok, a, b = pcall(state.offset)
+	if ok and typeof(a) == "number" and typeof(b) == "number" and a == a and b == b then
+		fx, fy = math.clamp(a, -0.5, 0.5), math.clamp(b, -0.5, 0.5)
+	end
+	local height = 2 * goal.distance * HALF_VIEW -- odak düzleminde ekranın yüksekliği (stud)
+	local sx = fx * height * aspectRatio()
+	local sy = fy * height / math.max(math.sin(goal.pitch), 0.2)
+	local sinYaw, cosYaw = math.sin(goal.yaw), math.cos(goal.yaw)
+	local x = state.x + state.panX - cosYaw * sx - sinYaw * sy
+	local z = state.z + state.panZ + sinYaw * sx - cosYaw * sy
+	return x, z
+end
+
 local function onRender(dt: number)
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -413,28 +521,57 @@ local function onRender(dt: number)
 		local sinYaw, cosYaw = math.sin(view.yaw), math.cos(view.yaw)
 		local dx = (cosYaw * strafe - sinYaw * forward) * speed
 		local dz = (-sinYaw * strafe - cosYaw * forward) * speed
-		goal.x, goal.z = clampFocus(goal.x + dx, goal.z + dz)
+		local state = orbit
+		if state then
+			orbitPan(state, dx, dz)
+		else
+			goal.x, goal.z = clampFocus(goal.x + dx, goal.z + dz)
+		end
 	end
 	local turn = pressed(Key.E, Key.E) - pressed(Key.Q, Key.Q) + stickTurn
 	if turn ~= 0 then
 		goal.yaw -= turn * TURN_SPEED * step
 	end
 	if stickTilt ~= 0 then
-		goal.pitch = math.clamp(goal.pitch + stickTilt * TILT_SPEED * step, MIN_PITCH, MAX_PITCH)
+		local low, high = pitchLimits()
+		goal.pitch = math.clamp(goal.pitch + stickTilt * TILT_SPEED * step, low, high)
 	end
 	local zoom = pressed(Key.Equals, Key.KeypadPlus) - pressed(Key.Minus, Key.KeypadMinus) + triggerIn - triggerOut
 	if zoom ~= 0 then
 		zoomAt(math.exp(-zoom * KEY_ZOOM_SPEED * step), nil)
 	end
-	-- uzaklaşma, eğme ya da dönüş görünen alanı büyüttüyse odak içeri süzülür (kenar dışı ekranı doldurmasın)
-	goal.x, goal.z = clampFocus(goal.x, goal.z)
+	local state = orbit
+	if state then
+		-- yakın bakış: odak, yapı görünen alanın ortasında kalacak yerde (dönüş ve uzaklıkla değişir)
+		goal.x, goal.z = orbitFocus(state)
+	else
+		-- uzaklaşma, eğme ya da dönüş görünen alanı büyüttüyse odak içeri süzülür (kenar dışı ekranı doldurmasın)
+		goal.x, goal.z = clampFocus(goal.x, goal.z)
+	end
 
-	local alpha = 1 - math.exp(-SMOOTHING * step)
-	view.x += (goal.x - view.x) * alpha
-	view.z += (goal.z - view.z) * alpha
-	view.yaw += (goal.yaw - view.yaw) * alpha
-	view.pitch += (goal.pitch - view.pitch) * alpha
-	view.distance += (goal.distance - view.distance) * alpha
+	local moving = transition
+	if moving then
+		-- zamanlı geçiş (yakın bakışa giriş ve çıkış): yavaş başlar, yavaş biter; uzaklık oranla değişir
+		moving.elapsed += step
+		local t = math.clamp(moving.elapsed / moving.duration, 0, 1)
+		local e = if t < 0.5 then 2 * t * t else 1 - (-2 * t + 2) ^ 2 / 2
+		local from = moving.from
+		view.x = from.x + (goal.x - from.x) * e
+		view.z = from.z + (goal.z - from.z) * e
+		view.yaw = from.yaw + (goal.yaw - from.yaw) * e
+		view.pitch = from.pitch + (goal.pitch - from.pitch) * e
+		view.distance = from.distance * (goal.distance / from.distance) ^ e
+		if t >= 1 then
+			transition = nil
+		end
+	else
+		local alpha = 1 - math.exp(-SMOOTHING * step)
+		view.x += (goal.x - view.x) * alpha
+		view.z += (goal.z - view.z) * alpha
+		view.yaw += (goal.yaw - view.yaw) * alpha
+		view.pitch += (goal.pitch - view.pitch) * alpha
+		view.distance += (goal.distance - view.distance) * alpha
+	end
 	apply(camera)
 end
 
@@ -454,10 +591,89 @@ local function onState(state: Types.PlayerState)
 	bindCamera()
 end
 
---- Görünümü yerdeki bir noktaya süzdürür; distance verilirse uzaklık da ona gider.
+-- Yakın bakışı bırakır: önceki görünümün eğimi ve dönüşü hedef olur (odak ve uzaklığı çağıran verir)
+local function dropOrbit(): View?
+	if not orbit then
+		return nil
+	end
+	orbit = nil
+	local back = saved
+	saved = nil
+	if back then
+		goal.pitch = back.pitch
+		goal.yaw = view.yaw + wrapAngle(back.yaw - view.yaw) -- kısa yoldan eski yöne
+	end
+	panning, panMoved = false, false
+	return back
+end
+
+--- Yakın bakış: kamera yerdeki (x, z) yapısına ORBIT_SECONDS içinde yumuşakça iner. radius: yapının yarıçapı
+--- (stud; görünen alana sığar), offset(): görünen alanın ortasının ekran ortasına göre kayması (genişlik ve
+--- yükseklik oranı, sağ/aşağı +), visible(): görünen alanın genişlik ve yükseklik oranı (0..1). Zaten yakın bakıştaysa
+--- yeni yapıya geçer (ilk görünüm saklı kalır).
+function Camera.orbit(
+	x: number,
+	z: number,
+	radius: number,
+	offset: () -> (number, number),
+	visible: () -> (number, number)
+)
+	if x ~= x or z ~= z or radius ~= radius then
+		return
+	end
+	local fw, fh = 1, 1
+	local ok, a, b = pcall(visible)
+	if ok and typeof(a) == "number" and typeof(b) == "number" and a == a and b == b then
+		fw, fh = math.clamp(a, 0.2, 1), math.clamp(b, 0.2, 1)
+	end
+	local fit = radius / (HALF_VIEW * math.min(fh, aspectRatio() * fw))
+	local distance = math.clamp(fit, ORBIT_MIN, ORBIT_MAX)
+	if not orbit then
+		saved = table.clone(goal)
+	end
+	orbit = {
+		x = x,
+		z = z,
+		offset = offset,
+		panX = 0,
+		panZ = 0,
+		minDistance = math.max(ORBIT_MIN, math.min(distance, fit * ORBIT_ZOOM_IN)),
+		maxDistance = math.min(ORBIT_MAX, math.max(distance, fit * ORBIT_ZOOM_OUT)),
+	}
+	panning, panMoved = false, false
+	goal.distance = distance
+	goal.pitch = ORBIT_PITCH
+	transition = { from = table.clone(view), elapsed = 0, duration = ORBIT_SECONDS }
+end
+
+--- Yakın bakıştan önceki görünüme aynı yumuşak geçişle döner (yakın bakışta değilse bir şey yapmaz).
+function Camera.leaveOrbit()
+	if not orbit then
+		return
+	end
+	local back = dropOrbit()
+	if back then
+		goal.distance = back.distance
+		goal.x, goal.z = clampFocus(back.x, back.z)
+	end
+	transition = { from = table.clone(view), elapsed = 0, duration = ORBIT_SECONDS }
+end
+
+--- Kamera yakın bakışta mı (Camera.orbit)?
+function Camera.isOrbiting(): boolean
+	return orbit ~= nil
+end
+
+--- Görünümü yerdeki bir noktaya süzdürür; distance verilirse uzaklık da ona gider. Yakın bakıştaysa o biter.
 function Camera.focusOn(x: number, z: number, distance: number?)
 	if x ~= x or z ~= z then
 		return
+	end
+	local back = dropOrbit()
+	if back then
+		goal.distance = back.distance
+		transition = nil
+		orbitEnded.fire()
 	end
 	if distance and distance == distance then
 		goal.distance = math.clamp(distance, MIN_DISTANCE, MAX_DISTANCE)

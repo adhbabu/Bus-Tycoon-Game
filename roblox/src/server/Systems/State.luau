@@ -36,6 +36,7 @@ local Offline = require(script.Parent.Offline)
 local PlayerData = require(script.Parent.PlayerData)
 local Quests = require(script.Parent.Quests)
 local Rewards = require(script.Parent.Rewards)
+local Terminal = require(script.Parent.Terminal)
 local Weekly = require(script.Parent.Weekly)
 
 local RULES: Economy.Rules = Rules
@@ -196,6 +197,7 @@ function State.build(player: Player): Types.PlayerState?
 		offline = Offline.info(player), -- "sen yokken" kartı (pending 0: gizli)
 		quests = Quests.info(player), -- günlük görevler (Hedefler panelinin üstü)
 		weekly = Weekly.info(player), -- haftalık sıralama ("Bu hafta" kartı)
+		terminal = Terminal.info(player, profile), -- Terminalim: renk, stil, süsler, garajın otomatik rengi
 	}
 	return state
 end
