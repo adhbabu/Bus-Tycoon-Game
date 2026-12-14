@@ -186,6 +186,8 @@ return function()
 		end
 	end
 	check("16 garaj kuruldu", #City.DEPOTS == 16 and depotCount == 16, `{depotCount}`)
+	-- şehirler: kentsel alanlar, bloklar, maketler (World/WorldLandmarks; denetimler tests/sim/worldcities.luau)
+	require("./worldcities")(Sim, check, City, Cities, cityFolder)
 	-- dünya sunucusunun oyuncu sınırı: Avrupa'daki garaj sayısı (fazlası kilitli bölgede garaj alırdı)
 	local firstRegionDepots = 0
 	for _, depot in City.DEPOTS do

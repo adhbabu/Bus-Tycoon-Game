@@ -148,6 +148,11 @@ function World.init()
 			depots = module
 			module.build(city)
 		end)
+		-- şehirler: kentsel alan izleri, küçük yapı blokları, ünlü yapıların maketleri (World/WorldLandmarks)
+		stage("Cities", function()
+			local module = builder("WorldLandmarks") :: Builder
+			module.build(city)
+		end)
 		finish(city, started)
 		return
 	end

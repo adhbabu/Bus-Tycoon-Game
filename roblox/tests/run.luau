@@ -4009,6 +4009,9 @@ do
 	end
 end
 
+-- ---------------------------------------------------------------- Dünya haritasının şehirleri (tests/worldcities.luau)
+require("./worldcities")(check)
+
 print(`{count - failures}/{count} test geçti`)
 if failures > 0 then
 	error(`{failures} test başarısız`)

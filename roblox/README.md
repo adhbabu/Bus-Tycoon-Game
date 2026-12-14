@@ -151,6 +151,18 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
     (bölgelere ait kara krem, öteki kara gri; `Region` niteliği), ülke sınırları ince, bölge kenarları kalın çizgi,
     otoyollar sadeleşmiş şeritler (ana hat geniş beyaz, öteki otoyol ve ana yol ince, feribot mavi), şehirler nüfusla
     büyüyen lekeler. Kıyı çizgisi parça bütçesi için çizilmez (kara ve deniz zaten ayrı renk). Kamera 320–11 000 stud.
+  * Şehirler (`World/WorldLandmarks.luau`, `Cities` klasörü, hepsi birlikte en çok 5 000 parça; ~4 900): kentsel alan
+    izleri (`Urban`: Natural Earth kentsel alanları, şehir çevresinde 8, uzakta 16 stud'luk ızgarada sıcak gri-bej
+    levhalar, üstü 0,14), küçük yapı blokları (`Blocks`: şehre özgü açıyla dönmüş parsel ızgarası, merkezde sık ve
+    yüksek, kenarda seyrek ve alçak, boy 1–6; bölgeye göre soluk palet ve kule payı) ve ünlü yapıların sade maketleri
+    (`Landmarks`, 6–14 stud, 10–30 parça: Eyfel, Westminster, Kolezyum, Brandenburg Kapısı, Sagrada Família,
+    Atomium, Sultanahmet, Akropolis, Tiananmen, Doğu İncisi, Tokyo Kulesi, Özgürlük Heykeli, Golden Gate… 35 maket).
+    Bloklar ve maketler yollara, durak simgesinin 10 stud'luk dairesine ve garaj avlularına değmez; 18 stud'a dek
+    bloklar simgenin altında kalır (1 stud). Her parça `RegionTint` etiketli (`Region`, `BaseColor` nitelikleri).
+    Veri `RegionData/<Bölge>/Cities<n>` (base64; çözücü `Util/WorldCities.luau`), üreten
+    `tools/build_world_cities.py` (maket tasarımları `tools/world_landmark_designs.py`; yol eni veya garaj yeri
+    değişirse yeniden çalıştırılır, `--check` denetler, `--dump` önizleme dökümü yazar). Kaynak: Natural Earth 1:10m
+    kentsel alanlar (`ne_10m_urban_areas`, kamu malı, naturalearthdata.com); maketler özgün sade yorumlardır.
   * Oynanış: hat yalnız oyuncunun açtığı bölgelerin şehirleri arasında açılır (sunucu denetler; kayıttaki kilitli hat
     yüklemede kapanır, ruhsat iade edilir). Yalnız şehirlerarası otobüsler (`Config.COACHES`: Bölgesel $3.500 / 18
     kişi / 30 stud/sn, Şehirlerarası $30.000 / 46 / 36, İki Katlı $140.000 / 78 / 42) satılır; şehir otobüsleri
