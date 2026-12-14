@@ -235,7 +235,8 @@ Style.ROAD_DIM = 0.55
 -- yumuşar: uzaktan sık otoyol ağı haritayı boğmasın (yalnız istemcide renk; parça eklenmez, en yakın görünüm aynı).
 Style.WORLD_ROAD_FAR = 4400
 Style.WORLD_ROAD_NEAR = 4000
-Style.WORLD_ROAD_FAR_SOFTEN = 0.35
+-- 0,2: ağ telefonun ışığında (L 1,3) ve parlak ekranda (L 2,5) okunur kalır; 0,35'te L 2,5'te neredeyse kaybolur
+Style.WORLD_ROAD_FAR_SOFTEN = 0.2
 
 -- Dünya haritasında kamera: bir bölge (4 000–8 300 stud) en uzakta ekrana sığar
 Style.WORLD_CAMERA_DISTANCE_MIN = 320
