@@ -77,7 +77,7 @@ function Products.process(receipt: any): Enum.ProductPurchaseDecision
 	local receipts = profile.receipts
 	inflight[purchaseId] = true
 	local decision = notYet
-	local ok, err = pcall(function(): ()
+	xpcall(function(): ()
 		local owned = Receipts.has(receipts, purchaseId)
 		if not owned then
 			owned = grant(buyer, productId)
@@ -90,11 +90,10 @@ function Products.process(receipt: any): Enum.ProductPurchaseDecision
 		if owned and PlayerData.saveNow(buyer) then
 			decision = Enum.ProductPurchaseDecision.PurchaseGranted
 		end
+	end, function(err: any)
+		warn(`[Products] {purchaseId}: {err}`)
 	end)
 	inflight[purchaseId] = nil
-	if not ok then
-		warn(`[Products] {purchaseId}: {err}`)
-	end
 	return decision
 end
 
