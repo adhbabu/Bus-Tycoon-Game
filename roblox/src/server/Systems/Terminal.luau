@@ -126,7 +126,7 @@ local function onBuyDecor(player: Player, raw: unknown)
 	if not profile or not key or not item then
 		return
 	end
-	local lang = Strings.lang(player)
+	local lang: Strings.Lang = Strings.lang(player)
 	local texts = Strings.of(player)
 	local name = if lang == "tr" then item.nameTr else item.nameEn
 	local status, cost = TerminalRules.buyDecor(CATALOG, profile.terminal, key, function(amount: number): boolean

@@ -363,12 +363,18 @@ end
 
 function TerminalMarkers.start()
 	sync()
-	table.insert(subscriptions, Store.changed.connect(function(_state: Types.PlayerState)
-		sync() -- kendi rengin ya da garajın değişti
-	end))
-	table.insert(subscriptions, TerminalView.changed.connect(function(_active: boolean)
-		onHeartbeat(0)
-	end))
+	table.insert(
+		subscriptions,
+		Store.changed.connect(function(_state: Types.PlayerState)
+			sync() -- kendi rengin ya da garajın değişti
+		end)
+	)
+	table.insert(
+		subscriptions,
+		TerminalView.changed.connect(function(_active: boolean)
+			onHeartbeat(0)
+		end)
+	)
 	table.insert(connections, RunService.Heartbeat:Connect(onHeartbeat))
 end
 

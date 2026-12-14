@@ -5839,7 +5839,8 @@ do
 
 		-- 3) geçersiz istekler yok sayılır (tür, aralık, NaN, sonsuz, kesir, tablo, bilinmeyen süs)
 		local errorsMid = #Sim.errors
-		local money = profile.money
+		-- para denetimleri sefer gelirini düşer (wallet/rewardSince): otobüsler bu sırada da kazandırır
+		local money = wallet(player)
 		for _, value in { 13, -1, 2.5, 0 / 0, math.huge, "3", { 1 }, true } do
 			send("TerminalSetColor", value)
 			send("TerminalSetStyle", value)
@@ -5852,8 +5853,11 @@ do
 		end
 		check(
 			"geçersiz renk / stil / süs istekleri yok sayıldı (kayıt, para ve bina aynı, hata yok)",
-			saved() == "5/1/" and profile.money == money and #terminalLooks == looks + 1 and #Sim.errors == errorsMid,
-			`{saved()} {Sim.errors[errorsMid + 1] or ""}`
+			saved() == "5/1/"
+				and rewardSince(money, player) == 0
+				and #terminalLooks == looks + 1
+				and #Sim.errors == errorsMid,
+			`{saved()} {rewardSince(money, player)} {Sim.errors[errorsMid + 1] or ""}`
 		)
 
 		-- 4) stil
@@ -5897,7 +5901,7 @@ do
 		-- 6) süs: para önce ve bir kez düşer; alınmışa para alınmaz; çift dokunuş bir kez; para yetmezse verilmez
 		local trees = Catalog.decor("agaclar")
 		Sim.advance(2)
-		money = profile.money
+		money = wallet(player)
 		notes = #inbox.Notify
 		send("TerminalBuyDecor", "agaclar")
 		look = lastLook()
@@ -5905,23 +5909,23 @@ do
 		local bought = Strings.fill(tr.TerminalDecorBought, { name = trees.nameTr, cost = treesCost })
 		check(
 			"süs alındı: 2 000 bir kez düştü, kayıtta, binada, bildirim",
-			profile.money == money - 2000
+			rewardSince(money, player) == -2000
 				and saved() == "4/3/agaclar"
 				and look.decor == "agaclar"
 				and notedSince(notes, bought) == 1,
-			`{money} → {profile.money}, {saved()}`
+			`{rewardSince(money, player)}, {saved()}`
 		)
 		notes = #inbox.Notify
 		send("TerminalBuyDecor", "agaclar")
 		check(
 			"alınmış süse para alınmadı (bilgi bildirimi)",
-			profile.money == money - 2000
+			rewardSince(money, player) == -2000
 				and saved() == "4/3/agaclar"
 				and notedSince(notes, Strings.fill(tr.TerminalDecorOwned, { name = trees.nameTr })) == 1,
-			`{profile.money} {saved()}`
+			`{rewardSince(money, player)} {saved()}`
 		)
 		Sim.advance(2)
-		money = profile.money
+		money = wallet(player)
 		local buyRemote = remotes:FindFirstChild("TerminalBuyDecor")
 		Sim.run("client", function()
 			buyRemote:FireServer("cesme")
@@ -5930,21 +5934,24 @@ do
 		Sim.advance(1)
 		check(
 			"aynı anda iki alım isteği: para bir kez düştü (12 000)",
-			profile.money == money - 12000 and saved() == "4/3/agaclar,cesme",
-			`{money} → {profile.money}, {saved()}`
+			rewardSince(money, player) == -12000 and saved() == "4/3/agaclar,cesme",
+			`{rewardSince(money, player)}, {saved()}`
 		)
 		serverDo("para azaldı", function()
 			profile.money = 100
 			PlayerData.changed.fire(player)
 		end)
+		money = wallet(player)
 		notes = #inbox.Notify
 		send("TerminalBuyDecor", "saatkulesi")
 		check(
 			"para yetmeyince süs verilmedi, para değişmedi (hata bildirimi)",
-			profile.money == 100
+			rewardSince(money, player) == 0
+				and profile.money < 50000
 				and saved() == "4/3/agaclar,cesme"
-				and notedSince(notes, Strings.fill(tr.NotEnoughMoney, { cost = clientFormat.money(50000, "tr") })) == 1,
-			`{profile.money} {saved()}`
+				and notedSince(notes, Strings.fill(tr.NotEnoughMoney, { cost = clientFormat.money(50000, "tr") }))
+					== 1,
+			`{rewardSince(money, player)} {profile.money} {saved()}`
 		)
 		serverDo("para geri geldi", function()
 			profile.money = 200000
@@ -6059,7 +6066,10 @@ do
 		clientDo("kamera yakında", function()
 			CameraApi.focusOn(depot.plotX, depot.plotZ, 180)
 		end, 3)
-		check("kamera yakınken işaretler gizli (bina zaten görünür)", ownMarker ~= nil and ownMarker.Enabled == false)
+		check(
+			"kamera yakınken işaretler gizli (bina zaten görünür)",
+			ownMarker ~= nil and ownMarker.Enabled == false
+		)
 		clientDo("kamera yine uzakta", function()
 			CameraApi.focusOn(depot.plotX, depot.plotZ, 700)
 		end, 3)
@@ -6159,17 +6169,17 @@ do
 			)
 			click(item("Stil2"))
 			check("panelden stil", profile.terminal.style == 2 and lastLook().style == 2, saved())
-			money = profile.money
+			money = wallet(player)
 			local flagsBuy, flagsOwned = decorRow("bayraklar")
 			click(flagsBuy)
 			check(
 				"panelden süs: para düştü, 'Alındı ✓' göründü",
-				profile.money == money - 6000
+				rewardSince(money, player) == -6000
 					and saved() == "7/2/agaclar,bayraklar,cesme"
 					and flagsOwned ~= nil
 					and flagsOwned.Visible == true
 					and flagsBuy.Visible == false,
-				`{money} → {profile.money}, {saved()}`
+				`{rewardSince(money, player)}, {saved()}`
 			)
 			click(item("RenkOtomatik"))
 			local autoLabel = item("RenkOtomatik"):FindFirstChild("Yazi")
@@ -6428,8 +6438,10 @@ do
 					"kart: sahibin adı, binanın seviyesi, stil ve süs sayısı (modelin niteliklerinden)",
 					cardItem("Baslik").Text == guestModel:GetAttribute("OwnerName")
 						and cardItem("Seviye").Text == guestLevelText
-						and cardItem("Stil").Text
-							== clientText.fill(clientText.Terminal.styleLine, { name = Catalog.STYLES[2].nameTr })
+						and cardItem("Stil").Text == clientText.fill(
+							clientText.Terminal.styleLine,
+							{ name = Catalog.STYLES[2].nameTr }
+						)
 						and cardItem("Susler").Text
 							== clientText.fill(clientText.Terminal.decorLine, { n = 2, total = #Catalog.DECOR }),
 					`"{cardItem("Baslik").Text}" "{cardItem("Seviye").Text}" "{cardItem("Stil").Text}"`
@@ -7606,8 +7618,7 @@ do
 				and state.terminal.style == before.terminal.style
 				and table.concat(state.terminal.decor, ",") == table.concat(before.terminal.decor, ",")
 				and #state.terminal.decor > 0,
-			state.terminal
-				and `{state.terminal.color}/{state.terminal.style}/{table.concat(state.terminal.decor, ",")}`
+			state.terminal and `{state.terminal.color}/{state.terminal.style}/{table.concat(state.terminal.decor, ",")}`
 		)
 		check(
 			"ses ayarları korundu (müzik kapalı, efektler açık)",
