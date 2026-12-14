@@ -2,14 +2,15 @@
 -- Terminalim paneli ve başka şirketin terminal kartı (kendi ekranı "TerminalEkrani"; Controllers/TerminalView açar).
 --
 -- Kendi terminalin ("TerminalPaneli"): üstte simge, "Terminalim", şirket adı, kasa ve kapat (✕); altta "Haritaya dön";
--- arada kaydırmalı gövde:
---   Seviye : binanın seviyesi ve adı, sonraki seviyenin park yeri ve bedeli, büyütme düğmesi (UpgradeGarage; Garaj
---            paneliyle aynı istek). Para yetmezse düğme soluk ve "Yetersiz bakiye · $X"; en üstteyse "En üst seviye ✓".
+-- arada kaydırmalı gövde (bu sırayla: görünüm önce, ilk açılışta renkler ve stil görünür):
 --   Renk   : "Otomatik" (garajın sırasındaki renk) ve 12 renk dairesi (TerminalCatalog.COLORS); seçili olanın
 --            çevresinde koyu halka ve ✓. Ücretsiz (TerminalSetColor).
 --   Stil   : üç cephe stili (TerminalCatalog.STYLES); seçili olan dolu koyu düğme. Ücretsiz (TerminalSetStyle).
 --   Süsler : altı süs (TerminalCatalog.DECOR): ad, bedel; alınmışsa "Alındı ✓", para yetmezse soluk düğme ve kalan
 --            miktar (TerminalBuyDecor; bir kez alınır, rebirth'te kalır).
+--   Seviye : binanın seviyesi ve adı, sonraki seviyenin park yeri (en üstte dolu/toplam park yeri) ve büyütme düğmesi
+--            (UpgradeGarage; Garaj paneliyle aynı istek). Para yetmezse düğme soluk ve "Yetersiz bakiye · $X"; en
+--            üstteyse "En üst seviye ✓".
 -- Seçim dokunur dokunmaz gösterilir (PENDING_SECONDS içinde sunucunun durumu gelmezse kayıttaki seçime döner).
 --
 -- Başka şirketin terminali ("TerminalKarti", yalnız okunur): şirket adı, seviye, stil, süs sayısı ve "Haritaya dön".
@@ -127,6 +128,7 @@ local SWATCH = 44
 local SWATCH_DOT = 34
 local AUTO_WIDTH = 150
 local DECOR_ROW = 60
+local LEVEL_CARD = 122 -- seviye kartı: iki satır yazı ve altında büyütme düğmesi (62 + BUTTON + 12)
 local BUY_WIDTH = 112
 local CLOSE = 44
 local ICON = 40
@@ -500,14 +502,6 @@ local function layoutOwn(w: Own, rect: Rect)
 	local x = PAD
 	local y = 12
 
-	place(w.levelHeading, x, y, inner, HEADING)
-	y += HEADING + 6
-	place(w.levelCard, x, y, inner, 126)
-	place(w.levelLine, 12, 10, inner - 24, 22)
-	place(w.nextLine, 12, 34, inner - 24, 18)
-	place(w.upgrade.instance, 12, 64, inner - 24, BUTTON)
-	y += 126 + SECTION_GAP
-
 	place(w.colorHeading, x, y, inner - 110, HEADING)
 	place(w.freeNote, x + inner - 110, y, 110, HEADING)
 	y += HEADING + 6
@@ -546,7 +540,16 @@ local function layoutOwn(w: Own, rect: Rect)
 		place(row.owned, inner - 12 - BUY_WIDTH, math.floor((DECOR_ROW - 44) / 2), BUY_WIDTH, 44)
 		y += DECOR_ROW + GAP
 	end
-	y += 4
+	y += SECTION_GAP - GAP
+
+	-- seviye en sonda: panelin asıl işi görünüm (renk ve stil ilk açılışta görünür); büyütme Garaj panelinde de var
+	place(w.levelHeading, x, y, inner, HEADING)
+	y += HEADING + 6
+	place(w.levelCard, x, y, inner, LEVEL_CARD)
+	place(w.levelLine, 12, 10, inner - 24, 22)
+	place(w.nextLine, 12, 34, inner - 24, 18)
+	place(w.upgrade.instance, 12, 62, inner - 24, BUTTON)
+	y += LEVEL_CARD + 12
 	w.body.CanvasSize = UDim2.fromOffset(0, y)
 end
 
@@ -579,7 +582,8 @@ local function refreshOwn(w: Own, state: Types.PlayerState?)
 			w.upgrade.setEnabled(false)
 		end
 	else
-		w.nextLine.Text = ""
+		-- en üst seviyede satır boş kalmasın: dolu ve toplam park yeri (Garaj paneliyle aynı)
+		w.nextLine.Text = Text.fill(Text.Garage.slots, { used = #state.buses, total = state.slots })
 		w.upgrade.setText(Text.Garage.maxed)
 		w.upgrade.setEnabled(false)
 	end

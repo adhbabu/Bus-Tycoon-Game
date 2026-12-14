@@ -6063,6 +6063,41 @@ do
 				end
 			end
 		end
+		-- uzak kamera: kendi ve misafirin terminali birlikte ekranda; rozetler ekranda yine aynı boyda
+		local guestDepot = guestIndex and City.depot(guestIndex)
+		if guestDepot then
+			local midX, midZ = (depot.plotX + guestDepot.plotX) / 2, (depot.plotZ + guestDepot.plotZ) / 2
+			local spanX, spanZ = math.abs(depot.plotX - guestDepot.plotX), math.abs(depot.plotZ - guestDepot.plotZ)
+			-- kamera uzaklığı kendi sınırına kırpar (Style.CAMERA_DISTANCE_MAX)
+			local far = math.max(math.max(spanX / 0.37, spanZ / 0.22) * 1.3, 900)
+			clientDo("kamera çok uzakta", function()
+				CameraApi.focusOn(midX, midZ, far)
+			end, 4)
+			check(
+				"uzak kamerada da işaretler görünür, rozet boyu aynı (ekranda sabit)",
+				ownMarker ~= nil
+					and ownMarker.Enabled == true
+					and guestMarker ~= nil
+					and guestMarker.Enabled == true
+					and badge.Size.X.Offset >= 44,
+				string.format("%.0f stud", CameraApi.distance())
+			)
+			dumpCamera("genis", viewport.X, viewport.Y)
+			for index = 1, #City.DEPOTS do
+				local marker = Markers.marker(index)
+				local anchor = marker and marker.Adornee
+				if marker and anchor and marker.Enabled then
+					local point, onScreen = camera:WorldToViewportPoint(anchor.Position)
+					if onScreen then
+						local size, shift = marker.Size, marker.SizeOffset
+						local w, h = size.X.Offset, size.Y.Offset
+						local x = point.X - w / 2 + shift.X * w
+						local y = point.Y - h / 2 - shift.Y * h
+						dumpGui(`genis-{index}`, marker, w, h, x, y)
+					end
+				end
+			end
+		end
 		clientDo("kamera yakında", function()
 			CameraApi.focusOn(depot.plotX, depot.plotZ, 180)
 		end, 3)
