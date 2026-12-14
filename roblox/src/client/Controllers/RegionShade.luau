@@ -45,9 +45,13 @@ local storeConnection: Signal.Connection? = nil
 local folder: Folder? = nil
 local signsShown = true
 local elapsed = 0
+local ready = false -- oyuncunun durumu geldi mi (gelmeden parçalar asıl renginde kalır)
 
 -- Etiketli parçayı bölgesinin durumuna göre boyar (asıl rengi BaseColor'da; niteliği eksikse dokunmaz)
 local function paint(instance: Instance)
+	if not ready then
+		return
+	end
 	if not instance:IsA("BasePart") then
 		return
 	end
@@ -157,6 +161,7 @@ local function apply(state: Types.PlayerState)
 		return
 	end
 	painted = key
+	ready = true
 	for _, region in Cities.REGIONS do
 		locked[region.id] = table.find(state.rebirth.regions, region.id) == nil
 	end
@@ -201,8 +206,6 @@ function RegionShade.start()
 	local state = Store.get()
 	if state then
 		apply(state)
-	else
-		paintAll() -- durum gelene dek hepsi kilitli görünür
 	end
 	table.insert(
 		connections,
@@ -239,6 +242,7 @@ function RegionShade.destroy()
 	table.clear(signs)
 	table.clear(locked)
 	painted = ""
+	ready = false
 end
 
 return RegionShade

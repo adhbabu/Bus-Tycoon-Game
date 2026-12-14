@@ -2217,7 +2217,9 @@ do
 			and near(label.height, original.height, 0.051)
 	end
 	check("labels encode / decode", roundTrip, `{#decoded} / {#all}`)
-	print(`  harita boyası: {#paint.countries} ülke, {#notches} kıyı üçgeni, {#labels} ülke adı, {#seas} deniz adı`)
+	print(
+		`  harita boyası: {#paint.countries} ülke, {#notches} kıyı üçgeni, {#labels} ülke adı, {#seas} deniz adı`
+	)
 end
 
 -- ---------------------------------------------------------------- Şehir sunucusu eşleştirmesi (Matchmaking)

@@ -33,9 +33,30 @@ function WorldLegend.new(): Frame
 			width = SWATCH_WIDTH,
 			height = 6,
 		},
-		{ name = "AnaYol", text = Text.World.major, color = ui.major, edge = ui.majorCase, width = SWATCH_WIDTH, height = 4 },
-		{ name = "Feribot", text = Text.World.ferry, color = ui.ferry, edge = ui.ferry, width = SWATCH_WIDTH, height = 3 },
-		{ name = "Kilitli", text = Text.World.locked, color = ui.locked, edge = Style.world.regionEdge, width = 11, height = 11 },
+		{
+			name = "AnaYol",
+			text = Text.World.major,
+			color = ui.major,
+			edge = ui.majorCase,
+			width = SWATCH_WIDTH,
+			height = 4,
+		},
+		{
+			name = "Feribot",
+			text = Text.World.ferry,
+			color = ui.ferry,
+			edge = ui.ferry,
+			width = SWATCH_WIDTH,
+			height = 3,
+		},
+		{
+			name = "Kilitli",
+			text = Text.World.locked,
+			color = ui.locked,
+			edge = Style.world.regionEdge,
+			width = 11,
+			height = 11,
+		},
 	}
 	for index, item in items do
 		local swatch = Instance.new("Frame")

@@ -79,25 +79,26 @@ local SEA_RINGS = 8
 local SEA_STEPS = 12
 
 -- Deniz adları (ad: Text.World.seas anahtarı; letters: TR ve EN adın uzun olanının harf sayısı)
-WorldPaint.SEAS = table.freeze({
-	{ name = "atlantic", lon = -17, lat = 47, height = 90, angle = 0, letters = 17 },
-	{ name = "atlantic", lon = -62, lat = 34.5, height = 90, angle = 0, letters = 17 },
-	{ name = "pacific", lon = 147, lat = 31.5, height = 90, angle = 0, letters = 16 },
-	{ name = "pacific", lon = -131, lat = 34, height = 90, angle = 0, letters = 16 },
-	{ name = "northSea", lon = 3.4, lat = 56.2, height = 56, angle = 0, letters = 12 },
-	{ name = "baltic", lon = 19.0, lat = 56.4, height = 38, angle = 0, letters = 13 },
-	{ name = "mediterranean", lon = 17.5, lat = 34.8, height = 58, angle = 0, letters = 17 },
-	{ name = "blackSea", lon = 34.0, lat = 43.3, height = 44, angle = 0, letters = 9 },
-	{ name = "biscay", lon = -5.2, lat = 45.3, height = 40, angle = 0, letters = 14 },
-	{ name = "adriatic", lon = 15.6, lat = 42.8, height = 26, angle = 38, letters = 16 },
-	{ name = "aegean", lon = 25.0, lat = 38.6, height = 26, angle = 0, letters = 10 },
-	{ name = "tyrrhenian", lon = 11.8, lat = 40.0, height = 28, angle = 0, letters = 14 },
-	{ name = "seaOfJapan", lon = 134.5, lat = 40.5, height = 50, angle = -25, letters = 12 },
-	{ name = "eastChinaSea", lon = 125.5, lat = 29.0, height = 48, angle = 0, letters = 15 },
-	{ name = "yellowSea", lon = 123.4, lat = 35.6, height = 36, angle = 0, letters = 10 },
-	{ name = "southChinaSea", lon = 115.5, lat = 19.6, height = 44, angle = 0, letters = 16 },
-	{ name = "gulfOfMexico", lon = -90, lat = 25.8, height = 62, angle = 0, letters = 15 },
-} :: { { name: string, lon: number, lat: number, height: number, angle: number, letters: number } })
+WorldPaint.SEAS =
+	table.freeze({
+		{ name = "atlantic", lon = -17, lat = 47, height = 90, angle = 0, letters = 17 },
+		{ name = "atlantic", lon = -62, lat = 34.5, height = 90, angle = 0, letters = 17 },
+		{ name = "pacific", lon = 147, lat = 31.5, height = 90, angle = 0, letters = 16 },
+		{ name = "pacific", lon = -131, lat = 34, height = 90, angle = 0, letters = 16 },
+		{ name = "northSea", lon = 3.4, lat = 56.2, height = 56, angle = 0, letters = 12 },
+		{ name = "baltic", lon = 19.0, lat = 56.4, height = 38, angle = 0, letters = 13 },
+		{ name = "mediterranean", lon = 17.5, lat = 34.8, height = 58, angle = 0, letters = 17 },
+		{ name = "blackSea", lon = 34.0, lat = 43.3, height = 44, angle = 0, letters = 9 },
+		{ name = "biscay", lon = -5.2, lat = 45.3, height = 40, angle = 0, letters = 14 },
+		{ name = "adriatic", lon = 15.6, lat = 42.8, height = 26, angle = 38, letters = 16 },
+		{ name = "aegean", lon = 25.0, lat = 38.6, height = 26, angle = 0, letters = 10 },
+		{ name = "tyrrhenian", lon = 11.8, lat = 40.0, height = 28, angle = 0, letters = 14 },
+		{ name = "seaOfJapan", lon = 134.5, lat = 40.5, height = 50, angle = -25, letters = 12 },
+		{ name = "eastChinaSea", lon = 125.5, lat = 29.0, height = 48, angle = 0, letters = 15 },
+		{ name = "yellowSea", lon = 123.4, lat = 35.6, height = 36, angle = 0, letters = 10 },
+		{ name = "southChinaSea", lon = 115.5, lat = 19.6, height = 44, angle = 0, letters = 16 },
+		{ name = "gulfOfMexico", lon = -90, lat = 25.8, height = 62, angle = 0, letters = 15 },
+	} :: { { name: string, lon: number, lat: number, height: number, angle: number, letters: number } })
 
 -- ---------------------------------------------------------------- ülkeler ve ızgara
 
@@ -290,10 +291,13 @@ function WorldPaint.paint(grid: Grid, coarse: buffer, sources: { Source }, tintC
 	local tints: { [number]: number } = {}
 	for _, c in order do
 		local used: { [number]: boolean } = {}
-		for other in neighbours[c] or {} do
-			local t = tints[other]
-			if t then
-				used[t] = true
+		local near = neighbours[c]
+		if near then
+			for other in near do
+				local t = tints[other]
+				if t then
+					used[t] = true
+				end
 			end
 		end
 		local start = isoHash(countries[c].iso) % tintCount
@@ -580,12 +584,10 @@ function WorldPaint.upper(text: string, lang: string): string
 		local upper = code
 		if code == TR_LOWER_I and lang == "tr" then
 			upper = 0x130
-		elseif code >= 0x61 and code <= 0x7A then
+		elseif (code >= 0x61 and code <= 0x7A) or (code >= 0xE0 and code <= 0xFE and code ~= 0xF7) then
 			upper = code - 0x20
 		elseif code == 0x131 then
 			upper = 0x49
-		elseif code >= 0xE0 and code <= 0xFE and code ~= 0xF7 then
-			upper = code - 0x20
 		elseif (code >= 0x100 and code <= 0x137) or (code >= 0x14A and code <= 0x177) then
 			if code % 2 == 1 then
 				upper = code - 1
@@ -823,7 +825,13 @@ function WorldPaint.countryLabels(grid: Grid, coarse: buffer, paint: Paint, stop
 			table.insert(anchors, { i % width, i // width })
 		end
 		local centreC, centreR = math.floor(mx), math.floor(mz)
-		if centreC >= 0 and centreC < width and centreR >= 0 and centreR < height and own[centreR * width + centreC + 1] then
+		if
+			centreC >= 0
+			and centreC < width
+			and centreR >= 0
+			and centreR < height
+			and own[centreR * width + centreC + 1]
+		then
 			table.insert(anchors, { centreC, centreR })
 		end
 		local hmax = math.clamp(H_PER_ROOT * math.sqrt(area) * cell, H_MIN, H_MAX)

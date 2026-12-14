@@ -45,7 +45,8 @@ local FLIP_MARGIN = 0.15 -- yazının çevrilmesi için ekranın üstüyle açı
 local FIND_TRIES = 40 -- dünya geç kurulursa (Studio) şehir klasörü bu kadar saniye aranır
 
 local COUNTRY_FONT = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Medium)
-local SEA_FONT = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.SemiBold, Enum.FontStyle.Italic)
+local SEA_FONT =
+	Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.SemiBold, Enum.FontStyle.Italic)
 
 -- Yatık yazının yönü: yerel −X doğuya (yazının okunduğu yön), yerel +Y kuzeye (yazının üstü), yerel −Z yukarı (Front
 -- yüzü gökyüzüne bakar). Açı (derece) +X'ten +Z'ye döner.

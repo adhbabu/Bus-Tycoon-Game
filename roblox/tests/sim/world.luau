@@ -222,7 +222,9 @@ return function()
 		for _ in used do
 			tintCount += 1
 		end
-		print(`  kara: {tintCount} ülke tonu, {foreign} yabancı kara, {wedges} kıyı üçgeni, {tagged} bölge boyalı parça`)
+		print(
+			`  kara: {tintCount} ülke tonu, {foreign} yabancı kara, {wedges} kıyı üçgeni, {tagged} bölge boyalı parça`
+		)
 		check(
 			"kara ülke ülke tonlu, yabancı kara gri bej, kıyı üçgenli",
 			tintCount == #ServerStyle.world.tints and foreign > 100 and wedges > 1000
