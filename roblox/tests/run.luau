@@ -3519,7 +3519,7 @@ do
 		LineLevel.name(levels, 0, "tr") == "Normal"
 			and LineLevel.name(levels, 1, "tr") == "Hızlı"
 			and LineLevel.name(levels, 2, "en") == "Express"
-			and LineLevel.short(levels, 3, "tr") == "Süper"
+			and LineLevel.short(levels, 3, "tr") == "VIP"
 	)
 
 	-- sen yokken kazanç (Util/Offline)
