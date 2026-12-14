@@ -62,15 +62,16 @@ WorldDetailCodec.SHADE_FLAT = 1
 WorldDetailCodec.SHADE_LIGHT = 2 -- kuzeybatıya bakan yamaç (ışık kuzeybatıdan)
 
 -- Renkler (build_world_detail.py'deki palette() ile aynı; değişirse ikisi birlikte). Ormanlar ve nehirler kara/deniz
--- renginden türer: Style.world değişince ayrıntı da uyar. Sakin, pastel "maket" dili: parlak ya da koyu renk yok.
-local FOREST_COLORS = { "#A3C890", "#7FAE98" } -- sınıf 1 yaprak döken, 2 iğne yapraklı
-local FOREST_T = { 0.6, 0.62 } -- kara renginden bu renge doğru karışım payı
-local BAND_COLORS = { "#E6E1CA", "#DCD3B8", "#D1C3A5", "#C4B498", "#B7A997" } -- 500 m'den doruklara
-local LIGHT, LIGHT_T = "#FFFFFF", 0.38
-local DARK, DARK_T = "#5C5046", 0.17
+-- renginden türer: Style.world değişince ayrıntı da uyar. Sakin, pastel "maket" dili: parlak ya da koyu renk yok;
+-- tonlar cihazın parlak ışığında (ACES, ~1,3 pozlama) da seçilecek kadar doygun.
+local FOREST_COLORS = { "#8DB878", "#6F9C80" } -- sınıf 1 yaprak döken, 2 iğne yapraklı
+local FOREST_T = { 0.7, 0.72 } -- kara renginden bu renge doğru karışım payı
+local BAND_COLORS = { "#DED6BA", "#D1C4A3", "#C4B391", "#B5A386", "#A89884" } -- 500 m'den doruklara
+local LIGHT, LIGHT_T = "#FFFFFF", 0.34
+local DARK, DARK_T = "#5C5046", 0.2
 local SNOW_COLOR = "#EEF3F9"
 local WOODED_MIX = { 0.25, 0.4, 0.55 } -- ormanlı yükseltide kuşak renginin payı (yükseldikçe yeşil solar)
-local RIVER_TINT, RIVER_T = "#6E9EC2", 0.45
+local RIVER_TINT, RIVER_T = "#5C8DB8", 0.62
 
 --- Sınıfın katmanı ("Forest", "Relief", "Snow"); bilinmeyen sınıfta nil.
 function WorldDetailCodec.layer(class: number): string?

@@ -2141,6 +2141,30 @@ do
 	check("detail shades ordered", ordered)
 	local darker = WorldDetailCodec.palette(WorldDetailCodec.rgb("#C0C0C0"), sea)
 	check("detail forest follows land", luma(darker.classes[1]) < luma(palette.classes[1]))
+	-- üreticinin (tools/build_world_detail.py palette()) renkleriyle aynı (Style.world'ün kara ve deniz rengiyle)
+	local function hexOf(c: { number }): string
+		return string.format(
+			"#%02X%02X%02X",
+			math.floor(c[1] * 255 + 0.5),
+			math.floor(c[2] * 255 + 0.5),
+			math.floor(c[3] * 255 + 0.5)
+		)
+	end
+	local expected: { [number]: string } = {
+		[1] = "#ABC898",
+		[2] = "#93B29B",
+		[10] = "#C4BBA3",
+		[11] = "#DED6BA",
+		[12] = "#E9E4D1",
+		[22] = "#998A78",
+		[31] = "#AFC3A2",
+		[37] = "#B3B895",
+		[50] = "#EEF3F9",
+	}
+	for class, hex in expected do
+		check(`detail palette {class} = generator`, hexOf(palette.classes[class]) == hex, hexOf(palette.classes[class]))
+	end
+	check("detail river = generator", hexOf(palette.river) == "#80A9C9", hexOf(palette.river))
 	check("detail snow brightest", luma(palette.classes[50]) > luma(palette.classes[22]))
 
 	-- Göl üçgeni iki kamayla: kamaların köşeleri üçgenin içinde, alanları toplamı üçgenin alanı

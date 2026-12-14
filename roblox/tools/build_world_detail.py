@@ -1125,13 +1125,13 @@ def lerp(a, b, t):
 
 
 # src/shared/Util/WorldDetailCodec.luau'daki renklerle aynı (değişirse ikisi birlikte)
-FOREST_TINT = {FOREST_BROAD: ("#A3C890", 0.6), FOREST_CONIFER: ("#7FAE98", 0.62)}
-BAND_COLORS = ["#E6E1CA", "#DCD3B8", "#D1C3A5", "#C4B498", "#B7A997"]
-LIGHT, LIGHT_T = "#FFFFFF", 0.38
-DARK, DARK_T = "#5C5046", 0.17
+FOREST_TINT = {FOREST_BROAD: ("#8DB878", 0.7), FOREST_CONIFER: ("#6F9C80", 0.72)}
+BAND_COLORS = ["#DED6BA", "#D1C4A3", "#C4B391", "#B5A386", "#A89884"]
+LIGHT, LIGHT_T = "#FFFFFF", 0.34
+DARK, DARK_T = "#5C5046", 0.2
 SNOW_COLOR = "#EEF3F9"
 WOODED_MIX = [0.25, 0.4, 0.55]  # ormanlı yükseltide kuşak renginin payı (yükseldikçe yeşil solar)
-RIVER_TINT = ("#6E9EC2", 0.45)
+RIVER_TINT = ("#5C8DB8", 0.62)
 
 
 def palette():
