@@ -2347,11 +2347,11 @@ do
 	local bandTris, bandPinches = WorldPaint.coastHull(shallow, world.cols, world.rows, 40, 1.45)
 	local bandOk, bandDetail = hullCheck(shallow, world.cols, world.rows, bandTris, bandPinches)
 	check("coast hull on the shallow band", bandOk and #bandTris > 500, bandDetail)
-	print(`  kıyı: {#landTris} kara üçgeni + {#landPinches} kare (eski çentik {#notches}), {#bandTris} sığlık üçgeni`)
-	local tx, tz, tux, tuz, tvx, tvz, ta, tb = WorldPaint.triangleFrame(
-		paintGrid,
-		{ value = 1, rx = 2, rz = 3, ax = 2, az = 1, bx = 5, bz = 3 }
+	print(
+		`  kıyı: {#landTris} kara üçgeni + {#landPinches} kare (eski çentik {#notches}), {#bandTris} sığlık üçgeni`
 	)
+	local tx, tz, tux, tuz, tvx, tvz, ta, tb =
+		WorldPaint.triangleFrame(paintGrid, { value = 1, rx = 2, rz = 3, ax = 2, az = 1, bx = 5, bz = 3 })
 	check(
 		"coast triangle frame",
 		near(tx, world.minX + 2 * world.cell)

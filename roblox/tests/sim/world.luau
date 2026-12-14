@@ -799,27 +799,33 @@ return function()
 				and not RegionShade.isFar(),
 			`uzak {softGood}/{softTotal}, yakın {plainGood}/{plainTotal}`
 		)
-		-- yol kenarı da yolunun bölgesini taşır (kilitli bölgede yolla birlikte soluklaşır)
+		-- yol kenarı da yolunun bölgesini taşır: açık bölgede (Avrupa) asıl renginde, kilitli komşu bölgede (Paris'in
+		-- 1 500 stud çevresine giren Doğu Avrupa yolları) yolla birlikte az soluk
 		local casingFolder = workspace:FindFirstChild("ClientRoadCasing")
-		local casingTagged, casingBad = 0, 0
+		local casingTagged, casingBad, casingEurope = 0, 0, 0
 		for _, part in (casingFolder and casingFolder:GetChildren() or {}) do
 			if part:HasTag("RegionTint") then
 				casingTagged += 1
 			end
 			local base = part:GetAttribute("BaseColor")
-			if
-				part:GetAttribute("Region") ~= "europe"
-				or (base ~= Style.world.motorwayCase and base ~= Style.world.majorCase)
-				or part.Color ~= base
-				or part:GetAttribute("Dim") ~= Style.ROAD_DIM
-			then
+			local region = part:GetAttribute("Region")
+			local amount = part:GetAttribute("Dim")
+			local known = base == Style.world.motorwayCase or base == Style.world.majorCase
+			local want = nil
+			if known and region == "europe" then
+				casingEurope += 1
+				want = base
+			elseif known and type(region) == "string" and region ~= "" and amount == Style.ROAD_DIM then
+				want = base:Lerp(Style.dimRegion(base), amount)
+			end
+			if want == nil or part.Color ~= want or amount ~= Style.ROAD_DIM then
 				casingBad += 1
 			end
 		end
 		check(
-			"yol kenarı bölgesiyle etiketli (RegionTint, Region, BaseColor, Dim)",
-			casingTagged > 50 and casingTagged == nearCasing and casingBad == 0,
-			`{casingTagged} / {nearCasing}, {casingBad} bozuk`
+			"yol kenarı bölgesiyle etiketli (RegionTint, Region, BaseColor, Dim; kilitli bölgede az soluk)",
+			casingTagged > 50 and casingTagged == nearCasing and casingEurope > 50 and casingBad == 0,
+			`{casingTagged} / {nearCasing}, Avrupa {casingEurope}, {casingBad} bozuk`
 		)
 		print(`  şehir yazıları: uzakta {far}, yakında {near} / {#City.STOPS}`)
 		check(
