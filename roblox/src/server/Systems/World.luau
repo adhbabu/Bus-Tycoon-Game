@@ -200,7 +200,9 @@ end
 local function fallbackSlots(index: number): { CFrame }
 	local depot = City.depot(index) or City.DEPOTS[1]
 	local length = math.sqrt(depot.dirX * depot.dirX + depot.dirZ * depot.dirZ)
-	local facing = if length > 1e-3 then Vector3.new(depot.dirX / length, 0, depot.dirZ / length) else Vector3.new(0, 0, -1)
+	local facing = if length > 1e-3
+		then Vector3.new(depot.dirX / length, 0, depot.dirZ / length)
+		else Vector3.new(0, 0, -1)
 	local slots: { CFrame } = {}
 	for _, point in TerminalPlan.slotPositions(depot.plotX, depot.plotZ, depot.dirX, depot.dirZ, City.IS_WORLD) do
 		local position = Vector3.new(point.x, City.ROAD_Y, point.z)

@@ -264,8 +264,16 @@ return function()
 		end
 	end
 	check('terminaller "Terminal" etiketli', untagged == 0, `{untagged} etiketsiz`)
-	check("sahipsiz terminal küçük nötr parsel (nitelikler, PrimaryPart)", badVacant == 0, `{badVacant} terminalde değil`)
-	check("sahipsiz terminalde küçük iki dilli etiket (ışıktan etkilenmez)", badSign == 0, `{badSign} terminalde değil`)
+	check(
+		"sahipsiz terminal küçük nötr parsel (nitelikler, PrimaryPart)",
+		badVacant == 0,
+		`{badVacant} terminalde değil`
+	)
+	check(
+		"sahipsiz terminalde küçük iki dilli etiket (ışıktan etkilenmez)",
+		badSign == 0,
+		`{badSign} terminalde değil`
+	)
 
 	-- her seviye × stil, bütün süslerle (terminal 1): parça bütçesi ve yerleşim
 	local GROUND = 0.22
@@ -296,7 +304,12 @@ return function()
 			for _, box in TerminalCheck.boxes(Sim, child, toLocal, Types.vec3, GROUND) do
 				report.parts += 1
 				if box.name ~= "Driveway" then
-					if box.minU < -96.4 or box.maxU > 25.4 or math.abs(box.minV) > 50.4 or math.abs(box.maxV) > 50.4 then
+					if
+						box.minU < -96.4
+						or box.maxU > 25.4
+						or math.abs(box.minV) > 50.4
+						or math.abs(box.maxV) > 50.4
+					then
 						report.stray += 1
 						note(`{box.name} arsa dışı`)
 					end
@@ -316,11 +329,7 @@ return function()
 		report.slots = #slots
 		for _, slot in slots do
 			local u, v = toLocal(slot.Position.X, slot.Position.Z)
-			if
-				u + COACH_LENGTH / 2 > 18
-				or u - COACH_LENGTH / 2 < -58.5
-				or math.abs(v) + COACH_WIDTH / 2 > 46.5
-			then
+			if u + COACH_LENGTH / 2 > 18 or u - COACH_LENGTH / 2 < -58.5 or math.abs(v) + COACH_WIDTH / 2 > 46.5 then
 				report.outside += 1
 				note(string.format("koç yeri asfalt dışı (%.1f, %.1f)", u, v))
 			end
@@ -454,7 +463,11 @@ return function()
 			ownedOk += 1
 		end
 	end
-	check("sahipli terminal: avlu, bina, tabelada sahibin adı, PrimaryPart binada", ownedOk == #showcase and #showcase == 6, `{ownedOk}/{#showcase}`)
+	check(
+		"sahipli terminal: avlu, bina, tabelada sahibin adı, PrimaryPart binada",
+		ownedOk == #showcase and #showcase == 6,
+		`{ownedOk}/{#showcase}`
+	)
 
 	local function emit(line)
 		print("W" .. line)

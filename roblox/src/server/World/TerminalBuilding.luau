@@ -363,6 +363,7 @@ end
 -- arkasına vurgu renginde halka gelir.
 local function tower(b: Build, v: number, baseHeight: number, full: boolean, dome: boolean)
 	local u, size = TOWER_U, TOWER_SIZE
+	local flat = b.roof == "flat"
 	local fancy = b.clock == "face"
 	local height = if fancy then baseHeight + 1.6 else baseHeight
 	box(b, "TowerBase", u, v, size + 0.5, 1.2, size + 0.5, role(b, "stone"))
@@ -372,7 +373,7 @@ local function tower(b: Build, v: number, baseHeight: number, full: boolean, dom
 	end
 	box(b, "TowerCornice", u, v, size + 0.5, 0.4, size + 0.5, role(b, "trim"), height)
 	local top: number
-	if dome and b.roof == "flat" then
+	if dome and flat then
 		accent(b, Parts.shadow(box(b, "Dome", u, v, size - 0.2, 1.2, size - 0.2, Palette.vacant, height + 0.4)))
 		top = height + 1.6
 	elseif dome then
@@ -381,7 +382,7 @@ local function tower(b: Build, v: number, baseHeight: number, full: boolean, dom
 		top = height + 0.4 + diameter / 2
 	else
 		gable(b, "TowerRoof", u, v, size + 0.6, size + 0.6, 2.2, height + 0.4, true)
-		top = height + (if b.roof == "flat" then 0.85 else 2.6)
+		top = height + (if flat then 0.85 else 2.6)
 	end
 	ball(b, "Finial", u, v, 0.7, top + 0.3, role(b, "gold"))
 	local clockY = height - (if dome then 3.6 else 1.9)

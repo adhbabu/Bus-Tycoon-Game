@@ -227,8 +227,8 @@ TerminalPlan.CITY = table.freeze({
 	rowPitch = 10,
 	frontEdge = 21.5, -- ön sıranın yola bakan kenarı
 })
-local CITY_ORDER = { 0, -1, 1, -2, 2, -3, 3 }
-local CITY_LAST = { 0, -1, -2, -3 }
+local CITY_ORDER: { number } = { 0, -1, 1, -2, 2, -3, 3 }
+local CITY_LAST: { number } = { 0, -1, -2, -3 }
 
 -- Dünya terminali: 2 sıra × 13 bölme (7 × 36; en geniş koç 3,6 × 1,4 = 5,04, en uzun 24 × 1,4 = 33,6). Ön sıra arsa
 -- merkezinde: burun 16,8 stud önde, kapı (Systems/BusSim GATE_DISTANCE) 23 stud önde.
@@ -243,7 +243,7 @@ TerminalPlan.WORLD = table.freeze({
 	coachHeight = 8, -- en yüksek koç (iki katlı) ≈ 7,8
 	gate = 23,
 })
-local WORLD_ORDER = { 0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6 }
+local WORLD_ORDER: { number } = { 0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6 }
 
 --- Şehir garajının 25 park yeri (u, v): ön sıradan başlar, sıra içinde ortadaki bölmeler önce.
 function TerminalPlan.citySlots(): { Slot }

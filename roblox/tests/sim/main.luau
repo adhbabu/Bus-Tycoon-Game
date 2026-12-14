@@ -505,9 +505,7 @@ if World and city and serverRoot then
 			return folder and folder:FindFirstChild("Depot" .. index)
 		end
 		local function same(a, b)
-			return a ~= nil
-				and b ~= nil
-				and math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) < 0.004
+			return a ~= nil and b ~= nil and math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) < 0.004
 		end
 
 		-- sözleşme: etiket, nitelikler, PrimaryPart
@@ -550,8 +548,7 @@ if World and city and serverRoot then
 		end
 		check(
 			"süs anahtarları katalog sırasında",
-			table.concat(TerminalBuilding.DECOR_KEYS, ",") == table.concat(keys, ",")
-				and #TerminalCatalog.STYLES == 3,
+			table.concat(TerminalBuilding.DECOR_KEYS, ",") == table.concat(keys, ",") and #TerminalCatalog.STYLES == 3,
 			table.concat(TerminalBuilding.DECOR_KEYS, ",")
 		)
 		local klasik = {
@@ -671,7 +668,14 @@ if World and city and serverRoot then
 		)
 
 		-- süsler: bütün süsler 4. seviyede (kuleli: süslü kadran), bilinmeyen anahtar atılır
-		World.setGarageLook(1, { color = chosen, style = 3, decor = { "saatkulesi", "x", "agaclar", "cicekler", "bayraklar", "cesme", "sacak", "agaclar" } })
+		World.setGarageLook(
+			1,
+			{
+				color = chosen,
+				style = 3,
+				decor = { "saatkulesi", "x", "agaclar", "cicekler", "bayraklar", "cesme", "sacak", "agaclar" },
+			}
+		)
 		local decor = model:FindFirstChild("Decor")
 		local counts = {}
 		for _, item in (decor or city):GetDescendants() do
@@ -727,7 +731,10 @@ if World and city and serverRoot then
 		end)
 		check(
 			"geçersiz görünüm güvenle yok sayılır (varsayılana döner)",
-			ok and model:GetAttribute("Style") == 1 and model:GetAttribute("Decor") == "" and model:FindFirstChild("Decor") == nil
+			ok
+				and model:GetAttribute("Style") == 1
+				and model:GetAttribute("Decor") == ""
+				and model:FindFirstChild("Decor") == nil
 		)
 		World.setGarageLook(1, { color = chosen, style = 2, decor = { "agaclar" } })
 		World.setGarageOwner(1, nil, nil)

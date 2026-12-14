@@ -74,13 +74,13 @@ local LOT_SIGN_SIZE = UDim2.fromOffset(176, 34) -- ekranda sabit, küçük
 
 -- Binanın yeri (bina birimi = şehir garajının çerçevesi; dünyada u = 2,6 · u − 33, v = 2,6 · v). Ana blok dünyada
 -- u −91,8…−59, v 7…40,6; peron arka sıranın arkasında (u −59,3…−67,6, v −45,5…7: geri manevrada koçun ucu −58,8);
--- kemer kapı çizgisinde (u 23, direkler v ±10,7…13,3: koçların giriş / çıkış bandının dışında); 6. seviyenin bayrakları
+-- kemer kapı çizgisinde (u 23, direkler v ±11,7…14,3: kapıda dönen koçun arkası v ±11'e savrulur); 6. seviyenin bayrakları
 -- ön kaldırımda (v ±30).
 local function site(u: number): number
 	return (u + SITE_SHIFT) / SCALE
 end
 local PLATFORM = { u = -11.7, v = -7.4, width = 20.2 }
-local ARCH = { u = site(23), v = 0, half = 12 / SCALE }
+local ARCH = { u = site(23), v = 0, half = 13 / SCALE }
 local GRAND_FLAGS: { TerminalBuilding.Point } = {
 	{ u = site(LAMP_U), v = -30 / SCALE },
 	{ u = site(LAMP_U), v = 30 / SCALE },

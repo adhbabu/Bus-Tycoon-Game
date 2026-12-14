@@ -4122,10 +4122,7 @@ do
 		"terminal: Decor niteliği virgüllü",
 		TerminalPlan.encodeDecor(decor) == "agaclar,cesme,sacak" and TerminalPlan.encodeDecor({}) == ""
 	)
-	check(
-		"terminal: süs listede mi",
-		TerminalPlan.has(decor, "cesme") and not TerminalPlan.has(decor, "bayraklar")
-	)
+	check("terminal: süs listede mi", TerminalPlan.has(decor, "cesme") and not TerminalPlan.has(decor, "bayraklar"))
 	local clock = { "saatkulesi" }
 	check(
 		"terminal: saat kulesi kulesiz seviyede ayrı kule, kuleli seviyede süslü kadran",
@@ -4203,7 +4200,9 @@ do
 	check("terminal: koçların burnu kapının en az 4 stud gerisinde", ahead == 0, `{ahead} yer`)
 	check(
 		"terminal: harita düzen seçimi",
-		#TerminalPlan.slots(true) == 25 and TerminalPlan.slots(true)[14].u == world[14].u and TerminalPlan.slots(false)[1].u == city[1].u
+		#TerminalPlan.slots(true) == 25
+			and TerminalPlan.slots(true)[14].u == world[14].u
+			and TerminalPlan.slots(false)[1].u == city[1].u
 	)
 
 	-- yedek konumlar: arsa merkezi + yön (birim olmayabilir); u yola, v sağa (−uz, ux)
