@@ -303,7 +303,9 @@ local function checkReward(player: Player, profile: Types.Profile)
 	local week = WeeklyRules.pending(state)
 	if week <= state.rewarded then
 		WeeklyRules.resolve(state, week)
-		checking[player] = if WeeklyRules.due(RULES, state, now()) then true else nil
+		if not WeeklyRules.due(RULES, state, now()) then
+			checking[player] = nil -- daha eski/yeni bekleyen varsa kontrol sürer
+		end
 		return
 	end
 	local top = past[week]
@@ -334,7 +336,9 @@ local function checkReward(player: Player, profile: Types.Profile)
 		end
 	end
 	WeeklyRules.resolve(state, week)
-	checking[player] = if WeeklyRules.due(RULES, state, now()) then true else nil -- daha eski/yeni bekleyen varsa sürer
+	if not WeeklyRules.due(RULES, state, now()) then
+		checking[player] = nil -- daha eski/yeni bekleyen varsa kontrol sürer
+	end
 	local amount = WeeklyRules.reward(RULES, rank, DailyReward.reference(profile.income, DailyReward.dayOf(now())))
 	if amount > 0 and PlayerData.addMoney(player, amount) then
 		Notify.send(

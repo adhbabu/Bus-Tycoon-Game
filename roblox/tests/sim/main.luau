@@ -3661,7 +3661,11 @@ if remotes and Systems and Shared then
 		Sim.removePlayer(friendD)
 		Sim.advance(1)
 		state = refresh()
-		check("arkadaş D çıkınca bonus düşer", state ~= nil and state.friends == 0, state and tostring(state.friends))
+		check(
+			"arkadaş D çıkınca bonus düşer",
+			state ~= nil and state.friends == 0,
+			state and tostring(state.friends)
+		)
 		table.clear(Sim.friends)
 		table.clear(Sim.friendFailures)
 
@@ -4273,17 +4277,19 @@ if remotes and Systems and Shared and Lib then
 		dumpNode("quests-claimed", goalsContent and goalsContent:FindFirstChild("List"))
 
 		-- gün dönümü: alınmamış ödüller kaybolmaz, kendiliğinden de ödenmez; "dünden kalan" satırından alınır
+		-- beklenen tutar aynı anda hesaplanır: serverDo'nun yarım saniyesinde biten bir sefer görevleri hemen
+		-- yenileyebilir (profile.quests o an bugünün görevleri olur)
+		local owedExpected = 0
 		serverDo("dünün görevleri (tamamlanmış, alınmamış)", function()
 			local context = { buses = 4, lines = 1, lineBuses = 1, canLevel = true, rate = 0, income = 0 }
 			local old = QuestRules.generate(Config, player.UserId, today - 1, context)
 			QuestRules.complete(old)
 			profile.quests = old
+			owedExpected = old.bonus + old.owed
+			for _, quest in old.list do
+				owedExpected += quest.reward
+			end
 		end)
-		local yesterday = profile.quests
-		local owedExpected = yesterday.bonus
-		for _, quest in yesterday.list do
-			owedExpected += quest.reward
-		end
 		before = wallet(player)
 		Sim.advance(32, 0.1) -- günlük kontrol (30 sn) görevleri yeniler
 		state = refresh()
@@ -4352,11 +4358,8 @@ if remotes and Systems and Shared and Lib then
 		storeOf(lastWeek)["900070"] = 9000
 		local expectedLast = 0
 		runIn("server", "beklenen haftalık ödül", function()
-			expectedLast = WeeklyRules.reward(
-				Config,
-				2,
-				DailyReward.reference(profile.income, DailyReward.dayOf(serverNow()))
-			)
+			expectedLast =
+				WeeklyRules.reward(Config, 2, DailyReward.reference(profile.income, DailyReward.dayOf(serverNow())))
 		end)
 		before = wallet(player)
 		runIn("server", "geçmiş haftanın kontrolü bekliyor", function()
