@@ -143,6 +143,10 @@ function World.init()
 			stops = module
 			module.build(city)
 		end)
+		-- doğa ayrıntısı (World/WorldDetail: nehirler, göller, ormanlar, yükselti kuşakları, kar)
+		stage("WorldDetail", function()
+			builder("WorldDetail").build(city)
+		end)
 		stage("Depots", function()
 			local module = builder("WorldDepots") :: DepotsModule
 			depots = module

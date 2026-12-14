@@ -35,6 +35,7 @@ local WeeklyRules = require("../src/shared/Util/Weekly")
 local CodeRules = require("../src/shared/Util/Codes")
 local Rush = require("../src/shared/Util/Rush")
 local Reminder = require("../src/shared/Util/Reminder")
+local WorldDetailCodec = require("../src/shared/Util/WorldDetailCodec")
 
 -- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
 -- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
@@ -1997,6 +1998,297 @@ do
 	local sx, sz = RegionLoader.simplify({ 0, 1, 2, 3, 3 }, { 0, 0.01, 0, 0, 5 }, 0.5)
 	check("simplify", #sx == 3 and sx[1] == 0 and sx[3] == 3 and sz[3] == 5, `{#sx}`)
 	check("polyline length", near(RegionLoader.length({ 0, 3, 3 }, { 0, 4, 10 }), 11))
+end
+
+-- ---------------------------------------------------------------- Dünya haritasının doğa ayrıntısı (WorldDetailCodec)
+do
+	-- Elle yazılmış küçük veri: 2 küme, 1 göl üçgeni, 3 noktalı bir nehir
+	local function sample(signature: string, version: number, wrongSize: boolean, wideRect: boolean): buffer
+		local size = 22 + 2 + 2 * 7 + 2 + 12 + 2 + 2 + 3 * 5
+		local data = buffer.create(size)
+		buffer.writestring(data, 0, signature)
+		buffer.writeu8(data, 4, version)
+		buffer.writeu8(data, 5, 16)
+		buffer.writei32(data, 6, -320)
+		buffer.writei32(data, 10, 160)
+		buffer.writeu16(data, 14, 40)
+		buffer.writeu16(data, 16, 30)
+		buffer.writeu32(data, 18, if wrongSize then size + 1 else size)
+		local at = 22
+		buffer.writeu16(data, at, 2)
+		at += 2
+		for _, rect in { { 1, 3, 4, 5, 2 }, { 50, 38, 29, if wideRect then 3 else 2, 1 } } do
+			buffer.writeu8(data, at, rect[1])
+			buffer.writeu16(data, at + 1, rect[2])
+			buffer.writeu16(data, at + 3, rect[3])
+			buffer.writeu8(data, at + 5, rect[4])
+			buffer.writeu8(data, at + 6, rect[5])
+			at += 7
+		end
+		buffer.writeu16(data, at, 1)
+		at += 2
+		for _, q in { 0, 0, 40, 0, 0, 24 } do
+			buffer.writeu16(data, at, q)
+			at += 2
+		end
+		buffer.writeu16(data, at, 1)
+		buffer.writeu16(data, at + 2, 3)
+		at += 4
+		for _, point in { { 4, 8, 18 }, { 44, 8, 30 }, { 84, 12, 80 } } do
+			buffer.writeu16(data, at, point[1])
+			buffer.writeu16(data, at + 2, point[2])
+			buffer.writeu8(data, at + 4, point[3])
+			at += 5
+		end
+		return data
+	end
+	local detail = WorldDetailCodec.decode(sample("WDT1", 1, false, false))
+	check(
+		"detail header",
+		detail.cell == 16 and detail.minX == -320 and detail.minZ == 160 and detail.cols == 40 and detail.rows == 30
+	)
+	local first, second = detail.rects[1], detail.rects[2]
+	check(
+		"detail rects",
+		#detail.rects == 2
+			and first.class == 1
+			and first.column == 3
+			and first.row == 4
+			and first.width == 5
+			and first.height == 2
+			and second.class == 50
+			and second.column == 38
+	)
+	local t = detail.triangles[1]
+	check(
+		"detail triangle (quarter studs)",
+		#detail.triangles == 1 and t[1] == -320 and t[2] == 160 and t[3] == -310 and t[5] == -320 and t[6] == 166
+	)
+	local river = detail.rivers[1]
+	check(
+		"detail river",
+		#detail.rivers == 1
+			and #river.xs == 3
+			and river.xs[2] == -309
+			and river.zs[3] == 163
+			and near(river.widths[1], 0.9)
+			and near(river.widths[3], 4)
+	)
+	local counts, total = WorldDetailCodec.partCounts(detail)
+	check(
+		"detail part counts",
+		counts.Forest == 1 and counts.Snow == 1 and counts.Lakes == 2 and counts.Rivers == 2 and total == 6,
+		`{total}`
+	)
+	check("detail bad signature", not pcall(WorldDetailCodec.decode, sample("WDT0", 1, false, false)))
+	check("detail bad version", not pcall(WorldDetailCodec.decode, sample("WDT1", 2, false, false)))
+	check("detail bad size", not pcall(WorldDetailCodec.decode, sample("WDT1", 1, true, false)))
+	check("detail rect overflow", not pcall(WorldDetailCodec.decode, sample("WDT1", 1, false, true)))
+	check("detail short data", not pcall(WorldDetailCodec.decode, buffer.create(10)))
+
+	-- Sınıflar ve katmanlar; katmanların üstü sözleşmedeki yükseklikler, hepsi 0,1'in altında
+	check(
+		"detail layers",
+		WorldDetailCodec.layer(1) == "Forest"
+			and WorldDetailCodec.layer(2) == "Forest"
+			and WorldDetailCodec.layer(10) == "Relief"
+			and WorldDetailCodec.layer(24) == "Relief"
+			and WorldDetailCodec.layer(25) == nil
+			and WorldDetailCodec.layer(30) == "Relief"
+			and WorldDetailCodec.layer(38) == "Relief"
+			and WorldDetailCodec.layer(39) == nil
+			and WorldDetailCodec.layer(50) == "Snow"
+			and WorldDetailCodec.layer(0) == nil
+	)
+	local tops = WorldDetailCodec.TOPS
+	check(
+		"detail tops",
+		tops.Forest == 0.03 and tops.Relief == 0.05 and tops.Snow == 0.06 and tops.Lakes == 0.08 and tops.Rivers == 0.09
+	)
+	local below = true
+	for _, layer in WorldDetailCodec.LAYERS do
+		below = below and tops[layer] ~= nil and tops[layer] <= WorldDetailCodec.MAX_TOP
+	end
+	check("detail tops below 0.1", below and WorldDetailCodec.THICK <= 0.2)
+
+	-- Renkler: göl denizle aynı, nehir denizden biraz koyu, orman karadan türer; gölge tonları sıralı
+	local land, sea = WorldDetailCodec.rgb("#F1ECE2"), WorldDetailCodec.rgb("#BCD6E6")
+	check("detail rgb", near(land[1], 241 / 255) and near(land[3], 226 / 255))
+	local palette = WorldDetailCodec.palette(land, sea)
+	local function luma(c: { number }): number
+		return 0.2126 * c[1] + 0.7152 * c[2] + 0.0722 * c[3]
+	end
+	check("detail lake = sea", palette.lake[1] == sea[1] and palette.lake[2] == sea[2] and palette.lake[3] == sea[3])
+	check("detail river darker than sea", luma(palette.river) < luma(sea) and luma(palette.river) > 0.4)
+	local complete, ordered, inRange = true, true, true
+	for class = 0, 60 do
+		local layer = WorldDetailCodec.layer(class)
+		local color = palette.classes[class]
+		if layer and not color then
+			complete = false
+		end
+		if color then
+			for _, v in color do
+				inRange = inRange and v >= 0 and v <= 1
+			end
+		end
+	end
+	for _, base in { 10, 13, 16, 19, 22, 30, 33, 36 } do
+		local dark, flat, light = palette.classes[base], palette.classes[base + 1], palette.classes[base + 2]
+		ordered = ordered and luma(dark) < luma(flat) and luma(flat) < luma(light)
+	end
+	check("detail palette complete", complete and inRange)
+	check("detail shades ordered", ordered)
+	local darker = WorldDetailCodec.palette(WorldDetailCodec.rgb("#C0C0C0"), sea)
+	check("detail forest follows land", luma(darker.classes[1]) < luma(palette.classes[1]))
+	check("detail snow brightest", luma(palette.classes[50]) > luma(palette.classes[22]))
+
+	-- Göl üçgeni iki kamayla: kamaların köşeleri üçgenin içinde, alanları toplamı üçgenin alanı
+	local function corners(wedge: WorldDetailCodec.Wedge): { { number } }
+		local p, s, u, b = wedge.position, wedge.size, wedge.up, wedge.back
+		local out = {}
+		for _, yz in { { -1, -1 }, { -1, 1 }, { 1, 1 } } do
+			local y, z = yz[1] * s[2] / 2, yz[2] * s[3] / 2
+			table.insert(out, { p[1] + u[1] * y + b[1] * z, p[2] + u[2] * y + b[2] * z, p[3] + u[3] * y + b[3] * z })
+		end
+		return out
+	end
+	local function inside(px: number, pz: number, tri: { number }): boolean
+		local function side(ax: number, az: number, bx: number, bz: number): number
+			return (bx - ax) * (pz - az) - (bz - az) * (px - ax)
+		end
+		local d1 = side(tri[1], tri[2], tri[3], tri[4])
+		local d2 = side(tri[3], tri[4], tri[5], tri[6])
+		local d3 = side(tri[5], tri[6], tri[1], tri[2])
+		local eps = 1e-6
+		return (d1 >= -eps and d2 >= -eps and d3 >= -eps) or (d1 <= eps and d2 <= eps and d3 <= eps)
+	end
+	for index, tri in { { 0, 0, 10, 0, 0, 6 }, { 5, 5, -3, 9, 12, 14 }, { 100.25, -40, 103, -38.5, 99, -35.75 } } do
+		local wedges = WorldDetailCodec.wedges(tri[1], tri[2], tri[3], tri[4], tri[5], tri[6], 0.03)
+		local area = math.abs((tri[3] - tri[1]) * (tri[6] - tri[2]) - (tri[5] - tri[1]) * (tri[4] - tri[2])) / 2
+		local sum, ok = 0, #wedges == 2
+		for _, wedge in wedges do
+			sum += wedge.size[2] * wedge.size[3] / 2
+			ok = ok and near(wedge.size[1], WorldDetailCodec.THICK) and near(math.abs(wedge.right[2]), 1, 1e-9)
+			ok = ok and near(wedge.position[2], 0.03) and near(wedge.up[2], 0, 1e-9) and near(wedge.back[2], 0, 1e-9)
+			for _, corner in corners(wedge) do
+				ok = ok and near(corner[2], 0.03, 1e-9) and inside(corner[1], corner[3], tri)
+			end
+		end
+		check(`detail wedges {index}`, ok and near(sum, area, 1e-6), `{sum} ≠ {area}`)
+	end
+	check("detail degenerate triangle", #WorldDetailCodec.wedges(0, 0, 5, 5, 10, 10, 0) == 0)
+
+	-- Bütün bölgelerin verisi: çözülür, pencere kaba ızgaraya oturur, kümeler bölgenin kendi karasında, göller
+	-- bölgenin sınırında, nehirlerin eni aralıkta ve şeritleri bölgenin karasında; beş bölge 12 000 parçanın altında
+	local metas: { RegionLoader.Meta } = {}
+	local lands: { buffer } = {}
+	for _, region in Cities.REGIONS do
+		local files = REGION_DATA[region.folder]
+		table.insert(metas, files.meta)
+		table.insert(lands, CityCodec.cells(CityCodec.decode(files.Land), 8, files.meta.cols, files.meta.rows))
+	end
+	local world = RegionLoader.world(metas)
+	local grid = RegionLoader.coarseLand(world, metas, lands)
+	local function landAt(x: number, z: number): number
+		local column = math.floor((x - world.minX) / world.cell)
+		local row = math.floor((z - world.minZ) / world.cell)
+		if column < 0 or row < 0 or column >= world.cols or row >= world.rows then
+			return RegionLoader.SEA
+		end
+		return buffer.readu8(grid, row * world.cols + column)
+	end
+	local grand = 0
+	for index, region in Cities.REGIONS do
+		local meta = metas[index]
+		local id = region.id
+		local chunks: { string } = {}
+		while true do
+			local ok, chunk = pcall(function(): string
+				return (require :: any)(`../src/server/RegionData/{region.folder}/Detail{#chunks + 1}`)
+			end)
+			if not ok then
+				break
+			end
+			table.insert(chunks, chunk)
+		end
+		check(`detail {id} chunks`, #chunks >= 1, `{#chunks}`)
+		if #chunks == 0 then
+			continue
+		end
+		local decoded, data = pcall(WorldDetailCodec.decode, CityCodec.decode(chunks))
+		check(`detail {id} decodes`, decoded, if decoded then nil else tostring(data))
+		if not decoded then
+			continue
+		end
+		local d = data :: WorldDetailCodec.Detail
+		local owned = 1 + region.order
+		check(
+			`detail {id} window`,
+			d.cell == world.cell
+				and (d.minX - world.minX) % world.cell == 0
+				and (d.minZ - world.minZ) % world.cell == 0
+				and d.minX >= meta.minX - d.cell
+				and d.minZ >= meta.minZ - d.cell
+				and d.minX + d.cols * d.cell <= meta.maxX + d.cell
+				and d.minZ + d.rows * d.cell <= meta.maxZ + d.cell
+		)
+		local offLand, badClass, bigRect = 0, 0, 0
+		for _, rect in d.rects do
+			if not WorldDetailCodec.layer(rect.class) or not palette.classes[rect.class] then
+				badClass += 1
+			end
+			if rect.width > WorldDetailCodec.MAX_RECT or rect.height > WorldDetailCodec.MAX_RECT then
+				bigRect += 1
+			end
+			for row = rect.row, rect.row + rect.height - 1 do
+				for column = rect.column, rect.column + rect.width - 1 do
+					local x = d.minX + (column + 0.5) * d.cell
+					local z = d.minZ + (row + 0.5) * d.cell
+					if landAt(x, z) ~= owned then
+						offLand += 1
+					end
+				end
+			end
+		end
+		check(`detail {id} rect classes`, badClass == 0 and bigRect == 0, `{badClass} sınıf, {bigRect} büyük`)
+		check(`detail {id} rects on own land`, offLand == 0, `{offLand} hücre`)
+		local outside = 0
+		for _, tri in d.triangles do
+			for k = 1, 5, 2 do
+				local x, z = tri[k], tri[k + 1]
+				if x < meta.minX - 1 or x > meta.maxX + 1 or z < meta.minZ - 1 or z > meta.maxZ + 1 then
+					outside += 1
+				end
+			end
+		end
+		check(`detail {id} lakes inside region`, outside == 0, `{outside}`)
+		local badWidth, strayStrip = 0, 0
+		for _, line in d.rivers do
+			for k = 1, #line.xs do
+				local width = line.widths[k]
+				if width < 0.85 or width > 4.05 then
+					badWidth += 1
+				end
+				if k < #line.xs then
+					local mx, mz = (line.xs[k] + line.xs[k + 1]) / 2, (line.zs[k] + line.zs[k + 1]) / 2
+					if landAt(mx, mz) ~= owned then
+						strayStrip += 1
+					end
+				end
+			end
+		end
+		check(`detail {id} river widths`, badWidth == 0, `{badWidth}`)
+		check(`detail {id} rivers on own land`, strayStrip == 0, `{strayStrip}`)
+		local layerCounts, total = WorldDetailCodec.partCounts(d)
+		local every = true
+		for _, layer in WorldDetailCodec.LAYERS do
+			every = every and layerCounts[layer] > 0
+		end
+		check(`detail {id} has every layer`, every)
+		grand += total
+	end
+	check("detail within part budget", grand > 5000 and grand <= WorldDetailCodec.BUDGET, `{grand}`)
 end
 
 -- ---------------------------------------------------------------- Şehir sunucusu eşleştirmesi (Matchmaking)

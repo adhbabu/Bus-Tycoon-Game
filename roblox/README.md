@@ -151,6 +151,14 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
     (bölgelere ait kara krem, öteki kara gri; `Region` niteliği), ülke sınırları ince, bölge kenarları kalın çizgi,
     otoyollar sadeleşmiş şeritler (ana hat geniş beyaz, öteki otoyol ve ana yol ince, feribot mavi), şehirler nüfusla
     büyüyen lekeler. Kıyı çizgisi parça bütçesi için çizilmez (kara ve deniz zaten ayrı renk). Kamera 320–11 000 stud.
+  * Doğa ayrıntısı (`World/WorldDetail.luau`, beş bölgede ≤ 12 000 parça; veri `RegionData/<Bölge>/Detail<n>`, çözücü
+    `Util/WorldDetailCodec.luau`): nehirler (akış aşağı genişleyen şeritler), göller (deniz renginde üçgenler; Cenevre,
+    Konstanz, Garda, Como, Maggiore, Balaton, Biwa, Büyük Göller'in bir kısmı…), ormanlar (iki ton: yaprak döken /
+    iğne yapraklı), yükselti renk kuşakları (500 m'den doruklara 5 kuşak, dağlarda kuzeybatı ışığıyla gölge, ormanlı
+    yamaçlar yeşilimsi) ve karlı doruklar. Hepsi kaba arazinin (16 stud) bölgeye ait hücrelerine oturan 0,1 kalınlığında
+    yassı levhalar; üstleri sözleşmedeki yüksekliklerde (orman 0,03, yükselti 0,05, kar 0,06, göl 0,08, nehir 0,09: hep
+    sınırların, şehirlerin ve yolların altında). Her parça `RegionTint` etiketli (`Region`, `BaseColor` nitelikleri).
+    Veri üreticisi `tools/build_world_detail.py` (aşağıda).
   * Oynanış: hat yalnız oyuncunun açtığı bölgelerin şehirleri arasında açılır (sunucu denetler; kayıttaki kilitli hat
     yüklemede kapanır, ruhsat iade edilir). Yalnız şehirlerarası otobüsler (`Config.COACHES`: Bölgesel $3.500 / 18
     kişi / 30 stud/sn, Şehirlerarası $30.000 / 46 / 36, İki Katlı $140.000 / 78 / 42) satılır; şehir otobüsleri
@@ -385,6 +393,29 @@ kamerası açısından görünümler çizer (`overview.png`, `view-*.png`). `--p
 `sim.log`'daki "garaj vitrini" satırları yerlerini yazar, `--at seviye6:x:z:110:50:yön` ile yakından çizilir.
 Bu resimler Roblox ekran görüntüsü değildir;
 Roblox'un ışığı ve gölgeleri yaklaşık taklit edilir. `--size 1920x1080` ile boyut seçilir.
+
+**Dünya haritasının doğa ayrıntısı:** `tools/build_world_detail.py` beş bölgenin `RegionData/<Bölge>/Detail<n>`
+modüllerini üretir (bölge verisi ve kaba arazi `build_region_data.py` çıktısından okunur; ayrıntı yalnız bölgenin
+kendi karasına düşer). numpy, scipy, shapely 2.x, Pillow ve mapbox-vector-tile gerekir; indirmeler `curl` ile,
+önbellek `Tools/.cache/` (git'e girmez).
+
+```sh
+python3 tools/build_world_detail.py                       # beş bölge (ya da: … europe japan)
+python3 tools/build_world_detail.py --check               # modülleri çözüp denetler (bütçe, kıyı, sınıflar)
+python3 tools/build_world_detail.py --dry --dump world.txt.gz out.txt.gz   # yazmadan, CI dökümüne ekleyip çizmek için
+```
+
+Kaynaklar ve lisansları:
+
+* Nehirler ve göller: [Natural Earth](https://www.naturalearthdata.com/) 1:10m (`rivers_lake_centerlines`,
+  `rivers_europe`, `rivers_north_america`, `lakes`, `lakes_europe`, `lakes_north_america`); kamu malı.
+* Ormanlar: OpenMapTiles vektör karoları (tiles.openfreemap.org, z7: `landcover` wood; Kuzey Amerika'da `park`
+  forest_reserve ve 50° kuzeyinde wetland). Veri © OpenStreetMap katkıcıları,
+  [ODbL](https://opendatacommons.org/licenses/odbl/); şema © OpenMapTiles.
+* Yükselti ve kar: Mapzen / Tilezen arazi karoları (Terrarium, AWS Open Data `elevation-tiles-prod`, z7). Kaynakları
+  SRTM, GMTED2010, ETOPO1 ve öbürleri; atıf: [tilezen/joerd](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+
+Atıf ayrıca her `Detail` modülünün başında yazar.
 
 **Kapak görseli:** vitrin dökümünden çizilen bir görünümün üstüne başlık kartı konur:
 

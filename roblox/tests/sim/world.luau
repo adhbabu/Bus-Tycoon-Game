@@ -170,6 +170,15 @@ return function()
 			check(`{layer} katmanı kuruldu`, count > 0)
 		end
 	end
+	-- doğa ayrıntısı (World/WorldDetail): tests/sim/world_detail.luau
+	require("./world_detail")({
+		Sim = Sim,
+		check = check,
+		runIn = runIn,
+		city = cityFolder,
+		City = City,
+		serverRoot = serverRoot,
+	})
 	local stops = cityFolder and cityFolder:FindFirstChild("Stops")
 	local missing = 0
 	for _, stop in City.STOPS do
