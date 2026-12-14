@@ -582,6 +582,35 @@ check("istemci açılışında hata yok", #Sim.errors == errorsBeforeClient, Sim
 check("karakter yüklenmedi", #Sim.violations == 0, Sim.violations[1])
 check("oyuncunun karakteri yok", player.Character == nil)
 
+-- Şehrin ışığı Style.light olduğu gibi (dünya haritasının ışığı ayrı: Style.worldLight); harita yazıları, yol kenarı ve
+-- kilitli bölge boyası yalnız dünya haritasında
+do
+	local Lighting = game:GetService("Lighting")
+	local Style = nil
+	runIn("server", "Style modülü", function()
+		Style = Sim.require("server", Shared.Style)
+	end)
+	check(
+		"şehrin ışığı Style.light (dünya haritasının ışığı değil)",
+		Style ~= nil
+			and Lighting.Brightness == Style.light.brightness
+			and Lighting.OutdoorAmbient == Style.light.outdoorAmbient
+			and Lighting.Ambient == Style.light.ambient
+			and Lighting.ShadowSoftness == Style.light.shadowSoftness
+			and Lighting.ClockTime == Style.light.clockTime
+			and Style.worldLight.brightness < Style.light.brightness,
+		`{Lighting.Brightness} {Lighting.OutdoorAmbient}`
+	)
+	local cityFolder = workspace:FindFirstChild("City")
+	check(
+		"şehirde harita yazısı ve yol kenarı yok",
+		workspace:FindFirstChild("ClientMapLabels") == nil
+			and workspace:FindFirstChild("ClientRoadCasing") == nil
+			and cityFolder ~= nil
+			and cityFolder:GetAttribute("MapLabels") == nil
+	)
+end
+
 local playerGui = player:FindFirstChild("PlayerGui")
 local guiCount = 0
 if playerGui then

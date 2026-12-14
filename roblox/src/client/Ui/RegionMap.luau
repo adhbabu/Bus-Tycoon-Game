@@ -59,7 +59,7 @@ end
 function RegionMap.new(name: string, width: number, height: number): Map
 	local frame = Instance.new("Frame")
 	frame.Name = name
-	frame.BackgroundColor3 = Style.world.sea
+	frame.BackgroundColor3 = Style.worldUi.sea
 	frame.BorderSizePixel = 0
 	frame.Size = UDim2.fromOffset(width, height)
 	frame.ClipsDescendants = true

@@ -155,22 +155,75 @@ Style.CAMERA_DISTANCE_MAX = 6800
 Style.CAMERA_DISTANCE_DEFAULT = 900
 Style.CAMERA_DISTANCE_HOME = 650 -- oyuncunun garajına bakarken
 
--- Dünya haritası (şehirlerarası; server/World/WorldMap): aynı sade harita dili, kıta ölçeğinde. Bölgelere ait kara krem,
--- bölgelerin dışındaki kara biraz daha gri; otoyollar beyaz şerit, ana yollar ince, feribotlar denizde koyu mavi.
--- Kilitli bölgeler yalnız o oyuncunun ekranında soluk (Controllers/RegionShade).
+-- Dünya haritası (şehirlerarası; server/World/WorldMap): siyasi atlas gibi sakin pastel. Bölgelere ait kara ülke ülke
+-- yumuşak tonlarda (Style.world.tints; komşu iki ülke hep ayrı ton: Util/WorldPaint.tints), bölgelerin dışındaki kara gri
+-- bej; deniz berrak orta mavi, kıyıda bir hücrelik açık sığlık bandı; ülke sınırı ince koyu, bölge kenarı kalın ve daha
+-- koyu; otoyollar sıcak sarı-turuncu (yakında koyu kenarlı: Controllers/RoadCasing), ana yollar açık, feribotlar kesik mavi.
+-- Renkler dünya sunucusunun ışığına göre seçildi (Style.worldLight, yukarı bakan yüze düşen ışık L ≈ 1,3; ACES ton
+-- eşlemesi açık renkleri sıkıştırır): L 1,0–2,5 arasında hepsi ayrı okunur, hiçbir geniş yüzey beyaza yakın değil.
+-- Kilitli bölgeler yalnız o oyuncunun ekranında soluk (Controllers/RegionShade: Style.dimRegion).
 Style.world = table.freeze({
-	land = hex("#F1ECE2"),
-	foreign = hex("#E2DDD3"),
-	sea = hex("#BCD6E6"),
-	border = hex("#BDB4A6"), -- ülke sınırı
-	regionEdge = hex("#8F8779"), -- bölgenin kenarı
-	motorway = hex("#FFFFFF"),
-	major = hex("#FBF7EF"),
-	ferry = hex("#8DB5CF"),
-	urban = hex("#E4DBCB"), -- şehrin nüfusla büyüyen lekesi
-	locked = hex("#D5D2CC"), -- kilitli bölgenin karası (istemci)
+	sea = hex("#6F9CC8"),
+	shallow = hex("#93BEE2"), -- kıyı boyunca sığlık bandı, göller
+	-- ülke tonları (sırası Util/WorldPaint.tints'in verdiği numara): kum, şeftali, adaçayı, lavanta, gül, zeytin
+	tints = table.freeze({
+		hex("#E3C796"),
+		hex("#EFB490"),
+		hex("#B2CE95"),
+		hex("#BFB3DA"),
+		hex("#E5ABB6"),
+		hex("#D0CF8E"),
+	} :: { Color3 }),
+	land = hex("#E3D9C6"), -- ülkesi bilinmeyen bölge karası (eski anahtar; ülkeler Style.world.tints ile)
+	foreign = hex("#BDB6AA"), -- bölgelerin dışındaki kara (gri bej)
+	border = hex("#7A7064"), -- ülke sınırı
+	regionEdge = hex("#57504A"), -- bölgenin kenarı
+	motorway = hex("#F59E3C"),
+	motorwayCase = hex("#A3622A"), -- otoyolun koyu kenarı (yakın görünümde)
+	major = hex("#F7F1E6"),
+	majorCase = hex("#A89C8C"),
+	ferry = hex("#3F78B4"),
+	urban = hex("#E4DBCB"), -- şehrin nüfusla büyüyen lekesi, garaj sahası
+	locked = hex("#D5D2CC"), -- kilitli bölge (lejant, durak simgesi; harita karası Style.dimRegion ile)
 	lockedUrban = hex("#C9C5BE"),
+	countryLabel = hex("#4E463E"), -- yere yatık ülke adı (Controllers/MapLabels; ışıktan etkilenmez)
+	seaLabel = hex("#2D6A9F"), -- deniz adı (italik)
 })
+Style.COUNTRY_LABEL_TRANSPARENCY = 0.42 -- ülke adı soluk: haritanın üstünde değil "içinde" durur
+Style.SEA_LABEL_TRANSPARENCY = 0.22
+
+-- Arayüzde (ışıksız) haritanın renkleri: lejant ve küçük haritalar haritanın ekranda göründüğü rengi kullanır (yazılan
+-- renk Style.worldLight ışığında ACES ton eşlemesinden geçince böyle görünür; tools/render_sim.py --device 1.3)
+Style.worldUi = table.freeze({
+	sea = hex("#96C6DE"),
+	land = hex("#E7DEC1"),
+	motorway = hex("#ECC743"),
+	motorwayCase = hex("#CB8326"),
+	major = hex("#ECEBE8"),
+	majorCase = hex("#CEC6B8"),
+	ferry = hex("#48A2D5"),
+	locked = hex("#CDCAC9"),
+})
+
+local DIM_AMOUNT = 0.82 -- kilitli bölgede rengin griye çekilme oranı
+local DIM_DARKEN = 0.84
+local DIM_FLOOR = 0.2 -- gri hedefin tabanı: koyu renkler biraz açılır, açıklar kararır (sakin orta gri)
+local DIM_COOL = 1.03 -- gri hedef çok az mavimsi: kilitli bölge yabancı karanın sıcak gri bejinden ayrılır
+
+--- Kilitli bölgenin rengi (dünya haritası; "RegionTint" etiketli her parça, Controllers/RegionShade): rengin
+--- doygunluğu gider, biraz kararır (serin, sakin gri); tonun küçük bir izi kalır (ülkeler yine ayırt edilir).
+function Style.dimRegion(color: Color3): Color3
+	local luma = color.R * 0.3 + color.G * 0.59 + color.B * 0.11
+	local grey = DIM_FLOOR + luma * (1 - DIM_FLOOR) * 0.92
+	local target = Color3.new(grey, grey, math.min(1, grey * DIM_COOL))
+	local mixed = color:Lerp(target, DIM_AMOUNT)
+	return Color3.new(
+		math.min(1, mixed.R * DIM_DARKEN),
+		math.min(1, mixed.G * DIM_DARKEN),
+		math.min(1, mixed.B * DIM_DARKEN)
+	)
+end
+
 -- Dünya haritasında kamera: bir bölge (4 000–8 300 stud) en uzakta ekrana sığar
 Style.WORLD_CAMERA_DISTANCE_MIN = 320
 Style.WORLD_CAMERA_DISTANCE_MAX = 11000
@@ -182,6 +235,24 @@ Style.light = table.freeze({
 	ambient = Color3.fromRGB(150, 150, 152),
 	outdoorAmbient = Color3.fromRGB(170, 170, 172),
 	brightness = 1.6,
+	shadowSoftness = 0.9,
+	clockTime = 13.5,
+})
+
+-- Dünya haritasının ışığı (yalnız dünya sunucusu; World/Atmosphere seçer). Neden ayrı: Style.light ile dünya
+-- haritası telefonda bembeyaz göründü (v26, Paris ekran görüntüsü: 825 × 526 pikselin %99,2'si saf beyaz 255; garaj
+-- sahası (231, 76, 60) → (255, 182, 157)). Cihaz ölçüsü: ekran sRGB = ACES(albedo_doğrusal × L) (Narkowicz:
+-- x(2,51x + 0,03) / (x(2,43x + 0,59) + 0,14)); yukarı bakan yüzde L ≈ OutdoorAmbient_doğrusal + π · Brightness ·
+-- sin(güneş yüksekliği). Style.light: 0,40 + π · 1,6 · 0,9 ≈ 4,9 → krem kara 252–255, kırmızı saha (252, 187, 156):
+-- görüntüyle örtüşür (tools/render_sim.py --device 4.9). Şehirde binalar ve gölgeler bu parlaklığı kaldırır; düz,
+-- açık renkli harita kaldırmaz. Hedef L ≈ 1,3 (yazılan renkler aşağı yukarı yazıldığı gibi; L 1,0–2,5 arasında palet
+-- okunur): OutdoorAmbient (185, 185, 188) → doğrusal 0,49; Brightness 0,28 → π · 0,28 · 0,9 ≈ 0,79; L ≈ 1,28.
+-- Pozlama yerine ortamın payı artırıldı: gölgedeki yüz L ≈ 0,49 (aydınlığın %38'i; şehirde %8) — gölgeler yumuşak.
+-- Saat ve enlem şehirle aynı (DayNight saati tutar): güneşin yüksekliği, yani ölçü değişmez.
+Style.worldLight = table.freeze({
+	ambient = Color3.fromRGB(140, 140, 144),
+	outdoorAmbient = Color3.fromRGB(185, 185, 188),
+	brightness = 0.28,
 	shadowSoftness = 0.9,
 	clockTime = 13.5,
 })

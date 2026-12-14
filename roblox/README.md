@@ -147,10 +147,19 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   kurulur (`Util/RegionLoader.luau`: çözme, komşu bölgelerin ortak geçit düğümlerini birleştirme, ±25 000 stud):
   ~37 bin düğümlük tek yol ağı, bölgelerin şehirleri durak (ad TR/EN, nüfus ağırlığı), büyük şehirlerin yanında 16
   sade garaj. İstemciye yalnız bölge özetleri (`RegionMeta`, ~51 KB) gider; duraklar ondan hesaplanır.
-  * Çizim (`World/WorldMap.luau`, ~25–30 bin parça): deniz levhaları, 16 stud'luk kaba araziden dikdörtgenler
-    (bölgelere ait kara krem, öteki kara gri; `Region` niteliği), ülke sınırları ince, bölge kenarları kalın çizgi,
-    otoyollar sadeleşmiş şeritler (ana hat geniş beyaz, öteki otoyol ve ana yol ince, feribot mavi), şehirler nüfusla
-    büyüyen lekeler. Kıyı çizgisi parça bütçesi için çizilmez (kara ve deniz zaten ayrı renk). Kamera 320–11 000 stud.
+  * Çizim (`World/WorldMap.luau`, ~28 bin parça): sakin pastel bir siyasi atlas. Orta mavi deniz, kıyıda bir hücrelik
+    açık mavi sığlık bandı ve göller; 16 stud'luk kaba araziden dikdörtgenler: bölgelere ait kara ülke ülke altı pastel
+    tondan biriyle (komşu iki ülke hiç aynı tonda değil; `Util/WorldPaint.luau`), öteki kara gri bej; kıyının
+    basamakları köşegen üçgenlerle düzlenir. Ülke sınırları ince koyu, bölge kenarları kalın daha koyu çizgi; otoyollar
+    sıcak sarı-turuncu (ana hat geniş), ana yollar açık ve ince (ikisinin de koyu kenarını kamera yakınken istemci
+    çizer: `Controllers/RoadCasing.luau`), feribotlar kesik koyu mavi; şehirler nüfusla büyüyen lekeler. Ülke adları
+    (bölgelerin ülkeleri; soluk, harfleri aralıklı büyük harf, alanla büyür, şehir simgelerinin uzağında) ve deniz
+    adları (italik mavi) yere yatık, oyuncunun dilinde (`World/WorldLabels.luau` yerlerini hesaplar,
+    `Controllers/MapLabels.luau` çizer; kamera çok yakınken gizli). Kamera 320–11 000 stud.
+  * Işık (`Style.worldLight`, yalnız dünya sunucusu): düz harita şehrin ışığında (`Style.light`) telefonda bembeyaz
+    görünüyordu; dünya ışığı yukarı bakan yüze ~1,3 kat ışık verir (renkler aşağı yukarı yazıldığı gibi, gölgeler
+    yumuşak). Hesap ve ekran görüntüsüyle karşılaştırma `Style.luau`'da; `tools/render_sim.py --device 1.3` aynı
+    ölçüyle resim üretir.
   * Oynanış: hat yalnız oyuncunun açtığı bölgelerin şehirleri arasında açılır (sunucu denetler; kayıttaki kilitli hat
     yüklemede kapanır, ruhsat iade edilir). Yalnız şehirlerarası otobüsler (`Config.COACHES`: Bölgesel $3.500 / 18
     kişi / 30 stud/sn, Şehirlerarası $30.000 / 46 / 36, İki Katlı $140.000 / 78 / 42) satılır; şehir otobüsleri
@@ -167,7 +176,7 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   * İstemci: şehir simgeleri kıta ölçeğinde büyür (`Style.stopSize`, 6–110 stud); şehir yazıları bölgesindeki
     sırasına göre bantlanır (~1 700 stud'dan yakında hepsi, ~3 800'e dek her bölgenin ilk 12'si, ~7 000'e dek ilk 6'sı,
     uzakta ilk 3'ü). Kilitli bölgenin karası, şehir lekeleri ve durak simgeleri yalnız o oyuncunun ekranında soluk
-    gri, şehirlerinin ortasında "🔒 Çin · Rebirth ile açılır" tabelası (yakın görünümde gizli;
+    serin gri ("RegionTint" etiketli parçalar, `Style.dimRegion`), şehirlerinin ortasında "🔒 Çin · Rebirth ile açılır" tabelası (yakın görünümde gizli;
     `Controllers/RegionShade.luau`). Şehir kartı nüfusu ve bölgeyi yazar ("9,9 Mn nüfus · Avrupa"), kilitli şehirde
     yükseltme yerine kilit, bekleyen yolcu ve yoğunluk yazmaz; hat seçici kilitli şehre "rebirth ile açılır" der. Sol üstte şehir hapı
     "Dünya Haritası · ×2,0" (çarpan hep bir ondalıklı) ve altında yol lejantı (otoyol, ana yol, feribot, kilitli;

@@ -143,6 +143,11 @@ function World.init()
 			stops = module
 			module.build(city)
 		end)
+		-- ülke ve deniz adlarının yeri (World/WorldLabels; yazıları istemci çizer)
+		stage("Labels", function()
+			local module = builder("WorldLabels") :: Builder
+			module.build(city)
+		end)
 		stage("Depots", function()
 			local module = builder("WorldDepots") :: DepotsModule
 			depots = module

@@ -427,7 +427,8 @@ local TR = {
 		pillMultiplier = "{city} · ×{m}",
 	}),
 
-	-- Dünya haritası: yol lejantı (Hud) ve kilitli bölgelerin işareti (Controllers/RegionShade)
+	-- Dünya haritası: yol lejantı (Hud), kilitli bölgelerin işareti (Controllers/RegionShade) ve haritadaki deniz adları
+	-- (Controllers/MapLabels; anahtarlar Util/WorldPaint.SEAS'ın "name"i, harf sayısı oradaki "letters"ı aşmamalı)
 	World = table.freeze({
 		motorway = "Otoyol",
 		major = "Ana yol",
@@ -435,6 +436,23 @@ local TR = {
 		locked = "Kilitli",
 		lockTitle = "🔒 {region}",
 		lockHint = "Rebirth ile açılır",
+		seas = table.freeze({
+			atlantic = "Atlantik Okyanusu",
+			pacific = "Pasifik Okyanusu",
+			northSea = "Kuzey Denizi",
+			baltic = "Baltık Denizi",
+			mediterranean = "Akdeniz",
+			blackSea = "Karadeniz",
+			biscay = "Biscay Körfezi",
+			adriatic = "Adriyatik Denizi",
+			aegean = "Ege Denizi",
+			tyrrhenian = "Tiren Denizi",
+			seaOfJapan = "Japon Denizi",
+			eastChinaSea = "Doğu Çin Denizi",
+			yellowSea = "Sarı Deniz",
+			southChinaSea = "Güney Çin Denizi",
+			gulfOfMexico = "Meksika Körfezi",
+		}),
 	}),
 
 	-- Rebirth paneli (Ui/RebirthPanel)
@@ -865,6 +883,23 @@ local EN: Texts = {
 		locked = "Locked",
 		lockTitle = "🔒 {region}",
 		lockHint = "Unlock with rebirth",
+		seas = table.freeze({
+			atlantic = "Atlantic Ocean",
+			pacific = "Pacific Ocean",
+			northSea = "North Sea",
+			baltic = "Baltic Sea",
+			mediterranean = "Mediterranean Sea",
+			blackSea = "Black Sea",
+			biscay = "Bay of Biscay",
+			adriatic = "Adriatic Sea",
+			aegean = "Aegean Sea",
+			tyrrhenian = "Tyrrhenian Sea",
+			seaOfJapan = "Sea of Japan",
+			eastChinaSea = "East China Sea",
+			yellowSea = "Yellow Sea",
+			southChinaSea = "South China Sea",
+			gulfOfMexico = "Gulf of Mexico",
+		}),
 	}),
 
 	-- Rebirth panel (Ui/RebirthPanel)

@@ -163,12 +163,124 @@ return function()
 	local map = cityFolder and cityFolder:FindFirstChild("WorldMap")
 	check("workspace.City.WorldMap var", map ~= nil)
 	if map then
-		for _, layer in { "Sea", "Land", "Borders", "Roads" } do
+		for _, layer in { "Sea", "Coast", "Land", "Borders", "Roads" } do
 			local folder = map:FindFirstChild(layer)
 			local count = if folder then #folder:GetChildren() else 0
 			print(`  {layer}: {count} parça`)
 			check(`{layer} katmanı kuruldu`, count > 0)
 		end
+	end
+
+	-- Dünya haritasının ışığı (Style.worldLight; şehirde Style.light) ve boyası (Style.world)
+	local Lighting = game:GetService("Lighting")
+	local ServerStyle, WorldPaint
+	runIn("server", "Style ve WorldPaint", function()
+		ServerStyle = Sim.require("server", Shared.Style)
+		WorldPaint = Sim.require("server", Shared.Util.WorldPaint)
+	end)
+	if ServerStyle and WorldPaint and map then
+		local light = ServerStyle.worldLight
+		local function linear(value)
+			return if value <= 0.04045 then value / 12.92 else ((value + 0.055) / 1.055) ^ 2.4
+		end
+		-- yukarı bakan yüze düşen ışık: ortam (doğrusal) + π · Brightness · sin(güneş ~63,6°)
+		local level = linear(Lighting.OutdoorAmbient.G) + math.pi * Lighting.Brightness * 0.895
+		check(
+			"dünya haritasının ışığı Style.worldLight (L ≈ 1,3; gölgeler yumuşak)",
+			Lighting.Brightness == light.brightness
+				and Lighting.OutdoorAmbient == light.outdoorAmbient
+				and Lighting.Ambient == light.ambient
+				and Lighting.ClockTime == light.clockTime
+				and Lighting.ExposureCompensation == 0
+				and level > 1.15
+				and level < 1.45,
+			string.format("L %.2f, parlaklık %s", level, tostring(Lighting.Brightness))
+		)
+		local land = map:FindFirstChild("Land")
+		local used, foreign, wedges, tagged, badTag = {}, 0, 0, 0, 0
+		for _, part in (land and land:GetChildren() or {}) do
+			for index, color in ServerStyle.world.tints do
+				if part.Color == color then
+					used[index] = true
+				end
+			end
+			if part.Color == ServerStyle.world.foreign then
+				foreign += 1
+			end
+			if part.ClassName == "WedgePart" then
+				wedges += 1
+			end
+		end
+		for _, part in game:GetService("CollectionService"):GetTagged("RegionTint") do
+			tagged += 1
+			local region = part:GetAttribute("Region")
+			if type(region) ~= "string" or region == "" or part:GetAttribute("BaseColor") ~= part.Color then
+				badTag += 1
+			end
+		end
+		local tintCount = 0
+		for _ in used do
+			tintCount += 1
+		end
+		print(`  kara: {tintCount} ülke tonu, {foreign} yabancı kara, {wedges} kıyı üçgeni, {tagged} bölge boyalı parça`)
+		check(
+			"kara ülke ülke tonlu, yabancı kara gri bej, kıyı üçgenli",
+			tintCount == #ServerStyle.world.tints and foreign > 100 and wedges > 1000
+		)
+		check("bölgeye ait parçalar RegionTint (Region, BaseColor)", tagged > 3000 and badTag == 0, `{badTag} bozuk`)
+		local function topOf(part)
+			return part.CFrame.Y + part.Size.Y / 2
+		end
+		local layersOk, layersDetail = true, ""
+		local expected = {
+			Shallow = -0.3,
+			Border = 0.12,
+			RegionEdge = 0.13,
+			Major = 0.28,
+			Motorway = 0.3,
+			Ferry = -0.15,
+		}
+		for _, folder in map:GetChildren() do
+			for _, part in folder:GetChildren() do
+				local top = expected[part.Name]
+				if top and math.abs(topOf(part) - top) > 1e-3 then
+					layersOk = false
+					layersDetail = `{part.Name} {topOf(part)}`
+				end
+				if top and part.Size.Y > 0.2 then
+					layersOk = false
+					layersDetail = `{part.Name} kalınlık {part.Size.Y}`
+				end
+			end
+		end
+		check("katmanların yüksekliği sözleşmedeki gibi (ince levhalar)", layersOk, layersDetail)
+		local roads = map:FindFirstChild("Roads")
+		local motorway, major, ferry = 0, 0, 0
+		for _, part in (roads and roads:GetChildren() or {}) do
+			if part.Name == "Motorway" and part.Color == ServerStyle.world.motorway then
+				motorway += 1
+			elseif part.Name == "Major" and part.Color == ServerStyle.world.major then
+				major += 1
+			elseif part.Name == "Ferry" and part.Color == ServerStyle.world.ferry then
+				ferry += 1
+			end
+		end
+		print(`  yollar: {motorway} otoyol, {major} ana yol, {ferry} feribot parçası`)
+		check("yollar: otoyol, ana yol, kesik feribot", motorway > 1000 and major > 1000 and ferry > 100)
+
+		-- Harita yazıları: yerleri sunucuda (City "MapLabels"), ülke ve deniz adları
+		local encoded = cityFolder and cityFolder:GetAttribute(WorldPaint.ATTRIBUTE)
+		local labels = if type(encoded) == "string" then WorldPaint.decode(encoded) else {}
+		local countryLabels, seaLabels = 0, 0
+		for _, label in labels do
+			if label.kind == "country" then
+				countryLabels += 1
+			else
+				seaLabels += 1
+			end
+		end
+		print(`  harita yazıları: {countryLabels} ülke, {seaLabels} deniz`)
+		check("harita yazılarının yeri hesaplandı (ülkeler, denizler)", countryLabels >= 30 and seaLabels >= 12)
 	end
 	local stops = cityFolder and cityFolder:FindFirstChild("Stops")
 	local missing = 0
@@ -406,15 +518,16 @@ return function()
 				and legend:FindFirstChild("OtoyolYazi").Text == Text.World.motorway
 		)
 
-		-- kilitli bölgeler soluk: kara, şehir lekesi, durak simgesi; kilit tabelası
+		-- kilitli bölgeler soluk ("RegionTint" etiketli kara, kıyı üçgeni, şehir lekesi: Style.dimRegion(BaseColor)),
+		-- durak simgesi; kilit tabelası
 		local function landColors(region)
-			local land = map and map:FindFirstChild("Land")
 			local dim, normal = 0, 0
-			for _, part in (land and land:GetChildren() or {}) do
-				if part:GetAttribute("Region") == region then
-					if part.Color == Style.world.locked then
+			for _, part in game:GetService("CollectionService"):GetTagged("RegionTint") do
+				local base = part:GetAttribute("BaseColor")
+				if part:GetAttribute("Region") == region and base then
+					if part.Color == Style.dimRegion(base) then
 						dim += 1
-					elseif part.Color == Style.world.land then
+					elseif part.Color == base then
 						normal += 1
 					end
 				end
@@ -487,26 +600,95 @@ return function()
 			return count
 		end
 		local paris = City.stopById("paris")
+		-- haritanın ülke ve deniz adları (Controllers/MapLabels) ve yolların kenarı (Controllers/RoadCasing)
+		local RoadCasing = clientModule("RoadCasing")
+		local function mapLabels()
+			local folder = workspace:FindFirstChild("ClientMapLabels")
+			local countries, seas, shown, flat = {}, {}, 0, true
+			for _, part in (folder and folder:GetChildren() or {}) do
+				local gui = part:FindFirstChild("Yazi")
+				local text = gui and gui:FindFirstChild("Ad")
+				if text then
+					if part.Name == "Ulke" then
+						countries[text.Text] = true
+					else
+						seas[text.Text] = true
+					end
+					if gui.Enabled then
+						shown += 1
+					end
+					flat = flat
+						and math.abs(part.CFrame.Y - 0.2) < 1e-6
+						and part.Transparency == 1
+						and not part.CanQuery
+						and not part.CanCollide
+						and gui.LightInfluence == 0
+				end
+			end
+			return countries, seas, shown, flat
+		end
+		local function casingCount()
+			local folder = workspace:FindFirstChild("ClientRoadCasing")
+			return if folder then #folder:GetChildren() else 0
+		end
 		runIn("client", "kamera uzak", function()
 			Camera.focusOn(paris.x, paris.z, 10000)
 		end)
 		Sim.advance(3)
 		local far = labelCount()
+		local countryNames, seaNames, farShown, flatLabels = mapLabels()
+		local farCasing = casingCount()
 		runIn("client", "kamera yakın", function()
 			Camera.focusOn(paris.x, paris.z, 900)
 		end)
 		Sim.advance(3)
 		local near = labelCount()
+		local _, _, nearShown = mapLabels()
+		local nearCasing = casingCount()
 		print(`  şehir yazıları: uzakta {far}, yakında {near} / {#City.STOPS}`)
 		check(
 			"uzakta yalnız büyük şehirlerin yazısı, yakında hepsi",
 			far >= 10 and far <= 20 and near == #City.STOPS,
 			`{far} / {near}`
 		)
+		local countryCount, seaCount = 0, 0
+		for _ in countryNames do
+			countryCount += 1
+		end
+		for _ in seaNames do
+			seaCount += 1
+		end
+		print(`  harita yazıları: {countryCount} ülke adı, {seaCount} deniz adı; uzakta {farShown} görünür`)
+		check(
+			"ülke adları Türkçe, harfleri aralıklı büyük harf (F R A N S A, A L M A N Y A, İ S P A N Y A)",
+			countryNames["F R A N S A"] and countryNames["A L M A N Y A"] and countryNames["İ S P A N Y A"] or false
+		)
+		check(
+			"deniz adları Türkçe (Atlantik Okyanusu, Akdeniz, Karadeniz)",
+			seaNames["Atlantik Okyanusu"] and seaNames["Akdeniz"] and seaNames["Karadeniz"] or false
+		)
+		check("yazılar yere yatık, görünmez parçada, ışıktan etkilenmez", flatLabels and countryCount >= 30)
+		check(
+			"yazılar uzakta ve orta yakınlıkta görünür",
+			farShown >= countryCount + seaCount - 2 and nearShown == farShown,
+			`{farShown} / {nearShown}`
+		)
+		check(
+			"yol kenarı yalnız yakında (uzakta yok)",
+			farCasing == 0 and nearCasing > 50 and RoadCasing ~= nil and RoadCasing.count() == nearCasing,
+			`{farCasing} / {nearCasing}`
+		)
+		runIn("client", "kamera çok yakın", function()
+			Camera.focusOn(paris.x, paris.z, 400)
+		end)
+		Sim.advance(3)
+		local _, _, closeShown = mapLabels()
+		check("kamera çok yakınken harita yazıları gizli", closeShown == 0, `{closeShown}`)
 		runIn("client", "kamera orta", function()
 			Camera.focusOn(paris.x, paris.z, 3600)
 		end)
 		Sim.advance(2)
+		check("kamera uzaklaşınca yol kenarı kalktı", casingCount() == 0, `{casingCount()}`)
 
 		-- şehir kartı: nüfus ve bölge; kilitli bölgenin şehrinde kilit
 		runIn("client", "şehir kartı Paris", function()
@@ -596,13 +778,28 @@ return function()
 		end)
 		Sim.advance(0.5)
 
-		-- istemcinin gördüğü dünya (soluk bölgeler, şehir simgeleri): "V" önekli döküm (CI sim-regions-client.txt.gz)
+		-- istemcinin gördüğü dünya (soluk bölgeler, şehir simgeleri, Paris çevresinde yol kenarları, harita yazıları):
+		-- "V" önekli döküm (CI sim-regions-client.txt.gz). Kamera Paris'e yakın (1 000 stud): yazılar tam görünür
+		runIn("client", "kamera Paris'e yakın (döküm)", function()
+			local parisStop = City.stopById("paris")
+			Camera.focusOn(parisStop.x, parisStop.z, 1000)
+		end)
+		Sim.advance(2)
 		Dump.parts(Sim, workspace, function(line)
 			print("V" .. line)
 		end)
 		Dump.city(City, function(line)
 			print("V" .. line)
 		end)
+		local dumpedLabels = Dump.labels(workspace, function(line)
+			print("V" .. line)
+		end)
+		check("harita yazıları dökümde", dumpedLabels >= 40, `{dumpedLabels}`)
+		runIn("client", "kamera orta (döküm sonrası)", function()
+			local parisStop = City.stopById("paris")
+			Camera.focusOn(parisStop.x, parisStop.z, 3600)
+		end)
+		Sim.advance(1)
 
 		-- rebirth paneli: sıradaki rebirth yeni bölge seçtirir
 		runIn("client", "rebirth paneli", function()
@@ -802,19 +999,24 @@ return function()
 			pill and pill.Text
 		)
 		if Style then
-			local land = map and map:FindFirstChild("Land")
-			local dim = 0
-			for _, part in (land and land:GetChildren() or {}) do
-				if part:GetAttribute("Region") == "china" and part.Color == Style.world.locked then
-					dim += 1
+			local dim, restored = 0, 0
+			for _, part in game:GetService("CollectionService"):GetTagged("RegionTint") do
+				local base = part:GetAttribute("BaseColor")
+				if part:GetAttribute("Region") == "china" and base then
+					if part.Color == Style.dimRegion(base) then
+						dim += 1
+					elseif part.Color == base then
+						restored += 1
+					end
 				end
 			end
 			local locks = workspace:FindFirstChild("ClientRegionLocks")
 			local anchor = locks and locks:FindFirstChild("Kilit_china")
 			local tag = anchor and anchor:FindFirstChild("KilitTabelasi")
 			check(
-				"Çin açıldı: kara olağan, kilit tabelası kalktı",
-				dim == 0 and tag ~= nil and tag.Enabled == false
+				"Çin açıldı: kara olağan (asıl renginde), kilit tabelası kalktı",
+				dim == 0 and restored > 100 and tag ~= nil and tag.Enabled == false,
+				`{dim} soluk, {restored} olağan`
 			)
 		end
 	end

@@ -1,11 +1,14 @@
 --!strict
 -- Dünya haritasında kilitli bölgeler (yalnız bu istemcide; şehir sunucularında hiçbir şey yapmaz). Oyuncunun henüz
--- açmadığı bölgenin karası (WorldMap/Land, "Region" niteliği) ve şehir lekeleri (Stops/<şehir>/Urban) soluk griye
--- boyanır; bölgenin şehirlerinin ortasında ekranda hep aynı boyda duran bir kilit tabelası: "🔒 Çin · Rebirth ile
--- açılır". Tabela yakın görünümde (bir bölgenin içine bakarken) şehir yazılarını örtmesin diye ~1 400 stud'dan
--- yakında gizlenir. Yalnız açık bölgeler değişince boyar (her kare iş yok); sonradan gelen kara parçaları da boyanır.
+-- açmadığı bölgenin parçaları soluklaşır: "RegionTint" etiketli her parça ("Region" niteliği: bölge, "BaseColor": asıl
+-- renk; WorldMap'in karası, kıyı üçgenleri ve şehir lekeleri, başka kurucuların parçaları da) kilitliyken
+-- Style.dimRegion(BaseColor) (doygunluğu gider, biraz kararır), açılınca asıl rengine döner. Sonradan gelen parçalar
+-- (akışla yüklenen, geç kurulan) gelince boyanır. Bölgenin şehirlerinin ortasında ekranda hep aynı boyda duran bir kilit
+-- tabelası: "🔒 Çin · Rebirth ile açılır". Tabela yakın görünümde (bir bölgenin içine bakarken) şehir yazılarını
+-- örtmesin diye ~1 400 stud'dan yakında gizlenir. Yalnız açık bölgeler değişince boyar (her kare iş yok).
 -- Durak simgelerinin soluk hâlini StopVisuals çizer, hattın kilitli bölgeye açılamadığını LinePicker yazar.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -26,48 +29,40 @@ local RegionShade = {}
 
 type Sign = { anchor: Part, billboard: BillboardGui }
 
+RegionShade.TAG = "RegionTint"
+
 local FOLDER = "ClientRegionLocks"
 local SIGN_SIZE = UDim2.fromOffset(200, 48)
 local SIGN_HEIGHT = 6 -- tabelanın tutturma parçası yerden bu kadar yukarıda
 local SIGN_NEAR = 1400 -- kamera bundan yakınsa tabelalar gizli
 local CHECK_INTERVAL = 0.25
-local FIND_TRIES = 40 -- dünya geç kurulursa (Studio) kara klasörü bu kadar saniye aranır
 
 local signs: { [string]: Sign } = {}
 local locked: { [string]: boolean } = {} -- bölge → kilitli mi (son boyanan)
 local painted = "" -- son boyanan açık bölgeler ("europe,china"); değişmedikçe yeniden boyanmaz
-local landFolder: Instance? = nil
 local connections: { RBXScriptConnection } = {}
 local storeConnection: Signal.Connection? = nil
 local folder: Folder? = nil
 local signsShown = true
 local elapsed = 0
 
-local function paintLand(part: Instance)
-	if not part:IsA("BasePart") then
+-- Etiketli parçayı bölgesinin durumuna göre boyar (asıl rengi BaseColor'da; niteliği eksikse dokunmaz)
+local function paint(instance: Instance)
+	if not instance:IsA("BasePart") then
 		return
 	end
-	local region = part:GetAttribute("Region")
-	if typeof(region) ~= "string" or region == "" then
-		return -- bölgelerin dışındaki kara (gri) olduğu gibi kalır
+	local region = instance:GetAttribute("Region")
+	local base = instance:GetAttribute("BaseColor")
+	if typeof(region) ~= "string" or region == "" or typeof(base) ~= "Color3" then
+		return
 	end
-	part.Color = if locked[region] then Style.world.locked else Style.world.land
+	instance.Color = if locked[region] then Style.dimRegion(base) else base
 end
 
-local function paintCity(stop: City.Stop)
-	local city = workspace:FindFirstChild("City")
-	local stops = city and city:FindFirstChild("Stops")
-	local model = stops and stops:FindFirstChild(stop.id)
-	local urban = model and model:FindFirstChild("Urban")
-	if urban and urban:IsA("BasePart") then
-		urban.Color = if locked[stop.region or ""] then Style.world.lockedUrban else Style.world.urban
+local function paintAll()
+	for _, instance in CollectionService:GetTagged(RegionShade.TAG) do
+		paint(instance)
 	end
-end
-
-local function findLand(): Instance?
-	local city = workspace:FindFirstChild("City")
-	local map = city and city:FindFirstChild("WorldMap")
-	return map and map:FindFirstChild("Land")
 end
 
 -- Bölgenin şehirlerinin ortası (tabelanın yeri; sınır kutusunun ortası denize düşebilir)
@@ -165,21 +160,8 @@ local function apply(state: Types.PlayerState)
 	for _, region in Cities.REGIONS do
 		locked[region.id] = table.find(state.rebirth.regions, region.id) == nil
 	end
-	local land = landFolder or findLand()
-	landFolder = land
-	if land then
-		for _, part in land:GetChildren() do
-			paintLand(part)
-		end
-	end
-	for _, stop in City.STOPS do
-		paintCity(stop)
-	end
+	paintAll()
 	refreshSigns()
-end
-
-local function watchLand(land: Instance)
-	table.insert(connections, land.ChildAdded:Connect(paintLand))
 end
 
 --- Bölge kilitli mi (bu oyuncu için; denemeler ve kartlar okur). Şehir sunucusunda hep false.
@@ -214,26 +196,14 @@ function RegionShade.start()
 		return
 	end
 	storeConnection = Store.changed.connect(apply)
+	-- sonradan gelen parçalar (geç kurulan dünya, akışla yüklenen kara) gelir gelmez boyanır
+	table.insert(connections, CollectionService:GetInstanceAddedSignal(RegionShade.TAG):Connect(paint))
 	local state = Store.get()
 	if state then
 		apply(state)
+	else
+		paintAll() -- durum gelene dek hepsi kilitli görünür
 	end
-	task.spawn(function()
-		for _ = 1, FIND_TRIES do
-			local land = findLand()
-			if land then
-				landFolder = land
-				watchLand(land)
-				local current = Store.get()
-				if current then
-					painted = "-"
-					apply(current)
-				end
-				return
-			end
-			task.wait(1)
-		end
-	end)
 	table.insert(
 		connections,
 		RunService.Heartbeat:Connect(function(dt: number)
@@ -269,7 +239,6 @@ function RegionShade.destroy()
 	table.clear(signs)
 	table.clear(locked)
 	painted = ""
-	landFolder = nil
 end
 
 return RegionShade

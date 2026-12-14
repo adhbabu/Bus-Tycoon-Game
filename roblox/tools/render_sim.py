@@ -4,9 +4,16 @@
 Roblox'un kendi görüntüsü değildir: parçaların konumu, boyutu, rengi ve arazi ızgarası basit bir ışıkla çizilir.
 Amaç, oyunu açmadan şehrin nasıl göründüğünü ve bir şeyin yanlış yerde olup olmadığını görmek.
 
-    python3 tools/render_sim.py sim-world.txt.gz cikti_klasoru [--views genel,merkez,…]
+    python3 tools/render_sim.py sim-world.txt.gz cikti_klasoru [--views genel,merkez,…] [--device L]
 
 Çıktılar: overview.png (tam harita, tepeden) ve view-<ad>.png (oyun kamerasına benzer eğik bakışlar).
+
+--device L: cihaz benzeri ışık. Varsayılan çizim renkleri "olduğu gibi" gösterir (L ≈ 1,2–1,4'teki görünüm). Gerçek
+Roblox ışığı çok daha güçlü olabilir: yukarı bakan yüze düşen ışık L ≈ OutdoorAmbient (doğrusal) + π · Brightness ·
+sin(güneşin yüksekliği), sonra ACES (Narkowicz) ton eşlemesi. Bu seçenekle her yüzün rengi doğrusala çevrilir, L ·
+gölgelik (yukarı bakan yüz = 1) ile çarpılır, ACES'ten geçirilir ve sRGB'ye döner. Ölçü: v26'da oyuncunun Paris
+ekran görüntüsü (Style.light: Brightness 1,6, OutdoorAmbient 170, saat 13,5, enlem 30 → L ≈ 4,9) — krem kara 255'e
+doyar, garaj sahası (231, 76, 60) → (255, 182, 157) görünür; --device 4.9 bunu verir.
 """
 import argparse
 import gzip
@@ -29,6 +36,30 @@ SUN = np.array([0.45, 0.78, 0.44])
 SUN = SUN / np.linalg.norm(SUN)
 AMBIENT = 0.58
 DIFFUSE = 0.50
+LIGHT_UP = AMBIENT + DIFFUSE * float(SUN[1])  # yukarı bakan yüzün ışığı (cihaz kipinde 1 sayılır)
+DEVICE = None  # --device L: yukarı bakan yüze düşen ışık (doğrusal); None ise renkler olduğu gibi
+
+
+def srgb_to_linear(values):
+    v = np.asarray(values, dtype=np.float64) / 255.0
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_srgb(values):
+    v = np.clip(np.asarray(values, dtype=np.float64), 0.0, 1.0)
+    out = np.where(v <= 0.0031308, v * 12.92, 1.055 * np.power(v, 1 / 2.4) - 0.055)
+    return np.clip(np.round(out * 255.0), 0, 255)
+
+
+def aces(x):
+    """ACES film eğrisi (Narkowicz yaklaşımı): x(2,51x + 0,03) / (x(2,43x + 0,59) + 0,14)."""
+    x = np.maximum(np.asarray(x, dtype=np.float64), 0.0)
+    return np.clip(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0)
+
+
+def device(values, light=1.0):
+    """Cihaz kipi: sRGB renk(ler) → doğrusal × DEVICE × light → ACES → sRGB. values son ekseni 3 olan dizi."""
+    return linear_to_srgb(aces(srgb_to_linear(values) * DEVICE * light))
 
 
 def hex_rgb(text):
@@ -43,6 +74,7 @@ class World:
         self.materials = {}  # no → (ad, renk, enAlçak, enYüksek)
         self.water = None  # (renk, saydamlık)
         self.stops, self.depots, self.landmarks = [], [], []
+        self.labels = []  # yere yatık yazılar (LB| satırları): harita adları
 
     def material_color(self, ident):
         name, color, _low, _high = self.materials.get(ident, ("Air", None, 0, 0))
@@ -107,6 +139,13 @@ def load(path):
                 f = line.split("|")
                 world.depots.append({"index": int(f[1]), "x": float(f[2]), "z": float(f[3]),
                                      "plotX": float(f[4]), "plotZ": float(f[5])})
+            elif line.startswith("LB|"):
+                f = line.split("|", 11)
+                world.labels.append({
+                    "pos": np.array([float(f[1]), float(f[2]), float(f[3])]), "width": float(f[4]),
+                    "height": float(f[5]), "angle": float(f[6]), "color": hex_rgb(f[7]), "alpha": 1.0 - float(f[8]),
+                    "italic": f[9] == "i", "text": f[10] if len(f) > 10 else "",
+                })
             elif line.startswith("CL|"):
                 f = line.split("|")
                 world.landmarks.append({"name": f[1], "kind": int(f[2]), "x": float(f[3]), "z": float(f[4]),
@@ -187,8 +226,12 @@ def faces_of(part):
 
 def shade(color, normal, material):
     if material == "Neon":
+        if DEVICE:
+            return tuple(int(v) for v in device(color, 1.0))
         return tuple(min(255, int(c * 1.08 + 12)) for c in color)
     light = AMBIENT + DIFFUSE * max(0.0, float(normal @ SUN))
+    if DEVICE:
+        return tuple(int(v) for v in device(color, light / LIGHT_UP))
     return tuple(max(0, min(255, int(c * light))) for c in color)
 
 
@@ -244,7 +287,10 @@ def render_overview(world, path, scale, pad=0.0):
     width, height = inner[0] + 2 * offset, inner[1] + 2 * offset
     image = Image.new("RGB", (width, height), EMPTY)
     if world.grid:
-        image.paste(Image.fromarray(ground_texture(world), "RGB").resize(inner, Image.LANCZOS), (offset, offset))
+        texture = ground_texture(world)
+        if DEVICE:
+            texture = device(texture).astype(np.uint8)
+        image.paste(Image.fromarray(texture, "RGB").resize(inner, Image.LANCZOS), (offset, offset))
     draw = ImageDraw.Draw(image, "RGBA")
     min_x, min_z = min_x - offset / scale, min_z - offset / scale
 
@@ -300,6 +346,33 @@ class Camera:
         y = (1 - relative[:, 1] / (safe * self.tan)) / 2 * self.height
         return np.stack([x, y], axis=1), depth
 
+    def project_clipped(self, points, near=1.0):
+        """Çokgeni yakın düzlemde (derinlik ≥ near) kırpıp izdüşürür. Kameranın arkasına taşan büyük levhalar (kara,
+        deniz) atılmaz, görünen parçaları çizilir. Tamamen arkadaysa None."""
+        relative = (points - self.position) @ self.basis.T
+        depth = relative[:, 2]
+        if depth.min() >= near:
+            kept = relative
+        elif depth.max() < near:
+            return None
+        else:
+            out = []
+            count = len(relative)
+            for i in range(count):
+                a, b = relative[i], relative[(i + 1) % count]
+                inside_a, inside_b = a[2] >= near, b[2] >= near
+                if inside_a:
+                    out.append(a)
+                if inside_a != inside_b:
+                    t = (near - a[2]) / (b[2] - a[2])
+                    out.append(a + (b - a) * t)
+            if len(out) < 3:
+                return None
+            kept = np.array(out)
+        x = (kept[:, 0] / (kept[:, 2] * self.tan * self.aspect) + 1) / 2 * self.width
+        y = (1 - kept[:, 1] / (kept[:, 2] * self.tan)) / 2 * self.height
+        return np.stack([x, y], axis=1)
+
     def ground_ray(self, sx, sy, level=0.0):
         nx = (2 * sx / self.width - 1) * self.tan * self.aspect
         ny = (1 - 2 * sy / self.height) * self.tan
@@ -308,6 +381,72 @@ class Camera:
             return None
         t = (level - self.position[1]) / direction[1]
         return self.position + direction * t
+
+
+FONT_FILES = {
+    False: ["/usr/share/fonts/opentype/inter/Inter-Medium.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"],
+    True: ["/usr/share/fonts/opentype/inter/Inter-MediumItalic.otf",
+           "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf"],
+}
+
+
+def label_font(italic, size):
+    from PIL import ImageFont
+    for name in FONT_FILES[italic]:
+        if os.path.exists(name):
+            return ImageFont.truetype(name, size)
+    return ImageFont.load_default()
+
+
+def label_image(label, pixels_per_stud):
+    """Yazının dokusu: kutuya sığdırılmış metin (Roblox'taki TextScaled gibi), saydam zemin."""
+    width = max(8, int(label["width"] * pixels_per_stud))
+    height = max(6, int(label["height"] * pixels_per_stud))
+    image = Image.new("RGBA", (width, height), label["color"] + (0,))
+    size = max(4, int(height / 1.2))
+    font = label_font(label["italic"], size)
+    text_width = font.getlength(label["text"]) if label["text"] else 0
+    if text_width > width:
+        size = max(4, int(size * width / text_width))
+        font = label_font(label["italic"], size)
+        text_width = font.getlength(label["text"])
+    draw = ImageDraw.Draw(image)
+    alpha = int(255 * label["alpha"])
+    draw.text(((width - text_width) / 2, height / 2), label["text"], font=font, fill=label["color"] + (alpha,),
+              anchor="lm")
+    return image
+
+
+def perspective_coefficients(source, target):
+    """PIL PERSPECTIVE katsayıları: hedef (ekran) noktasından kaynak (doku) noktasına."""
+    rows = []
+    rhs = []
+    for (sx, sy), (tx, ty) in zip(source, target):
+        rows.append([tx, ty, 1, 0, 0, 0, -sx * tx, -sx * ty])
+        rows.append([0, 0, 0, tx, ty, 1, -sy * tx, -sy * ty])
+        rhs.extend([sx, sy])
+    return np.linalg.solve(np.array(rows, dtype=float), np.array(rhs, dtype=float))
+
+
+def draw_label(image, camera, label):
+    angle = math.radians(label["angle"])
+    u = np.array([math.cos(angle), 0.0, math.sin(angle)])
+    v = np.array([-math.sin(angle), 0.0, math.cos(angle)])
+    half_w, half_h = u * label["width"] / 2, v * label["height"] / 2
+    corners = np.array([label["pos"] - half_w - half_h, label["pos"] + half_w - half_h,
+                        label["pos"] + half_w + half_h, label["pos"] - half_w + half_h])
+    points, depth = camera.project(corners)
+    if depth.min() < 1:
+        return
+    span = max(np.linalg.norm(points[1] - points[0]), 1.0)
+    texture = label_image(label, min(6.0, max(0.5, 2.0 * span / label["width"])))
+    w, h = texture.size
+    try:
+        coefficients = perspective_coefficients([(0, 0), (w, 0), (w, h), (0, h)], [tuple(p) for p in points])
+    except np.linalg.LinAlgError:
+        return
+    layer = texture.transform(image.size, Image.PERSPECTIVE, tuple(coefficients), Image.BILINEAR)
+    image.paste(layer, (0, 0), layer)
 
 
 def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(1600, 900), supersample=2):
@@ -331,7 +470,11 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
     if world.grid:
         min_x, min_z, cols, rows, cell = world.grid
         texture = ground_texture(world)
+        if DEVICE:
+            texture = device(texture).astype(np.uint8)
         sea = np.array(world.water[0] if world.water else (94, 166, 196), dtype=np.float32)
+        if DEVICE:
+            sea = device(sea).astype(np.float32)
         sky = np.array((188, 214, 232), dtype=np.float32)
         pixels = np.asarray(image, dtype=np.uint8).copy()
         per_stud = TEXTURE_SCALE / cell
@@ -381,8 +524,8 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
             if face_normal(face)[1] < 0.3:
                 continue
             ground = face - np.outer((face[:, 1] - 0.32) / SUN[1], SUN)
-            points, depth = camera.project(ground)
-            if depth.min() < 1:
+            points = camera.project_clipped(ground)
+            if points is None:
                 continue
             shadow_draw.polygon([tuple(p) for p in points], fill=(38, 32, 52, 255))
     alpha = shadow_layer.split()[3].point(lambda v: 70 if v else 0)
@@ -404,8 +547,8 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
             centre = face.mean(axis=0)
             if normal @ (camera.position - centre) <= 0:
                 continue
-            points, depth = camera.project(face)
-            if depth.min() < 1:
+            points = camera.project_clipped(face)
+            if points is None:
                 continue
             if points[:, 0].max() < 0 or points[:, 0].min() > width or points[:, 1].max() < 0 \
                     or points[:, 1].min() > height:
@@ -414,8 +557,18 @@ def render_view(world, path, focus, distance, pitch=55, yaw=0, fov=50, size=(160
             key = (0, top, -distance_to) if flat else (1, -distance_to, 0.0)
             faces.append((key, points, shade(part["color"], normal, part["material"]),
                           int(255 * part["alpha"])))
+    for label in world.labels:
+        x, y, z = label["pos"]
+        if not (view[0] - label["width"] <= x <= view[2] + label["width"]
+                and view[1] - label["width"] <= z <= view[3] + label["width"]):
+            continue
+        distance_to = float(np.linalg.norm(camera.position - label["pos"]))
+        faces.append(((0, float(y), -distance_to), None, label, 0))
     faces.sort(key=lambda item: item[0])
     for _key, points, color, alpha_value in faces:
+        if points is None:
+            draw_label(image, camera, color)
+            continue
         draw.polygon([tuple(p) for p in points], fill=color + (alpha_value,))
 
     if supersample > 1:
@@ -457,9 +610,16 @@ def main():
     parser.add_argument("--views", default="", help="yalnız bu görünümler (virgülle)")
     parser.add_argument("--at", default="", help="ek görünüm: ad:x:z:uzaklık[:eğim[:yön]]")
     parser.add_argument("--size", default="1600x900", help="görünüm resmi boyutu (GENxYÜK)")
+    parser.add_argument("--labels", default="", help="ek yazı dökümü (LB| satırları; ör. istemci dökümü)")
+    parser.add_argument("--device", type=float, default=None,
+                        help="cihaz benzeri ışık: yukarı bakan yüze düşen ışık L (doğrusal; ör. 4.9 eski ışık, 1.3 yeni)")
     args = parser.parse_args()
+    global DEVICE
+    DEVICE = args.device if args.device and args.device > 0 else None
     view_size = tuple(int(v) for v in args.size.lower().split("x"))
     world = load(args.dump)
+    if args.labels:
+        world.labels.extend(load(args.labels).labels)
     os.makedirs(args.out, exist_ok=True)
     print("parça: %d, arazi satırı: %d, durak: %d" % (len(world.parts), len(world.rows), len(world.stops)))
     wanted = set(filter(None, args.views.split(",")))

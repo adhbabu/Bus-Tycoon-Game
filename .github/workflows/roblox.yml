@@ -111,9 +111,9 @@ jobs:
             # dünya haritasının parça dökümü ("W" önekli satırlar) resim için ayrı dosyaya
             if [ "$city" = world ]; then
               grep -E '^W(P|CS|CD|CL)\|' ../boot.out | sed 's/^W//' | gzip -9 > ../sim-regions-world.txt.gz || true
-              grep -E '^V(P|CS|CD|CL)\|' ../boot.out | sed 's/^V//' | gzip -9 > ../sim-regions-client.txt.gz || true
+              grep -E '^V(P|CS|CD|CL|LB)\|' ../boot.out | sed 's/^V//' | gzip -9 > ../sim-regions-client.txt.gz || true
             fi
-            grep -v -E '^[WV](P|CS|CD|CL)\|' ../boot.out >> ../sim.log
+            grep -v -E '^[WV](P|CS|CD|CL|LB)\|' ../boot.out >> ../sim.log
             if ! grep -q '^SONUÇ: BAŞARILI' ../boot.out; then code=1; echo "şehir açılışı düştü: $city" >> ../sim.log; fi
           done
           echo "çıkış kodu: $code" >> ../sim.log

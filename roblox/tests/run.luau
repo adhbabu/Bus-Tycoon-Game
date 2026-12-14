@@ -35,6 +35,7 @@ local WeeklyRules = require("../src/shared/Util/Weekly")
 local CodeRules = require("../src/shared/Util/Codes")
 local Rush = require("../src/shared/Util/Rush")
 local Reminder = require("../src/shared/Util/Reminder")
+local WorldPaint = require("../src/shared/Util/WorldPaint")
 
 -- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
 -- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
@@ -1997,6 +1998,226 @@ do
 	local sx, sz = RegionLoader.simplify({ 0, 1, 2, 3, 3 }, { 0, 0.01, 0, 0, 5 }, 0.5)
 	check("simplify", #sx == 3 and sx[1] == 0 and sx[3] == 3 and sz[3] == 5, `{#sx}`)
 	check("polyline length", near(RegionLoader.length({ 0, 3, 3 }, { 0, 4, 10 }), 11))
+
+	-- Dünya haritasının boyası (WorldPaint): her kara hücresinin ülkesi, komşu ülkeler ayrı tonda
+	local sources: { WorldPaint.Source } = {}
+	for index, meta in metas do
+		table.insert(sources, { meta = meta, land = lands[index] })
+	end
+	local paintGrid: WorldPaint.Grid =
+		{ minX = world.minX, minZ = world.minZ, cols = world.cols, rows = world.rows, cell = world.cell }
+	local TINTS = 6
+	local paint = WorldPaint.paint(paintGrid, grid, sources, TINTS)
+	local owned = 0
+	for _, country in paint.countries do
+		if country.owned then
+			owned += 1
+		end
+	end
+	check("paint countries", #paint.countries >= 30 and owned >= 40, `{#paint.countries} ülke, {owned} bölgelerin`)
+	local unpainted, landCells = 0, 0
+	for at = 0, world.cols * world.rows - 1 do
+		if buffer.readu8(grid, at) ~= RegionLoader.SEA then
+			landCells += 1
+			if buffer.readu8(paint.country, at) == 0 then
+				unpainted += 1
+			end
+		end
+	end
+	check("paint every land cell has a country", landCells > 0 and unpainted == 0, `{unpainted}/{landCells}`)
+	local conflicts, tinted, badTint = 0, 0, 0
+	for c, area in paint.areas do
+		tinted += 1
+		local t = paint.tints[c]
+		if not t or t < 1 or t > TINTS or area <= 0 then
+			badTint += 1
+		end
+		for other in paint.neighbours[c] or {} do
+			if paint.tints[other] == t then
+				conflicts += 1
+			end
+		end
+	end
+	check("paint tints in range", tinted >= 40 and badTint == 0, `{tinted} ülke, {badTint} bozuk`)
+	check("paint neighbours differ", conflicts == 0, `{conflicts}`)
+	local function isoAt(x: number, z: number): string
+		local column = math.floor((x - world.minX) / world.cell)
+		local row = math.floor((z - world.minZ) / world.cell)
+		local c = buffer.readu8(paint.country, row * world.cols + column)
+		return if c > 0 then paint.countries[c].iso else ""
+	end
+	for stopId, iso in { paris = "FRA", berlin = "DEU", madrid = "ESP", tokyo = "JPN", beijing = "CHN" } do
+		local stop = ids[stopId]
+		check(`paint {stopId} in {iso}`, stop ~= nil and isoAt(stop.x, stop.z) == iso, stop and isoAt(stop.x, stop.z))
+	end
+	-- Anahtarlar: bölge + ton; yabancı kara 1
+	local keys = WorldPaint.landKeys(paintGrid, grid, paint)
+	local keyOk = true
+	for at = 0, world.cols * world.rows - 1 do
+		local value, key = buffer.readu8(grid, at), buffer.readu8(keys, at)
+		if value == RegionLoader.SEA then
+			keyOk = keyOk and key == 0
+		elseif value == RegionLoader.FOREIGN then
+			keyOk = keyOk and key == 1
+		else
+			local foreign, order, tone = WorldPaint.keyInfo(key)
+			keyOk = keyOk
+				and not foreign
+				and order == value - 1
+				and tone == (paint.tints[buffer.readu8(paint.country, at)] or 1)
+		end
+	end
+	check("land keys: region + tint", keyOk)
+	-- Sığlık: kara ve bir hücre çevresi; açık deniz değil
+	local shallow = WorldPaint.shallow(paintGrid, grid, paint.lake)
+	local shallowCells, landInside = 0, true
+	for at = 0, world.cols * world.rows - 1 do
+		if buffer.readu8(shallow, at) == 1 then
+			shallowCells += 1
+		elseif buffer.readu8(grid, at) ~= RegionLoader.SEA then
+			landInside = false
+		end
+	end
+	check(
+		"shallow band",
+		landInside and shallowCells > landCells and shallowCells < world.cols * world.rows / 2,
+		`{shallowCells} / {landCells}`
+	)
+	-- Kıyı çentikleri: boş hücrede, iki dik komşusu aynı anahtarla dolu
+	local notches = WorldPaint.notches(keys, world.cols, world.rows, 0, 40)
+	local notchOk = #notches > 1000
+	for _, item in notches do
+		local at = item.row * world.cols + item.column
+		local up = (item.row + item.dv) * world.cols + item.column
+		local side = at + item.dh
+		notchOk = notchOk
+			and buffer.readu8(keys, at) == 0
+			and buffer.readu8(keys, up) == item.value
+			and buffer.readu8(keys, side) == item.value
+			and item.length >= 1
+			and item.length <= 40
+	end
+	check("coast notches", notchOk, `{#notches}`)
+	local px, pz, ux, uz, vx, vz, length =
+		WorldPaint.wedgeFrame(paintGrid, { dv = -1, dh = 1, row = 10, column = 20, length = 3, value = 5 })
+	check(
+		"notch wedge frame",
+		near(px, world.minX + 23 * world.cell)
+			and near(pz, world.minZ + 10 * world.cell)
+			and ux == -1
+			and uz == 0
+			and vx == 0
+			and vz == 1
+			and length == 3 * world.cell
+	)
+	-- Yol zincirleri: bütün kenarlar bir kez, toplam boy aynı, parça sayısı az
+	local europe = regions[1].graph
+	local chains = WorldPaint.chains(europe)
+	local edgeLength, chainLength = 0, 0
+	for _, edge in europe.edges do
+		local xs = { europe.x[edge.a] }
+		local zs = { europe.z[edge.a] }
+		for i = 1, #edge.xs do
+			table.insert(xs, edge.xs[i])
+			table.insert(zs, edge.zs[i])
+		end
+		table.insert(xs, europe.x[edge.b])
+		table.insert(zs, europe.z[edge.b])
+		edgeLength += RegionLoader.length(xs, zs)
+	end
+	local chainsOk = #chains > 0 and #chains < #europe.edges
+	for _, chain in chains do
+		chainLength += RegionLoader.length(chain.xs, chain.zs)
+		chainsOk = chainsOk and #chain.xs >= 2 and #chain.xs == #chain.zs and chain.class >= 0 and chain.class <= 2
+	end
+	check(
+		"road chains cover every edge",
+		chainsOk and near(edgeLength, chainLength, edgeLength * 1e-9 + 1e-6),
+		`{#chains} zincir / {#europe.edges} kenar`
+	)
+	local dashes = WorldPaint.dashes({ 0, 30, 30 }, { 0, 0, 18 }, 14, 10)
+	check(
+		"ferry dashes",
+		#dashes == 3
+			and near(dashes[1][3], 14)
+			and near(dashes[2][1], 24)
+			and near(dashes[2][3], 30)
+			and near(dashes[3][2], 0)
+			and near(dashes[3][4], 8),
+		`{#dashes}`
+	)
+	-- Yazı biçimi: Türkçe büyük harf (i → İ, ı → I), aralıklı harfler
+	check("upper tr", WorldPaint.upper("istanbul ılık çekya", "tr") == "İSTANBUL ILIK ÇEKYA")
+	check("upper en", WorldPaint.upper("istanbul", "en") == "ISTANBUL")
+	check("upper latin", WorldPaint.upper("lüksemburg şğö åé", "tr") == "LÜKSEMBURG ŞĞÖ ÅÉ")
+	check("spaced", WorldPaint.spaced("KUZEY MAKEDONYA") == "K U Z E Y   M A K E D O N Y A")
+	-- Ülke adları: ülkenin içinde, hiçbir şehrin yakınında değil, boyu sınırlarda
+	local stops: { WorldPaint.Stop } = {}
+	for _, stop in world.stops do
+		table.insert(stops, { x = stop.x, z = stop.z, weight = stop.weight })
+	end
+	local labels = WorldPaint.countryLabels(paintGrid, grid, paint, stops)
+	local byName: { [string]: WorldPaint.Label } = {}
+	local labelsOk = #labels >= 30
+	for _, label in labels do
+		byName[label.nameEn] = label
+		local a = math.rad(label.angle)
+		local lx, lz = math.cos(a), math.sin(a)
+		local margin = 0.3 * label.height + 10
+		for _, stop in stops do
+			local dx, dz = stop.x - label.x, stop.z - label.z
+			local along, across = dx * lx + dz * lz, -dx * lz + dz * lx
+			if math.abs(along) <= label.width / 2 + margin and math.abs(across) <= label.height / 2 + margin then
+				labelsOk = false
+			end
+		end
+		labelsOk = labelsOk
+			and label.kind == "country"
+			and label.height >= 24 - 1e-6
+			and label.height <= 120
+			and math.abs(label.angle) <= 32
+			and WorldPaint.text(label, "tr") ~= ""
+	end
+	check("country labels inside, away from cities", labelsOk, `{#labels}`)
+	local france, germany = byName.France, byName.Germany
+	check(
+		"country labels: France, Germany in their land",
+		france ~= nil
+			and germany ~= nil
+			and france.height > 60
+			and isoAt(france.x, france.z) == "FRA"
+			and isoAt(germany.x, germany.z) == "DEU"
+			and WorldPaint.text(france, "tr") == "F R A N S A"
+			and WorldPaint.text(france, "en") == "F R A N C E"
+	)
+	-- Deniz adları: suyun üstünde
+	local seas = WorldPaint.seaLabels(paintGrid, grid, (metas[1] :: any).projection, stops)
+	local seasOk = #seas >= 12
+	for _, label in seas do
+		local column = math.floor((label.x - world.minX) / world.cell)
+		local row = math.floor((label.z - world.minZ) / world.cell)
+		local inside = column >= 0 and column < world.cols and row >= 0 and row < world.rows
+		seasOk = seasOk and label.kind == "sea" and (not inside or buffer.readu8(grid, row * world.cols + column) == 0)
+	end
+	check("sea labels on water", seasOk, `{#seas} / {#WorldPaint.SEAS}`)
+	local all = table.clone(labels)
+	for _, label in seas do
+		table.insert(all, label)
+	end
+	local decoded = WorldPaint.decode(WorldPaint.encode(all))
+	local roundTrip = #decoded == #all
+	for i, label in decoded do
+		local original = all[i]
+		roundTrip = roundTrip
+			and label.kind == original.kind
+			and label.nameTr == original.nameTr
+			and label.nameEn == original.nameEn
+			and label.spaced == original.spaced
+			and near(label.x, original.x, 0.051)
+			and near(label.height, original.height, 0.051)
+	end
+	check("labels encode / decode", roundTrip, `{#decoded} / {#all}`)
+	print(`  harita boyası: {#paint.countries} ülke, {#notches} kıyı üçgeni, {#labels} ülke adı, {#seas} deniz adı`)
 end
 
 -- ---------------------------------------------------------------- Şehir sunucusu eşleştirmesi (Matchmaking)

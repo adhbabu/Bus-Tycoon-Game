@@ -8,6 +8,7 @@
 --   TG|minX|minZ|sütun|satır|hücre        TM|no|malzeme|renk|enAlçak|enYüksek|hücre sayısı
 --   TR|satır|no*adet,no*adet,…            (0 = boş)        TW|su rengi|su saydamlığı
 --   CS|durak no|ad|x|z|ağırlık   CD|garaj|x|z|arsaX|arsaZ|yönX|yönZ   CL|simge yapı|tür|x|z|ün
+--   LB|x|y|z|en|boy|açı|renk|saydamlık|biçim|yazı   yere yatık yazı (SurfaceGui; açı derece +X'ten +Z'ye, biçim i italik)
 
 local Dump = {}
 
@@ -255,6 +256,43 @@ function Dump.city(City, emit)
 			)
 		)
 	end
+end
+
+--- Yere yatık yazıları yazar (root altındaki "Yazi" adlı, açık SurfaceGui'li parçalar: dünya haritasının ülke ve deniz
+--- adları, Controllers/MapLabels). Yazının okunduğu yön parçanın yerel −X'i. Yazı sayısını döndürür.
+function Dump.labels(root, emit)
+	local count = 0
+	for _, part in root:GetDescendants() do
+		local gui = part:FindFirstChild("Yazi")
+		if not gui or gui.ClassName ~= "SurfaceGui" or not gui.Enabled then
+			continue
+		end
+		local label = gui:FindFirstChildOfClass("TextLabel")
+		if not label or label.Text == "" then
+			continue
+		end
+		local cf, size = part.CFrame, part.Size
+		local angle = math.deg(math.atan2(-cf.r20, -cf.r00))
+		local font = label.FontFace
+		local italic = font and font.Style and font.Style.Name == "Italic"
+		emit(
+			string.format(
+				"LB|%.2f|%.2f|%.2f|%.2f|%.2f|%.2f|%s|%.2f|%s|%s",
+				cf.X,
+				cf.Y,
+				cf.Z,
+				size.X,
+				size.Y,
+				angle,
+				hex(label.TextColor3),
+				label.TextTransparency,
+				if italic then "i" else "c",
+				label.Text
+			)
+		)
+		count += 1
+	end
+	return count
 end
 
 return Dump
