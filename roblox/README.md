@@ -328,12 +328,12 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
     yakındaki durak simgesini örtmesin diye ekranda en çok 90 px kenara kayar.
   * Kendi rozetine, kendi terminal binana ya da garaj panelindeki **Terminalim** düğmesine dokununca kamera terminale
     0,7 sn'de yumuşakça iner (`Camera.orbit`: 40° eğim; sürükleyerek çevresinde döndürülür, yakınlaştırılır; kaydırma
-    binanın yakınında kalır). Bina, panelin dışında kalan alanın ortasına sığar. Sağda (dikey telefonda altta)
-    **Terminalim** paneli açılır (`Ui/TerminalPanel.luau`): seviye ve "Büyüt", 12 renk
-    + Otomatik (ücretsiz), 3 cephe stili (Klasik, Modern, Tarihî; ücretsiz) ve 6 süs ($2.000–$50.000, bir kez
-    alınır). Yakın bakışta alt çubuk, harita düğmeleri ve para hapı gizlenir; "Haritaya dön", ✕ ya da Esc önceki
-    görünüme döndürür. Başka şirketin rozeti aynı yakın bakışı yalnız okunur küçük bir kartla açar (ad, seviye, stil,
-    süs sayısı).
+    binanın yakınında kalır). Bina, panelin dışında kalan alanın ortasına sığar (telefon dönünce yeniden sığar). Sağda
+    (dikey telefonda altta) **Terminalim** paneli açılır (`Ui/TerminalPanel.luau`), bu sırayla: 12 renk + Otomatik
+    (ücretsiz), 3 cephe stili (Klasik, Modern, Tarihî; ücretsiz), 6 süs ($2.000–$50.000, bir kez alınır), en sonda
+    seviye ve "Büyüt". Yakın bakışta alt çubuk, harita düğmeleri ve para hapı gizlenir; "Haritaya dön", ✕ ya da Esc
+    önceki görünüme döndürür. Başka şirketin rozeti aynı yakın bakışı yalnız okunur küçük bir kartla açar (ad,
+    seviye, stil, süs sayısı).
   * Sunucu (`TerminalSetColor`, `TerminalSetStyle`, `TerminalBuyDecor`; saniyede 2 istek, en çok 4 birikir) seçimi
     doğrular, süs parasını önce harcar, sonra kayda yazar; alınmış süse para alınmaz. Görünüm binaya
     `WorldApi.setGarageLook` ile her değişimde ve garaj verilince uygulanır. Garaj modelinde sahibin numarası, adı ve

@@ -51,6 +51,7 @@ local TAG = "Terminal"
 local RADIUS = if City.IS_WORLD then 50 else 28 -- terminalin yarıçapı (stud): yakın bakışta görünen alana sığar
 local HIT_MIN = if City.IS_WORLD then 30 else 14 -- binaya dokunma: avludan küçükse en az bu yarıçap (stud)
 local REFRESH = 1 -- başka şirketin kartı bu aralıkla yenilenir (sn)
+local REFIT_DELAY = 0.25 -- ekran boyu değişince (telefon döndü) kamera bu kadar sonra yeniden sığdırılır (sn)
 
 local changed: Signal.Signal<boolean> = Signal.new()
 --- Yakın bakış açıldı (true) ya da kapandı (false).
@@ -61,6 +62,7 @@ local activeIndex: number? = nil
 local activeOwn = false
 local mounted = false
 local clock = 0
+local refitIn: number? = nil -- yeniden sığdırmaya kalan süre (sn; nil = bekleyen yok)
 local connections: { RBXScriptConnection } = {}
 local subscriptions: { Signal.Connection } = {}
 
@@ -254,6 +256,7 @@ end
 local function close()
 	activeIndex = nil
 	activeOwn = false
+	refitIn = nil
 	TerminalPanel.hide()
 	MapPicker.setSuspended(false)
 	changed.fire(false)
@@ -330,9 +333,30 @@ local function onState(state: Types.PlayerState)
 	TerminalPanel.refresh(state)
 end
 
--- Başka şirketin kartı: sahip çıktıysa kapanır, yoksa yeni bilgiyle yenilenir
+-- Ekranın boyu değişti (telefon döndü, pencere büyüdü): panel kendi yerleşimini yeniler, kamera terminali yeni
+-- görünen alana yeniden sığdırır (uzaklık ve yakınlaşma sınırları da yeni alana göre)
+local function refit()
+	local index = activeIndex
+	if index == nil then
+		return
+	end
+	local info = TerminalView.describe(index)
+	Camera.orbit(info.position.X, info.position.Z, RADIUS, TerminalPanel.offset, TerminalPanel.visible)
+end
+
+-- Bekleyen yeniden sığdırma; başka şirketin kartı: sahip çıktıysa kapanır, yoksa yeni bilgiyle yenilenir
 local function onHeartbeat(dt: number)
 	local index = activeIndex
+	local remaining = refitIn
+	if index ~= nil and remaining ~= nil then
+		remaining -= dt
+		if remaining <= 0 then
+			refitIn = nil
+			refit()
+		else
+			refitIn = remaining
+		end
+	end
 	if index == nil or activeOwn then
 		return
 	end
@@ -386,6 +410,17 @@ function TerminalView.start()
 		end)
 	)
 	table.insert(connections, RunService.Heartbeat:Connect(onHeartbeat))
+	local camera = Workspace.CurrentCamera
+	if camera then
+		table.insert(
+			connections,
+			camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+				if activeIndex ~= nil then
+					refitIn = REFIT_DELAY
+				end
+			end)
+		)
+	end
 end
 
 function TerminalView.destroy()

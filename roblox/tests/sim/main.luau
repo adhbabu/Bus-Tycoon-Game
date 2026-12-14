@@ -6355,10 +6355,13 @@ do
 			end
 			print(`  terminalin çevresinde {dumpNearby(170)} parça (TUP)`)
 			local body = panel:FindFirstChild("Govde")
+			-- yakın bakış açıkken ekran değişir (1920×1080 → yatay telefon → dikey: telefon döndü); yeniden girmeden
+			-- kamera yeni görünen alana sığar (TerminalView, REFIT_DELAY + geçiş)
+			check("ekran değişmeden önce yakın bakış açık", View.isActive() and CameraApi.isOrbiting())
 			for _, size in { { 844, 390 }, { 390, 844 } } do
 				local width, height = size[1], size[2]
 				resize(width, height)
-				reenter(own)
+				Sim.advance(2)
 				local ok, detail = fits(panel, width, height, 20)
 				check(`Terminalim paneli {width}×{height}: yerinde, düğmeler ≥ 44 px ve ayrık`, ok, detail)
 				local placed, where = framing(panel, ownModel, width, height)
