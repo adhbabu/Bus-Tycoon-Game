@@ -258,6 +258,14 @@ function World.setGarageLevel(index: number, level: number)
 	end
 end
 
+--- Terminalin görünümü (renk, cephe stili, süsler; Shared/TerminalCatalog). Şimdilik yalnız sözleşme: kurucular
+--- (World/Depots, World/WorldDepots) görünümü uyguladığında buradan çağrılır.
+function World.setGarageLook(index: number, look: { color: Color3?, style: number, decor: { string } })
+	World.init()
+	local _ = index
+	local _ = look
+end
+
 --- Durağın modeli (sunucu "Waiting" niteliğini bunun üstüne yazar); bilinmeyen durakta nil.
 function World.stopModel(stopId: string): Model?
 	World.init()

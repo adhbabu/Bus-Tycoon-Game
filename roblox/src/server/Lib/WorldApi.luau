@@ -6,10 +6,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
 
+-- Terminalin görünümü (Shared/TerminalCatalog): renk (nil = sahibin otomatik rengi), stil 1..#STYLES, alınmış süsler
+export type GarageLook = { color: Color3?, style: number, decor: { string } }
+
 type World = {
 	parkingSlots: (index: number) -> { CFrame },
 	setGarageOwner: (index: number, ownerName: string?, color: Color3?) -> (),
 	setGarageLevel: (index: number, level: number) -> (),
+	setGarageLook: (index: number, look: GarageLook) -> (),
 	stopModel: (stopId: string) -> Model?,
 }
 
@@ -92,6 +96,17 @@ function WorldApi.setGarageLevel(index: number, level: number)
 	end)
 	if not ok then
 		warn(`[WorldApi] setGarageLevel({index}, {level}) başarısız: {tostring(err)}`)
+	end
+end
+
+--- Terminalin görünümü: renk, cephe stili ve süsler (World/TerminalBuilding kurar). Garaj boşsa çağrılmaz.
+function WorldApi.setGarageLook(index: number, look: GarageLook)
+	local ok, err = pcall(function(): boolean
+		World.setGarageLook(index, look)
+		return true
+	end)
+	if not ok then
+		warn(`[WorldApi] setGarageLook({index}) başarısız: {tostring(err)}`)
 	end
 end
 
