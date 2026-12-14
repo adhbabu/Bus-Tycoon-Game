@@ -74,6 +74,17 @@ Türkçe `$2.500`, `$12,5 B` (`src/shared/Util/Format.luau`).
   kulübeye döner. Garaj panelinden büyütünce panel kapanır, kamera garaja süzülür, sahibin ekranında "<bina> açıldı!"
   yazısı, yerde yayılan altın halkalar ve fanfar çıkar. Panel sonraki binanın adını yazar ("Sonraki: Otogar · 16 park
   yeri"). Kayıt değişmez (seviye zaten `garageLevel`).
+* **Terminalin 3B görünümü:** garaj binası (şehirde `World/Depots`, dünya haritasında `World/WorldDepots`) tek kurucudan
+  gelir (`World/TerminalBuilding`, saf kurallar `World/TerminalPlan`) ve terminalin görünümünü taşır
+  (`Shared/TerminalCatalog`, `WorldApi.setGarageLook`): renk (vurgu parçaları: çatı, saçak, bayrak…), cephe stili
+  (1 Klasik/Classic = bugünkü görünüm; 2 Modern: serin açık cephe, düz çatı, ince koyu pencere bandı; 3 Tarihî/Heritage:
+  sıcak taş ve tuğla, kiremit çatı, kapıda kemer süsü) ve süsler (ağaçlar, çiçek tarhları, bayraklar, çeşme, bekleme
+  saçağı, saat kulesi: kulesiz binada ayrı küçük kule, kuleli binada süslü büyük kadran). Süsler sabit yerlerde durur,
+  park bölmelerine, kapıya ve yola girmez; neon ve cam yok. Stil ya da süs değişince yalnız bina yeniden kurulur, yalnız
+  renk değişince boyanır. Her terminal modeli "Terminal" etiketli; nitelikleri `OwnerName`, `OwnerColor`, `Level`,
+  `Style`, `Decor`; `PrimaryPart` binanın gövdesi. Dünya haritasında sahipli terminal derli toplu bir koç terminalidir:
+  gri asfaltta 2 × 13 boyalı koç yeri, kaldırım ve bordür, arkada bina, peron ve bahçe (2,6 ölçek, en çok ~150 parça);
+  sahipsiz terminal küçük nötr bir parsel ve küçük "Boş terminal · Free terminal" etiketidir.
 * **Durak kartı ve durak yükseltmeleri:** hat seçimi sürmüyorken haritada bir durağa dokununca yanında küçük bir kart
   açılır: durağın adı, şimdi bekleyen yolcu, yoğunluk (beş nokta, bir sözcük, dakikada gelen yolcu), duraktan geçen
   kendi hatların (renk hapları) ve durak yükseltmen (yatay telefonda kart kısalır: iki küçük satır gizlenir, düğmeler

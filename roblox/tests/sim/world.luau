@@ -16,6 +16,7 @@
 local Sim = require("./Roblox")
 local Dump = require("./Dump")
 local tree = require("./gen/tree")
+local TerminalCheck = require("./TerminalCheck")
 
 local PART_BUDGET = 45000 -- dünya haritasının parça sınırı (şehrin 56 000'inin altında)
 local OWNER = 12013472490 -- Util/Admin.OWNER_IDS: yönetici paneli bu oyuncuda kurulur
@@ -202,6 +203,259 @@ return function()
 		Travel ~= nil and Travel.WORLD_MAX == firstRegionDepots and firstRegionDepots == 8,
 		`{Travel and Travel.WORLD_MAX} / {firstRegionDepots}`
 	)
+	-- Terminaller (World/WorldDepots): "Terminal" etiketi ve nitelikler; sahipsiz terminal küçük nötr parsel ve küçük
+	-- "BOŞ TERMİNAL · FREE TERMINAL" etiketi. Vitrin: altı terminal sahipli, seviye / stil / renk / süslerle (dökümde
+	-- görünür, sonra kalkar). Her seviye × stil × bütün süslerde: terminal ≤ 220 parça; 25 koç yeri asfaltta; koçun
+	-- boyundan (8 stud) alçak hiçbir bina / süs / avlu parçası koçların park yerine, giriş ve çıkış yoluna (Systems/BusSim)
+	-- girmez; süsler binaya ve avlu lambalarına girmez; her parça arsada (giriş yolu dışında).
+	local TerminalCatalog, World
+	runIn("server", "terminal modülleri", function()
+		TerminalCatalog = Sim.require("server", Shared.TerminalCatalog)
+		World = Sim.require("server", serverRoot.Systems.World)
+	end)
+	local CollectionService = game:GetService("CollectionService")
+	local Types = Sim.Types
+	local function terminal(index)
+		return depots and depots:FindFirstChild("Depot" .. index)
+	end
+	local untagged, badVacant, badSign = 0, 0, 0
+	for index = 1, #City.DEPOTS do
+		local model = terminal(index)
+		if not model then
+			continue
+		end
+		if not CollectionService:HasTag(model, "Terminal") then
+			untagged += 1
+		end
+		local yard = model:FindFirstChild("Yard")
+		local lot = yard and yard:FindFirstChild("Lot")
+		local parts = 0
+		for _, item in model:GetDescendants() do
+			if Sim.isA(item.ClassName, "BasePart") then
+				parts += 1
+			end
+		end
+		if
+			model:GetAttribute("OwnerName") ~= ""
+			or Types.typeof(model:GetAttribute("OwnerColor")) ~= "Color3"
+			or model:GetAttribute("Level") ~= 1
+			or model:GetAttribute("Style") ~= 1
+			or model:GetAttribute("Decor") ~= ""
+			or model:FindFirstChild("Building") ~= nil
+			or not lot
+			or model.PrimaryPart ~= lot
+			or parts > 8
+		then
+			badVacant += 1
+		end
+		local gui = model:FindFirstChild("OwnerSign", true)
+		local label = gui and gui:FindFirstChild("OwnerLabel")
+		if
+			not gui
+			or gui.ClassName ~= "BillboardGui"
+			or gui.LightInfluence ~= 0
+			or gui.Size.X.Scale ~= 0
+			or gui.Size.X.Offset > 220
+			or not label
+			or not string.find(label.Text, "FREE TERMINAL", 1, true)
+			or not string.find(label.Text, "BOŞ TERMİNAL", 1, true)
+		then
+			badSign += 1
+		end
+	end
+	check('terminaller "Terminal" etiketli', untagged == 0, `{untagged} etiketsiz`)
+	check("sahipsiz terminal küçük nötr parsel (nitelikler, PrimaryPart)", badVacant == 0, `{badVacant} terminalde değil`)
+	check("sahipsiz terminalde küçük iki dilli etiket (ışıktan etkilenmez)", badSign == 0, `{badSign} terminalde değil`)
+
+	-- her seviye × stil, bütün süslerle (terminal 1): parça bütçesi ve yerleşim
+	local GROUND = 0.22
+	local CLEAR = 8 -- en yüksek koçun boyu (iki katlı ≈ 7,8)
+	local COACH_LENGTH, COACH_WIDTH = 24 * 1.4, 3.6 * 1.4
+	local PATHS = { gate = 23, lane = City.LANE_OFFSET, side = 2.15, ahead = 3, behind = 6, exitAhead = 2, nodeU = 64 }
+	local SIGN = { OwnerSign = true, Accent = true, SignStand = true }
+	local allDecor = {}
+	for _, item in (if TerminalCatalog then TerminalCatalog.DECOR else {}) do
+		table.insert(allDecor, item.key)
+	end
+	local function survey(index, tag)
+		local model = terminal(index)
+		local depot = City.depot(index)
+		local report = { parts = 0, problems = {}, slots = 0, outside = 0, hits = 0, clash = 0, stray = 0 }
+		if not model or not depot then
+			table.insert(report.problems, `{tag}: terminal yok`)
+			return report
+		end
+		local toLocal = TerminalCheck.frame(depot)
+		local function note(text)
+			if #report.problems < 6 then
+				table.insert(report.problems, `{tag} {text}`)
+			end
+		end
+		local obstacles, decorBoxes, buildingBoxes = {}, {}, {}
+		for _, child in model:GetChildren() do
+			for _, box in TerminalCheck.boxes(Sim, child, toLocal, Types.vec3, GROUND) do
+				report.parts += 1
+				if box.name ~= "Driveway" then
+					if box.minU < -96.4 or box.maxU > 25.4 or math.abs(box.minV) > 50.4 or math.abs(box.maxV) > 50.4 then
+						report.stray += 1
+						note(`{box.name} arsa dışı`)
+					end
+				end
+				if child.Name == "Decor" then
+					table.insert(decorBoxes, box)
+				elseif child.Name == "Building" and not SIGN[box.name] then
+					table.insert(buildingBoxes, box)
+				end
+				if box.maxY > 0.25 and box.minY < CLEAR and not SIGN[box.name] then
+					table.insert(obstacles, box)
+				end
+			end
+		end
+		-- koç yerleri asfaltta, koçların yolu engelsiz
+		local slots = World.parkingSlots(index)
+		report.slots = #slots
+		for _, slot in slots do
+			local u, v = toLocal(slot.Position.X, slot.Position.Z)
+			if
+				u + COACH_LENGTH / 2 > 18
+				or u - COACH_LENGTH / 2 < -58.5
+				or math.abs(v) + COACH_WIDTH / 2 > 46.5
+			then
+				report.outside += 1
+				note(string.format("koç yeri asfalt dışı (%.1f, %.1f)", u, v))
+			end
+			local place = { u = u, v = v }
+			for _, path in TerminalCheck.paths(place, PATHS) do
+				local hits = TerminalCheck.sweep(place, path, obstacles, COACH_LENGTH, COACH_WIDTH, 0.05, 3)
+				report.hits += #hits
+				for _, name in hits do
+					note(string.format("koç (%.0f, %.0f) ↔ %s", u, v, name))
+				end
+			end
+		end
+		-- süsler binaya ve avlu lambalarına girmez
+		local lamps = {}
+		for _, box in obstacles do
+			if box.name == "LampPole" or box.name == "LampHead" then
+				table.insert(lamps, box)
+			end
+		end
+		for _, box in decorBoxes do
+			for _, list in { buildingBoxes, lamps } do
+				for _, other in list do
+					if TerminalCheck.overlap(box, other, 0.05) then
+						report.clash += 1
+						note(`{box.name} ↔ {other.name}`)
+					end
+				end
+			end
+		end
+		return report
+	end
+	local largest, slotsWrong, outsideSlots, blocked, clashes, strays = 0, 0, 0, 0, 0, 0
+	local problems = {}
+	if World and TerminalCatalog then
+		runIn("server", "terminal yerleşimi", function()
+			World.setGarageOwner(1, "Deneme", Types.Color3.fromRGB(240, 120, 60))
+			for level = 1, 6 do
+				for style = 1, 3 do
+					World.setGarageLevel(1, level)
+					World.setGarageLook(1, { style = style, decor = allDecor })
+					local report = survey(1, `{level}/{style}`)
+					largest = math.max(largest, report.parts)
+					slotsWrong += if report.slots == 25 then 0 else 1
+					outsideSlots += report.outside
+					blocked += report.hits
+					clashes += report.clash
+					strays += report.stray
+					for _, text in report.problems do
+						if #problems < 8 then
+							table.insert(problems, text)
+						end
+					end
+				end
+			end
+			World.setGarageOwner(1, nil, nil)
+			World.setGarageLevel(1, 1)
+		end)
+	end
+	local detail = table.concat(problems, ", ")
+	print(`  terminal: en büyük terminal (6. seviye, bütün süsler) {largest} parça`)
+	check("terminal ≤ 220 parça (en üst seviye, bütün süsler)", largest > 100 and largest <= 220, `{largest}`)
+	check("her terminalde 25 koç yeri", slotsWrong == 0, `{slotsWrong} durumda farklı`)
+	check("koç yerleri asfaltta (koç 33,6 × 5,04)", outsideSlots == 0, detail)
+	check("koçların park yeri, giriş ve çıkış yolu engelsiz", blocked == 0, detail)
+	check("süsler binaya ve lambalara girmiyor", clashes == 0, detail)
+	check("terminal arsasında (giriş yolu dışında)", strays == 0, detail)
+	local reverted = terminal(1)
+	check(
+		"boşalan terminal parsele ve varsayılan görünüme döner",
+		reverted ~= nil
+			and reverted:FindFirstChild("Building") == nil
+			and reverted:FindFirstChild("Decor") == nil
+			and reverted:GetAttribute("Style") == 1
+			and reverted:GetAttribute("OwnerName") == ""
+			and reverted:FindFirstChild("OwnerSign", true) ~= nil
+	)
+
+	-- vitrin: altı terminal sahipli (dökümde görünür; tools/render_sim.py --at ile çizilir)
+	local showcase = {}
+	if World and TerminalCatalog then
+		runIn("server", "terminal vitrini kuruldu", function()
+			local samples = {
+				{ level = 6, style = 3, decor = allDecor, color = 1, name = "6 Tarihî, bütün süsler" },
+				{ level = 4, style = 2, decor = { "agaclar", "cicekler", "sacak" }, name = "4 Modern" },
+				{ level = 1, style = 1, decor = {}, name = "1 Klasik" },
+				{ level = 5, style = 1, decor = { "bayraklar", "cesme" }, color = 5, name = "5 Klasik" },
+				{ level = 2, style = 3, decor = { "saatkulesi", "agaclar" }, name = "2 Tarihî" },
+				{ level = 3, style = 2, decor = { "saatkulesi" }, color = 7, name = "3 Modern" },
+			}
+			for k, sample in samples do
+				local depot = City.DEPOTS[k]
+				World.setGarageOwner(depot.index, `Vitrin {depot.index}`, Types.Color3.fromRGB(64, 140, 204))
+				World.setGarageLevel(depot.index, sample.level)
+				World.setGarageLook(depot.index, {
+					color = if sample.color then TerminalCatalog.COLORS[sample.color] else nil,
+					style = sample.style,
+					decor = sample.decor,
+				})
+				table.insert(showcase, depot.index)
+				print(
+					string.format(
+						"  terminal vitrini: %s → terminal %d %s (arsa %.1f, %.1f; şehre doğru %.3f, %.3f)",
+						sample.name,
+						depot.index,
+						depot.name,
+						depot.plotX,
+						depot.plotZ,
+						depot.dirX,
+						depot.dirZ
+					)
+				)
+			end
+		end)
+	end
+	local ownedOk = 0
+	for _, index in showcase do
+		local model = terminal(index)
+		local building = model and model:FindFirstChild("Building")
+		local label = building and building:FindFirstChild("OwnerLabel", true)
+		if
+			model
+			and building
+			and model.PrimaryPart
+			and model.PrimaryPart:IsDescendantOf(building)
+			and model:GetAttribute("OwnerName") == `Vitrin {index}`
+			and label
+			and label.Text == `Vitrin {index}`
+			and model:FindFirstChild("Yard"):FindFirstChild("Lot") == nil
+			and model:FindFirstChild("Yard"):FindFirstChild("OwnerSign", true) == nil
+		then
+			ownedOk += 1
+		end
+	end
+	check("sahipli terminal: avlu, bina, tabelada sahibin adı, PrimaryPart binada", ownedOk == #showcase and #showcase == 6, `{ownedOk}/{#showcase}`)
+
 	local function emit(line)
 		print("W" .. line)
 	end
@@ -220,6 +474,14 @@ return function()
 		`{worldParts}`
 	)
 	check("bütün parçalar sabit (Anchored)", stats.unanchored == 0)
+	if World and #showcase > 0 then
+		runIn("server", "terminal vitrini kalktı", function()
+			for _, index in showcase do
+				World.setGarageOwner(index, nil, nil)
+				World.setGarageLevel(index, 1)
+			end
+		end)
+	end
 	check(
 		"parçalar ±25 000 stud içinde",
 		stats.minX >= -25000 and stats.maxX <= 25000 and stats.minZ >= -25000 and stats.maxZ <= 25000,

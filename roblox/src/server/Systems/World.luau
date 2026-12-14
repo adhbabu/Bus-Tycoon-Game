@@ -20,6 +20,7 @@ local WorldFolder = script.Parent.Parent.World
 local Atmosphere = require(WorldFolder.Atmosphere)
 local Bridges = require(WorldFolder.Bridges)
 local Roads = require(WorldFolder.Roads)
+local TerminalPlan = require(WorldFolder.TerminalPlan)
 local Terrain = require(WorldFolder.Terrain)
 
 -- Süs kurucularının sözleşmesi (World/Depots, Stops, Landmarks, Buildings, Trees): aşamasında ada göre yüklenir.
@@ -30,10 +31,12 @@ type DepotsModule = {
 	parkingSlots: (index: number) -> { CFrame },
 	setOwner: (index: number, ownerName: string?, color: Color3?) -> (),
 	setLevel: (index: number, level: number) -> (),
+	setLook: (index: number, look: GarageLook) -> (),
 	markPainted: () -> (),
 }
+-- Terminalin görünümü (Lib/WorldApi.GarageLook ile aynı)
+type GarageLook = { color: Color3?, style: number, decor: { string } }
 
-local SLOT_COUNT = 25
 local MUTED = { "Bridges", "Depots", "Stops", "Landmarks", "Buildings", "Trees" } -- maket boyası alan klasörler
 local KEEP_COLOR = { Ring = true, Plaza = true } -- durak simgesi (Style renkleriyle kurulur)
 
@@ -192,20 +195,16 @@ function World.init()
 	finish(city, started)
 end
 
--- Yedek park yerleri (Depots yoksa ya da bozuksa): arsada 5 × 5, burunlar yola dönük, ön sıra yola en yakın.
+-- Yedek park yerleri (Depots yoksa ya da bozuksa): kurucuyla aynı düzen (World/TerminalPlan), burunlar yola dönük,
+-- ön sıra yola en yakın.
 local function fallbackSlots(index: number): { CFrame }
 	local depot = City.depot(index) or City.DEPOTS[1]
-	local sideX, sideZ = -depot.dirZ, depot.dirX
-	local facing = Vector3.new(depot.dirX, 0, depot.dirZ)
-	local slots: { CFrame } = table.create(SLOT_COUNT)
-	for k = 0, SLOT_COUNT - 1 do
-		local row, column = k // 5, k % 5
-		local along = 14 - row * 8
-		local across = (column - 2) * 5.6
-		local x = depot.plotX + depot.dirX * along + sideX * across
-		local z = depot.plotZ + depot.dirZ * along + sideZ * across
-		local position = Vector3.new(x, City.ROAD_Y, z)
-		slots[k + 1] = CFrame.lookAt(position, position + facing)
+	local length = math.sqrt(depot.dirX * depot.dirX + depot.dirZ * depot.dirZ)
+	local facing = if length > 1e-3 then Vector3.new(depot.dirX / length, 0, depot.dirZ / length) else Vector3.new(0, 0, -1)
+	local slots: { CFrame } = {}
+	for _, point in TerminalPlan.slotPositions(depot.plotX, depot.plotZ, depot.dirX, depot.dirZ, City.IS_WORLD) do
+		local position = Vector3.new(point.x, City.ROAD_Y, point.z)
+		table.insert(slots, CFrame.lookAt(position, position + facing))
 	end
 	return slots
 end
@@ -258,12 +257,23 @@ function World.setGarageLevel(index: number, level: number)
 	end
 end
 
---- Terminalin görünümü (renk, cephe stili, süsler; Shared/TerminalCatalog). Şimdilik yalnız sözleşme: kurucular
---- (World/Depots, World/WorldDepots) görünümü uyguladığında buradan çağrılır.
-function World.setGarageLook(index: number, look: { color: Color3?, style: number, decor: { string } })
+--- Terminalin görünümü (renk, cephe stili, süsler; Shared/TerminalCatalog): kurucu (şehirde World/Depots, dünyada
+--- World/WorldDepots) doğrular ve uygular. Stil ya da süs değişince yalnız bina ve süsler yeniden kurulur, yalnız
+--- renk değişince boyanır; aynı görünüm bir şey değiştirmez. Hata olursa uyarır, oyunu durdurmaz.
+function World.setGarageLook(index: number, look: GarageLook)
 	World.init()
-	local _ = index
-	local _ = look
+	local module = depots
+	if not module then
+		return
+	end
+	local setLook = module.setLook
+	local ok, err = pcall(function(): boolean
+		setLook(index, look)
+		return true
+	end)
+	if not ok then
+		warn(`[World] Depots.setLook({index}) başarısız: {tostring(err)}`)
+	end
 end
 
 --- Durağın modeli (sunucu "Waiting" niteliğini bunun üstüne yazar); bilinmeyen durakta nil.

@@ -8,6 +8,8 @@
 local Sim = require("./Roblox")
 local Dump = require("./Dump")
 local tree = require("./gen/tree")
+local TerminalCheck = require("./TerminalCheck")
+local DepotFixture = require("./DepotFixture")
 
 local Types = Sim.Types
 local vec3 = Types.vec3
@@ -480,6 +482,368 @@ if World and city then
 			reset ~= nil and reset.level == 1 and reset.label ~= nil and string.find(reset.label.Text, "FREE", 1, true),
 			reset and reset.label and reset.label.Text
 		)
+	end)
+end
+
+-- ---------------------------------------------------------------- terminalin görünümü (renk, cephe stili, süsler)
+-- Her garaj modeli "Terminal" etiketli, nitelikleri (OwnerName, OwnerColor, Level, Style, Decor) güncel, PrimaryPart
+-- binanın gövdesi. World.setGarageLook: aynı görünüm binayı yeniden kurmaz, yalnız renk boyar, stil ve süs binayı
+-- değiştirir; sahibi giden garaj varsayılan görünüme döner. Bütün seviye × stil × bütün süslerde bina ve süsler arsada
+-- kalır, park bölmelerine, kapı aralığına girmez, süsler binanın ve avlunun parçalarına girmez.
+local topDecoratedParts = 0 -- en büyük bina + bütün süsler (şehrin en kötü durum bütçesi için)
+if World and city and serverRoot then
+	runIn("server", "terminal görünümü", function()
+		local worldFolder = serverRoot:FindFirstChild("World")
+		local Depots = Sim.require("server", worldFolder.Depots)
+		local TerminalBuilding = Sim.require("server", worldFolder.TerminalBuilding)
+		local TerminalCatalog = Sim.require("server", Shared.TerminalCatalog)
+		local Palette = Sim.require("server", Shared.Models.Palette)
+		local Style = Sim.require("server", Shared.Style)
+		local CollectionService = game:GetService("CollectionService")
+		local folder = city:FindFirstChild("Depots")
+		local function depotModel(index)
+			return folder and folder:FindFirstChild("Depot" .. index)
+		end
+		local function same(a, b)
+			return a ~= nil
+				and b ~= nil
+				and math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) < 0.004
+		end
+
+		-- sözleşme: etiket, nitelikler, PrimaryPart
+		local untagged, badAttributes, badPrimary = 0, 0, 0
+		for index = 1, #City.DEPOTS do
+			local model = depotModel(index)
+			if not model then
+				continue
+			end
+			if not CollectionService:HasTag(model, "Terminal") then
+				untagged += 1
+			end
+			local building = model:FindFirstChild("Building")
+			if
+				model:GetAttribute("OwnerName") ~= ""
+				or Types.typeof(model:GetAttribute("OwnerColor")) ~= "Color3"
+				or model:GetAttribute("Level") ~= (building and building:GetAttribute("Level"))
+				or model:GetAttribute("Style") ~= 1
+				or model:GetAttribute("Decor") ~= ""
+			then
+				badAttributes += 1
+			end
+			local primary = model.PrimaryPart
+			if not primary or not building or not primary:IsDescendantOf(building) then
+				badPrimary += 1
+			end
+		end
+		check('garaj modelleri "Terminal" etiketli', untagged == 0, `{untagged} garaj etiketsiz`)
+		check(
+			"garaj nitelikleri (OwnerName, OwnerColor, Level, Style, Decor)",
+			badAttributes == 0,
+			`{badAttributes} garajda yanlış`
+		)
+		check("garajın PrimaryPart'ı binanın gövdesi", badPrimary == 0, `{badPrimary} garajda değil`)
+
+		-- katalog ve Klasik renkler
+		local keys = {}
+		for _, item in TerminalCatalog.DECOR do
+			table.insert(keys, item.key)
+		end
+		check(
+			"süs anahtarları katalog sırasında",
+			table.concat(TerminalBuilding.DECOR_KEYS, ",") == table.concat(keys, ",")
+				and #TerminalCatalog.STYLES == 3,
+			table.concat(TerminalBuilding.DECOR_KEYS, ",")
+		)
+		local klasik = {
+			shed = Palette.wood,
+			garage = Palette.wall,
+			office = Palette.walls[2],
+			depot = Palette.walls[8],
+			station = Palette.walls[2],
+			terminal = Palette.walls[5],
+			grand = Palette.trim,
+			tower = Palette.wall,
+			trim = Palette.trim,
+			stone = Palette.stone,
+			paving = Palette.paving,
+			edge = Palette.markingYellow,
+			glass = Palette.glass,
+			glassBright = Palette.glassBright,
+			metal = Palette.metal,
+			wood = Palette.wood,
+			woodDark = Palette.woodDark,
+			window = Types.Color3.fromHex("#F7D08A"),
+			cream = Palette.cream,
+			ink = Palette.ink,
+			gold = Palette.gold,
+			shrub = Palette.grassDark,
+			pump = Palette.terracotta,
+			band = Palette.trim,
+			tile = Palette.terracotta,
+		}
+		local differ = {}
+		for role, color in klasik do
+			if not same(TerminalBuilding.color(1, role), color) then
+				table.insert(differ, role)
+			end
+		end
+		check("Klasik stil bugünkü renklerde (Palette)", #differ == 0, table.concat(differ, ","))
+
+		-- görünüm değişiklikleri (garaj 1)
+		local owner = Types.Color3.fromRGB(240, 120, 60)
+		local chosen = TerminalCatalog.COLORS[2]
+		World.setGarageOwner(1, "Deneme", owner)
+		World.setGarageLevel(1, 4)
+		local model = depotModel(1)
+		local first = model and model:FindFirstChild("Building")
+		local function roofs()
+			local list = {}
+			for _, item in (model and model:FindFirstChild("Building") or city):GetDescendants() do
+				if item.Name == "Roof" then
+					table.insert(list, item)
+				end
+			end
+			return list
+		end
+		World.setGarageLook(1, { style = 1, decor = {} })
+		check(
+			"aynı görünüm binayı yeniden kurmaz",
+			first ~= nil and model:FindFirstChild("Building") == first and same(roofs()[1] and roofs()[1].Color, owner)
+		)
+		World.setGarageLook(1, { color = chosen, style = 1, decor = {} })
+		local recoloured = roofs()
+		check(
+			"renk seçimi binayı boyar (yeniden kurmadan), OwnerColor güncel",
+			model:FindFirstChild("Building") == first
+				and #recoloured == 2
+				and same(recoloured[1].Color, chosen)
+				and same(model:GetAttribute("OwnerColor"), chosen)
+				and model:GetAttribute("OwnerName") == "Deneme",
+			`{#recoloured} çatı`
+		)
+		local station = TerminalBuilding.color(1, "station")
+		local function hallColor()
+			local building = model:FindFirstChild("Building")
+			local hall = building and building:FindFirstChild("Hall")
+			return hall and hall.Color
+		end
+		check("Klasik istasyonun duvarı soluk Palette rengi", same(hallColor(), Style.mute(station)))
+
+		World.setGarageLook(1, { color = chosen, style = 2, decor = {} })
+		local modern = model:FindFirstChild("Building")
+		local flat = roofs()
+		local bands = 0
+		for _, item in (modern or city):GetDescendants() do
+			if item.Name == "StyleBand" and same(item.Color, Style.mute(TerminalBuilding.color(2, "band"))) then
+				bands += 1
+			end
+		end
+		check(
+			"Modern stil: yeni bina, düz çatı (vurgu renginde), koyu pencere bandı, serin cephe",
+			modern ~= nil
+				and modern ~= first
+				and modern:GetAttribute("Style") == 2
+				and model:GetAttribute("Style") == 2
+				and #flat == 1
+				and flat[1].Size.Y < 1.3
+				and same(flat[1].Color, chosen)
+				and bands >= 2
+				and same(hallColor(), Style.mute(TerminalBuilding.color(2, "station"))),
+			`{#flat} çatı, {bands} bant`
+		)
+
+		World.setGarageLook(1, { color = chosen, style = 3, decor = {} })
+		local tiles = roofs()
+		local arches = 0
+		for _, item in (model:FindFirstChild("Building") or city):GetDescendants() do
+			if item.Name == "ArchTrim" then
+				arches += 1
+			end
+		end
+		local tileColor = Style.mute(TerminalBuilding.color(3, "tile"))
+		check(
+			"Tarihî stil: kiremit çatı (vurgu değil), kemer süsü, sıcak cephe",
+			#tiles == 2
+				and same(tiles[1].Color, tileColor)
+				and arches == 1
+				and same(hallColor(), Style.mute(TerminalBuilding.color(3, "station"))),
+			`{#tiles} çatı, {arches} kemer`
+		)
+
+		-- süsler: bütün süsler 4. seviyede (kuleli: süslü kadran), bilinmeyen anahtar atılır
+		World.setGarageLook(1, { color = chosen, style = 3, decor = { "saatkulesi", "x", "agaclar", "cicekler", "bayraklar", "cesme", "sacak", "agaclar" } })
+		local decor = model:FindFirstChild("Decor")
+		local counts = {}
+		for _, item in (decor or city):GetDescendants() do
+			counts[item.Name] = (counts[item.Name] or 0) + 1
+		end
+		local rings = 0
+		for _, item in (model:FindFirstChild("Building") or city):GetDescendants() do
+			if item.Name == "ClockRing" and same(item.Color, chosen) then
+				rings += 1
+			end
+		end
+		local flagColored = 0
+		for _, item in (decor or city):GetDescendants() do
+			if (item.Name == "Flag" or item.Name == "ShelterRoof") and same(item.Color, chosen) then
+				flagColored += 1
+			end
+		end
+		check(
+			"süsler kuruldu (ağaç, tarh, bayrak, çeşme, saçak), Decor niteliği katalog sırasında",
+			decor ~= nil
+				and model:GetAttribute("Decor") == "agaclar,cicekler,bayraklar,cesme,sacak,saatkulesi"
+				and decor:GetAttribute("Decor") == model:GetAttribute("Decor")
+				and (counts.TreeCrown or 0) >= 3
+				and (counts.FlowerBed or 0) == 2
+				and (counts.FlagPole or 0) == 3
+				and (counts.FountainBasin or 0) == 1
+				and (counts.FountainWater or 0) == 1
+				and (counts.ShelterRoof or 0) == 1
+				and (counts.ClockTower or 0) == 0
+				and flagColored == 4,
+			model:GetAttribute("Decor")
+		)
+		check("kuleli seviyede saat kulesi süsü: kadranın arkasında vurgu halkası", rings == 2, `{rings} halka`)
+		World.setGarageLevel(1, 2)
+		local small = model:FindFirstChild("Decor")
+		check(
+			"kulesiz seviyede saat kulesi süsü ayrı küçük kule",
+			small ~= nil and small:FindFirstChild("ClockTower") ~= nil and model:GetAttribute("Level") == 2
+		)
+		local shiny = 0
+		for _, item in model:GetDescendants() do
+			if
+				Sim.isA(item.ClassName, "BasePart")
+				and (item.Material == Types.Enum.Material.Neon or item.Material == Types.Enum.Material.Glass)
+			then
+				shiny += 1
+			end
+		end
+		check("terminalde neon / cam yok", shiny == 0, `{shiny} parça`)
+		local ok = pcall(function()
+			World.setGarageLook(99, { style = 2, decor = { "agaclar" } })
+			World.setGarageLook(1, nil)
+		end)
+		check(
+			"geçersiz görünüm güvenle yok sayılır (varsayılana döner)",
+			ok and model:GetAttribute("Style") == 1 and model:GetAttribute("Decor") == "" and model:FindFirstChild("Decor") == nil
+		)
+		World.setGarageLook(1, { color = chosen, style = 2, decor = { "agaclar" } })
+		World.setGarageOwner(1, nil, nil)
+		World.setGarageLevel(1, 1)
+		check(
+			"boşalan garaj varsayılan görünüme döner",
+			model:GetAttribute("OwnerName") == ""
+				and model:GetAttribute("Style") == 1
+				and model:GetAttribute("Decor") == ""
+				and model:GetAttribute("Level") == 1
+				and model:FindFirstChild("Decor") == nil
+				and model:FindFirstChild("Building")
+				and model:FindFirstChild("Building"):GetAttribute("Style") == 1
+				and model.PrimaryPart ~= nil
+				and model.PrimaryPart.Name == "Shed",
+			`{model:GetAttribute("Style")} / {model:GetAttribute("Decor")}`
+		)
+
+		-- yerleşim: her seviye × stil, bütün süslerle
+		local depot = City.DEPOTS[1]
+		local toLocal = TerminalCheck.frame(depot)
+		local ground = City.ROAD_Y + 0.02
+		local bays = {}
+		for _, slot in depotSlots[1] or {} do
+			local u, v = toLocal(slot.Position.X, slot.Position.Z)
+			table.insert(bays, { u = u, v = v })
+		end
+		local yardObstacles = {}
+		for _, child in model:GetChildren() do
+			if Sim.isA(child.ClassName, "BasePart") then
+				local box = TerminalCheck.box(child, toLocal, vec3, ground)
+				if box.maxY > 0.1 then
+					table.insert(yardObstacles, box)
+				end
+			end
+		end
+		local SIGN = { OwnerSign = true, Accent = true, SignStand = true }
+		local problems, outside, onBays, inGate, clash = {}, 0, 0, 0, 0
+		local largest = 0
+		World.setGarageOwner(1, "Deneme", owner)
+		for level = 1, #Config.GARAGE_LEVELS do
+			for style = 1, 3 do
+				World.setGarageLevel(1, level)
+				World.setGarageLook(1, { style = style, decor = keys })
+				local buildingBoxes = TerminalCheck.boxes(Sim, model:FindFirstChild("Building"), toLocal, vec3, ground)
+				local decorBoxes = TerminalCheck.boxes(Sim, model:FindFirstChild("Decor"), toLocal, vec3, ground)
+				largest = math.max(largest, #buildingBoxes + #decorBoxes)
+				local obstacles = table.clone(yardObstacles)
+				for _, box in buildingBoxes do
+					if not SIGN[box.name] then
+						table.insert(obstacles, box)
+					end
+				end
+				local function note(text)
+					if #problems < 8 then
+						table.insert(problems, `{level}/{style} {text}`)
+					end
+				end
+				for _, box in decorBoxes do
+					if box.minU < -23.05 or box.maxU > 23.05 or box.minV < -16.05 or box.maxV > 16.05 then
+						outside += 1
+						note(`{box.name} arsa dışı`)
+					end
+					if box.minY < 6.5 then
+						for _, bay in bays do
+							if
+								box.minU < bay.u + 5 - 0.05
+								and box.maxU > bay.u - 5 + 0.05
+								and box.minV < bay.v + 2.15 - 0.05
+								and box.maxV > bay.v - 2.15 + 0.05
+							then
+								onBays += 1
+								note(`{box.name} bölmede`)
+								break
+							end
+						end
+						if box.maxU > 21.5 and box.minV < 6.6 and box.maxV > -6.6 then
+							inGate += 1
+							note(`{box.name} kapıda`)
+						end
+					end
+					for _, other in obstacles do
+						if TerminalCheck.overlap(box, other, 0.05) then
+							clash += 1
+							note(`{box.name} ↔ {other.name}`)
+							break
+						end
+					end
+				end
+			end
+		end
+		topDecoratedParts = largest
+		print(`  terminal: en büyük bina bütün süslerle {largest} parça`)
+		local detail = table.concat(problems, ", ")
+		check("süsler arsanın içinde", outside == 0, detail)
+		check("süsler park bölmelerine girmiyor", onBays == 0, detail)
+		check("süsler kapı aralığında değil", inGate == 0, detail)
+		check("süsler binaya ve avluya girmiyor", clash == 0, detail)
+		check("en büyük bina bütün süslerle ≤ 100 parça", largest > 64 and largest <= 100, `{largest}`)
+		World.setGarageOwner(1, nil, nil)
+		World.setGarageLevel(1, 1)
+
+		-- yedek park yerleri (Systems/World, Lib/WorldApi) kurucuyla aynı yerde
+		local TerminalPlan = Sim.require("server", worldFolder.TerminalPlan)
+		local far = 0
+		for _, item in City.DEPOTS do
+			local slots = Depots.parkingSlots(item.index)
+			local points = TerminalPlan.slotPositions(item.plotX, item.plotZ, item.dirX, item.dirZ, false)
+			for k, slot in slots do
+				local point = points[k]
+				if not point or math.abs(point.x - slot.X) + math.abs(point.z - slot.Z) > 0.01 then
+					far += 1
+				end
+			end
+		end
+		check("yedek park yerleri garajınkilerle aynı", far == 0, `{far} yer farklı`)
 	end)
 end
 
@@ -2538,6 +2902,75 @@ if remotes then
 						string.format(
 							"  garaj vitrini: %d. seviye → garaj %d (arsa %.1f, %.1f; yola doğru %.3f, %.3f)",
 							level,
+							depot.index,
+							depot.plotX,
+							depot.plotZ,
+							depot.dirX,
+							depot.dirZ
+						)
+					)
+				end
+			end
+		end)
+	end
+	-- varsayılan görünüm (Klasik, otomatik renk, süssüz) bugünkü garajın aynısı: vitrin garajları (seviye 1..6) terminal
+	-- özelleştirmesinden önceki dökümün parmak iziyle (tests/sim/DepotFixture) karşılaştırılır
+	if #sampleDepots == #Config.GARAGE_LEVELS then
+		local differ = {}
+		for level, index in sampleDepots do
+			local depots = city and city:FindFirstChild("Depots")
+			local model = depots and depots:FindFirstChild("Depot" .. index)
+			if not model then
+				table.insert(differ, `{level}. seviye: garaj yok`)
+				continue
+			end
+			local extra, missing =
+				TerminalCheck.compare(Sim, model, TerminalCheck.frame(City.DEPOTS[index]), DepotFixture[level])
+			for k = 1, math.min(#extra, 3) do
+				table.insert(differ, `{level}. seviye fazla: {extra[k]}`)
+			end
+			for k = 1, math.min(#missing, 3) do
+				table.insert(differ, `{level}. seviye eksik: {missing[k]}`)
+			end
+		end
+		check(
+			"varsayılan görünüm bugünkü garajın aynısı (her seviyede bütün parçalar)",
+			#differ == 0,
+			table.concat(differ, "; ", 1, math.min(#differ, 6))
+		)
+	end
+	-- terminal görünümü vitrini: seçilmiş stil, renk ve süslerle örnek garajlar (dökümden sonra kalkar)
+	if World and garagesModule and #sampleDepots == #Config.GARAGE_LEVELS then
+		runIn("server", "terminal görünümü vitrini kuruldu", function()
+			local Garages = Sim.require("server", garagesModule)
+			local TerminalCatalog = Sim.require("server", Shared.TerminalCatalog)
+			local all = {}
+			for _, item in TerminalCatalog.DECOR do
+				table.insert(all, item.key)
+			end
+			local samples = {
+				{ level = 6, style = 1, decor = all, name = "6 Klasik, bütün süsler" },
+				{ level = 4, style = 2, decor = { "agaclar", "cicekler", "sacak" }, color = 2, name = "4 Modern" },
+				{ level = 5, style = 3, decor = all, color = 1, name = "5 Tarihî, bütün süsler" },
+				{ level = 1, style = 1, decor = all, name = "1 Klasik, bütün süsler" },
+				{ level = 3, style = 3, decor = { "saatkulesi", "bayraklar" }, color = 4, name = "3 Tarihî" },
+				{ level = 2, style = 2, decor = { "cesme" }, name = "2 Modern" },
+			}
+			for _, depot in City.DEPOTS do
+				local sample = samples[#sampleDepots - #Config.GARAGE_LEVELS + 1]
+				if sample and not Garages.ownerOf(depot.index) and not table.find(sampleDepots, depot.index) then
+					World.setGarageOwner(depot.index, `Vitrin {sample.name}`, Types.Color3.fromRGB(92, 170, 96))
+					World.setGarageLevel(depot.index, sample.level)
+					World.setGarageLook(depot.index, {
+						color = if sample.color then TerminalCatalog.COLORS[sample.color] else nil,
+						style = sample.style,
+						decor = sample.decor,
+					})
+					table.insert(sampleDepots, depot.index)
+					print(
+						string.format(
+							"  terminal vitrini: %s → garaj %d (arsa %.1f, %.1f; yola doğru %.3f, %.3f)",
+							sample.name,
 							depot.index,
 							depot.plotX,
 							depot.plotZ,
@@ -6900,6 +7333,22 @@ check(
 	"bütün garajlar en üst seviyedeyken şehrin parçası 57.000'in altında",
 	topBuildingParts > 0 and cityParts + grownParts <= 57000,
 	`{cityParts + grownParts} parça ({#City.DEPOTS} garaj, en üst binada {topBuildingParts} parça)`
+)
+-- en kötü durum, terminal süsleriyle: bütün garajlar en üst seviyede ve bütün süsler alınmış (her terminalin bina +
+-- süs parçası en büyük hâlinde; World/TerminalBuilding)
+local decoratedParts = 0
+for _, depot in City.DEPOTS do
+	local building = buildingStats(depot.index)
+	local depots = city and city:FindFirstChild("Depots")
+	local model = depots and depots:FindFirstChild("Depot" .. depot.index)
+	local decor = model and model:FindFirstChild("Decor")
+	local present = (if building then building.parts else 0) + (if decor then #decor:GetChildren() else 0)
+	decoratedParts += math.max(topDecoratedParts - present, 0)
+end
+check(
+	"bütün terminaller en üst seviyede, bütün süslerle: şehrin parçası 57.500'ün altında",
+	topDecoratedParts > 0 and cityParts + decoratedParts <= 57500,
+	`{cityParts + decoratedParts} parça (terminal başına en çok {topDecoratedParts} parça)`
 )
 check("bütün parçalar sabit (Anchored)", stats.unanchored == 0, table.concat(stats.unanchoredNames, ", "))
 check(

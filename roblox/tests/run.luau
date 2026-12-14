@@ -35,6 +35,7 @@ local WeeklyRules = require("../src/shared/Util/Weekly")
 local CodeRules = require("../src/shared/Util/Codes")
 local Rush = require("../src/shared/Util/Rush")
 local Reminder = require("../src/shared/Util/Reminder")
+local TerminalPlan = require("../src/server/World/TerminalPlan")
 
 -- Bölge haritalarının verisi (oyunda ServerScriptService.Server.RegionData.<klasör>): Meta ve base64 parçalar
 -- Graph1…, Land1…, Lines1… (dünya sunucusu hepsini üst üste koyar: Util/RegionLoader)
@@ -4007,6 +4008,223 @@ do
 	for _, key in { "QuestClaimed", "QuestBonusClaimed", "QuestOwedClaimed", "WeeklyReward" } do
 		check(`strings TR/EN: {key}`, (Strings.tr :: any)[key] ~= nil and (Strings.en :: any)[key] ~= nil)
 	end
+end
+
+-- ---------------------------------------------------------------- Terminal (TerminalPlan: stil, süs, park düzeni)
+do
+	-- Shared/TerminalCatalog.DECOR anahtarları (katalog Color3 kullandığından burada elle; sim kataloğa karşı denetler)
+	local KEYS = { "agaclar", "cicekler", "bayraklar", "cesme", "sacak", "saatkulesi" }
+	local styleOf, levelOf = TerminalPlan.styleOf, TerminalPlan.levelOf
+	check(
+		"terminal: stil 1..3, geçersiz → Klasik",
+		styleOf(2) == 2
+			and styleOf(3.7) == 3
+			and styleOf(0) == 1
+			and styleOf(4) == 1
+			and styleOf(-1) == 1
+			and styleOf(0 / 0) == 1
+			and styleOf("2") == 1
+			and styleOf(nil) == 1
+	)
+	check(
+		"terminal: seviye 1..6 aralığına kırpılır",
+		levelOf(0) == 1 and levelOf(9) == 6 and levelOf(3.9) == 3 and levelOf(0 / 0) == 1 and levelOf("4") == 1
+	)
+	check(
+		"terminal: seviye ve stil sayısı",
+		TerminalPlan.LEVELS == #Config.GARAGE_LEVELS
+			and TerminalPlan.STYLE_COUNT == 3
+			and #TerminalPlan.STYLE_COLORS == TerminalPlan.STYLE_COUNT
+	)
+	check(
+		"terminal: çatı biçimi (Klasik vurgu, Modern düz, Tarihî kiremit)",
+		TerminalPlan.roofOf(1) == "accent"
+			and TerminalPlan.roofOf(2) == "flat"
+			and TerminalPlan.roofOf(3) == "tile"
+			and TerminalPlan.roofOf(7) == "accent"
+	)
+
+	-- renk rolleri: her stilde her rol geçerli "#RRGGBB"
+	local function rgb(value: string): (number, number, number)
+		return (tonumber(string.sub(value, 2, 3), 16) or 0) / 255,
+			(tonumber(string.sub(value, 4, 5), 16) or 0) / 255,
+			(tonumber(string.sub(value, 6, 7), 16) or 0) / 255
+	end
+	for style = 1, TerminalPlan.STYLE_COUNT do
+		local bad: { string } = {}
+		local colors = TerminalPlan.colors(style)
+		for _, role in TerminalPlan.ROLES do
+			local value = colors[role]
+			if type(value) ~= "string" or not string.match(value, "^#%x%x%x%x%x%x$") then
+				table.insert(bad, role)
+			end
+		end
+		local extra = 0
+		for role in colors do
+			if not table.find(TerminalPlan.ROLES, role) then
+				extra += 1
+			end
+		end
+		check(`terminal: {style}. stilin bütün renk rolleri`, #bad == 0 and extra == 0, table.concat(bad, ","))
+	end
+	local klasik, modern, tarihi = TerminalPlan.colors(1), TerminalPlan.colors(2), TerminalPlan.colors(3)
+	check(
+		"terminal: Klasik bugünkü renkler (pencere, şerit = korniş, kiremit = pompa)",
+		klasik.window == "#F7D08A"
+			and klasik.band == klasik.trim
+			and klasik.trim == "#FFF7E6"
+			and klasik.tile == klasik.pump
+			and klasik.tower == klasik.garage
+	)
+	-- cepheler: Modern serin ve açık (mavi ≥ kırmızı), Tarihî sıcak (kırmızı > mavi); bant koyu (Modern) / tuğla
+	local facades = { "garage", "depot", "station", "terminal", "grand", "tower" }
+	local cool, warm, light = 0, 0, 0
+	for _, role in facades do
+		local mr, mg, mb = rgb(modern[role])
+		local tr, _, tb = rgb(tarihi[role])
+		if mb >= mr then
+			cool += 1
+		end
+		if tr > tb + 0.08 then
+			warm += 1
+		end
+		if math.min(mr, mg, mb) > 0.8 then
+			light += 1
+		end
+	end
+	local br, bg, bb = rgb(modern.band)
+	local kr, kg, kb = rgb(tarihi.band)
+	check(
+		"terminal: Modern serin açık cephe, koyu pencere bandı; Tarihî sıcak cephe, tuğla şerit",
+		cool == #facades
+			and light == #facades
+			and warm == #facades
+			and math.max(br, bg, bb) < 0.45
+			and kr > kg
+			and kg > kb
+			and modern.garage ~= klasik.garage
+			and tarihi.tile ~= modern.tile,
+		`{cool} serin, {light} açık, {warm} sıcak`
+	)
+
+	-- süsler: katalog sırasında, tekrarsız, bilinmeyen atılır
+	local decor = TerminalPlan.normalizeDecor({ "sacak", "agaclar", "agaclar", "bilinmeyen", 5, "cesme" }, KEYS)
+	check(
+		"terminal: süs listesi katalog sırasında ve tekrarsız",
+		#decor == 3 and decor[1] == "agaclar" and decor[2] == "cesme" and decor[3] == "sacak",
+		table.concat(decor, ",")
+	)
+	check(
+		"terminal: tablo olmayan süs listesi boş",
+		#TerminalPlan.normalizeDecor("agaclar", KEYS) == 0 and #TerminalPlan.normalizeDecor(nil, KEYS) == 0
+	)
+	check(
+		"terminal: Decor niteliği virgüllü",
+		TerminalPlan.encodeDecor(decor) == "agaclar,cesme,sacak" and TerminalPlan.encodeDecor({}) == ""
+	)
+	check(
+		"terminal: süs listede mi",
+		TerminalPlan.has(decor, "cesme") and not TerminalPlan.has(decor, "bayraklar")
+	)
+	local clock = { "saatkulesi" }
+	check(
+		"terminal: saat kulesi kulesiz seviyede ayrı kule, kuleli seviyede süslü kadran",
+		TerminalPlan.clockMode(1, clock) == "tower"
+			and TerminalPlan.clockMode(3, clock) == "tower"
+			and TerminalPlan.clockMode(4, clock) == "face"
+			and TerminalPlan.clockMode(6, clock) == "face"
+			and TerminalPlan.clockMode(6, decor) == "none"
+			and TerminalPlan.clockMode(2, {}) == "none"
+	)
+	local base = TerminalPlan.signature(4, 2, decor)
+	check(
+		"terminal: yapı imzası seviye, stil ve süse göre değişir, renkten bağımsız",
+		base == TerminalPlan.signature(4.2, 2, decor)
+			and base ~= TerminalPlan.signature(5, 2, decor)
+			and base ~= TerminalPlan.signature(4, 3, decor)
+			and base ~= TerminalPlan.signature(4, 2, { "agaclar" })
+			and TerminalPlan.signature(1, 9, {}) == TerminalPlan.signature(1, 1, {})
+	)
+
+	-- şehir garajının park düzeni: bugünkü 4 × 7 (son sıranın sağ üç bölmesi yok)
+	local city = TerminalPlan.citySlots()
+	local cityKeys: { [string]: boolean } = {}
+	local cityDuplicate = false
+	for _, slot in city do
+		local key = `{slot.u},{slot.v}`
+		cityDuplicate = cityDuplicate or cityKeys[key] == true
+		cityKeys[key] = true
+	end
+	check(
+		"terminal: şehir garajında 25 park yeri (ön sıra önce, ortadaki bölme önce)",
+		#city == 25
+			and not cityDuplicate
+			and near(city[1].u, 16.5)
+			and near(city[1].v, 0)
+			and near(city[2].v, -4.3)
+			and near(city[3].v, 4.3)
+			and near(city[22].u, -13.5)
+			and near(city[25].v, -12.9)
+	)
+	local lastRow = true
+	for k = 22, 25 do
+		lastRow = lastRow and city[k].v <= 0.01
+	end
+	check("terminal: son sıranın sağı binaya ayrılmış", lastRow)
+
+	-- dünya terminalinin park düzeni: 2 × 13 koç yeri, koçlar çakışmaz, burunlar kapının gerisinde
+	local plan = TerminalPlan.WORLD
+	local world = TerminalPlan.worldSlots()
+	local overlap, ahead, ordered = 0, 0, true
+	local front = 0
+	for i, a in world do
+		if a.u + plan.coachLength / 2 > plan.gate - 4 then
+			ahead += 1
+		end
+		if near(a.u, plan.frontU) then
+			front += 1
+		elseif i <= 13 then
+			ordered = false
+		end
+		for j = i + 1, #world do
+			local b = world[j]
+			local du, dv = math.abs(a.u - b.u), math.abs(a.v - b.v)
+			if du < plan.coachLength + 0.4 and dv < plan.coachWidth + 0.4 then
+				overlap += 1
+			end
+		end
+	end
+	check(
+		"terminal: dünya terminalinde 25 koç yeri (ön sırada 13)",
+		#world == 25 and front == 13 and ordered and near(world[1].v, 0) and near(world[14].u, -plan.rowPitch),
+		`{#world} yer, önde {front}`
+	)
+	check("terminal: koç yerleri çakışmaz (33,6 × 5,04)", overlap == 0, `{overlap} çakışma`)
+	check("terminal: koçların burnu kapının en az 4 stud gerisinde", ahead == 0, `{ahead} yer`)
+	check(
+		"terminal: harita düzen seçimi",
+		#TerminalPlan.slots(true) == 25 and TerminalPlan.slots(true)[14].u == world[14].u and TerminalPlan.slots(false)[1].u == city[1].u
+	)
+
+	-- yedek konumlar: arsa merkezi + yön (birim olmayabilir); u yola, v sağa (−uz, ux)
+	local positions = TerminalPlan.slotPositions(100, 50, 0, -2, false)
+	check(
+		"terminal: park yerlerinin dünya konumu (kuzeye bakan arsa)",
+		#positions == 25
+			and near(positions[1].x, 100)
+			and near(positions[1].z, 50 - 16.5)
+			and near(positions[2].x, 100 - 4.3)
+			and near(positions[2].z, 50 - 16.5),
+		`{positions[2].x}, {positions[2].z}`
+	)
+	local east = TerminalPlan.slotPositions(0, 0, 3, 0, true)
+	check(
+		"terminal: park yerlerinin dünya konumu (doğuya bakan terminal)",
+		near(east[2].x, 0) and near(east[2].z, -7) and near(east[14].x, -36),
+		`{east[2].x}, {east[2].z}`
+	)
+	local still = TerminalPlan.slotPositions(0, 0, 0, 0, false)
+	check("terminal: yönü olmayan arsa kuzeye bakar", near(still[1].z, -16.5) and near(still[1].x, 0))
 end
 
 print(`{count - failures}/{count} test geçti`)

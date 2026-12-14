@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local City = require(ReplicatedStorage.Shared.City)
+local TerminalPlan = require(script.Parent.Parent.World.TerminalPlan)
 
 -- Terminalin görünümü (Shared/TerminalCatalog): renk (nil = sahibin otomatik rengi), stil 1..#STYLES, alınmış süsler
 export type GarageLook = { color: Color3?, style: number, decor: { string } }
@@ -19,41 +20,21 @@ type World = {
 
 local World: World = require(script.Parent.Parent.Systems.World) :: any
 
--- Yedek park düzeni (World/Depots ile aynı ölçüler): arsada 4 sıra × 7 bölme, ilk 25'i kullanılır
-local SLOT_COUNT = 25
-local ROWS = 4
-local BAY_ORDER = { 0, -1, 1, -2, 2, -3, 3 } -- sıra içinde önce ortadaki bölmeler
-local BAY_PITCH = 4.3 -- bölme eni
-local ROW_PITCH = 10 -- bölme boyu
-local FRONT_EDGE = 21.5 -- ön sıranın yola bakan kenarı (arsa merkezinden yola doğru)
-
 local WorldApi = {}
 
 local slotCache: { [number]: { CFrame } } = {}
 local stopCache: { [string]: Model } = {}
 
--- Yedek: garaj arsasında ön sıradan (yola en yakın) başlayan park yerleri, burunlar yola dönük
+-- Yedek: garajın park yerleri kurucuyla aynı düzende (World/TerminalPlan: şehirde 4 sıra × 7 bölme, dünya haritasında
+-- 2 sıra × 13 koç yeri), ön sıradan (yola en yakın) başlar, burunlar yola dönük
 local function fallbackSlots(index: number): { CFrame }
 	local depot = City.depot(index) or City.DEPOTS[1]
 	local length = math.sqrt(depot.dirX * depot.dirX + depot.dirZ * depot.dirZ)
-	local ux, uz = 0, -1
-	if length > 1e-3 then
-		ux, uz = depot.dirX / length, depot.dirZ / length
-	end
-	local sideX, sideZ = -uz, ux
-	local facing = Vector3.new(ux, 0, uz)
-	local slots: { CFrame } = table.create(SLOT_COUNT)
-	for row = 0, ROWS - 1 do
-		local along = FRONT_EDGE - (row + 0.5) * ROW_PITCH
-		for _, bay in BAY_ORDER do
-			if #slots < SLOT_COUNT then
-				local across = bay * BAY_PITCH
-				local x = depot.plotX + ux * along + sideX * across
-				local z = depot.plotZ + uz * along + sideZ * across
-				local position = Vector3.new(x, City.ROAD_Y, z)
-				table.insert(slots, CFrame.lookAt(position, position + facing))
-			end
-		end
+	local facing = if length > 1e-3 then Vector3.new(depot.dirX / length, 0, depot.dirZ / length) else Vector3.new(0, 0, -1)
+	local slots: { CFrame } = {}
+	for _, point in TerminalPlan.slotPositions(depot.plotX, depot.plotZ, depot.dirX, depot.dirZ, City.IS_WORLD) do
+		local position = Vector3.new(point.x, City.ROAD_Y, point.z)
+		table.insert(slots, CFrame.lookAt(position, position + facing))
 	end
 	return slots
 end
