@@ -352,10 +352,10 @@ def toz_kur(f):
     cp=cobj.matrix_world.translation
     for o,ph,wx,wy,r1,r2 in toz:
         life=(f/TN+ph)%1;o.location=(wx-.35-life*(5.5+3*r2),wy+(r1-.5)*.5,.15+life*(.6+r1*.9));k=.3+life*(1.5+r2);o.scale=(k,k,k)
-        o.rotation_euler=(cp-o.location).to_track_quat('-Y','Z').to_euler();o.color=(1,1,1,min(1,life*7)*(1-life)**1.4*.05)
+        o.rotation_euler=(cp-o.location).to_track_quat('-Y','Z').to_euler();o.color=(1,1,1,min(1,life*7)*(1-life)**1.4*.12)
 # ================= RENDER =================
 r=sc.render;r.engine='CYCLES';r.resolution_x,r.resolution_y=W,H;r.fps=30;r.use_motion_blur=True;r.motion_blur_shutter=.45;r.use_persistent_data=True
-c=sc.cycles;c.device='CPU';c.samples=SPP;c.use_denoising=True;c.max_bounces=5;c.diffuse_bounces=2;c.glossy_bounces=3;c.transmission_bounces=2;c.volume_bounces=0;c.transparent_max_bounces=12;c.use_adaptive_sampling=False;c.sample_clamp_indirect=5;c.sample_clamp_direct=40
+c=sc.cycles;c.device='CPU';c.samples=SPP;c.use_denoising=True;c.max_bounces=5;c.diffuse_bounces=2;c.glossy_bounces=3;c.transmission_bounces=2;c.volume_bounces=0;c.transparent_max_bounces=96;c.use_adaptive_sampling=False;c.sample_clamp_indirect=5;c.sample_clamp_direct=40
 try:c.use_fast_gi=True;c.ao_bounces_render=2;sc.world.light_settings.distance=4;sc.world.light_settings.ao_factor=.85   # ambient occlusion
 except Exception as e:print('ao',e)
 sc.view_settings.view_transform='AgX';sc.view_settings.look='AgX - Punchy';sc.view_settings.exposure=POZ;r.image_settings.file_format='PNG'
