@@ -14,7 +14,7 @@ R=random.Random(11)
 bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;col=sc.collection
 import bus3d
 root,wheels,info=bus3d.build_bus(D,N=75,rad=75*VEL/0.525,FMAX=420)
-_ug=bpy.data.lights.new('altisik','AREA');_ug.shape='RECTANGLE';_ug.size=9.6;_ug.size_y=2.0;_ug.energy=260;_ug.color=(.1,.22,1);_uo=bpy.data.objects.new('altisik',_ug);bpy.context.scene.collection.objects.link(_uo);_uo.parent=bpy.data.objects['govde_kok'];_uo.location=(-.3,0,.2)
+_ug=bpy.data.lights.new('altisik','AREA');_ug.shape='RECTANGLE';_ug.size=9.6;_ug.size_y=2.0;_ug.energy=260;_ug.color=(.1,.22,1);_uo=bpy.data.objects.new('altisik',_ug);bpy.context.scene.collection.objects.link(_uo);_uo.parent=bpy.data.objects['govde_kok'];_uo.location=(-.3,0,.2);_uo.visible_glossy=False
 # hız: otobüsün değiştiricilerini (boolean davlumbaz, pah) bir kez uygula; yoksa her karede yeniden hesaplanır
 _dg=bpy.context.evaluated_depsgraph_get()
 for _o in [o for o in bpy.data.objects if o.type=='MESH' and o.modifiers]:

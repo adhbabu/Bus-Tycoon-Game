@@ -26,9 +26,13 @@ def build_bus(D,N=24,rad=12*math.pi,FMAX=None,BAS=.055):
         for f,nc in imgs:
             t=Nn('ShaderNodeTexImage');t.image=load(f,nc);t.extension='EXTEND';lk(mp.outputs[0],t.inputs[0]);o.append(t)
         return o
-    ts,=proj([('plaka_g.png',0)],0,2,1/L,.5,1/HH,0)
+    SS=lambda f:f.replace('_g.','_s.') if os.path.exists(D+f.replace('_g.','_s.')) else f          # süslemeli kaplama varsa onu kullan
+    ta,tb=proj([(SS('plaka_g.png'),0),('plaka_t.png' if os.path.exists(D+'plaka_t.png') else 'plaka_g.png',0)],0,2,1/L,.5,1/HH,0)
+    yp=MN(nt,'GREATER_THAN',sp.outputs[1],0);mc_=Nn('ShaderNodeMixRGB');lk(yp,mc_.inputs[0]);lk(ta.outputs['Color'],mc_.inputs[1]);lk(tb.outputs['Color'],mc_.inputs[2])
+    ma_=Nn('ShaderNodeMixRGB');lk(yp,ma_.inputs[0]);lk(ta.outputs['Alpha'],ma_.inputs[1]);lk(tb.outputs['Alpha'],ma_.inputs[2])
+    class ts:outputs={'Color':mc_.outputs[0],'Alpha':ma_.outputs[0]}
     def fr(name,sign):
-        q=M[name];k=(q['yt']-q['yb'])/(ZR-ZB);return proj([(name+'_g.png',0),(name+'_e.png',1)],1,2,sign*(q['x1']-q['x0'])/(W*q['w']),(q['x0']+q['x1'])/2/q['w'],-k/q['h'],1-(q['yb']-ZB*k)/q['h'])
+        q=M[name];k=(q['yt']-q['yb'])/(ZR-ZB);return proj([(SS(name+'_g.png'),0),(name+'_e.png',1)],1,2,sign*(q['x1']-q['x0'])/(W*q['w']),(q['x0']+q['x1'])/2/q['w'],-k/q['h'],1-(q['yb']-ZB*k)/q['h'])
     tf,ef=fr('on',1);tr,er_=fr('arka',-1)
     def wgt(sign):
         mu=Nn('ShaderNodeMath');mu.operation='MULTIPLY';mu.inputs[1].default_value=sign;lk(sn.outputs[0],mu.inputs[0]);r=Nn('ShaderNodeMapRange');r.interpolation_type='SMOOTHSTEP';r.inputs[1].default_value=.3;r.inputs[2].default_value=.5;lk(mu.outputs[0],r.inputs[0]);return r
