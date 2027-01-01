@@ -38,5 +38,17 @@ Oyun henüz herkese açık değil: "indir" yok, "yakında" var.
 
 ## Üretim
 
-`node Tools/reels/render.js gun01 cikti.mp4 [--voice ses.mp3] [--stills 1,5]` (ffmpeg, Playwright ve tam git geçmişi gerekir).
-Metin, sahne ve ses zamanları `gun01.json` içinde. Videolar depoya konmaz.
+Her bölüm üç dosyadır: `gunNN.json` (süre, sahne zamanları, altyazı kelimeleri), `gunNN.html` (sahneler) ve seslendirme (depoya konmaz).
+Örnek ve kalıp: `gun01.json` + `gun01.html`. Videolar ve ses dosyaları depoya konmaz.
+
+1. **Metin.** Tablodaki konuya göre 20-24 saniyelik, 8-9 kısa cümle. İlk cümle hep "Otobüs oyunu yapıyorum, gün N."; son cümle ertesi günü merak ettirir.
+   Bilgiler tablodaki commit'lerden ve oyunun kodundan okunur; uydurma olay, sayı, indirme ya da yorum yazılmaz. Marka ve başka oyun adı yok. "İndir" yok, "yakında" var.
+2. **Ses.** `python3 Tools/reels/ses.py metin.txt ses.mp3 kelimeler.json` (her satır bir altyazı cümlesi). Çıkan liste `gunNN.json` içindeki `captions` olur;
+   ilk cümleye `"hidden": true` eklenir (girişte yazı ayrıca çizilir). `duration` = sesin süresi + yaklaşık 1 sn; `scenes` zamanları cümle başlangıçlarıdır.
+3. **Sahne.** `gun01.html` kopyalanıp o günün konusuna göre sahneler yazılır: üst köşede "Gün N / 30", girişte "Gün N", sonda logo + "Yakında".
+   Oyundan görsel gerekiyorsa `Assets/_Project/Resources/BusTycoon/` altındaki gerçek dosyalar ya da git geçmişindeki eski sürümleri kullanılır.
+4. **Video.** `node Tools/reels/render.js gunNN cikti.mp4 --voice ses.mp3` (müzikli) ve sonuna `--muziksiz` eklenerek müziksiz.
+   Giriş kendiliğinden gece şehir çekimini (`giris/gece.mp4`) kullanır. Gerekenler: ffmpeg, Playwright, numpy, Inter yazı tipi (`fc-list | grep -i inter`; yoksa `apt-get install -y fonts-inter`)
+   ve git geçmişinde `5b94975` (`git cat-file -e 5b94975` başarısızsa `git fetch --unshallow origin`).
+5. **Kontrol.** `--stills 0.5,2,5,...` ile her sahneden bir kare çizilip bakılır: taşan ya da çakışan yazı, boş sahne, yanlış gün numarası. Sonra videonun süresi ve sesi doğrulanır.
+6. **Teslim.** İki mp4 + açıklama metni + etiketler + "yapay zekâ sesi" etiketini açma hatırlatması. Paylaşımı kullanıcı kendi yapar.
