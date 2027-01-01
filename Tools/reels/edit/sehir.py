@@ -164,6 +164,7 @@ AGAC=[_agac(i) for i in range(4)]
 def agac(x,y,s=1):
     o=obj('agac',R.choice(AGAC),dunya,(x,y,.12));k=s*R.uniform(.85,1.25);o.scale=(k,k,k*R.uniform(.9,1.15));o.rotation_euler=(0,0,R.uniform(0,6.28))
 # ---- gökdelen üretici ----
+KULELER=[]
 def kule(cx,yf,sg,w,d,h,gm,style,pod=True,detail=True):
     cy=yf+sg*d/2;ph=R.uniform(8,13) if pod else 0;P=[];top=h;a,b,c,e=-w/2,w/2,-d/2,d/2
     if pod:P.append((a-2.5,b+2.5,c-2.5,e+2.5,0,ph,ph,1));P.append((a-2.9,b+2.9,c-2.9,e+2.9,ph,ph+.5,ph+.5,2))
@@ -176,7 +177,7 @@ def kule(cx,yf,sg,w,d,h,gm,style,pod=True,detail=True):
         sl=w*R.uniform(.3,.55);za,zb=(h,h-sl) if R.random()<.5 else (h-sl,h);P.append((a,b,c,e,ph,za,zb,0));top=min(za,zb)
     else:
         h2=h*R.uniform(.72,.9);g=w*.05;P.append((a,-g,c,e,ph,h,h,0));P.append((g,b,c+2,e-2,ph,h2,h2,0));P.append((-g,g,c+4,e-4,ph,h2*.96,h2*.96,2))
-    o=parts_mesh('kule',P,[gm,PODM,BETON],dunya,(cx,cy,0))
+    o=parts_mesh('kule',P,[gm,PODM,BETON],dunya,(cx,cy,0));KULELER.append(dict(o=o,cx=cx,cy=cy,yf=yf,sg=sg,w=w,d=d,h=h,top=top,ph=ph,style=style,detail=detail,gm=gm))
     if not detail:return o
     if style!=2:
         for _ in range(R.randint(2,6)):
@@ -261,6 +262,12 @@ def sis(m,k=.0021,cap=.9):
     if not out or not out.inputs['Surface'].links:return
     src=out.inputs['Surface'].links[0].from_socket;cd=nt.nodes.new('ShaderNodeCameraData');f=MN(nt,'MINIMUM',MN(nt,'SUBTRACT',1,MN(nt,'EXPONENT',MN(nt,'MULTIPLY',cd.outputs['View Distance'],-k))),cap)
     em=nt.nodes.new('ShaderNodeEmission');em.inputs[0].default_value=(*SISR,1);mx=nt.nodes.new('ShaderNodeMixShader');nt.links.new(f,mx.inputs[0]);nt.links.new(src,mx.inputs[1]);nt.links.new(em.outputs[0],mx.inputs[2]);nt.links.new(mx.outputs[0],out.inputs['Surface'])
+# ek detay modülleri (varsa): detay_sokak.py -> ekle(G); G = bu dosyanın globals() sözlüğü
+for _mod in('detay_kule','detay_sokak'):
+    try:
+        if os.path.exists(os.path.join(D,_mod+'.py')):__import__(_mod).ekle(globals())
+    except Exception:
+        import traceback;traceback.print_exc()
 for m in MATS:sis(m)
 # ================= PARÇACIK: teker tozu =================
 def tozmat(i):
