@@ -24,12 +24,12 @@ EDL=[
  ( 4,'ust',   0, .5,1.00,1.10,'koyu serit'),
  ( 6,'on',   22, .5,1.30,1.38,'koyu serit ky=0.15'),
  ( 7,'teker',24, .6,1.32,1.50,'koyu serit kararma kx=0.2'),
- ( 8,'iz',    0,.97,1.00,1.00,'drop punch rgb'),          # DROP: yandan takip, 4 vuruş kesintisiz
- (12,'yan',   0,1.0,1.00,1.04,'punch flas'),              # uzun, kesintisiz çekimler: otobüs yolda süzülür
- (15,'arka',  0,1.0,1.00,1.03,'punch'),
- (18,'ust',   0,.97,1.00,1.05,'punch flas'),
- (21,'on',    0, .6,1.00,1.05,'punch'),
- (23,'iz',   30,1.0,1.12,1.06,'punch flas ky=0.2'),
+ ( 8,'iz',    0,.97,1.00,1.00,'drop'),          # DROP: yandan takip, 4 vuruş kesintisiz
+ (12,'yan',   0,1.0,1.00,1.03,''),              # uzun, kesintisiz çekimler: otobüs yolda süzülür
+ (15,'arka',  0,1.0,1.00,1.03,''),
+ (18,'ust',   0,.97,1.00,1.04,''),
+ (21,'on',    0, .6,1.00,1.04,''),
+ (23,'iz',   30,1.0,1.10,1.06,'ky=0.2'),
  (25,'yan',  20, .5,1.00,1.06,'son'),
 ]
 # ---------------------------------------------------------------------------------------------------------------
