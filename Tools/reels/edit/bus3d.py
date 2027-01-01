@@ -44,7 +44,7 @@ def build_bus(D,N=24,rad=12*math.pi,FMAX=None,BAS=.055):
     def byglass(pv,gv,sock):
         r=Nn('ShaderNodeMapRange');r.inputs[3].default_value=pv;r.inputs[4].default_value=gv;lk(cam.outputs[0],r.inputs[0]);lk(r.outputs[0],P.inputs[sock])
     byglass(.2,.015,'Roughness');byglass(.5,1.0,'Specular IOR Level');byglass(.7,0.0,'Coat Weight');P.inputs['Coat Roughness'].default_value=.03
-    hsv=Nn('ShaderNodeSeparateColor');hsv.mode='HSV';lk(rk.outputs[0],hsv.inputs[0]);mt=MN(nt,'MULTIPLY',MN(nt,'MULTIPLY',MN(nt,'LESS_THAN',hsv.outputs[1],.2),MN(nt,'GREATER_THAN',hsv.outputs[2],.45)),MN(nt,'SUBTRACT',1,cam.outputs[0]));lk(mt,P.inputs['Metallic'])
+    hsv=Nn('ShaderNodeSeparateColor');hsv.mode='HSV';lk(rk.outputs[0],hsv.inputs[0]);mt=MN(nt,'MULTIPLY',MN(nt,'MULTIPLY',MN(nt,'LESS_THAN',hsv.outputs[1],.2),MN(nt,'MULTIPLY',MN(nt,'GREATER_THAN',hsv.outputs[2],.45),MN(nt,'LESS_THAN',hsv.outputs[2],.975))),MN(nt,'SUBTRACT',1,cam.outputs[0]));lk(mt,P.inputs['Metallic'])
     bw=Nn('ShaderNodeRGBToBW');lk(rk.outputs[0],bw.inputs[0]);bs=Nn('ShaderNodeMapRange');bs.inputs[3].default_value=.32;bs.inputs[4].default_value=0;lk(cam.outputs[0],bs.inputs[0])
     bp=Nn('ShaderNodeBump');bp.inputs['Distance'].default_value=.02;lk(bs.outputs[0],bp.inputs['Strength']);lk(bw.outputs[0],bp.inputs['Height']);lk(bp.outputs[0],P.inputs['Normal'])
     e1=Nn('ShaderNodeMath');e1.operation='MULTIPLY';lk(ef.outputs[0],e1.inputs[0]);lk(wf.outputs[0],e1.inputs[1]);e2=Nn('ShaderNodeMath');e2.operation='MULTIPLY';lk(er_.outputs[0],e2.inputs[0]);lk(wr.outputs[0],e2.inputs[1])

@@ -41,12 +41,12 @@ def nazar(r):
     return n
 # ---------------- YAN: yalnız ADH TURİZM (gövdede, sol/arka bölümde) ----------------
 def yan(ters):
-    im=oku('plaka_g.png');koy(im,yazi('ADH TURİZM','racing-sans-one',300,golge=KIRMIZI,kk=.045),1830,760,ters,w=960);return im
+    im=oku('plaka_g.png');koy(im,yazi('ADH TURİZM','racing-sans-one',300,renk=(255,255,255),golge=KIRMIZI,kk=.045),1830,760,ters,w=960);return im
 yaz('plaka_s.png',yan(False));yaz('plaka_t.png',yan(True))
 # ---------------- ARKA: Maşallah (arka camda) ----------------
-im=oku('arka_g.png');koy(im,yazi('Maşallah','kaushan-script',260,renk=(245,245,245),kenar=None),668,340,w=720);yaz('arka_s.png',im)
+im=oku('arka_g.png');koy(im,yazi('Maşallah','kaushan-script',260,renk=(255,255,255),kenar=None),668,340,w=720);yaz('arka_s.png',im)
 # ---------------- ÖN: Allah Korusun (ön cam üstünde) ----------------
-im=oku('on_g.png');koy(im,yazi('Allah Korusun','pirata-one',260,renk=(245,245,245),kenar=None),710,235,w=760);yaz('on_s.png',im)
+im=oku('on_g.png');koy(im,yazi('Allah Korusun','pirata-one',260,renk=(255,255,255),kenar=None),710,235,w=760);yaz('on_s.png',im)
 # ---------------- PAÇALIKLAR (teker arkası lastik çamurluk) ----------------
 def lastik(w,h):
     im=np.zeros((h,w,4),float);im[...,:3]=(14,14,15)
