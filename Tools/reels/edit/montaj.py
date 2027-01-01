@@ -25,16 +25,11 @@ EDL=[
  ( 6,'on',   22, .5,1.30,1.38,'koyu serit ky=0.15'),
  ( 7,'teker',24, .6,1.32,1.50,'koyu serit kararma kx=0.2'),
  ( 8,'iz',    0,.97,1.00,1.00,'drop punch rgb'),          # DROP: yandan takip, 4 vuruş kesintisiz
- (12,'yan',   0,1.0,1.00,1.05,'punch flas'),
- (14,'arka',  0,1.0,1.00,1.00,'punch'),
- (15,'teker',36,1.0,1.00,1.00,'punch rgb'),
- (16,'arka', 20,1.0,1.14,1.02,'punch flas'),
- (18,'ust',  20,1.0,1.00,1.00,'punch'),
- (19,'yan',  40,1.0,1.28,1.22,'punch rgb ky=0.25'),
- (20,'iz',   30,1.0,1.22,1.10,'punch flas ky=0.2'),
- (22,'on',   12,1.0,1.05,1.00,'punch'),
- (23,'arka', 40,1.0,1.32,1.26,'punch rgb kx=0.15 ky=0.1'),
- (24,'ust',  36,1.0,1.12,1.04,'punch flas'),
+ (12,'yan',   0,1.0,1.00,1.04,'punch flas'),              # uzun, kesintisiz çekimler: otobüs yolda süzülür
+ (15,'arka',  0,1.0,1.00,1.03,'punch'),
+ (18,'ust',   0,.97,1.00,1.05,'punch flas'),
+ (21,'on',    0, .6,1.00,1.05,'punch'),
+ (23,'iz',   30,1.0,1.12,1.06,'punch flas ky=0.2'),
  (25,'yan',  20, .5,1.00,1.06,'son'),
 ]
 # ---------------------------------------------------------------------------------------------------------------
@@ -149,7 +144,7 @@ def kare(f):
     if 'drop' in fx and 0<=td<.6:
         z*=1+.06*math.exp(-td/.14);g=12*math.exp(-td/.16);dx+=gurultu(f*2.3,3)*g;dy+=gurultu(f*2.3,4)*g
     if 'koyu' in fx:dx+=gurultu(f*.11,5)*2;dy+=gurultu(f*.11,6)*2
-    dx+=gurultu(f*.045,7)*5;dy+=gurultu(f*.04,9)*4;rot=math.radians(gurultu(f*.035,11)*.25);z*=1.015   # elde kamera: yalnız yavaş, yumuşak salınım (titreme yok)
+    dx+=gurultu(f*.04,7)*3.5;dy+=gurultu(f*.035,9)*3;rot=math.radians(gurultu(f*.03,11)*.18);z*=1.012   # elde kamera: yalnız yavaş, yumuşak salınım (titreme yok)
     s=max(W/w,H/h)*z;z_eff=max(z,1.0)
     kx=c['opt'].get('kx',0)*(z_eff-1)/z_eff*w/2;ky=c['opt'].get('ky',0)*(z_eff-1)/z_eff*h/2      # kırpma merkezi (kaynak pikseli)
     cx=w/2+kx;cy=h/2+ky;ca,sa=s*math.cos(rot),s*math.sin(rot);M=np.float32([[ca,-sa,W/2-ca*cx+sa*cy+dx],[sa,ca,H/2-sa*cx-ca*cy+dy]])
