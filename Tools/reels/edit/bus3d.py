@@ -151,10 +151,24 @@ def build_bus(D,N=24,rad=12*math.pi,FMAX=None,BAS=.055):
         for p in o.data.polygons:p.use_smooth=True
         o.data.materials.append(mat);o.parent=par;return o
     for s in(-1,1):
-        cu=bpy.data.curves.new('kol','CURVE');cu.dimensions='3D';cu.bevel_depth=.03;cu.bevel_resolution=4;sp2=cu.splines.new('BEZIER');pts=[(4.78,s*1.14,3.02),(5.25,s*1.38,3.07),(5.56,s*1.48,2.95),(5.62,s*1.5,2.66)];sp2.bezier_points.add(len(pts)-1)
-        for bp_,p_ in zip(sp2.bezier_points,pts):bp_.co=p_;bp_.handle_left_type=bp_.handle_right_type='AUTO'
-        obj('kol',cu,govde);cu.materials.append(siy)
-        elips((5.63,s*1.5,2.36),(.085,.125,.31),sari);elips((5.585,s*1.5,2.38),(.05,.108,.25),ayn);elips((5.59,s*1.5,2.12),(.04,.095,.07),ayn)
+        # ayna kolu: yassı kanat kesitli, köşeden çıkıp aşağı kıvrılan kol (boru değil)
+        from mathutils import Vector as _V
+        cp=[_V(p) for p in((4.55,s*1.10,3.05),(4.95,s*1.24,3.10),(5.32,s*1.40,3.06),(5.56,s*1.485,2.92),(5.625,s*1.5,2.74),(5.63,s*1.5,2.56))];cp=[cp[0]]+cp+[cp[-1]];sm=[]
+        for i in range(1,len(cp)-2):
+            for k in range(8):
+                t=k/8;p0,p1,p2,p3=cp[i-1],cp[i],cp[i+1],cp[i+2];sm.append(.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t**3))
+        sm.append(cp[-2]);Bn=_V((-.45,s*.89,0)).normalized();vs=[];fs=[];NS=14
+        for i,p in enumerate(sm):
+            tg=(sm[min(i+1,len(sm)-1)]-sm[max(i-1,0)]).normalized();wd=tg.cross(Bn).normalized();u=i/(len(sm)-1);ha=.085-.03*u;hb=.024-.006*u
+            for j in range(NS):
+                q=2*math.pi*j/NS;vs.append(tuple(p+wd*ha*math.cos(q)+Bn*hb*math.sin(q)))
+        for i in range(len(sm)-1):
+            for j in range(NS):fs.append((i*NS+j,i*NS+(j+1)%NS,(i+1)*NS+(j+1)%NS,(i+1)*NS+j))
+        km=bpy.data.meshes.new('aynakol');km.from_pydata(vs,[],fs)
+        for p in km.polygons:p.use_smooth=True
+        km.materials.append(siy);obj('aynakol',km,govde)
+        rbox((5.585,s*1.5-.098,2.14),(5.675,s*1.5+.098,2.63),siy,.042)                                   # ince ayna gövdesi
+        rbox((5.576,s*1.5-.08,2.30),(5.589,s*1.5+.08,2.60),ayn,.005);rbox((5.576,s*1.5-.08,2.165),(5.589,s*1.5+.08,2.285),ayn,.005)   # ana cam + geniş açı
         for xm,zm in((-4.32,.665),(-2.89,.665),(-1.2,.665),(1.0,.665),(3.97,.895)):                    # yan ikaz lambaları
             o=rbox((xm-.05,s*(W/2-.012)-.012,zm-.016),(xm+.05,s*(W/2-.012)+.012,zm+.016),ikaz,.006)
     _pm={}
