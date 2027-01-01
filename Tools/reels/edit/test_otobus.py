@@ -11,5 +11,6 @@ cam=bpy.data.cameras.new('c');co=bpy.data.objects.new('c',cam);sc.collection.obj
 r=sc.render;r.engine='CYCLES';r.resolution_x,r.resolution_y=W,H;sc.cycles.samples=SPP;sc.cycles.use_denoising=True;ekran.ac(sc);r.use_motion_blur=True
 sc.view_settings.view_transform='AgX';sc.view_settings.look='AgX - Punchy';sc.view_settings.exposure=-1.75
 os.makedirs(D+'test',exist_ok=True)
-for i,(p_,t_,l) in enumerate((((9,-9,1.5),(0.5,0,1.9),30),((-9,-9,1.7),(-0.5,0,1.9),30))):
+GOR=(((8.8,-4.6,2.7),(5.45,-1.4,2.6),70),((2.2,-3.3,2.3),(5.55,-1.45,2.55),70),((10.5,-2.2,2.2),(5.5,-.6,2.5),45)) if 'ayna' in a else (((9,-9,1.5),(0.5,0,1.9),30),((-9,-9,1.7),(-0.5,0,1.9),30))
+for i,(p_,t_,l) in enumerate(GOR):
     co.location=p_;cam.lens=l;co.rotation_euler=(Vector(t_)-Vector(p_)).to_track_quat('-Z','Y').to_euler();sc.frame_set(5+i);t0=time.time();r.filepath=D+'test/otobus%d.png'%i;bpy.ops.render.render(write_still=True);print('SURE kare %d: %.1f sn'%(i,time.time()-t0))

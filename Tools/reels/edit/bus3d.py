@@ -167,7 +167,7 @@ def build_bus(D,N=24,rad=12*math.pi,FMAX=None,BAS=.055):
         km=bpy.data.meshes.new('aynakol');km.from_pydata(vs,[],fs)
         for p in km.polygons:p.use_smooth=True
         km.materials.append(siy);obj('aynakol',km,govde)
-        rbox((5.585,s*1.5-.098,2.14),(5.675,s*1.5+.098,2.63),siy,.042)                                   # ince ayna gövdesi
+        rbox((5.585,s*1.5-.1,2.14),(5.655,s*1.5+.1,2.63),siy,.034);rbox((5.625,s*1.5-.094,2.15),(5.7,s*1.5+.094,2.62),sari,.045)      # siyah çerçeve + gövde rengi kapak
         rbox((5.576,s*1.5-.08,2.30),(5.589,s*1.5+.08,2.60),ayn,.005);rbox((5.576,s*1.5-.08,2.165),(5.589,s*1.5+.08,2.285),ayn,.005)   # ana cam + geniş açı
         for xm,zm in((-4.32,.665),(-2.89,.665),(-1.2,.665),(1.0,.665),(3.97,.895)):                    # yan ikaz lambaları
             o=rbox((xm-.05,s*(W/2-.012)-.012,zm-.016),(xm+.05,s*(W/2-.012)+.012,zm+.016),ikaz,.006)
