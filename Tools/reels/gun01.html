@@ -16,7 +16,7 @@ svg{position:absolute;overflow:visible}
 <canvas id="cv" width="1080" height="1920"></canvas><div id="shade"></div>
 <div class="s" id="hook"><canvas id="giris" width="1080" height="1920" style="position:absolute;inset:0"></canvas>
   <img id="yazi" src="assets/yazi.webp" style="position:absolute;left:150px;top:180px;width:780px">
-  <div class="big" id="gun" style="top:582px;left:0;width:1080px;text-align:center;font-size:200px;color:#ffc23c;letter-spacing:-8px;text-shadow:0 10px 40px #0a1830">Gün 1</div>
+  <div class="big" id="gun" style="top:585px;left:0;width:1080px;text-align:center;font-size:150px;color:#ffc23c;letter-spacing:-5px;text-shadow:0 0 18px #0a1830,0 6px 30px #0a1830">Gün 1</div>
   <div class="big" id="soz" style="left:60px;width:960px;text-align:center;top:484px;font-size:76px;letter-spacing:-3px;text-shadow:0 0 30px #0a1830,0 6px 14px #0a1830"></div></div>
 <div class="s" id="wheel">
   <svg id="dir" style="left:240px;top:470px" width="600" height="600" viewBox="-100 -100 200 200">
@@ -84,7 +84,7 @@ window.render=t=>{
   const vur=(e,a,y=0)=>{const k=cl((t-a)/.16);e.style.opacity=k>0?1:0;e.style.transform=`translateY(${y}px) scale(${1+1.3*Math.pow(1-k,3)+.05*Math.sin(Math.PI*cl((t-a-.16)/.2))})`};
   show('hook',t<T.manage?1:0);
   if(t<T.manage){const k=girisKare(t);if(k)$('giris').getContext('2d').drawImage(k,0,0,1080,1920);vur($('gun'),1.38);$('yazi').style.transform=`scale(${1+.05*Math.sin(Math.PI*cl((t-1.38)/.3))})`;
-    $('soz').innerHTML=C[0].words.slice(0,3).map(([w,a])=>`<span style="display:inline-block;margin:0 .12em;opacity:${t>=a-.05||a<.2?1:.34};transform:scale(${1+.5*Math.pow(1-cl((t-a+.05)/.14),2)})">${w.replace(',','')}</span>`).join('')}
+    $('soz').innerHTML=C[0].words.slice(0,3).map(([w,a])=>`<span style="display:inline-block;margin:0 .12em;opacity:${t>=a-.05||a<.2?1:.34};transform:scale(${t>=a-.05?1+.16*Math.sin(Math.PI*cl((t-a+.05)/.2)):1})">${w.replace(',','')}</span>`).join('')}
   $('flas').style.opacity=t<T.manage?Math.pow(cl((t-T.manage+.14)/.14),2):1-cl((t-T.manage)/.28);
   show('wheel',on(T.manage,T.map));
   const q=t-T.manage,flip=T.manage2-T.manage;
