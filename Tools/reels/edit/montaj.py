@@ -50,8 +50,8 @@ def kaynak(c,f):                                         # çıktı karesi -> ka
     h=c['hiz'];k=f-c['f0']
     if h<.75:return c['s0']+k*h
     if h>=1:return c['s0']+k*h
-    d=int(round((1-h)*(c['f1']-c['f0'])))               # eksik kare sayısı: vuruş anlarında birer kare tutulur (zoom vuruşu gizler)
-    return c['s0']+k-min(d,sum(1 for v in VK if c['f0']<v<=f))
+    d=int(round((1-h)*(c['f1']-c['f0'])))               # eksik kare sayısı: kesmenin hemen ardında tutulur (göz fark etmez), sonrası kesintisiz akar
+    return c['s0']+max(0,k-d)
 def plan(C):
     ar={}
     for c in C:
