@@ -157,8 +157,17 @@ def build_bus(D,N=24,rad=12*math.pi,FMAX=None,BAS=.055):
         elips((5.63,s*1.5,2.36),(.085,.125,.31),sari);elips((5.585,s*1.5,2.38),(.05,.108,.25),ayn);elips((5.59,s*1.5,2.12),(.04,.095,.07),ayn)
         for xm,zm in((-4.32,.665),(-2.89,.665),(-1.2,.665),(1.0,.665),(3.97,.895)):                    # yan ikaz lambaları
             o=rbox((xm-.05,s*(W/2-.012)-.012,zm-.016),(xm+.05,s*(W/2-.012)+.012,zm+.016),ikaz,.006)
+    _pm={}
+    def pacm(f):                                                                                         # yazılı lastik paçalık (krom harf + krom ağırlık)
+        if not os.path.exists(D+f):return kauc
+        if f in _pm:return _pm[f]
+        m_=bpy.data.materials.new(f);m_.use_nodes=True;n_=m_.node_tree;q=n_.nodes['Principled BSDF'];c_=n_.nodes.new('ShaderNodeTexCoord');s_=n_.nodes.new('ShaderNodeSeparateXYZ');n_.links.new(c_.outputs['Generated'],s_.inputs[0])
+        v_=n_.nodes.new('ShaderNodeCombineXYZ');n_.links.new(MN(n_,'SUBTRACT',1,s_.outputs[1]),v_.inputs[0]);n_.links.new(s_.outputs[2],v_.inputs[1]);t_=n_.nodes.new('ShaderNodeTexImage');t_.image=bpy.data.images.load(D+f);t_.extension='EXTEND';n_.links.new(v_.outputs[0],t_.inputs[0])
+        n_.links.new(t_.outputs[0],q.inputs['Base Color']);w_=n_.nodes.new('ShaderNodeRGBToBW');n_.links.new(t_.outputs[0],w_.inputs[0]);g_=MN(n_,'GREATER_THAN',w_.outputs[0],.6);n_.links.new(g_,q.inputs['Metallic']);n_.links.new(MN(n_,'MULTIPLY_ADD',g_,-.48,.6),q.inputs['Roughness'])
+        _pm[f]=m_;return m_
     for wx_,_ in WX:                                                                                     # çamurluklar
-        for s in(-1,1):rbox((wx_-.66,s*(W/2-.36),.16),(wx_-.635,s*(W/2-.04),.6),kauc,.004)
+        for s in(-1,1):rbox((wx_-.66,s*(W/2-.255)-.215,.12),(wx_-.635,s*(W/2-.255)+.215,.64),pacm('pacalik.png'),.004)
+    if os.path.exists(D+'etek.png'):rbox((-L/2+.27,-1.16,.13),(-L/2+.295,1.16,.42),pacm('etek.png'),.004)                 # arka boy paçalık
     o=rbox((-3.6,-.98,ZR-.08),(2.9,.98,ZR+.15),sari,.1);rbox((-1.5,-.82,ZR+.05),(1.3,.82,ZR+.2),sari,.08);rbox((-1.2,-.6,ZR+.19),(1.0,.6,ZR+.215),kara,.01)
     rbox((3.3,-.45,ZR-.03),(4.2,.45,ZR+.035),sari,.03);rbox((-5.0,-.45,ZR-.03),(-4.1,.45,ZR+.035),sari,.03)       # tavan kapakları
     bpy.ops.mesh.primitive_cylinder_add(radius=.007,depth=.55,vertices=8,location=(4.55,.5,ZR+.27));an=bpy.context.object;an.data.materials.append(siy);an.parent=govde

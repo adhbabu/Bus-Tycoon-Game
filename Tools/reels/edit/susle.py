@@ -47,4 +47,17 @@ yaz('plaka_s.png',yan(False));yaz('plaka_t.png',yan(True))
 im=oku('arka_g.png');koy(im,yazi('Maşallah','kaushan-script',260,renk=(245,245,245),kenar=None),668,340,w=720);yaz('arka_s.png',im)
 # ---------------- ÖN: Allah Korusun (ön cam üstünde) ----------------
 im=oku('on_g.png');koy(im,yazi('Allah Korusun','pirata-one',260,renk=(245,245,245),kenar=None),710,235,w=760);yaz('on_s.png',im)
+# ---------------- PAÇALIKLAR (teker arkası lastik çamurluk) ----------------
+def lastik(w,h):
+    im=np.zeros((h,w,4),float);im[...,:3]=(14,14,15)
+    for y in range(0,h,9):im[y:y+2,:,:3]=(9,9,10)
+    return im
+p=lastik(512,640);koy(p,yazi('ADH','racing-sans-one',200,kenar=None),256,215,w=400);koy(p,yazi('Maşallah','kaushan-script',160,kenar=None),256,410,w=400)
+p[560:612,30:482,:3]=KROM
+for x in(70,256,442):cv2.circle(p,(x,586),17,(220,20,15,0),-1)
+cv2.imwrite(D+'pacalik.png',cv2.cvtColor(p[...,:3].astype(np.uint8),cv2.COLOR_RGB2BGR))
+p=lastik(2560,320);koy(p,yazi('ADH TURİZM','racing-sans-one',200,kenar=None),1280,128,w=900)
+p[250:296,40:2520,:3]=KROM
+for x in range(120,2500,230):cv2.circle(p,(x,273),15,(220,20,15,0),-1)
+cv2.imwrite(D+'etek.png',cv2.cvtColor(p[...,:3].astype(np.uint8),cv2.COLOR_RGB2BGR))
 print('tamam')
