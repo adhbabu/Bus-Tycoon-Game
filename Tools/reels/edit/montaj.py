@@ -51,8 +51,12 @@ def cekimler():
             else:bay.add(t)
         o.append(dict(f0=f0,f1=f1,kam=kam,s0=s0,hiz=hiz,z0=z0,z1=z1,fx=bay,opt=opt,no=j))
     return o
-def kaynak(c,f):                                         # çıktı karesi -> kaynak kare konumu (kesirli)
-    return c['s0']+(.25 if c['hiz']<.75 else 0)+(f-c['f0'])*c['hiz']
+def kaynak(c,f):                                         # çıktı karesi -> kaynak kare konumu (yavaş çekimde kesirli, yoksa tam kare)
+    h=c['hiz'];k=f-c['f0']
+    if h<.75:return c['s0']+k*h
+    if h>=1:return c['s0']+k*h
+    d=int(round((1-h)*(c['f1']-c['f0'])))               # eksik kare sayısı: vuruş anlarında birer kare tutulur (zoom vuruşu gizler)
+    return c['s0']+k-min(d,sum(1 for v in VK if c['f0']<v<=f))
 def plan(C):
     ar={}
     for c in C:
@@ -87,10 +91,23 @@ def kare_al(d,x):                                        # kesirli konumda kare 
     ks=sorted(d);lo,hi=ks[0],ks[-1];x=min(max(x,lo),hi);a=int(math.floor(x));t=x-a
     def en(n):
         return d[n] if n in d else d[min(ks,key=lambda q:abs(q-n))]
-    A=oku(en(a))
-    if t<.04:return A
-    if t>.96:return oku(en(min(a+1,hi)))
-    return cv2.addWeighted(A,1-t,oku(en(min(a+1,hi))),t,0)
+    pa=en(a);pb=en(min(a+1,hi));A=oku(pa)
+    if t<.04 or pa==pb:return A
+    B=oku(pb)
+    if t>.96:return B
+    fa,fb,mx,my=akis(pa,pb)                              # gerçek ara kare: iki kareyi hareket yönünde kaydırıp birleştir
+    Aw=cv2.remap(A,mx-t*fa[...,0],my-t*fa[...,1],cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
+    Bw=cv2.remap(B,mx-(1-t)*fb[...,0],my-(1-t)*fb[...,1],cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
+    return cv2.addWeighted(Aw,1-t,Bw,t,0)
+@functools.lru_cache(maxsize=4)
+def akis(pa,pb):                                         # iki kare arası hareket alanı (iki yönde), yarı çözünürlükte hesaplanır
+    import cv2
+    A=oku(pa);B=oku(pb);h,w=A.shape[:2];ga=cv2.resize(cv2.cvtColor(A,cv2.COLOR_BGR2GRAY),(w//2,h//2),interpolation=cv2.INTER_AREA);gb=cv2.resize(cv2.cvtColor(B,cv2.COLOR_BGR2GRAY),(w//2,h//2),interpolation=cv2.INTER_AREA)
+    ga=cv2.createCLAHE(3.0,(8,8)).apply(ga);gb=cv2.createCLAHE(3.0,(8,8)).apply(gb)                # gece karesinde karanlık bölgeler de izlenebilsin
+    d=cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM);d.setFinestScale(1)
+    fa=cv2.resize(d.calc(ga,gb,None),(w,h))*2;fb=cv2.resize(d.calc(gb,ga,None),(w,h))*2
+    fa=cv2.GaussianBlur(fa,(0,0),3);fb=cv2.GaussianBlur(fb,(0,0),3);my,mx=np.mgrid[:h,:w].astype(np.float32)
+    return fa,fb,mx,my
 # ---------- efekt yardımcıları ----------
 def gurultu(f,k):                                        # yumuşak sözde-rastgele [-1,1]
     return math.sin(f*1.93+k*12.7)*.6+math.sin(f*3.71+k*5.1)*.4
@@ -128,11 +145,11 @@ def kare(f):
     src=kare_al(G['var'][G['es'][c['kam']]],kaynak(c,f));h,w=src.shape[:2]
     z=c['z0']+(c['z1']-c['z0'])*u;dx=dy=0.0;tv=son_vurus(f);td=(f-VK[DROP])/FPS
     if 'punch' in fx:
-        z*=1+.06*math.exp(-tv/.085);g=7*math.exp(-tv/.11)+1.2;dx+=gurultu(f,1)*g;dy+=gurultu(f,2)*g
+        z*=1+.06*math.exp(-tv/.085);g=7*math.exp(-tv/.11);dx+=gurultu(f,1)*g;dy+=gurultu(f,2)*g
     if 'drop' in fx and 0<=td<.6:
         z*=1+.10*math.exp(-td/.12);g=30*math.exp(-td/.16);dx+=gurultu(f*2.3,3)*g;dy+=gurultu(f*2.3,4)*g
     if 'koyu' in fx:dx+=gurultu(f*.11,5)*2;dy+=gurultu(f*.11,6)*2
-    dx+=gurultu(f*.045,7)*6+gurultu(f*.21,8)*1.6;dy+=gurultu(f*.04,9)*5+gurultu(f*.19,10)*1.4;rot=math.radians(gurultu(f*.035,11)*.35+gurultu(f*.17,12)*.08);z*=1.02   # elde kamera: yavaş salınım + ince titreme
+    dx+=gurultu(f*.045,7)*5;dy+=gurultu(f*.04,9)*4;rot=math.radians(gurultu(f*.035,11)*.25);z*=1.015   # elde kamera: yalnız yavaş, yumuşak salınım (titreme yok)
     s=max(W/w,H/h)*z;z_eff=max(z,1.0)
     kx=c['opt'].get('kx',0)*(z_eff-1)/z_eff*w/2;ky=c['opt'].get('ky',0)*(z_eff-1)/z_eff*h/2      # kırpma merkezi (kaynak pikseli)
     cx=w/2+kx;cy=h/2+ky;ca,sa=s*math.cos(rot),s*math.sin(rot);M=np.float32([[ca,-sa,W/2-ca*cx+sa*cy+dx],[sa,ca,H/2-sa*cx-ca*cy+dy]])
@@ -185,7 +202,7 @@ def main():
         subprocess.run(f'git -C /home/user/Bus-Tycoon-Game show claude/instagram-serisi:Tools/reels/assets/yazi.webp > "{LOGO2}"',shell=True,check=True)
     sessiz=os.path.join(OUT,'edit-sessiz.mp4');muzikli=os.path.join(OUT,'edit-muzikli.mp4')
     ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','bgr24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an',
-        '-c:v','libx264','-preset','medium','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',sessiz],stdin=subprocess.PIPE)
+        '-c:v','libx264','-preset','slow','-crf','17','-maxrate','24M','-bufsize','48M','-pix_fmt','yuv420p','-movflags','+faststart',sessiz],stdin=subprocess.PIPE)
     import multiprocessing as mp,time
     t=time.time()
     with mp.Pool(isci,initializer=kur,initargs=(KD,)) as p:
