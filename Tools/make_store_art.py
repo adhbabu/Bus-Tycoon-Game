@@ -198,5 +198,5 @@ def make_feature_graphic():
 
 
 if __name__ == "__main__":
-    # Simge ve öne çıkan görsel artık yeni logodan üretilir: node Tools/render_logo_art.js
+    # Simge ve öne çıkan görsel artık yeni logodan üretilir: python3 Tools/logo/make_logo.py
     make_menu_mascot()
