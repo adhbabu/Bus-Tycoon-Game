@@ -35,7 +35,7 @@ svg{position:absolute;overflow:visible}
 </div>
 <div class="s" id="goal"><div class="big" id="mil" style="top:520px;font-size:150px;letter-spacing:-7px;color:#ffc23c"></div>
   <div style="position:absolute;left:80px;top:770px;width:880px;height:64px;border-radius:32px;background:#1c3459;overflow:hidden"><div id="bar" style="height:100%;background:#59c36a;border-radius:32px"></div></div></div>
-<div class="s" id="end"><img id="logo" src="assets/logo.webp" style="position:absolute;left:100px;top:350px;width:840px"><div class="big" style="top:735px;font-size:62px;color:#ffc23c;letter-spacing:-1px;left:0;width:1040px;text-align:center">Yakında</div></div>
+<div class="s" id="end"><img id="logo" src="assets/logo.webp" style="position:absolute;left:80px;top:350px;width:920px"><div class="big" style="top:1000px;font-size:62px;color:#ffc23c;letter-spacing:-1px;left:0;width:1080px;text-align:center">Yakında</div></div>
 <div id="bus" style="position:absolute;width:640px"><div style="position:absolute;left:5%;right:5%;bottom:-12px;height:26px;border-radius:50%;background:#0008;filter:blur(9px)"></div><img src="assets/otobus.webp" style="width:100%;display:block;position:relative"></div>
 <div id="pill">Gün 1 / 30</div><div id="cap"></div>
 <script>
@@ -92,11 +92,10 @@ window.render=t=>{
   const k1=p(t,T.start+.1,.5),k2=p(t,T.bus,.5);$('c1').style.transform=`translateY(${(1-k1)*-80}px)`;$('c1').style.opacity=k1;$('c2').style.opacity=k2;$('c2').style.transform=`translateY(${(1-k2)*80}px)`;
   show('goal',on(T.goal,T.end));$('mil').textContent='$'+Math.round(1e6*io((t-T.goal-.2)/1.6)).toLocaleString('tr-TR');$('bar').style.width=(4+96*io((t-T.goal-.2)/1.6))+'%';
   show('end',cl((t-T.end)/.25));$('logo').style.transform=`scale(${.8+.2*pop((t-T.end)/.55)})`;
-  // otobüs: girişte sağa gider, kartta park eder, sonda yeniden geçer
+  // otobüs: girişte sağa gider, kartta park eder (sonda logonun kendi otobüsü var)
   let x=-2000,y=0,s=1;
   if(t<T.manage+.3){x=lerp(70,1150,Math.pow(cl((t-.0)/(T.manage+.25)),2.4));y=1380}
   else if(t>=T.start-.1&&t<T.goal){const k=p(t,T.bus+.1,.9);x=lerp(-700,430,k);y=680;s=.74;if(k<=0)x=-2000}
-  else if(t>=T.end){x=lerp(-700,240,p(t,T.end+.1,1.2));y=850;s=.95}
   const b=$('bus'),fade=t>T.goal-.2&&t<T.goal?cl((T.goal-t)/.2):1;b.style.opacity=fade;b.style.left=x+'px';b.style.top=(y+3*Math.sin(t*22)*(t<T.manage?1:0))+'px';b.style.transform=`scale(${s})`;b.style.transformOrigin='0 0';
   $('pill').style.opacity=cl((t-T.manage)/.2);
   // altyazı: söylenen kelime sarı
