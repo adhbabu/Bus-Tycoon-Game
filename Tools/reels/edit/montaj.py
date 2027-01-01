@@ -7,7 +7,7 @@ D=os.path.dirname(os.path.abspath(__file__))+'/'
 FPS=30;W,H=1080,1920
 SARKI=D+'s.mp3';T0=116.40;SURE=17.5                      # şarkıda başlangıç (sn), video süresi (sn)
 LOGO='/home/user/Bus-Tycoon-Game/Tools/reels/assets/yazi.webp';LOGO2=D+'yazi.webp'
-FONT='/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf'
+FONT=next((f for f in ('/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf',r'C:\Windows\Fonts\segoeuib.ttf',r'C:\Windows\Fonts\arialbd.ttf') if os.path.exists(f)),'arial.ttf')
 VURUS=[116.36,116.98,117.61,118.24,118.89,119.51,120.14,120.77,121.39,122.04,122.76,123.32,123.92,124.55,125.20,125.83,126.46,
        127.08,127.78,128.36,128.99,129.61,130.24,130.87,131.52,132.14,132.82,133.40,134.03,134.68,135.30,135.93,136.56]
 DROP=8                                                   # VURUS[8]=121.39 -> 4.99 sn
