@@ -8,6 +8,7 @@ from mathutils import Vector,Euler,Matrix
 A=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:];CAM=A[0];FR=A[1];W,H,SPP=int(A[2]),int(A[3]),int(A[4]);OUT=A[5];X0=float(A[6]) if len(A)>6 else 200.0
 D=os.path.dirname(os.path.abspath(__file__))+os.sep;sys.path.insert(0,D);OUT=os.path.abspath(OUT);os.makedirs(OUT,exist_ok=True)
 frames=list(range(int(FR.split('-')[0]),int(FR.split('-')[1])+1)) if '-' in FR else [int(x) for x in FR.split(',')]
+if '-' in FR and int(FR.split('-')[0])>int(FR.split('-')[1]):frames=list(range(int(FR.split('-')[0]),int(FR.split('-')[1])-1,-1))      # 53-0: sondan başa (ikinci işçi)
 VEL=.8;XA,XB=-300.,1000.;AZ=math.radians(-32);EL=math.radians(9)
 SKY=.09;SUNE=.1;POZ=1.6;DOLGU=.05;LITK=1.7;LITS=.4;LAMBAE=420          # gök gücü, güneş gücü, pozlama, kamera dolgu ışığı
 R=random.Random(11)
