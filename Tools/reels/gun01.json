@@ -1,0 +1,20 @@
+{
+  "duration": 25.5,
+  "scenes": {"manage": 2.5, "manage2": 4.7, "map": 7.3, "neighbours": 12.2, "start": 15.0, "bus": 16.6, "goal": 18.9, "end": 22.0},
+  "captions": [
+    {"start": 0.0,  "end": 2.5,  "text": "Otobüs oyunu yapıyorum, gün 1.", "hidden": true},
+    {"start": 2.6,  "end": 4.7,  "text": "Ama otobüsü sen sürmüyorsun."},
+    {"start": 4.7,  "end": 7.2,  "text": "Şirketi sen yönetiyorsun."},
+    {"start": 7.4,  "end": 12.1, "text": "İlk iş harita: gerçek konumlarıyla 81 il."},
+    {"start": 12.3, "end": 14.9, "text": "Bir de 12 komşu şehir."},
+    {"start": 15.1, "end": 18.8, "text": "Elinde 40 bin dolar ve eski bir minibüs var."},
+    {"start": 19.0, "end": 21.9, "text": "Hedef: 1 milyon dolar."},
+    {"start": 22.1, "end": 25.5, "text": "Peki bilet kaç para? O da gün 2'de."}
+  ],
+  "sounds": [
+    {"at": 0.15, "file": "horn", "gain": 0.55}, {"at": 3.55, "file": "error", "gain": 0.5},
+    {"at": 4.85, "file": "click", "gain": 0.9}, {"at": 5.23, "file": "click", "gain": 0.9}, {"at": 5.61, "file": "click", "gain": 0.9},
+    {"at": 15.3, "file": "coin", "gain": 0.6}, {"at": 17.0, "file": "horn", "gain": 0.35},
+    {"at": 20.7, "file": "success", "gain": 0.6}, {"at": 22.2, "file": "notify", "gain": 0.5}
+  ]
+}
