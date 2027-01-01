@@ -163,7 +163,7 @@ def build_bus(D,N=24,rad=12*math.pi,FMAX=None,BAS=.055):
         if f in _pm:return _pm[f]
         m_=bpy.data.materials.new(f);m_.use_nodes=True;n_=m_.node_tree;q=n_.nodes['Principled BSDF'];c_=n_.nodes.new('ShaderNodeTexCoord');s_=n_.nodes.new('ShaderNodeSeparateXYZ');n_.links.new(c_.outputs['Generated'],s_.inputs[0])
         v_=n_.nodes.new('ShaderNodeCombineXYZ');n_.links.new(MN(n_,'SUBTRACT',1,s_.outputs[1]),v_.inputs[0]);n_.links.new(s_.outputs[2],v_.inputs[1]);t_=n_.nodes.new('ShaderNodeTexImage');t_.image=bpy.data.images.load(D+f);t_.extension='EXTEND';n_.links.new(v_.outputs[0],t_.inputs[0])
-        n_.links.new(t_.outputs[0],q.inputs['Base Color']);w_=n_.nodes.new('ShaderNodeRGBToBW');n_.links.new(t_.outputs[0],w_.inputs[0]);g_=MN(n_,'GREATER_THAN',w_.outputs[0],.6);n_.links.new(g_,q.inputs['Metallic']);n_.links.new(MN(n_,'MULTIPLY_ADD',g_,-.48,.6),q.inputs['Roughness'])
+        n_.links.new(t_.outputs[0],q.inputs['Base Color']);w_=n_.nodes.new('ShaderNodeRGBToBW');n_.links.new(t_.outputs[0],w_.inputs[0]);g_=MN(n_,'GREATER_THAN',w_.outputs[0],.6);n_.links.new(g_,q.inputs['Metallic']);n_.links.new(MN(n_,'SUBTRACT',.6,MN(n_,'MULTIPLY',g_,.48)),q.inputs['Roughness'])
         _pm[f]=m_;return m_
     for wx_,_ in WX:                                                                                     # çamurluklar
         for s in(-1,1):rbox((wx_-.66,s*(W/2-.255)-.215,.12),(wx_-.635,s*(W/2-.255)+.215,.64),pacm('pacalik.png'),.004)
