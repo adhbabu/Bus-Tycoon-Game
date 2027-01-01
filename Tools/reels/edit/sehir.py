@@ -9,11 +9,12 @@ A=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:];CAM=A[
 D=os.path.dirname(os.path.abspath(__file__))+os.sep;sys.path.insert(0,D);OUT=os.path.abspath(OUT);os.makedirs(OUT,exist_ok=True)
 frames=list(range(int(FR.split('-')[0]),int(FR.split('-')[1])+1)) if '-' in FR else [int(x) for x in FR.split(',')]
 VEL=.8;XA,XB=-300.,1000.;AZ=math.radians(-32);EL=math.radians(9)
-SKY=.09;SUNE=4.2;POZ=0.55;DOLGU=.55          # gök gücü, güneş gücü, pozlama, kamera dolgu ışığı
+SKY=.09;SUNE=.1;POZ=1.6;DOLGU=.05;LITK=2.4;LITS=1.7;LAMBAE=420          # gök gücü, güneş gücü, pozlama, kamera dolgu ışığı
 R=random.Random(11)
 bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;col=sc.collection
 import bus3d
 root,wheels,info=bus3d.build_bus(D,N=75,rad=75*VEL/0.525,FMAX=420)
+_ug=bpy.data.lights.new('altisik','AREA');_ug.shape='RECTANGLE';_ug.size=9.6;_ug.size_y=2.0;_ug.energy=1400;_ug.color=(.22,.38,1);_uo=bpy.data.objects.new('altisik',_ug);bpy.context.scene.collection.objects.link(_uo);_uo.parent=bpy.data.objects['govde_kok'];_uo.location=(-.3,0,.2)
 # hız: otobüsün değiştiricilerini (boolean davlumbaz, pah) bir kez uygula; yoksa her karede yeniden hesaplanır
 _dg=bpy.context.evaluated_depsgraph_get()
 for _o in [o for o in bpy.data.objects if o.type=='MESH' and o.modifiers]:
@@ -23,7 +24,7 @@ def obj(name,me,par=None,loc=None):
     if loc:o.location=loc
     return o
 for _o in bpy.data.objects:            # otobüs farlarının yoldaki ışık havuzu gün batımında patlamasın
-    if _o.type=='LIGHT' and _o.data.type=='SPOT':_o.data.energy*=.3
+    if _o.type=='LIGHT' and _o.data.type=='SPOT':_o.data.energy*=.9
 dunya=obj('dunya',None)          # kayan dünya (otobüs yerinde durur)
 MATS=[]
 def pbr(n,c,r=.5,m=0,e=0,ec=None,coat=0):
@@ -58,7 +59,7 @@ def parts_mesh(name,parts,mats,par,loc):
 def strip(name,y0,y1,z0,z1,m,x0=XA-150,x1=XB+350):return parts_mesh(name,[(x0,x1,y0,y1,z0,z1,z1,0)],[m],dunya,None)
 # ================= YOL =================
 asf=pbr('asfalt',(.028,.028,.031),.5);addbump(asf,150,.3,8,.01)
-nt=asf.node_tree;pp=nt.nodes['Principled BSDF'];co=nt.nodes.new('ShaderNodeTexCoord');n2=nt.nodes.new('ShaderNodeTexNoise');n2.inputs['Scale'].default_value=.3;n2.inputs['Detail'].default_value=5;mr=nt.nodes.new('ShaderNodeMapRange');mr.inputs[1].default_value=.4;mr.inputs[2].default_value=.64;mr.inputs[3].default_value=.1;mr.inputs[4].default_value=.6
+nt=asf.node_tree;pp=nt.nodes['Principled BSDF'];co=nt.nodes.new('ShaderNodeTexCoord');n2=nt.nodes.new('ShaderNodeTexNoise');n2.inputs['Scale'].default_value=.3;n2.inputs['Detail'].default_value=5;mr=nt.nodes.new('ShaderNodeMapRange');mr.inputs[1].default_value=.4;mr.inputs[2].default_value=.64;mr.inputs[3].default_value=.06;mr.inputs[4].default_value=.42;pp.inputs['Coat Weight'].default_value=.85;pp.inputs['Coat Roughness'].default_value=.06;pp.inputs['Specular IOR Level'].default_value=.6
 nt.links.new(co.outputs['Object'],n2.inputs['Vector']);nt.links.new(n2.outputs[0],mr.inputs[0]);nt.links.new(mr.outputs[0],pp.inputs['Roughness'])      # ıslak yamalar
 strip('asfalt',-9.75,16.45,-.05,0,asf)
 zem=pbr('zemin',(.07,.07,.065),.85);addbump(zem,3,.6,6);strip('zemin',-900,900,-.2,-.03,zem,XA-700,XB+900)
@@ -91,6 +92,7 @@ gx0=max(XA,X0-90);gx1=min(XB,X0+VEL*max(frames)+190)          # yalnız görüne
 grid('refuj',gx0,gx1,int((gx1-gx0)/.14),2.47,4.93,22,.15,top);strip('refuj_uzak',2.47,4.93,0,.17,cim)
 # ================= PROSEDÜREL CAM CEPHE =================
 def cephe(name,tint,fw,fh,litp,lits,mw=.07,sp=.24,frame=(.27,.26,.25),rough=.045):
+    litp=min(.9,litp*LITK);lits=lits*LITS
     m=bpy.data.materials.new(name);m.use_nodes=True;nt=m.node_tree;P=nt.nodes['Principled BSDF'];N=nt.nodes.new;L=nt.links.new;MATS.append(m)
     tc=N('ShaderNodeTexCoord');so=N('ShaderNodeSeparateXYZ');L(tc.outputs['Object'],so.inputs[0]);sn=N('ShaderNodeSeparateXYZ');L(tc.outputs['Normal'],sn.inputs[0]);oi=N('ShaderNodeObjectInfo')
     ax=MN(nt,'ABSOLUTE',sn.outputs[0]);ay=MN(nt,'ABSOLUTE',sn.outputs[1]);nz=MN(nt,'GREATER_THAN',sn.outputs[2],.5)
@@ -121,7 +123,7 @@ CAMLAR=[cephe('cam_mavi',(.5,.66,.8),1.5,3.6,.16,2.2),cephe('cam_turkuaz',(.38,.
         cephe('cam_koyu',(.27,.31,.38),1.2,3.6,.2,2.4,mw=.1,frame=(.05,.055,.06)),cephe('cam_gumus',(.74,.79,.84),2.0,4.0,.12,2.2,sp=.3,frame=(.5,.5,.5)),cephe('cam_yesil',(.42,.62,.52),1.5,3.3,.15,2.2,mw=.05)]
 PODM=cephe('vitrin',(.3,.27,.22),3.0,4.6,.55,2.6,mw=.06,sp=.2,frame=(.16,.15,.14),rough=.12)
 BETON=pbr('beton',(.3,.3,.29),.8);METAL=pbr('metal',(.5,.51,.53),.35,1);KOYU=pbr('koyumetal',(.06,.065,.07),.4,1)
-IKAZ=pbr('ikaz',(1,.03,.02),.3,0,60);LAMBA=pbr('lamba',(1,.7,.36),.3,0,38)
+IKAZ=pbr('ikaz',(1,.03,.02),.3,0,60);LAMBA=pbr('lamba',(1,.76,.48),.3,0,LAMBAE)
 def es_kapat(*ms):
     for m in ms:
         try:m.cycles.emission_sampling='NONE'
@@ -210,7 +212,7 @@ while x<XB+300:
 # ---- ağaç ve direk örnekleri ----
 x=XA
 while x<XB+100:
-    obj('direk',DIREK,dunya,(x,3.7,.15));agac(x+R.uniform(9,12),3.7,.8);agac(x+R.uniform(18,21),3.7,.8);x+=30
+    obj('direk',DIREK,dunya,(x,3.7,.15));obj('direk',DIREK,dunya,(x+15,-10.4,.15));agac(x+R.uniform(9,12),3.7,.8);agac(x+R.uniform(18,21),3.7,.8);x+=30
 x=XA
 while x<XB+100:agac(x,R.uniform(-17.5,-16),.95);x+=R.uniform(16,34)
 x=XA
@@ -238,7 +240,7 @@ for y,vc in((7.1,.78),(10.75,.86),(14.35,.7)):
         arabalar.append(o);x+=R.uniform(18,58)
 # ================= IŞIK + GÖK =================
 sd=Vector((math.cos(AZ)*math.cos(EL),math.sin(AZ)*math.cos(EL),math.sin(EL)))
-sun=bpy.data.lights.new('gunes','SUN');sun.energy=SUNE;sun.color=(1,.66,.4);sun.angle=math.radians(1.6);so=obj('gunes',sun);so.rotation_euler=sd.to_track_quat('Z','Y').to_euler()
+sun=bpy.data.lights.new('gunes','SUN');sun.energy=SUNE;sun.color=(.55,.68,1);sun.angle=math.radians(8);so=obj('gunes',sun);so.rotation_euler=Vector((.25,-.5,.83)).to_track_quat('Z','Y').to_euler()
 w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;wn=w.node_tree;bg=wn.nodes['Background'];Wn=wn.nodes.new;lk=wn.links.new
 sky=Wn('ShaderNodeTexSky');sky.sky_type='MULTIPLE_SCATTERING';sky.sun_disc=False;sky.sun_elevation=EL;sky.sun_rotation=math.pi/2-AZ     # doğrulandı: yön=(sin r,cos r)
 try:sky.aerosol_density=2.2;sky.ozone_density=1.6;sky.air_density=1.15
@@ -249,9 +251,11 @@ cn=Wn('ShaderNodeTexNoise');cn.inputs['Scale'].default_value=1.15;cn.inputs['Det
 cr=Wn('ShaderNodeValToRGB');cr.color_ramp.elements[0].position=.5;cr.color_ramp.elements[0].color=(0,0,0,1);cr.color_ramp.elements[1].position=.72;cr.color_ramp.elements[1].color=(1,1,1,1);lk(cn.outputs[0],cr.inputs[0])
 dot=Wn('ShaderNodeVectorMath');dot.operation='DOT_PRODUCT';dot.inputs[1].default_value=tuple(sd);lk(tc.outputs['Generated'],dot.inputs[0]);g=MN(wn,'POWER',MN(wn,'MAXIMUM',dot.outputs['Value'],0),2.0)
 tint=MIX(wn,g,(.62,.5,.6),(2.6,1.45,.85));cl=Wn('ShaderNodeMixRGB');cl.blend_type='MULTIPLY';cl.inputs[0].default_value=1;lk(sky.outputs[0],cl.inputs[1]);lk(tint,cl.inputs[2])
-fac=MN(wn,'MULTIPLY',cr.outputs[0],MN(wn,'GREATER_THAN',sep.outputs[2],0));fin=MIX(wn,MN(wn,'MULTIPLY',fac,.85),sky.outputs[0],cl.outputs[0]);lk(fin,bg.inputs[0]);bg.inputs[1].default_value=SKY
+fac=MN(wn,'MULTIPLY',cr.outputs[0],MN(wn,'GREATER_THAN',sep.outputs[2],0));fin=MIX(wn,MN(wn,'MULTIPLY',fac,.85),sky.outputs[0],cl.outputs[0]);# GECE: lacivert gök, ufukta şehir ışığı, bulut altları hafif aydınlık
+gz=Wn('ShaderNodeMapRange');gz.interpolation_type='SMOOTHSTEP';gz.inputs[1].default_value=-.02;gz.inputs[2].default_value=.55;lk(sep.outputs[2],gz.inputs[0])
+gece=MIX(wn,gz.outputs[0],(.085,.05,.04),(.0035,.007,.022));bul=MIX(wn,MN(wn,'MULTIPLY',fac,.55),gece,(.06,.042,.045));lk(bul,bg.inputs[0]);bg.inputs[1].default_value=1.0
 # ================= ATMOSFER: uzaklık sisi (hacimsiz) =================
-SISR=tuple(c*SKY for c in (2.1,1.05,.62))
+SISR=(.03,.022,.022)
 def sis(m,k=.0021,cap=.9):
     nt=m.node_tree;out=next((n for n in nt.nodes if n.type=='OUTPUT_MATERIAL'),None)
     if not out or not out.inputs['Surface'].links:return
@@ -281,7 +285,7 @@ def kam_kur(f):
 for f in range(min(frames)-1,max(frames)+2):
     dd=kam_kur(f);cobj.keyframe_insert('location',frame=f);cobj.keyframe_insert('rotation_quaternion',frame=f)
 cam.dof.focus_distance=dd if CAM!='iz' else 7.0
-dol=bpy.data.lights.new('dolgu','SUN');dol.energy=DOLGU;dol.color=(1,.82,.62);dol.angle=math.radians(20)
+dol=bpy.data.lights.new('dolgu','SUN');dol.energy=DOLGU;dol.color=(.7,.8,1);dol.angle=math.radians(20)
 try:dol.use_shadow=False
 except Exception:pass
 do=obj('dolgu',dol,cobj);do.visible_glossy=False
