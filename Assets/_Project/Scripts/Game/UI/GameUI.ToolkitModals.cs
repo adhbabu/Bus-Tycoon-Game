@@ -17,7 +17,7 @@ namespace BusTycoon.Game
         bool tkModalDirty;
         int tkModalOpenFrame = -1;
 
-        bool ToolkitDrawsModal => NewUi && mode == Mode.Playing && modal != Modal.None;
+        bool ToolkitDrawsModal => NewUi && modal != Modal.None && (mode == Mode.Playing || (mode == Mode.MainMenu && modal == Modal.Confirm));
 
         void BuildToolkitModalLayer()
         {
@@ -142,6 +142,18 @@ namespace BusTycoon.Game
                 Ui.Toggle(tab, "is-active", active);
             }
 
+            if (AndroidSystem.Available)
+            {
+                Ui.Text("bt-caps bt-modal__caption", "OYUNU DESTEKLE", UiWeight.Bold, body);
+                VisualElement support = Ui.El("bt-actions bt-actions--fill", body);
+                ModalButton(support, "Oyunu paylaş", () =>
+                {
+                    if (!AndroidSystem.ShareGame("Otobüs İmparatoru'nda kendi otobüs şirketimi kurdum, sen de dene!"))
+                        Toast("Paylaşma menüsü açılamadı.", UIStyles.Orange);
+                });
+                ModalButton(support, "Puan ver", AndroidSystem.OpenStorePage);
+            }
+
             Ui.El("bt-modal__spacer", body);
             ModalButton(body, "Ana Menü", EnterMainMenu);
             if (CanQuit) ModalButton(body, "Oyundan Çık", () => { session.SaveGame(AutosaveSlot); QuitGame(); }, "is-danger");
@@ -182,9 +194,9 @@ namespace BusTycoon.Game
             Ui.Text("bt-modal__text", confirmText, UiWeight.Regular, body);
             Ui.El("bt-modal__spacer", body);
             VisualElement row = Ui.El("bt-actions bt-actions--fill", body);
-            ModalButton(row, "Vazgeç", () => modal = Modal.None);
+            ModalButton(row, confirmNo, CancelConfirm);
             Action action = confirmAction;
-            ModalButton(row, "Onayla", () =>
+            ModalButton(row, confirmYes, () =>
             {
                 modal = Modal.None;
                 action?.Invoke();

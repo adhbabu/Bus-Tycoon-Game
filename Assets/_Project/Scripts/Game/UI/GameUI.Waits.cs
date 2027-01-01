@@ -19,6 +19,7 @@ namespace BusTycoon.Game
 
         void InitAds()
         {
+            AndroidSystem.ListenBack();
             // Android mağaza derlemesinde AdMob (BusTycoon.Ads); geliştirmede ?reklam=test ile sahte reklam; web'de reklam yok
             if (LaunchOptions.Get("reklam") == "test")
             {

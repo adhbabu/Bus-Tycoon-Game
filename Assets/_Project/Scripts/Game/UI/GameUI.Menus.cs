@@ -404,8 +404,36 @@ namespace BusTycoon.Game
             if (!session.IsBankrupt && !RaceLocked) session.Clock.SetSpeed(speedBeforePause);
         }
 
-        void AskConfirm(string title, string text, Action onConfirm)
+        /// <summary>Android'de ana ekranda ya da ana menüde geri: çıkmadan önce sorar; soru açıkken oyun durur.</summary>
+        void AskExit()
         {
+            bool playing = mode == Mode.Playing && !RaceLocked; // yarışta oyun durmaz
+            int speed = playing ? session.Clock.Speed : 0;
+            if (playing) session.Clock.SetSpeed(0);
+            bool running = session.IsRunning && !session.IsBankrupt;
+            AskConfirm("Oyundan çıkılsın mı?", running ? "Şirketin kaydedilir, sonra kaldığın yerden devam edersin." : "Oyun kapanacak.", () =>
+            {
+                if (running) session.SaveGame(AutosaveSlot);
+                QuitGame();
+            }, "Evet, çık", "Hayır", () =>
+            {
+                if (playing) session.Clock.SetSpeed(speed);
+            });
+        }
+
+        void CancelConfirm()
+        {
+            Action cancel = confirmCancel;
+            confirmCancel = null;
+            modal = Modal.None;
+            cancel?.Invoke();
+        }
+
+        void AskConfirm(string title, string text, Action onConfirm, string yes = "Onayla", string no = "Vazgeç", Action onCancel = null)
+        {
+            confirmYes = yes;
+            confirmNo = no;
+            confirmCancel = onCancel;
             confirmTitle = title;
             confirmText = text;
             confirmAction = onConfirm;
@@ -538,8 +566,8 @@ namespace BusTycoon.Game
             GUILayout.Label(confirmText, s.Wrap);
             GUILayout.FlexibleSpace();
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Vazgeç", s.Button, Ht(44f))) Defer(() => modal = Modal.None);
-            if (GUILayout.Button("Onayla", s.Danger, Ht(44f)))
+            if (GUILayout.Button(confirmNo, s.Button, Ht(44f))) Defer(CancelConfirm);
+            if (GUILayout.Button(confirmYes, s.Danger, Ht(44f)))
             {
                 Action action = confirmAction;
                 Defer(() =>
