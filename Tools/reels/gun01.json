@@ -1,20 +1,161 @@
 {
-  "duration": 25.5,
-  "scenes": {"manage": 2.5, "manage2": 4.7, "map": 7.3, "neighbours": 12.2, "start": 15.0, "bus": 16.6, "goal": 18.9, "end": 22.0},
-  "captions": [
-    {"start": 0.0,  "end": 2.5,  "text": "Otobüs oyunu yapıyorum, gün 1.", "hidden": true},
-    {"start": 2.6,  "end": 4.7,  "text": "Ama otobüsü sen sürmüyorsun."},
-    {"start": 4.7,  "end": 7.2,  "text": "Şirketi sen yönetiyorsun."},
-    {"start": 7.4,  "end": 12.1, "text": "İlk iş harita: gerçek konumlarıyla 81 il."},
-    {"start": 12.3, "end": 14.9, "text": "Bir de 12 komşu şehir."},
-    {"start": 15.1, "end": 18.8, "text": "Elinde 40 bin dolar ve eski bir minibüs var."},
-    {"start": 19.0, "end": 21.9, "text": "Hedef: 1 milyon dolar."},
-    {"start": 22.1, "end": 25.5, "text": "Peki bilet kaç para? O da gün 2'de."}
-  ],
-  "sounds": [
-    {"at": 0.15, "file": "horn", "gain": 0.55}, {"at": 3.55, "file": "error", "gain": 0.5},
-    {"at": 4.85, "file": "click", "gain": 0.9}, {"at": 5.23, "file": "click", "gain": 0.9}, {"at": 5.61, "file": "click", "gain": 0.9},
-    {"at": 15.3, "file": "coin", "gain": 0.6}, {"at": 17.0, "file": "horn", "gain": 0.35},
-    {"at": 20.7, "file": "success", "gain": 0.6}, {"at": 22.2, "file": "notify", "gain": 0.5}
-  ]
+ "duration": 23.2,
+ "voice": {
+  "name": "Doga",
+  "voice_id": "IuRRIAcbQK5AQk1XevPj",
+  "model": "eleven_v4"
+ },
+ "scenes": {
+  "manage": 2.44,
+  "manage2": 4.98,
+  "map": 6.85,
+  "neighbours": 10.86,
+  "start": 13.0,
+  "bus": 14.6,
+  "goal": 16.37,
+  "end": 18.85
+ },
+ "captions": [
+  {
+   "start": 0.04,
+   "end": 2.44,
+   "words": [
+    ["Otobüs", 0.137, 0.4],
+    ["oyunu", 0.44, 0.64],
+    ["yapıyorum,", 0.693, 1.28],
+    ["gün", 1.4, 1.52],
+    ["1.", 1.6, 1.92]
+   ],
+   "hidden": true
+  },
+  {
+   "start": 2.44,
+   "end": 4.98,
+   "words": [
+    ["Ama", 2.544, 2.8],
+    ["otobüsü", 3.04, 3.52],
+    ["sen", 3.64, 3.76],
+    ["sürmüyorsun.", 3.84, 4.507]
+   ]
+  },
+  {
+   "start": 4.98,
+   "end": 6.85,
+   "words": [
+    ["Şirketi", 5.08, 5.52],
+    ["sen", 5.64, 5.76],
+    ["yönetiyorsun.", 5.787, 6.6]
+   ]
+  },
+  {
+   "start": 6.85,
+   "end": 10.86,
+   "words": [
+    ["İlk", 6.947, 7.12],
+    ["iş", 7.2, 7.36],
+    ["harita:", 7.44, 8.04],
+    ["gerçek", 8.24, 8.64],
+    ["konumlarıyla", 8.72, 9.36],
+    ["81", 9.52, 9.92],
+    ["il.", 10.0, 10.48]
+   ]
+  },
+  {
+   "start": 10.86,
+   "end": 13.0,
+   "words": [
+    ["Bir", 10.96, 11.04],
+    ["de", 11.12, 11.36],
+    ["12", 11.52, 11.6],
+    ["komşu", 11.68, 12.16],
+    ["şehir.", 12.24, 12.64]
+   ]
+  },
+  {
+   "start": 13.0,
+   "end": 16.37,
+   "words": [
+    ["Elinde", 13.104, 13.44],
+    ["40", 13.6, 13.76],
+    ["bin", 13.84, 13.92],
+    ["dolar", 14.0, 14.4],
+    ["ve", 14.48, 14.56],
+    ["eski", 14.72, 15.04],
+    ["bir", 15.12, 15.2],
+    ["minibüs", 15.28, 15.6],
+    ["var.", 15.68, 16.0]
+   ]
+  },
+  {
+   "start": 16.37,
+   "end": 18.88,
+   "words": [
+    ["Hedef:", 16.472, 17.04],
+    ["1", 17.2, 17.36],
+    ["milyon", 17.44, 17.76],
+    ["dolar.", 17.84, 18.32]
+   ]
+  },
+  {
+   "start": 18.88,
+   "end": 23.2,
+   "words": [
+    ["Peki", 18.976, 19.04],
+    ["bilet", 19.28, 19.52],
+    ["kaç", 19.6, 19.76],
+    ["para?", 19.84, 20.28],
+    ["O", 20.48, 20.56],
+    ["da", 20.64, 20.8],
+    ["gün", 20.96, 21.12],
+    ["2'de.", 21.2, 21.84]
+   ]
+  }
+ ],
+ "sounds": [
+  {
+   "at": 0,
+   "file": "horn",
+   "gain": 0.35
+  },
+  {
+   "at": 3.8,
+   "file": "error",
+   "gain": 0.45
+  },
+  {
+   "at": 5.1,
+   "file": "click",
+   "gain": 0.9
+  },
+  {
+   "at": 5.46,
+   "file": "click",
+   "gain": 0.9
+  },
+  {
+   "at": 5.84,
+   "file": "click",
+   "gain": 0.9
+  },
+  {
+   "at": 13.3,
+   "file": "coin",
+   "gain": 0.55
+  },
+  {
+   "at": 14.9,
+   "file": "horn",
+   "gain": 0.3
+  },
+  {
+   "at": 18.1,
+   "file": "success",
+   "gain": 0.5
+  },
+  {
+   "at": 18.95,
+   "file": "notify",
+   "gain": 0.4
+  }
+ ]
 }

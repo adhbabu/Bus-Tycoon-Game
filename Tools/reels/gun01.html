@@ -35,13 +35,8 @@ svg{position:absolute;overflow:visible}
 </div>
 <div class="s" id="goal"><div class="big" id="mil" style="top:520px;font-size:150px;letter-spacing:-7px;color:#ffc23c"></div>
   <div style="position:absolute;left:80px;top:770px;width:880px;height:64px;border-radius:32px;background:#1c3459;overflow:hidden"><div id="bar" style="height:100%;background:#59c36a;border-radius:32px"></div></div></div>
-<div class="s" id="end"><div class="big" style="top:400px;font-size:150px">Otobüs<br>İmparatoru</div><div class="big" style="top:750px;font-size:62px;color:#ffc23c;letter-spacing:-1px">Yakında</div></div>
-<svg id="bus" width="640" height="320" viewBox="0 0 320 160"><ellipse cx="164" cy="150" rx="150" ry="7" fill="#0006"/>
- <rect x="0" y="0" width="320" height="128" rx="24" fill="#f0a030"/><path d="M0 76H320V104a24 24 0 0 1-24 24H24a24 24 0 0 1-24-24Z" fill="#e45432"/><rect x="6" y="73" width="308" height="5" fill="#ffe9c7"/>
- <rect x="12" y="12" width="252" height="50" rx="10" fill="#1d2b45"/><g fill="#c4e3ff"><rect x="17" y="17" width="35" height="42" rx="6"/><rect x="58" y="17" width="35" height="42" rx="6"/><rect x="99" y="17" width="35" height="42" rx="6"/><rect x="140" y="17" width="35" height="42" rx="6"/><rect x="181" y="17" width="35" height="42" rx="6"/><rect x="222" y="17" width="35" height="42" rx="6"/></g>
- <path d="M270 14H300L309 66H270Z" fill="#c4e3ff" stroke="#1d2b45" stroke-width="4"/><ellipse cx="311" cy="92" rx="5" ry="8" fill="#ffe77a"/>
- <g id="w1" transform="translate(64 125)"><circle r="29" fill="#17181c" stroke="#e45432" stroke-width="5"/><circle r="10" fill="#a2a9b4"/><path d="M0-10V10M-10 0H10" stroke="#5d6572" stroke-width="3"/></g>
- <g id="w2" transform="translate(256 125)"><circle r="29" fill="#17181c" stroke="#e45432" stroke-width="5"/><circle r="10" fill="#a2a9b4"/><path d="M0-10V10M-10 0H10" stroke="#5d6572" stroke-width="3"/></g></svg>
+<div class="s" id="end"><img id="logo" src="assets/logo.webp" style="position:absolute;left:100px;top:350px;width:840px"><div class="big" style="top:735px;font-size:62px;color:#ffc23c;letter-spacing:-1px;left:0;width:1040px;text-align:center">Yakında</div></div>
+<div id="bus" style="position:absolute;width:640px"><div style="position:absolute;left:5%;right:5%;bottom:-12px;height:26px;border-radius:50%;background:#0008;filter:blur(9px)"></div><img src="assets/otobus.webp" style="width:100%;display:block;position:relative"></div>
 <div id="pill">Gün 1 / 30</div><div id="cap"></div>
 <script>
 const $=i=>document.getElementById(i),cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,k)=>a+(b-a)*k;
@@ -73,42 +68,40 @@ function draw(t){
   const dot=(c,k,col)=>{if(k<=0)return;const r=(c.p>2e6?15:c.p>7e5?11:8)*pop(k);g.beginPath();g.arc(M.X(c.x),M.Y(c.y),r,0,7);g.fillStyle=col;g.fill();g.lineWidth=3;g.strokeStyle='#0a1830';g.stroke();
     if(k<1){g.beginPath();g.arc(M.X(c.x),M.Y(c.y),r+34*k,0,7);g.strokeStyle=`rgba(255,255,255,${.7*(1-k)})`;g.stroke()}};
   const a=t-T.map-.5;
-  cities.tr.forEach((c,i)=>dot(c,(a-i*3.1/81)/.35,'#ffc23c'));
-  cities.nb.forEach((c,i)=>dot(c,(t-T.neighbours-.7-i*.11)/.35,'#ffffff'));
+  cities.tr.forEach((c,i)=>dot(c,(a-i*2.5/81)/.35,'#ffc23c'));
+  cities.nb.forEach((c,i)=>dot(c,(t-T.neighbours-.35-i*.085)/.35,'#ffffff'));
   const nm=(c,o)=>{if(o<=0)return;g.globalAlpha=o;g.font='800 40px Inter';g.textAlign='center';g.lineWidth=10;g.strokeStyle='#0a1830';g.lineJoin='round';g.strokeText(c.n,M.X(c.x),M.Y(c.y)-28);g.fillStyle='#fff';g.fillText(c.n,M.X(c.x),M.Y(c.y)-28);g.globalAlpha=1};
   const f=n=>cities.find(c=>c.n==n);
-  ['Edirne','İzmir','Ankara','Trabzon'].forEach(n=>{const c=f(n),i=cities.tr.indexOf(c);nm(c,cl((a-i*3.1/81)/.3)*(1-cl((t-T.neighbours)/.4)))});
+  ['Edirne','İzmir','Ankara','Trabzon'].forEach(n=>{const c=f(n),i=cities.tr.indexOf(c);nm(c,cl((a-i*2.5/81)/.3)*(1-cl((t-T.neighbours)/.4)))});
 }
 window.render=t=>{
   const on=(a,b)=>cl((t-a)/.18)*(1-cl((t-b)/.18));
   const mapOn=cl((t-T.map)/.35)*(1-cl((t-T.end)/.35)),dim=t>T.start?lerp(1,.22,cl((t-T.start)/.5)):1;
   $('cv').style.opacity=mapOn*dim;$('shade').style.opacity=mapOn;if(mapOn>0)draw(t);
-  show('hook',1-cl((t-T.manage)/.15));$('gun').style.transform=`scale(${t<.5?1+.10*Math.sin(Math.PI*cl(t/.5)):1})`;
+  show('hook',1-cl((t-T.manage)/.15));$('gun').style.transform=`scale(${1+.09*Math.sin(Math.PI*cl((t-1.4)/.45))})`;
   show('wheel',on(T.manage,T.map));
   const q=t-T.manage,flip=T.manage2-T.manage;
-  $('rot').setAttribute('transform',`rotate(${38*Math.sin(q*3.2)*(1-cl((q-.9)/.5))})`);
-  $('x').setAttribute('stroke-dashoffset',1-p(q,1,.35));$('x').style.opacity=q>1?1:0;
+  $('rot').setAttribute('transform',`rotate(${38*Math.sin(q*3.2)*(1-cl((q-1.0)/.4))})`);
+  $('x').setAttribute('stroke-dashoffset',1-p(q,1.35,.35));$('x').style.opacity=q>1.35?1:0;
   $('dir').style.opacity=1-cl((q-flip)/.2);
   [...$('jobs').children].forEach((e,i)=>{const k=p(q,flip+.1+i*.38,.45);e.style.opacity=k;e.style.transform=`translateX(${(1-k)*260}px)`});
-  const n=cities.tr.filter((c,i)=>t-T.map-.5-i*3.1/81>.05).length,m=cities.nb.filter((c,i)=>t-T.neighbours-.7-i*.11>.05).length;
-  show('count',on(T.map+.3,T.start));$('num').textContent=t<T.neighbours+.5?n:'+'+m;$('numl').textContent=t<T.neighbours+.5?'il':'komşu şehir';
+  const n=cities.tr.filter((c,i)=>t-T.map-.5-i*2.5/81>.05).length,m=cities.nb.filter((c,i)=>t-T.neighbours-.35-i*.085>.05).length;
+  show('count',on(T.map+.3,T.start));$('num').textContent=t<T.neighbours+.3?n:'+'+m;$('numl').textContent=t<T.neighbours+.3?'il':'komşu şehir';
   show('start',on(T.start,T.goal));
   $('cash').textContent='$'+Math.round(40000*p(t,T.start+.25,1)).toLocaleString('tr-TR');
   const k1=p(t,T.start+.1,.5),k2=p(t,T.bus,.5);$('c1').style.transform=`translateY(${(1-k1)*-80}px)`;$('c1').style.opacity=k1;$('c2').style.opacity=k2;$('c2').style.transform=`translateY(${(1-k2)*80}px)`;
   show('goal',on(T.goal,T.end));$('mil').textContent='$'+Math.round(1e6*io((t-T.goal-.2)/1.6)).toLocaleString('tr-TR');$('bar').style.width=(4+96*io((t-T.goal-.2)/1.6))+'%';
-  show('end',cl((t-T.end)/.25));
+  show('end',cl((t-T.end)/.25));$('logo').style.transform=`scale(${.8+.2*pop((t-T.end)/.55)})`;
   // otobüs: girişte sağa gider, kartta park eder, sonda yeniden geçer
   let x=-2000,y=0,s=1;
   if(t<T.manage+.3){x=lerp(70,1150,Math.pow(cl((t-.0)/(T.manage+.25)),2.4));y=1380}
   else if(t>=T.start-.1&&t<T.goal){const k=p(t,T.bus+.1,.9);x=lerp(-700,430,k);y=680;s=.74;if(k<=0)x=-2000}
-  else if(t>=T.end){x=lerp(-700,220,p(t,T.end+.1,1.5));y=855;s=.95}
+  else if(t>=T.end){x=lerp(-700,240,p(t,T.end+.1,1.2));y=850;s=.95}
   const b=$('bus'),fade=t>T.goal-.2&&t<T.goal?cl((T.goal-t)/.2):1;b.style.opacity=fade;b.style.left=x+'px';b.style.top=(y+3*Math.sin(t*22)*(t<T.manage?1:0))+'px';b.style.transform=`scale(${s})`;b.style.transformOrigin='0 0';
-  for(const[i,c]of[['w1',64],['w2',256]])$(i).setAttribute('transform',`translate(${c} 125) rotate(${x*2/58*57.3/s%360})`);
   $('pill').style.opacity=cl((t-T.manage)/.2);
   // altyazı: söylenen kelime sarı
   const c=C.find(c=>t>=c.start&&t<c.end&&!c.hidden),el=$('cap');
   if(!c){el.textContent='';return}
-  const W=c.text.split(' '),L=W.reduce((a,w)=>a+w.length+1,0);let acc=0;const d=(c.spoken||c.end-.25)-c.start;
-  el.innerHTML=W.map(w=>{const a=c.start+d*acc/L;acc+=w.length+1;const e=c.start+d*acc/L;return`<span style="color:${t>=a&&t<e?'#ffc23c':'#fff'};opacity:${t>=a-.05?1:.45}">${w}</span>`}).join('');
+  el.innerHTML=c.words.map(([w,a],i)=>{const e=c.words[i+1]?c.words[i+1][1]:c.words[i][2];return`<span style="color:${t>=a&&t<e?'#ffc23c':'#fff'};opacity:${t>=a-.04?1:.45}">${w}</span>`}).join('');
 }
 </script>
