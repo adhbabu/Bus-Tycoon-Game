@@ -145,9 +145,9 @@ def kare(f):
     src=kare_al(G['var'][G['es'][c['kam']]],kaynak(c,f));h,w=src.shape[:2]
     z=c['z0']+(c['z1']-c['z0'])*u;dx=dy=0.0;tv=son_vurus(f);td=(f-VK[DROP])/FPS
     if 'punch' in fx:
-        z*=1+.06*math.exp(-tv/.085);g=7*math.exp(-tv/.11);dx+=gurultu(f,1)*g;dy+=gurultu(f,2)*g
+        z*=1+.025*math.exp(-tv/.10);g=2.5*math.exp(-tv/.11);dx+=gurultu(f,1)*g;dy+=gurultu(f,2)*g
     if 'drop' in fx and 0<=td<.6:
-        z*=1+.10*math.exp(-td/.12);g=30*math.exp(-td/.16);dx+=gurultu(f*2.3,3)*g;dy+=gurultu(f*2.3,4)*g
+        z*=1+.06*math.exp(-td/.14);g=12*math.exp(-td/.16);dx+=gurultu(f*2.3,3)*g;dy+=gurultu(f*2.3,4)*g
     if 'koyu' in fx:dx+=gurultu(f*.11,5)*2;dy+=gurultu(f*.11,6)*2
     dx+=gurultu(f*.045,7)*5;dy+=gurultu(f*.04,9)*4;rot=math.radians(gurultu(f*.035,11)*.25);z*=1.015   # elde kamera: yalnız yavaş, yumuşak salınım (titreme yok)
     s=max(W/w,H/h)*z;z_eff=max(z,1.0)
@@ -159,7 +159,7 @@ def kare(f):
         if b>0:img=cv2.addWeighted(img,1-b*.85,cv2.GaussianBlur(img,(0,0),2+b*14),b*.85,0)
     img=post.post(img,W,H,seed=f)
     if 'rgb' in fx:                                                                                # renk kayması
-        k=int(round(9*math.exp(-tv/.09)+(16*math.exp(-td/.15) if 'drop' in fx and td>=0 else 0)))
+        k=int(round(3*math.exp(-tv/.08)+(8*math.exp(-td/.12) if 'drop' in fx and td>=0 else 0)))
         if k>0:img=np.dstack([np.roll(img[...,0],-k,1),img[...,1],np.roll(img[...,2],k,1)])
     o=img.astype(np.float32)
     if 'koyu' in fx:
@@ -170,8 +170,8 @@ def kare(f):
         b=int(H*.125*min(1,f/14));
         if b>0:o[:b]=0;o[-b:]=0
     fl=0.0
-    if 'drop' in fx and td>=0:fl=max(fl,1.0*math.exp(-td/.075))
-    if 'flas' in fx:fl=max(fl,.55*math.exp(-((f-c['f0'])/FPS)/.05))
+    if 'drop' in fx and td>=0:fl=max(fl,.75*math.exp(-td/.06))
+    if 'flas' in fx:fl=max(fl,.16*math.exp(-((f-c['f0'])/FPS)/.05))
     if fl>.01:o=o+(255-o)*fl
     if 'son' in fx:
         ts=(f-c['f0'])/FPS;o*=1-.72*min(1,ts/.55);o=np.clip(o,0,255).astype(np.uint8);L,Y=uc_kart()
