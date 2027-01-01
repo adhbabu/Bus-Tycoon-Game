@@ -14,10 +14,10 @@ body{width:1080px;height:1920px;overflow:hidden;background:#0a1830;font-family:I
 svg{position:absolute;overflow:visible}
 </style><body>
 <canvas id="cv" width="1080" height="1920"></canvas><div id="shade"></div>
-<div class="s" id="hook">
-  <div class="big" style="top:400px;font-size:148px">Otobüs<br>oyunu<br>yapıyorum</div>
-  <div class="big" id="gun" style="top:920px;font-size:290px;color:#ffc23c;letter-spacing:-12px;transform-origin:0 50%">Gün 1</div>
-</div>
+<div class="s" id="hook"><canvas id="giris" width="1080" height="1920" style="position:absolute;inset:0"></canvas>
+  <img id="yazi" src="assets/yazi.webp" style="position:absolute;left:150px;top:180px;width:780px">
+  <div class="big" id="gun" style="top:582px;left:0;width:1080px;text-align:center;font-size:200px;color:#ffc23c;letter-spacing:-8px;text-shadow:0 10px 40px #0a1830">Gün 1</div>
+  <div class="big" id="soz" style="left:60px;width:960px;text-align:center;top:484px;font-size:76px;letter-spacing:-3px;text-shadow:0 0 30px #0a1830,0 6px 14px #0a1830"></div></div>
 <div class="s" id="wheel">
   <svg id="dir" style="left:240px;top:470px" width="600" height="600" viewBox="-100 -100 200 200">
     <g id="rot"><circle r="82" fill="none" stroke="#dfe7f3" stroke-width="18"/><circle r="22" fill="#dfe7f3"/>
@@ -37,13 +37,15 @@ svg{position:absolute;overflow:visible}
   <div style="position:absolute;left:80px;top:770px;width:880px;height:64px;border-radius:32px;background:#1c3459;overflow:hidden"><div id="bar" style="height:100%;background:#59c36a;border-radius:32px"></div></div></div>
 <div class="s" id="end"><img id="logo" src="assets/logo.webp" style="position:absolute;left:80px;top:350px;width:920px"><div class="big" style="top:1000px;font-size:62px;color:#ffc23c;letter-spacing:-1px;left:0;width:1080px;text-align:center">Yakında</div></div>
 <div id="bus" style="position:absolute;width:640px"><div style="position:absolute;left:5%;right:5%;bottom:-12px;height:26px;border-radius:50%;background:#0008;filter:blur(9px)"></div><img src="assets/otobus.webp" style="width:100%;display:block;position:relative"></div>
-<div id="pill">Gün 1 / 30</div><div id="cap"></div>
+<div id="pill">Gün 1 / 30</div><div id="cap"></div><div id="flas" style="position:absolute;inset:0;background:#fff;opacity:0"></div>
 <script>
 const $=i=>document.getElementById(i),cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,k)=>a+(b-a)*k;
 const out=k=>1-Math.pow(1-cl(k),3),io=k=>{k=cl(k);return k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2},p=(t,a,d)=>out((t-a)/d);
 const pop=k=>{k=cl(k);return 1+1.9*Math.pow(k-1,3)+.9*Math.pow(k-1,2)};
-let C,T,img,cities;                       // C: altyazılar (gun01.json) · T: sahne başlangıçları
+let C,T,img,cities,giris=[];const girisKare=t=>giris[Math.min(giris.length-1,Math.max(0,Math.round(t*30)))];
+                       // C: altyazılar (gun01.json) · T: sahne başlangıçları
 window.init=async(cfg,csv,map)=>{C=cfg.captions;T=cfg.scenes;
+  giris=await Promise.all((cfg.giris||[]).map(async u=>{const i=new Image();i.src=u;await i.decode();return i}));
   cities=csv.trim().split('\n').slice(1).map(l=>{const c=l.split(',');return{n:c[0],la:+c[1],lo:+c[2],tr:c[4]=='TR',p:+c[5]}});
   cities.forEach(c=>{c.x=(c.lo-19)/28;const m=a=>Math.log(Math.tan(Math.PI/4+a*Math.PI/360));c.y=(m(45)-m(c.la))/(m(45)-m(34))});
   cities.tr=cities.filter(c=>c.tr).sort((a,b)=>a.lo-b.lo);cities.nb=cities.filter(c=>!c.tr);
@@ -78,7 +80,12 @@ window.render=t=>{
   const on=(a,b)=>cl((t-a)/.18)*(1-cl((t-b)/.18));
   const mapOn=cl((t-T.map)/.35)*(1-cl((t-T.end)/.35)),dim=t>T.start?lerp(1,.22,cl((t-T.start)/.5)):1;
   $('cv').style.opacity=mapOn*dim;$('shade').style.opacity=mapOn;if(mapOn>0)draw(t);
-  show('hook',1-cl((t-T.manage)/.15));$('gun').style.transform=`scale(${1+.09*Math.sin(Math.PI*cl((t-1.4)/.45))})`;
+  // giriş: Blender'da çizilmiş kareler (giris.py) + sözle aynı anda çarpan yazılar
+  const vur=(e,a,y=0)=>{const k=cl((t-a)/.16);e.style.opacity=k>0?1:0;e.style.transform=`translateY(${y}px) scale(${1+1.3*Math.pow(1-k,3)+.05*Math.sin(Math.PI*cl((t-a-.16)/.2))})`};
+  show('hook',t<T.manage?1:0);
+  if(t<T.manage){const k=girisKare(t);if(k)$('giris').getContext('2d').drawImage(k,0,0,1080,1920);vur($('gun'),1.38);$('yazi').style.transform=`scale(${1+.05*Math.sin(Math.PI*cl((t-1.38)/.3))})`;
+    $('soz').innerHTML=C[0].words.slice(0,3).map(([w,a])=>`<span style="display:inline-block;margin:0 .12em;opacity:${t>=a-.05||a<.2?1:.34};transform:scale(${1+.5*Math.pow(1-cl((t-a+.05)/.14),2)})">${w.replace(',','')}</span>`).join('')}
+  $('flas').style.opacity=t<T.manage?Math.pow(cl((t-T.manage+.14)/.14),2):1-cl((t-T.manage)/.28);
   show('wheel',on(T.manage,T.map));
   const q=t-T.manage,flip=T.manage2-T.manage;
   $('rot').setAttribute('transform',`rotate(${38*Math.sin(q*3.2)*(1-cl((q-1.0)/.4))})`);
@@ -92,10 +99,9 @@ window.render=t=>{
   const k1=p(t,T.start+.1,.5),k2=p(t,T.bus,.5);$('c1').style.transform=`translateY(${(1-k1)*-80}px)`;$('c1').style.opacity=k1;$('c2').style.opacity=k2;$('c2').style.transform=`translateY(${(1-k2)*80}px)`;
   show('goal',on(T.goal,T.end));$('mil').textContent='$'+Math.round(1e6*io((t-T.goal-.2)/1.6)).toLocaleString('tr-TR');$('bar').style.width=(4+96*io((t-T.goal-.2)/1.6))+'%';
   show('end',cl((t-T.end)/.25));$('logo').style.transform=`scale(${.8+.2*pop((t-T.end)/.55)})`;
-  // otobüs: girişte sağa gider, kartta park eder (sonda logonun kendi otobüsü var)
+  // otobüs: kartta park eder (sonda logonun kendi otobüsü var)
   let x=-2000,y=0,s=1;
-  if(t<T.manage+.3){x=lerp(70,1150,Math.pow(cl((t-.0)/(T.manage+.25)),2.4));y=1380}
-  else if(t>=T.start-.1&&t<T.goal){const k=p(t,T.bus+.1,.9);x=lerp(-700,430,k);y=680;s=.74;if(k<=0)x=-2000}
+  if(t>=T.start-.1&&t<T.goal){const k=p(t,T.bus+.1,.9);x=lerp(-700,430,k);y=680;s=.74;if(k<=0)x=-2000}
   const b=$('bus'),fade=t>T.goal-.2&&t<T.goal?cl((T.goal-t)/.2):1;b.style.opacity=fade;b.style.left=x+'px';b.style.top=(y+3*Math.sin(t*22)*(t<T.manage?1:0))+'px';b.style.transform=`scale(${s})`;b.style.transformOrigin='0 0';
   $('pill').style.opacity=cl((t-T.manage)/.2);
   // altyazı: söylenen kelime sarı
