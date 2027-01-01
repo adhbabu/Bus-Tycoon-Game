@@ -9,12 +9,12 @@ A=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:];CAM=A[
 D=os.path.dirname(os.path.abspath(__file__))+os.sep;sys.path.insert(0,D);OUT=os.path.abspath(OUT);os.makedirs(OUT,exist_ok=True)
 frames=list(range(int(FR.split('-')[0]),int(FR.split('-')[1])+1)) if '-' in FR else [int(x) for x in FR.split(',')]
 VEL=.8;XA,XB=-300.,1000.;AZ=math.radians(-32);EL=math.radians(9)
-SKY=.09;SUNE=.1;POZ=1.6;DOLGU=.05;LITK=2.4;LITS=1.7;LAMBAE=420          # gök gücü, güneş gücü, pozlama, kamera dolgu ışığı
+SKY=.09;SUNE=.1;POZ=1.6;DOLGU=.05;LITK=1.7;LITS=.4;LAMBAE=420          # gök gücü, güneş gücü, pozlama, kamera dolgu ışığı
 R=random.Random(11)
 bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;col=sc.collection
 import bus3d
 root,wheels,info=bus3d.build_bus(D,N=75,rad=75*VEL/0.525,FMAX=420)
-_ug=bpy.data.lights.new('altisik','AREA');_ug.shape='RECTANGLE';_ug.size=9.6;_ug.size_y=2.0;_ug.energy=1400;_ug.color=(.22,.38,1);_uo=bpy.data.objects.new('altisik',_ug);bpy.context.scene.collection.objects.link(_uo);_uo.parent=bpy.data.objects['govde_kok'];_uo.location=(-.3,0,.2)
+_ug=bpy.data.lights.new('altisik','AREA');_ug.shape='RECTANGLE';_ug.size=9.6;_ug.size_y=2.0;_ug.energy=260;_ug.color=(.1,.22,1);_uo=bpy.data.objects.new('altisik',_ug);bpy.context.scene.collection.objects.link(_uo);_uo.parent=bpy.data.objects['govde_kok'];_uo.location=(-.3,0,.2)
 # hız: otobüsün değiştiricilerini (boolean davlumbaz, pah) bir kez uygula; yoksa her karede yeniden hesaplanır
 _dg=bpy.context.evaluated_depsgraph_get()
 for _o in [o for o in bpy.data.objects if o.type=='MESH' and o.modifiers]:
@@ -58,8 +58,8 @@ def parts_mesh(name,parts,mats,par,loc):
     me.polygons.foreach_set('material_index',mi);return obj(name,me,par,loc)
 def strip(name,y0,y1,z0,z1,m,x0=XA-150,x1=XB+350):return parts_mesh(name,[(x0,x1,y0,y1,z0,z1,z1,0)],[m],dunya,None)
 # ================= YOL =================
-asf=pbr('asfalt',(.028,.028,.031),.5);addbump(asf,150,.3,8,.01)
-nt=asf.node_tree;pp=nt.nodes['Principled BSDF'];co=nt.nodes.new('ShaderNodeTexCoord');n2=nt.nodes.new('ShaderNodeTexNoise');n2.inputs['Scale'].default_value=.3;n2.inputs['Detail'].default_value=5;mr=nt.nodes.new('ShaderNodeMapRange');mr.inputs[1].default_value=.4;mr.inputs[2].default_value=.64;mr.inputs[3].default_value=.06;mr.inputs[4].default_value=.42;pp.inputs['Coat Weight'].default_value=.85;pp.inputs['Coat Roughness'].default_value=.06;pp.inputs['Specular IOR Level'].default_value=.6
+asf=pbr('asfalt',(.018,.018,.02),.5);addbump(asf,150,.3,8,.01)
+nt=asf.node_tree;pp=nt.nodes['Principled BSDF'];co=nt.nodes.new('ShaderNodeTexCoord');n2=nt.nodes.new('ShaderNodeTexNoise');n2.inputs['Scale'].default_value=.3;n2.inputs['Detail'].default_value=5;mr=nt.nodes.new('ShaderNodeMapRange');mr.inputs[1].default_value=.4;mr.inputs[2].default_value=.64;mr.inputs[3].default_value=.05;mr.inputs[4].default_value=.36;pp.inputs['Coat Weight'].default_value=1.0;pp.inputs['Coat Roughness'].default_value=.035;pp.inputs['Specular IOR Level'].default_value=.6
 nt.links.new(co.outputs['Object'],n2.inputs['Vector']);nt.links.new(n2.outputs[0],mr.inputs[0]);nt.links.new(mr.outputs[0],pp.inputs['Roughness'])      # ıslak yamalar
 strip('asfalt',-9.75,16.45,-.05,0,asf)
 zem=pbr('zemin',(.07,.07,.065),.85);addbump(zem,3,.6,6);strip('zemin',-900,900,-.2,-.03,zem,XA-700,XB+900)
@@ -110,7 +110,7 @@ def cephe(name,tint,fw,fh,litp,lits,mw=.07,sp=.24,frame=(.27,.26,.25),rough=.045
     cf=N('ShaderNodeCombineXYZ');L(iv,cf.inputs[1]);L(MN(nt,'MULTIPLY_ADD',oi.outputs['Random'],91.7,MN(nt,'MULTIPLY',ax,5.3)),cf.inputs[2]);wf_=N('ShaderNodeTexWhiteNoise');wf_.noise_dimensions='3D';L(cf.outputs[0],wf_.inputs['Vector'])
     pe=MN(nt,'MULTIPLY',MN(nt,'MULTIPLY_ADD',MN(nt,'MULTIPLY',wf_.outputs['Value'],wf_.outputs['Value']),2.3,.22),litp)       # bazı katlar daha dolu
     stor=MN(nt,'LESS_THAN',MN(nt,'DIVIDE',MN(nt,'SUBTRACT',fv,sp),1-sp),MN(nt,'MULTIPLY_ADD',sc_.outputs[2],.6,.42))      # storlar: camın üstü kapalı
-    lit=MN(nt,'MULTIPLY',MN(nt,'MULTIPLY',MN(nt,'LESS_THAN',wn.outputs['Value'],pe),cam),stor);L(MIX(nt,MN(nt,'GREATER_THAN',sc_.outputs[0],.78),(1,.6,.27),(.8,.9,1)),P.inputs['Emission Color'])
+    lit=MN(nt,'MULTIPLY',MN(nt,'MULTIPLY',MN(nt,'LESS_THAN',wn.outputs['Value'],pe),cam),stor);L(MIX(nt,MN(nt,'GREATER_THAN',sc_.outputs[0],.78),(1,.55,.22),(.7,.86,1)),P.inputs['Emission Color'])
     # oda içi: tavana doğru parlak, yatayda hafif dalga (mobilya/perde hissi)
     ic=MN(nt,'MULTIPLY',MN(nt,'MULTIPLY_ADD',fv,.9,.35),MN(nt,'MULTIPLY_ADD',MN(nt,'SINE',MN(nt,'MULTIPLY_ADD',fu,MN(nt,'MULTIPLY_ADD',sc_.outputs[0],9,5),MN(nt,'MULTIPLY',sc_.outputs[1],6))),.22,.78))
     L(MN(nt,'MULTIPLY',MN(nt,'MULTIPLY',lit,ic),MN(nt,'MULTIPLY_ADD',sc_.outputs[1],lits*.6,lits*.4)),P.inputs['Emission Strength'])
@@ -255,7 +255,7 @@ fac=MN(wn,'MULTIPLY',cr.outputs[0],MN(wn,'GREATER_THAN',sep.outputs[2],0));fin=M
 gz=Wn('ShaderNodeMapRange');gz.interpolation_type='SMOOTHSTEP';gz.inputs[1].default_value=-.02;gz.inputs[2].default_value=.55;lk(sep.outputs[2],gz.inputs[0])
 gece=MIX(wn,gz.outputs[0],(.085,.05,.04),(.0035,.007,.022));bul=MIX(wn,MN(wn,'MULTIPLY',fac,.55),gece,(.06,.042,.045));lk(bul,bg.inputs[0]);bg.inputs[1].default_value=1.0
 # ================= ATMOSFER: uzaklık sisi (hacimsiz) =================
-SISR=(.03,.022,.022)
+SISR=(.016,.013,.016)
 def sis(m,k=.0021,cap=.9):
     nt=m.node_tree;out=next((n for n in nt.nodes if n.type=='OUTPUT_MATERIAL'),None)
     if not out or not out.inputs['Surface'].links:return
