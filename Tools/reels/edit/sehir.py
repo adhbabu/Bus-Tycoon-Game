@@ -91,37 +91,77 @@ def grid(name,x0,x1,nx,y0,y1,ny,z,m):
 gx0=max(XA,X0-90);gx1=min(XB,X0+VEL*max(frames)+190)          # yalnız görünen bölüm yoğun
 grid('refuj',gx0,gx1,int((gx1-gx0)/.14),2.47,4.93,22,.15,top);strip('refuj_uzak',2.47,4.93,0,.17,cim)
 # ================= PROSEDÜREL CAM CEPHE =================
-def cephe(name,tint,fw,fh,litp,lits,mw=.07,sp=.24,frame=(.27,.26,.25),rough=.045):
+def cephe(name,tint,fw,fh,litp,lits,mw=.07,sp=.24,frame=(.27,.26,.25),rough=.045,rw=3,dep=5.5,raf=0):
+    # cam giydirme cephe: panel ızgarası + kabartı (bump) + İÇ MEKÂN EŞLEME (parallax oda: tavan/duvar/zemin, armatür, mobilya, stor)
     litp=min(.9,litp*LITK);lits=lits*LITS
-    m=bpy.data.materials.new(name);m.use_nodes=True;nt=m.node_tree;P=nt.nodes['Principled BSDF'];N=nt.nodes.new;L=nt.links.new;MATS.append(m)
+    m=bpy.data.materials.new(name);m.use_nodes=True;nt=m.node_tree;P=nt.nodes['Principled BSDF'];N=nt.nodes.new;L=nt.links.new;MATS.append(m);m['fw']=fw;m['fh']=fh;m['sp']=sp
+    M=lambda op,a,b=None,c=None:MN(nt,op,a,b,c)
     tc=N('ShaderNodeTexCoord');so=N('ShaderNodeSeparateXYZ');L(tc.outputs['Object'],so.inputs[0]);sn=N('ShaderNodeSeparateXYZ');L(tc.outputs['Normal'],sn.inputs[0]);oi=N('ShaderNodeObjectInfo')
-    ax=MN(nt,'ABSOLUTE',sn.outputs[0]);ay=MN(nt,'ABSOLUTE',sn.outputs[1]);nz=MN(nt,'GREATER_THAN',sn.outputs[2],.5)
-    u=MN(nt,'ADD',MN(nt,'MULTIPLY',so.outputs[0],ay),MN(nt,'MULTIPLY',so.outputs[1],ax));U=MN(nt,'DIVIDE',u,fw);V=MN(nt,'DIVIDE',so.outputs[2],fh)
-    fu=MN(nt,'FRACT',U);fv=MN(nt,'FRACT',V);iu=MN(nt,'FLOOR',U);iv=MN(nt,'FLOOR',V)
-    mul=MN(nt,'MAXIMUM',MN(nt,'LESS_THAN',fu,mw),MN(nt,'LESS_THAN',fv,sp));cam=MN(nt,'MULTIPLY',MN(nt,'SUBTRACT',1,mul),MN(nt,'SUBTRACT',1,nz))
-    cv=N('ShaderNodeCombineXYZ');L(iu,cv.inputs[0]);L(iv,cv.inputs[1]);L(MN(nt,'MULTIPLY_ADD',oi.outputs['Random'],57.3,MN(nt,'MULTIPLY',ax,3.7)),cv.inputs[2])
+    ax=M('ABSOLUTE',sn.outputs[0]);ay=M('ABSOLUTE',sn.outputs[1]);nz=M('GREATER_THAN',sn.outputs[2],.5)
+    u=M('ADD',M('MULTIPLY',so.outputs[0],ay),M('MULTIPLY',so.outputs[1],ax));U=M('DIVIDE',u,fw);V=M('DIVIDE',so.outputs[2],fh)
+    fu=M('FRACT',U);fv=M('FRACT',V);iu=M('FLOOR',U);iv=M('FLOOR',V)
+    mul=M('MAXIMUM',M('LESS_THAN',fu,mw),M('LESS_THAN',fv,sp));cam=M('MULTIPLY',M('SUBTRACT',1,mul),M('SUBTRACT',1,nz))
+    seed=M('MULTIPLY_ADD',oi.outputs['Random'],57.3,M('MULTIPLY',ax,3.7))
+    cv=N('ShaderNodeCombineXYZ');L(iu,cv.inputs[0]);L(iv,cv.inputs[1]);L(seed,cv.inputs[2])
     wn=N('ShaderNodeTexWhiteNoise');wn.noise_dimensions='3D';L(cv.outputs[0],wn.inputs['Vector']);sc_=N('ShaderNodeSeparateColor');L(wn.outputs['Color'],sc_.inputs[0])
-    # cam tonu hücreden hücreye hafif oynar
-    tn=MIX(nt,MN(nt,'MULTIPLY',sc_.outputs[1],.35),tint,tuple(c*.72 for c in tint))
-    # normal map: her cam panel birkaç derece farklı bakar
-    ge=N('ShaderNodeNewGeometry');of=N('ShaderNodeVectorMath');of.operation='SUBTRACT';L(wn.outputs['Color'],of.inputs[0]);of.inputs[1].default_value=(.5,.5,.5);s2=N('ShaderNodeVectorMath');s2.operation='SCALE';L(of.outputs[0],s2.inputs[0]);L(MN(nt,'MULTIPLY',cam,.03),s2.inputs['Scale'])
-    ad=N('ShaderNodeVectorMath');L(ge.outputs['Normal'],ad.inputs[0]);L(s2.outputs[0],ad.inputs[1]);nr=N('ShaderNodeVectorMath');nr.operation='NORMALIZE';L(ad.outputs[0],nr.inputs[0]);L(nr.outputs[0],P.inputs['Normal'])
-    # rastgele yanan pencereler
-    cf=N('ShaderNodeCombineXYZ');L(iv,cf.inputs[1]);L(MN(nt,'MULTIPLY_ADD',oi.outputs['Random'],91.7,MN(nt,'MULTIPLY',ax,5.3)),cf.inputs[2]);wf_=N('ShaderNodeTexWhiteNoise');wf_.noise_dimensions='3D';L(cf.outputs[0],wf_.inputs['Vector'])
-    pe=MN(nt,'MULTIPLY',MN(nt,'MULTIPLY_ADD',MN(nt,'MULTIPLY',wf_.outputs['Value'],wf_.outputs['Value']),2.3,.22),litp)       # bazı katlar daha dolu
-    stor=MN(nt,'LESS_THAN',MN(nt,'DIVIDE',MN(nt,'SUBTRACT',fv,sp),1-sp),MN(nt,'MULTIPLY_ADD',sc_.outputs[2],.6,.42))      # storlar: camın üstü kapalı
-    lit=MN(nt,'MULTIPLY',MN(nt,'MULTIPLY',MN(nt,'LESS_THAN',wn.outputs['Value'],pe),cam),stor);L(MIX(nt,MN(nt,'GREATER_THAN',sc_.outputs[0],.78),(1,.55,.22),(.7,.86,1)),P.inputs['Emission Color'])
-    # oda içi: tavana doğru parlak, yatayda hafif dalga (mobilya/perde hissi)
-    ic=MN(nt,'MULTIPLY',MN(nt,'MULTIPLY_ADD',fv,.9,.35),MN(nt,'MULTIPLY_ADD',MN(nt,'SINE',MN(nt,'MULTIPLY_ADD',fu,MN(nt,'MULTIPLY_ADD',sc_.outputs[0],9,5),MN(nt,'MULTIPLY',sc_.outputs[1],6))),.22,.78))
-    L(MN(nt,'MULTIPLY',MN(nt,'MULTIPLY',lit,ic),MN(nt,'MULTIPLY_ADD',sc_.outputs[1],lits*.6,lits*.4)),P.inputs['Emission Strength'])
-    base=MIX(nt,nz,MIX(nt,mul,MIX(nt,lit,tn,(.05,.035,.02)),frame),(.16,.16,.155));L(base,P.inputs['Base Color'])
-    L(MN(nt,'MULTIPLY',cam,MN(nt,'SUBTRACT',1,lit)),P.inputs['Metallic']);L(MN(nt,'MAXIMUM',MN(nt,'MULTIPLY_ADD',mul,.38,rough),MN(nt,'MULTIPLY',nz,.85)),P.inputs['Roughness'])
+    tn=MIX(nt,M('MULTIPLY',sc_.outputs[1],.35),tint,tuple(c*.72 for c in tint))      # cam tonu panelden panele oynar
+    # normal: her cam panel birkaç derece farklı bakar + kayıt/spandrel kabartısı (pahlı kenar)
+    ge=N('ShaderNodeNewGeometry');of=N('ShaderNodeVectorMath');of.operation='SUBTRACT';L(wn.outputs['Color'],of.inputs[0]);of.inputs[1].default_value=(.5,.5,.5);s2=N('ShaderNodeVectorMath');s2.operation='SCALE';L(of.outputs[0],s2.inputs[0]);L(M('MULTIPLY',cam,.035),s2.inputs['Scale'])
+    ad=N('ShaderNodeVectorMath');L(ge.outputs['Normal'],ad.inputs[0]);L(s2.outputs[0],ad.inputs[1]);nr=N('ShaderNodeVectorMath');nr.operation='NORMALIZE';L(ad.outputs[0],nr.inputs[0])
+    eu=M('MULTIPLY',M('MINIMUM',M('SUBTRACT',fu,mw),M('SUBTRACT',1,fu)),fw);ev=M('MULTIPLY',M('MINIMUM',M('SUBTRACT',fv,sp),M('SUBTRACT',1,fv)),fh)
+    hgt=M('SUBTRACT',1,M('MINIMUM',M('MAXIMUM',M('DIVIDE',M('MINIMUM',eu,ev),.04),0),1))
+    bp=N('ShaderNodeBump');bp.inputs['Strength'].default_value=1;bp.inputs['Distance'].default_value=.045;L(M('MULTIPLY',hgt,M('SUBTRACT',1,nz)),bp.inputs['Height']);L(nr.outputs[0],bp.inputs['Normal']);L(bp.outputs[0],P.inputs['Normal'])
+    # ---- oda (rw panel genişliğinde, dep metre derin) ----
+    UR=M('DIVIDE',U,rw);fur=M('FRACT',UR);iur=M('FLOOR',UR)
+    cr=N('ShaderNodeCombineXYZ');L(iur,cr.inputs[0]);L(iv,cr.inputs[1]);L(M('ADD',seed,19.19),cr.inputs[2])
+    wr=N('ShaderNodeTexWhiteNoise');wr.noise_dimensions='3D';L(cr.outputs[0],wr.inputs['Vector']);rc=N('ShaderNodeSeparateColor');L(wr.outputs['Color'],rc.inputs[0]);r0,r1,r2=rc.outputs[0],rc.outputs[1],rc.outputs[2];r3=wr.outputs['Value']
+    si=N('ShaderNodeSeparateXYZ');L(ge.outputs['Incoming'],si.inputs[0])
+    du=M('ADD',M('DIVIDE',M('MULTIPLY',M('ADD',M('MULTIPLY',si.outputs[0],ay),M('MULTIPLY',si.outputs[1],ax)),-1),fw*rw),1e-6)
+    dv=M('ADD',M('DIVIDE',M('MULTIPLY',si.outputs[2],-1),fh),1e-6)
+    dw=M('DIVIDE',M('MAXIMUM',M('ADD',M('MULTIPLY',si.outputs[0],sn.outputs[0]),M('MULTIPLY',si.outputs[1],sn.outputs[1])),.03),dep)
+    tu=M('DIVIDE',M('SUBTRACT',M('GREATER_THAN',du,0),fur),du);tv=M('DIVIDE',M('SUBTRACT',M('GREATER_THAN',dv,0),fv),dv);tw=M('DIVIDE',1,dw)
+    t=M('MINIMUM',tu,M('MINIMUM',tv,tw));hu=M('MULTIPLY_ADD',t,du,fur);hv=M('MULTIPLY_ADD',t,dv,fv);hw=M('MULTIPLY',t,dw)
+    isS=M('LESS_THAN',tu,M('MINIMUM',tv,tw));isC=M('LESS_THAN',tv,M('MINIMUM',tu,tw));up=M('GREATER_THAN',dv,0);isB=M('SUBTRACT',1,M('MAXIMUM',isS,isC))
+    grad=M('MULTIPLY_ADD',hv,.55,.45)
+    kapi=M('MULTIPLY',M('LESS_THAN',M('ABSOLUTE',M('SUBTRACT',hu,M('MULTIPLY_ADD',r1,.5,.25))),.11),M('LESS_THAN',hv,.6))          # arka duvarda kapı/dolap
+    pano=M('MULTIPLY',M('LESS_THAN',M('ABSOLUTE',M('SUBTRACT',hu,M('MULTIPLY_ADD',r2,.5,.25))),.16),M('LESS_THAN',M('ABSOLUTE',M('SUBTRACT',hv,.6)),.13))   # pano/ekran
+    arka=M('MULTIPLY',M('MULTIPLY',grad,.5),M('ADD',M('SUBTRACT',1,M('MULTIPLY',kapi,.7)),M('MULTIPLY',pano,M('MULTIPLY',r0,1.2))))
+    if raf:          # vitrin: arka duvarda raf + renkli ürün blokları
+        cb=N('ShaderNodeCombineXYZ');L(M('FLOOR',M('MULTIPLY',hu,rw*3.5)),cb.inputs[0]);L(M('FLOOR',M('MULTIPLY',hv,5)),cb.inputs[1]);L(M('ADD',M('MULTIPLY',iur,3.1),seed),cb.inputs[2]);wb=N('ShaderNodeTexWhiteNoise');wb.noise_dimensions='3D';L(cb.outputs[0],wb.inputs['Vector'])
+        arka=M('MULTIPLY',M('MULTIPLY_ADD',wb.outputs['Value'],.8,.3),M('MULTIPLY',M('MULTIPLY_ADD',M('GREATER_THAN',M('FRACT',M('MULTIPLY',hv,5)),.14),.75,.25),.75))
+    yan=M('MULTIPLY',grad,.34)
+    arm=M('MULTIPLY',M('LESS_THAN',M('ABSOLUTE',M('SUBTRACT',M('FRACT',M('MULTIPLY_ADD',hw,3.5,.3)),.5)),.09),M('LESS_THAN',M('ABSOLUTE',M('SUBTRACT',M('FRACT',M('MULTIPLY',hu,rw*.8)),.5)),.38))   # tavanda armatür sıraları
+    tavan=M('MULTIPLY_ADD',arm,4.5,.42)
+    val=MIX(nt,isC,MIX(nt,isS,arka,yan),MIX(nt,up,(.1,.1,.1),tavan))
+    sv=N('ShaderNodeSeparateColor');L(val,sv.inputs[0]);val=M('MULTIPLY',sv.outputs[0],M('SUBTRACT',1,M('MULTIPLY',hw,.4)))
+    # mobilya / insan silüeti: oda içindeki ara düzlem (parallax)
+    tp=M('DIVIDE',.34,dw);pu=M('MULTIPLY_ADD',tp,du,fur);pv=M('MULTIPLY_ADD',tp,dv,fv)
+    cf2=N('ShaderNodeCombineXYZ');L(M('FLOOR',M('MULTIPLY',pu,rw*2.3)),cf2.inputs[0]);L(M('MULTIPLY_ADD',iur,7.7,iv),cf2.inputs[1]);L(seed,cf2.inputs[2]);wf2=N('ShaderNodeTexWhiteNoise');wf2.noise_dimensions='3D';L(cf2.outputs[0],wf2.inputs['Vector'])
+    mob=M('MULTIPLY',M('LESS_THAN',tp,t),M('LESS_THAN',pv,M('MULTIPLY_ADD',M('POWER',wf2.outputs['Value'],3),.34,.15)))
+    val=M('MULTIPLY',val,M('SUBTRACT',1,M('MULTIPLY',mob,.9)))
+    # stor: odaya göre yükseklik, panelden panele küçük fark
+    fvw=M('DIVIDE',M('SUBTRACT',fv,sp),1-sp);bh=M('ADD',M('MULTIPLY',M('MAXIMUM',M('SUBTRACT',r2,.55),0),1.7),M('MULTIPLY',M('SUBTRACT',sc_.outputs[2],.5),.07))
+    stor=M('GREATER_THAN',fvw,M('SUBTRACT',1,bh));sv_=M('MULTIPLY_ADD',M('SINE',M('MULTIPLY',fv,fh*55)),.06,.5)
+    val=MIX(nt,stor,val,sv_);sv2=N('ShaderNodeSeparateColor');L(val,sv2.inputs[0]);val=sv2.outputs[0]
+    # hangi odalar yanıyor: kat kat doluluk + oda rastgeleliği
+    cf=N('ShaderNodeCombineXYZ');L(iv,cf.inputs[1]);L(M('MULTIPLY_ADD',oi.outputs['Random'],91.7,M('MULTIPLY',ax,5.3)),cf.inputs[2]);wf_=N('ShaderNodeTexWhiteNoise');wf_.noise_dimensions='3D';L(cf.outputs[0],wf_.inputs['Vector'])
+    pe=M('MULTIPLY',M('MULTIPLY_ADD',M('MULTIPLY',wf_.outputs['Value'],wf_.outputs['Value']),2.3,.22),litp)
+    lit=M('MULTIPLY',M('LESS_THAN',M('FRACT',M('MULTIPLY',r0,5.17)),pe),cam)
+    # renk sıcaklığı: çoğu ılık beyaz, bir kısmı soğuk, azı kehribar; bazı odalarda renkli arka duvar
+    rt=M('FRACT',M('MULTIPLY',r1,13.7));sic=MIX(nt,M('GREATER_THAN',rt,.9),MIX(nt,M('GREATER_THAN',rt,.66),(1,.8,.56),(.72,.87,1)),(1,.56,.24))
+    hs=N('ShaderNodeCombineColor');hs.mode='HSV';L(r0,hs.inputs[0]);hs.inputs[1].default_value=.5 if not raf else .28;hs.inputs[2].default_value=1
+    ren=MIX(nt,M('MULTIPLY',M('MULTIPLY',isB,M('GREATER_THAN',r2,.72 if not raf else .3)),M('SUBTRACT',1,stor)),sic,hs.outputs[0]);L(ren,P.inputs['Emission Color'])
+    L(M('MULTIPLY',M('MULTIPLY',lit,val),M('MULTIPLY',M('MULTIPLY_ADD',M('MULTIPLY',r3,r3),1.1,.4),lits)),P.inputs['Emission Strength'])
+    cam0=MIX(nt,M('MULTIPLY',stor,.8),tn,(.42,.41,.39))
+    base=MIX(nt,nz,MIX(nt,mul,MIX(nt,lit,cam0,(.05,.035,.02)),frame),(.16,.16,.155));L(base,P.inputs['Base Color'])
+    L(M('MULTIPLY',M('MULTIPLY',cam,M('SUBTRACT',1,lit)),M('SUBTRACT',1,M('MULTIPLY',stor,.8))),P.inputs['Metallic']);L(M('MAXIMUM',M('MULTIPLY_ADD',mul,.38,rough),M('MULTIPLY',nz,.85)),P.inputs['Roughness'])
+    L(lit,P.inputs['Coat Weight']);P.inputs['Coat Roughness'].default_value=.03          # yanan odanın önünde de cam yansıması
     try:m.cycles.emission_sampling='NONE'
     except Exception as e:print('es',e)
     return m
 CAMLAR=[cephe('cam_mavi',(.5,.66,.8),1.5,3.6,.16,2.2),cephe('cam_turkuaz',(.38,.6,.62),1.8,3.9,.13,2.2,frame=(.4,.4,.39)),cephe('cam_bronz',(.72,.56,.38),1.5,3.6,.18,2.2,frame=(.2,.15,.1)),
         cephe('cam_koyu',(.27,.31,.38),1.2,3.6,.2,2.4,mw=.1,frame=(.05,.055,.06)),cephe('cam_gumus',(.74,.79,.84),2.0,4.0,.12,2.2,sp=.3,frame=(.5,.5,.5)),cephe('cam_yesil',(.42,.62,.52),1.5,3.3,.15,2.2,mw=.05)]
-PODM=cephe('vitrin',(.3,.27,.22),3.0,4.6,.55,2.6,mw=.06,sp=.2,frame=(.16,.15,.14),rough=.12)
+PODM=cephe('vitrin',(.3,.27,.22),3.0,4.6,.55,2.1,mw=.05,sp=.13,frame=(.16,.15,.14),rough=.1,rw=2,dep=8,raf=1)
 BETON=pbr('beton',(.3,.3,.29),.8);METAL=pbr('metal',(.5,.51,.53),.35,1);KOYU=pbr('koyumetal',(.06,.065,.07),.4,1)
 IKAZ=pbr('ikaz',(1,.03,.02),.3,0,60);LAMBA=pbr('lamba',(1,.76,.48),.3,0,LAMBAE)
 def es_kapat(*ms):
@@ -177,7 +217,7 @@ def kule(cx,yf,sg,w,d,h,gm,style,pod=True,detail=True):
         sl=w*R.uniform(.3,.55);za,zb=(h,h-sl) if R.random()<.5 else (h-sl,h);P.append((a,b,c,e,ph,za,zb,0));top=min(za,zb)
     else:
         h2=h*R.uniform(.72,.9);g=w*.05;P.append((a,-g,c,e,ph,h,h,0));P.append((g,b,c+2,e-2,ph,h2,h2,0));P.append((-g,g,c+4,e-4,ph,h2*.96,h2*.96,2))
-    o=parts_mesh('kule',P,[gm,PODM,BETON],dunya,(cx,cy,0));KULELER.append(dict(o=o,cx=cx,cy=cy,yf=yf,sg=sg,w=w,d=d,h=h,top=top,ph=ph,style=style,detail=detail,gm=gm))
+    o=parts_mesh('kule',P,[gm,PODM,BETON],dunya,(cx,cy,0));KULELER.append(dict(o=o,cx=cx,cy=cy,yf=yf,sg=sg,w=w,d=d,h=h,top=top,ph=ph,style=style,detail=detail,gm=gm,P=list(P)))
     if not detail:return o
     if style!=2:
         for _ in range(R.randint(2,6)):
