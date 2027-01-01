@@ -364,4 +364,6 @@ try:
     import ekran;ekran.ac(sc)          # ekran kartı (OptiX/CUDA) varsa ona geç
 except Exception as e:print('ekran',e)
 for f in frames:
-    t=time.time();ct=sum(os.times()[:2]);sc.frame_set(f);toz_kur(f);r.filepath=os.path.join(OUT,f'{CAM}_{f:03d}.png');bpy.ops.render.render(write_still=True);print('KARE',f,'%.1f sn'%(time.time()-t),'(bos makinede ~%.1f sn)'%((sum(os.times()[:2])-ct)/4),flush=True)
+    r.filepath=os.path.join(OUT,f'{CAM}_{f:03d}.png')
+    if os.path.exists(r.filepath):continue          # yarıda kalırsa kaldığı yerden sürer
+    t=time.time();ct=sum(os.times()[:2]);sc.frame_set(f);toz_kur(f);bpy.ops.render.render(write_still=True);print('KARE',f,'%.1f sn'%(time.time()-t),'(bos makinede ~%.1f sn)'%((sum(os.times()[:2])-ct)/4),flush=True)
