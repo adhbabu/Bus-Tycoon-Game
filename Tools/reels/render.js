@@ -1,12 +1,18 @@
 // Reels üreticisi: HTML sahnesini kare kare çizer, sesleri karıştırır, 1080x1920 MP4 yazar.
-//   node Tools/reels/render.js gun01 cikti.mp4 [--voice ses.mp3] [--stills 1,5,9] [--giris kareler/] [--muzik muzik.mp3 | --muziksiz]
+//   node Tools/reels/render.js gun01 cikti.mp4 [--voice ses.mp3] [--stills 1,5,9] [--giris kareler/ | giris.mp4] [--muzik muzik.mp3 | --muziksiz]
 // Gün 1'in haritası ve şehir listesi oyunun ilk sürümünden (git geçmişi) okunur.
 const { chromium } = require('playwright'), { execFileSync, spawn } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os');
 const [ep, out] = process.argv.slice(2), opt = n => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : null; };
 const root = path.join(__dirname, '../..'), cfg = JSON.parse(fs.readFileSync(path.join(__dirname, ep + '.json')));
 const REV = '5b94975', RES = 'Assets/_Project/Resources/BusTycoon/', FPS = 30;
 const old = f => execFileSync('git', ['show', `${REV}:${RES}${f}`], { cwd: root, maxBuffer: 1 << 26 });
-if (opt('giris')) { const d = path.resolve(opt('giris')); cfg.giris = fs.readdirSync(d).filter(f => /\.(png|jpg)$/.test(f)).sort().map(f => 'file://' + path.join(d, f)); }
+// giriş kareleri: --giris klasör ya da .mp4; verilmezse giris/gece.mp4 (gece şehir çekimi) kullanılır
+const gece = path.join(__dirname, 'giris/gece.mp4'), gsrc = opt('giris') || (fs.existsSync(gece) ? gece : null);
+if (gsrc) {
+  let d = path.resolve(gsrc);
+  if (/\.mp4$/.test(d)) { const t = fs.mkdtempSync(path.join(os.tmpdir(), 'giris-')); execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', d, '-q:v', '2', path.join(t, 'k%03d.jpg')]); d = t; }
+  cfg.giris = fs.readdirSync(d).filter(f => /\.(png|jpg)$/.test(f)).sort().map(f => 'file://' + path.join(d, f));
+}
 (async () => {
   const b = await chromium.launch(), map = 'data:image/png;base64,' + old('map.png').toString('base64'), csv = old('cities.csv').toString();
   const open = async () => {
