@@ -77,8 +77,8 @@ namespace BusTycoon.Game
         Vector2 pointerDownPos, lastPointerPos;
         CityData hoveredCity;
 
-        string confirmTitle, confirmText;
-        Action confirmAction;
+        string confirmTitle, confirmText, confirmYes, confirmNo;
+        Action confirmAction, confirmCancel;
         int speedBeforePause = 1;
         int lastEscapeFrame = -1;
 
@@ -386,7 +386,8 @@ namespace BusTycoon.Game
             UpdateShop();
 
             // Android geri tuşu / Esc (IMGUI olayı da gelirse aynı karede ikinci kez işlenmez)
-            if (TouchInput.BackPressed() && Time.frameCount != lastEscapeFrame)
+            bool back = AndroidSystem.TakeBack() | TouchInput.BackPressed();
+            if (back && Time.frameCount != lastEscapeFrame)
             {
                 lastEscapeFrame = Time.frameCount;
                 OnEscape();
@@ -947,7 +948,7 @@ namespace BusTycoon.Game
             switch (modal)
             {
                 case Modal.Confirm:
-                    modal = Modal.None;
+                    CancelConfirm();
                     return;
                 case Modal.Pause:
                     ClosePauseMenu();
@@ -960,7 +961,12 @@ namespace BusTycoon.Game
                     return;
             }
 
-            if (mode == Mode.NewGame) EnterMainMenu();
+            if (mode == Mode.MainMenu)
+            {
+                if (showMenuHelp) { showMenuHelp = false; tkMenuDirty = true; }
+                else if (AndroidSystem.Available) AskExit();
+            }
+            else if (mode == Mode.NewGame) EnterMainMenu();
             else if (mode == Mode.Multiplayer) LeaveRoomToMenu();
             else if (mode == Mode.Playing)
             {
@@ -968,6 +974,7 @@ namespace BusTycoon.Game
                 else if (NewUi && IsPagePanel(panel)) SelectTab(Tab.Home);
                 else if (panel != Panel.None) ClosePanel();
                 else if (NewUi && !tkHome) tkHome = true;
+                else if (AndroidSystem.Available) AskExit(); // ana ekranda geri: yanlışlıkla çıkılmasın
                 else OpenPauseMenu();
             }
         }

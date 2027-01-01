@@ -21,7 +21,7 @@ namespace BusTycoon.EditorTools
         public const string ProductName = "Otobüs İmparatoru";               // ana ekranda görünen ad
         public const string CompanyName = "adhbabu";                          // kayıt klasörü adında kullanılır
         public const string ApplicationId = "com.adhbabu.otobusimparatoru";   // ters alan adı biçimi, küçük harf
-        public const string Version = "1.1.0";                                // kullanıcıya görünen sürüm
+        public const string Version = "1.1.1";                                // kullanıcıya görünen sürüm
         public const int BuildNumber = 1;                                     // HER yüklemede 1 artırın (bulutta otomatik)
 
         /// <summary>AdMob uygulama kimliği (admob.google.com ▸ Uygulamalar ▸ Uygulama ayarları). Reklam birimleri:
@@ -68,6 +68,7 @@ namespace BusTycoon.EditorTools
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+            PlayerSettings.Android.predictiveBackSupport = true; // geri hareketi: AndroidSystem.ListenBack (Android 13+)
             EditorUserBuildSettings.buildAppBundle = true;
 
             // iOS
