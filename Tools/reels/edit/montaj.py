@@ -132,9 +132,10 @@ def kare(f):
     if 'drop' in fx and 0<=td<.6:
         z*=1+.10*math.exp(-td/.12);g=30*math.exp(-td/.16);dx+=gurultu(f*2.3,3)*g;dy+=gurultu(f*2.3,4)*g
     if 'koyu' in fx:dx+=gurultu(f*.11,5)*2;dy+=gurultu(f*.11,6)*2
+    dx+=gurultu(f*.045,7)*6+gurultu(f*.21,8)*1.6;dy+=gurultu(f*.04,9)*5+gurultu(f*.19,10)*1.4;rot=math.radians(gurultu(f*.035,11)*.35+gurultu(f*.17,12)*.08);z*=1.02   # elde kamera: yavaş salınım + ince titreme
     s=max(W/w,H/h)*z;z_eff=max(z,1.0)
     kx=c['opt'].get('kx',0)*(z_eff-1)/z_eff*w/2;ky=c['opt'].get('ky',0)*(z_eff-1)/z_eff*h/2      # kırpma merkezi (kaynak pikseli)
-    cx=w/2+kx;cy=h/2+ky;M=np.float32([[s,0,W/2-s*cx+dx],[0,s,H/2-s*cy+dy]])
+    cx=w/2+kx;cy=h/2+ky;ca,sa=s*math.cos(rot),s*math.sin(rot);M=np.float32([[ca,-sa,W/2-ca*cx+sa*cy+dx],[sa,ca,H/2-sa*cx-ca*cy+dy]])
     img=cv2.warpAffine(src,M,(W,H),flags=cv2.INTER_LANCZOS4 if s>1 else cv2.INTER_AREA,borderMode=cv2.BORDER_REFLECT_101)
     if 'son' in fx:                                                                                # kapanış: bulanıklaş
         ts=(f-c['f0'])/FPS;b=min(1,ts/.5)
